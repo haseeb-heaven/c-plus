@@ -1,0 +1,6 @@
+paren=10
+ternary=11
+drop 13
+read=1
+drop 11
+drop 10
