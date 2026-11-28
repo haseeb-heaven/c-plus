@@ -468,8 +468,10 @@ def nm_names(path, defined_only=True, undefined_only=False):
 
 def strip_prefix(sym):
     if SYM_PREFIX and sym.startswith(SYM_PREFIX):
-        return sym[len(SYM_PREFIX):]
-    return sym
+        sym = sym[len(SYM_PREFIX):]
+    # ELF nm prints versioned undefined symbols as printf@GLIBC_2.2.5;
+    # the ABI contract tracks the base C symbol name only.
+    return sym.split("@", 1)[0]
 
 
 def build(src, mode, out, extra=()):
