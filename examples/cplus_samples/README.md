@@ -27,9 +27,16 @@ determinism and guards against output drift, not cross-language byte parity.
 | 15_word_freq.goose | 15_word_freq.cp | embedded deterministic text, in-place lowercase, bounded dictionary of word slices, count sort, tabulated report |
 | 16_records.goose | 16_records.cp | flat order records in managed arrays, item parsing, per-customer and per-SKU aggregation, money formatting |
 | 20_life.goose | 20_life.cp | Conway's Life on a torus with two bounded byte grids, deterministic LCG soup, ASCII frames |
+| 30_mini_minecraft.goose | 30_mini_minecraft.cp | seeded block terrain with a coordinate hash, FNV world checksum, daylight, DDA-style ray, mining/crafting chain and fixed-step gravity/jump in a `BlockWorld` class with managed grid and datastack scratch |
+| 31_mini_doom.goose | 31_mini_doom.cp | synthetic 16x16 maze, DDA wall rays and ASCII depth strips, LCG-driven weapon damage, enemy pursuit and pickups over 240 deterministic ticks in a `MazeGame` class |
 
-05_shapes, 08_bignum, 11_maze, 12_huffman, 17_calc, 18_json, 19_vm and
-the graphics/game samples are not ported yet.
+05_shapes, 08_bignum, 11_maze, 12_huffman, 17_calc, 18_json and 19_vm are
+not ported yet.
+
+The two game ports are deterministic simulations, not renderers: instead of
+opening a window or drawing GPU frames they advance fixed simulation ticks
+and print ASCII ray strips, state snapshots and FNV checksums. That keeps the
+same gameplay logic under test while making output byte-stable headlessly.
 
 gs.hp holds small header-only helpers shared by the ports (deterministic
 LCG, bounded slice copy, int-slice printing, ASCII lowercase).
