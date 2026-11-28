@@ -616,8 +616,13 @@ private:
 
   static Interval constant(long v) { return {true, v, v}; }
 
+  /// Find the *last* top-level operator in `ops`.  C's binary `+`, `-`,
+  /// `*`, `/` and `%` are left-associative, so `10 - 7 + i` splits as
+  /// `(10 - 7) + i`.  Splitting on the first operator instead evaluates it
+  /// as `10 - (7 + i)`, which hides an out-of-bounds while-loop index.
   size_t findTopOp(size_t from, size_t to, const std::string &ops) const {
     int paren = 0, bracket = 0;
+    size_t found = kNPos;
     for (size_t k = from; k < to; ++k) {
       if (isPunct(k, "(")) ++paren;
       else if (isPunct(k, ")")) --paren;
@@ -626,9 +631,9 @@ private:
       else if (paren == 0 && bracket == 0 &&
                toks_[k].kind == TokKind::Punct &&
                ops.find(toks_[k].text[0]) != std::string::npos)
-        return k;
+        found = k;
     }
-    return kNPos;
+    return found;
   }
 
   /// Conservative interval evaluation for simple index expressions.  Anything
@@ -778,6 +783,24 @@ private:
     return true;
   }
 
+  /// A `+`/`-` at `k` is binary only when the preceding significant token
+  /// can end an operand.  This keeps unary signs (`-1 + 9`, `1 - -2`) out of
+  /// the left-associative binary split while still folding chains correctly.
+  bool isBinarySign(size_t from, size_t k) const {
+    if (k <= from)
+      return false;
+    size_t p = k;
+    while (p > from && trivia(p - 1))
+      --p;
+    if (p == from)
+      return false;
+    const Token &t = toks_[p - 1];
+    if (t.kind == TokKind::Number || t.kind == TokKind::Identifier ||
+        t.kind == TokKind::CharLit)
+      return true;
+    return isPunct(p - 1, ")") || isPunct(p - 1, "]");
+  }
+
   /// Evaluate a compile-time integer expression used as an index.  Handles
   /// literals, signs, local constant facts, `cond ? a : b` and literal-return
   /// helpers.  Unknown expressions simply return false (no diagnostic).
@@ -807,6 +830,8 @@ private:
     // is what makes chained pointer formation (`q = a + 3 + 4`) and derived
     // recursive indices (`p[i + 9]`) provable.  Doing it first keeps
     // `-1 + 9` correct (the unary rule alone would read it as `-(1 + 9)`).
+    // Split on the *last* binary sign: C's `+`/`-` are left-associative, so
+    // `10 - 7 + 2` is `(10 - 7) + 2` (5), not `10 - (7 + 2)` (1).
     // Only fully constant operands are consumed; anything else falls through
     // to the existing conservative handlers, so no valid C is rejected.
     {
@@ -817,8 +842,10 @@ private:
         else if (isPunct(k, ")")) --paren;
         else if (isPunct(k, "[")) ++bracket;
         else if (isPunct(k, "]")) --bracket;
-        else if (k > from && paren == 0 && bracket == 0 &&
-                 (isPunct(k, "+") || isPunct(k, "-"))) { op = k; break; }
+        else if (paren == 0 && bracket == 0 &&
+                 (isPunct(k, "+") || isPunct(k, "-")) &&
+                 isBinarySign(from, k))
+          op = k;
       }
       if (op != kNPos) {
         long a = 0, b = 0;
@@ -6865,8 +6892,16 @@ private:
         bool fall = false;
         FlowState merged;
         size_t after = afterThen;
-        size_t es = afterThen < end ? nextSig(afterThen) : kNPos;
-        if (es != kNPos && es < end && isIdent(es, "else")) {
+        // For a braceless `then`, afterThen is already nextSig(stop) and so
+        // already points at the `else` token.  Calling nextSig() again here
+        // would step past `else` and walk its body with the joined (Unknown)
+        // null fact instead of the false-branch fact, hiding definite NULL
+        // dereferences in the else arm.  Only skip leading trivia for the
+        // braced case, where afterThen is close + 1.
+        size_t es = afterThen;
+        while (es < end && trivia(es))
+          ++es;
+        if (es < end && isIdent(es, "else")) {
           size_t elsePos = nextSig(es);
           FlowBlockResult elseR;
           if (elsePos < end && isPunct(elsePos, "{")) {
