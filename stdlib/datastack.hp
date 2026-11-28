@@ -6,9 +6,11 @@
  * scratch allocator skip individual frees.  `realloc` detects a top-of-stack
  * block and grows in place with zero copying.
  *
- * Backing storage is a configurable large buffer reserved from the checked
- * heap (one allocation per thread, grown on demand).  A future port can swap
- * this for mmap/VirtualAlloc reservations without changing the API.
+ * Backing storage is a virtual-memory reservation (mmap/VirtualAlloc) with
+ * commit-on-demand.  NEW C+ ONLY API change: the former checked-heap buffer
+ * and its implicit fallback are gone.  If the platform cannot reserve VM,
+ * initialisation fails closed with a recoverable STDLIB_FAIL; no
+ * cplus_alloc/malloc path exists in this header.
  */
 #ifndef CPLUS_STD_DATASTACK_HP
 #define CPLUS_STD_DATASTACK_HP
@@ -28,9 +30,9 @@
 #include "stdlib/view_lifetime.hp"
 
 /* the inspiration language-inspired: a data stack is a large reserved address region with a
- * single bump pointer.  `backing` selects virtual memory (mmap/VirtualAlloc,
- * committed on demand) or a plain checked-heap buffer (fallback / Windows
- * without VirtualAlloc).  Memory is freed at scope exit with one store. */
+ * single bump pointer.  Every C+ descriptor here is VM-backed (mmap/VirtualAlloc,
+ * committed on demand); there is no checked-heap buffer and no fallback.
+ * Memory is reclaimed at scope exit with one store. */
 #ifndef STDLIB_DATASTACK_RESERVE
 #define STDLIB_DATASTACK_RESERVE ((size_t)256u * 1024u * 1024u)
 #endif
@@ -93,10 +95,10 @@ static inline void stdlib_datastack_retire_rewound(const unsigned char *lo,
 typedef struct stdlib_datastack {
     unsigned char *base;
     unsigned char *top;
-    size_t capacity;   /* reserved bytes (VM) or allocated bytes (heap) */
-    size_t committed;  /* VM: bytes currently READWRITE; heap: == capacity */
+    size_t capacity;   /* reserved bytes (VM) */
+    size_t committed;  /* bytes currently READWRITE */
     uint64_t generation;
-    int backing;       /* 0 = heap buffer, 1 = virtual memory */
+    int backing;       /* 1 = VM reservation; 0 only for external/legacy storage */
     size_t page;       /* VM page size / commit granularity */
 } stdlib_datastack;
 
@@ -201,32 +203,25 @@ static inline int stdlib_datastack_commit(stdlib_datastack *ds, size_t need,
     return STDLIB_OK;
 }
 
-/* Heap-buffer fallback (also used when VM reservation is unavailable). */
+/* Initialise a scratch stack from a VM reservation only.
+ *
+ * NEW C+ ONLY API change: this entry point used to obtain a checked-heap
+ * buffer and was the implicit fallback when VM reservation failed.  It now
+ * delegates to stdlib_datastack_init_vm(); a refused reservation is reported
+ * as a recoverable STDLIB_FAIL and no allocator is called.  The documented
+ * logical ceiling is kept so an oversized request is refused deterministically
+ * instead of depending on the host VM overcommit policy. */
 static inline int stdlib_datastack_init(stdlib_datastack *ds, size_t capacity,
                                         error *err) {
     error_reset(err);
-    if (ds == 0 || capacity == 0 || capacity > (size_t)-1 / 2u)
+    if (capacity == 0)
         return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                               CPLUS_EXIT_UNSUPPORTED, "datastack: invalid config"), STDLIB_FAIL;
-    /* cplus_alloc calls cplus_print_fatal (process exit) when malloc refuses
-     * a request.  Refuse anything above the checked allocator's documented
-     * practical ceiling first so a huge-but-non-overflowing request stays a
-     * recoverable STDLIB_FAIL with a category/code instead of an abort. */
     if (capacity > STDLIB_ALLOC_LIMIT)
         return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
                               CPLUS_EXIT_BOUNDS,
                               "datastack: capacity exceeds STDLIB_ALLOC_LIMIT"), STDLIB_FAIL;
-    ds->base = (unsigned char *)cplus_alloc(capacity);
-    if (ds->base == (unsigned char *)0)
-        return error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
-                              CPLUS_EXIT_RESOURCE, "datastack: reserve refused"), STDLIB_FAIL;
-    ds->top = ds->base;
-    ds->capacity = capacity;
-    ds->committed = capacity;
-    ds->generation = stdlib_datastack_next_gen();
-    ds->backing = 0;
-    ds->page = stdlib_datastack_page_size();
-    return STDLIB_OK;
+    return stdlib_datastack_init_vm(ds, capacity, err);
 }
 
 static inline void stdlib_datastack_destroy(stdlib_datastack *ds, error *err) {
@@ -238,9 +233,9 @@ static inline void stdlib_datastack_destroy(stdlib_datastack *ds, error *err) {
 #else
         (void)munmap(ds->base, ds->capacity);
 #endif
-    } else {
-        cplus_release(ds->base);
     }
+    /* A non-VM descriptor is never produced by this header.  It is left
+     * untouched: no cplus_release/malloc/free call exists here. */
     ds->base = 0; ds->top = 0; ds->capacity = 0; ds->committed = 0;
     ds->generation = stdlib_datastack_next_gen();
 }
@@ -255,10 +250,10 @@ static inline int stdlib_datastack_ensure(stdlib_datastack *ds, size_t need,
 /* Return the calling thread's scratch stack, lazily initialised. */
 static inline stdlib_datastack *stdlib_thread_datastack(error *err) {
     if (stdlib_tls_datastack.base == (unsigned char *)0) {
-        /* Prefer a VM reservation; fall back to a checked-heap buffer. */
+        /* VM only: a refused reservation is a recoverable STDLIB_FAIL with a
+         * category/code set by stdlib_datastack_init_vm.  No heap fallback. */
         if (stdlib_datastack_init_vm(&stdlib_tls_datastack,
-                                    STDLIB_DATASTACK_RESERVE, err) != STDLIB_OK &&
-            stdlib_datastack_init(&stdlib_tls_datastack, 1u << 20u, err) != STDLIB_OK)
+                                    STDLIB_DATASTACK_RESERVE, err) != STDLIB_OK)
             return (stdlib_datastack *)0;
     }
     return &stdlib_tls_datastack;
