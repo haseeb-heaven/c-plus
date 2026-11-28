@@ -300,6 +300,19 @@ if matches "issue241"; then
   fi
 fi
 
+# --- obvious-null static diagnostics (modern C+ sources) -------------------
+
+if matches "nonnull"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/nonnull/run.sh" \
+      >"$OUT/nonnull.suite.log" 2>&1; then
+    pass "nonnull_static"
+  else
+    cat "$OUT/nonnull.suite.log" >&2
+    fail "nonnull_static" "see tests/out/nonnull.suite.log"
+  fi
+fi
+
 # --- linker inputs must not be lowered as C+ source ------------------------
 
 if matches "link_input_filter"; then
