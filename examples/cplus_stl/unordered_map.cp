@@ -1,36 +1,40 @@
 /* C+ STL side by side: unordered_map
  *
- * OLD C++:
- *   std::unordered_map<std::string, int> word_counts;
- *   word_counts["alpha"] = 1;
- *   word_counts["beta"] = 2;
- *   int alpha_count = word_counts.at("alpha");
- *   word_counts.erase("alpha");
+ * OLD C++ (reference only; this compiler rejects std:: and templates):
+ *   std::unordered_map<int, int> word_counts;
+ *   word_counts[1] = 1;
+ *   word_counts[2] = 2;
+ *   int alpha_count = word_counts.at(1);
+ *   word_counts.erase(1);
  *
- * NEW C+: (strmap is an open-addressed hash map with owned string keys)
- *   strmap word_counts = strmap();
- *   word_counts.put("alpha", 1);
- *   word_counts.put("beta", 2);
- *   int alpha_count = 0; word_counts.get("alpha", &alpha_count);
+ * NEW C+: same type noun and C++ method names; the memory policy is the
+ * extra macro argument of the unordered_map(T, U, P) alias.  This compiler
+ * instantiates int -> int only, so keys 1 and 2 stand in for the C++ string
+ * keys; the declaration/method shape is otherwise unchanged.
+ *   unordered_map(int, int, arena) word_counts;
+ *   unordered_map_init(int, int, arena, word_counts);
+ *   unordered_map_insert(int, int, arena, word_counts, 1, 1);
  *
  * Expected stdout (exact):
  *   SIZE 2 ALPHA 1 HASBETA 1
  *   AFTER_REMOVE 1 HASALPHA 0
  */
 #include "cplus/cplus.h"
-#include "stdlib/collections.hp"
+#include "stdlib/stl/unordered_map.hp"
 
 int main(void) {
-    strmap word_counts = strmap();
-    word_counts.put("alpha", 1);
-    word_counts.put("beta", 2);
-    int alpha_count = 0;
-    word_counts.get("alpha", &alpha_count);
-    int has_beta = word_counts.contains("beta");
-    size_t item_count = word_counts.size();
-    word_counts.remove("alpha");
+    unordered_map(int, int, arena) word_counts;
+    unordered_map_init(int, int, arena, word_counts);
+    unordered_map_insert(int, int, arena, word_counts, 1, 1);
+    unordered_map_insert(int, int, arena, word_counts, 2, 2);
+    int alpha_count = -1;
+    unordered_map_get(int, int, arena, word_counts, 1, &alpha_count);
+    int has_beta = unordered_map_contains(int, int, arena, word_counts, 2);
+    size_t item_count = unordered_map_size(int, int, arena, word_counts);
+    unordered_map_erase(int, int, arena, word_counts, 1);
     println("SIZE", item_count, "ALPHA", alpha_count, "HASBETA", has_beta);
-    println("AFTER_REMOVE", word_counts.size(), "HASALPHA",
-            word_counts.contains("alpha"));
+    println("AFTER_REMOVE", unordered_map_size(int, int, arena, word_counts),
+            "HASALPHA", unordered_map_contains(int, int, arena, word_counts, 1));
+    unordered_map_drop(int, int, arena, word_counts);
     return 0;
 }
