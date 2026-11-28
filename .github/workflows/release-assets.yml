@@ -36,7 +36,21 @@ jobs:
       - name: Install tools (Windows)
         if: matrix.os == 'windows'
         shell: pwsh
-        run: choco install llvm cmake ninja -y
+        run: |
+          # Runner images can mark LLVM as "already installed" while the
+          # binaries are missing on disk (windows-2022), so force reinstall.
+          choco install llvm --force -y
+          choco install cmake ninja -y
+          # choco's PATH edits are not visible to later steps. Export the
+          # LLVM bin dir ("/c/Program Files/LLVM/bin" in the bash steps).
+          $llvmBin = 'C:\Program Files\LLVM\bin'
+          if (Test-Path $llvmBin) {
+            Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+          }
+          $llvmBinX86 = 'C:\Program Files (x86)\LLVM\bin'
+          if (Test-Path $llvmBinX86) {
+            Add-Content -Path $env:GITHUB_PATH -Value $llvmBinX86
+          }
       - name: Build
         shell: bash
         run: |
@@ -52,9 +66,30 @@ jobs:
               -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
               -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
           else
-            LLVM_CONFIG="/c/Program Files/LLVM/bin/llvm-config.exe"
-            [ -x "$LLVM_CONFIG" ] || LLVM_CONFIG="/c/Program Files (x86)/LLVM/bin/llvm-config.exe"
-            LLVM_DIR="$("$LLVM_CONFIG" --cmakedir)"
+            LLVM_CONFIG="$(command -v llvm-config || true)"
+            for candidate in \
+              "/c/Program Files/LLVM/bin/llvm-config.exe" \
+              "/c/Program Files (x86)/LLVM/bin/llvm-config.exe"; do
+              if [ -z "$LLVM_CONFIG" ] && [ -x "$candidate" ]; then
+                LLVM_CONFIG="$candidate"
+              fi
+            done
+            if [ -n "$LLVM_CONFIG" ]; then
+              LLVM_DIR="$("$LLVM_CONFIG" --cmakedir)"
+            else
+              LLVM_DIR=""
+              for candidate in \
+                "/c/Program Files/LLVM/lib/cmake/llvm" \
+                "/c/Program Files (x86)/LLVM/lib/cmake/llvm"; do
+                if [ -z "$LLVM_DIR" ] && [ -d "$candidate" ]; then
+                  LLVM_DIR="$candidate"
+                fi
+              done
+            fi
+            if [ -z "$LLVM_DIR" ]; then
+              echo "error: cannot locate LLVM on Windows" >&2
+              exit 1
+            fi
             CLANG_DIR="$(dirname "$LLVM_DIR")/clang"
             cmake -S . -B build -G Ninja \
               -DCMAKE_C_COMPILER=clang-cl \
