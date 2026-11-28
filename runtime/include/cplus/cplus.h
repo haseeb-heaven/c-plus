@@ -17,6 +17,17 @@
 #include <string.h>
 
 /* -------------------------------------------------------------------------
+ * Advisory nullability annotation consumed by the C+ [CPLUS-NONNULL] pass.
+ * Both spellings expand to nothing: no type, no layout, no ABI change.
+ * ------------------------------------------------------------------------- */
+#ifndef CPLUS_NULLABLE
+#define CPLUS_NULLABLE
+#endif
+#ifndef cplus_nullable
+#define cplus_nullable
+#endif
+
+/* -------------------------------------------------------------------------
  * Optional logging/telemetry (disabled unless c+ is invoked with --log).
  * Uses the MIT-licensed clog library vendored as cplus/clog.h.
  * ------------------------------------------------------------------------- */
