@@ -762,44 +762,15 @@ private:
     atStmtStart_ = false;
   }
 
-  /// Issue #48: a resource-type parameter passed by value is a second owner
-  /// of the same handle.  The callee's parameter has no independent copy of
-  /// the resource, so emitting a destructor there would double-free the
-  /// caller's still-live handle; silently ignoring it leaks the handle.  The
-  /// only sound lowering is to prohibit the by-value signature and require a
-  /// pointer (borrow) or an explicit ownership transfer at the call site.
-  /// Only top-level parameters are inspected: a resource type nested inside a
-  /// function-pointer parameter belongs to a function defined elsewhere.
-  void checkResourceParameters(size_t open, size_t close) {
-    if (mode_ == Mode::LegacyC)
-      return;
-    int depth = 0;
-    for (size_t k = open + 1; k < close; ++k) {
-      if (isPunct(k, "(") || isPunct(k, "[") || isPunct(k, "{")) {
-        ++depth;
-        continue;
-      }
-      if (isPunct(k, ")") || isPunct(k, "]") || isPunct(k, "}")) {
-        --depth;
-        continue;
-      }
-      if (depth != 0 || toks_[k].kind != TokKind::Identifier ||
-          !resourceTypes_.count(toks_[k].text))
-        continue;
-      size_t nm = nextSig(k);
-      if (nm >= close || toks_[nm].kind != TokKind::Identifier)
-        continue;
-      bool byValue = true;
-      for (size_t q = k + 1; q < nm; ++q)
-        if (isPunct(q, "*") || isPunct(q, "&"))
-          byValue = false;
-      if (!byValue)
-        continue;
-      errorAt("resource type '" + toks_[k].text + "' parameter '" +
-                  toks_[nm].text + "' cannot be passed by value",
-              toks_[nm], "pass a pointer, or transfer ownership explicitly");
-    }
-  }
+  /// C+ class types, including resource classes such as string, are borrowed
+  /// references when written without '*' or '&'.  The syntax rewriter lowers
+  /// those signatures to a pointer parameter and adds '&' at each call site,
+  /// so no owner is duplicated and no destructor is emitted for the parameter.
+  /// There is no by-value resource parameter left to reject here; the former
+  /// issue #48 diagnostic was a consequence of the old by-value lowering.
+  /// The hook is kept (and deliberately empty) so ownership scanning still has
+  /// a single, documented place where parameter borrowing is handled.
+  void checkResourceParameters(size_t, size_t) {}
 
   void openScope(size_t i, const Token &t) {
     bool isFunction = false;
