@@ -398,6 +398,18 @@ and an intact C ABI. Use it for evaluation and feedback, not production.
 - [Hardened library · Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) · [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17)
 - [Verification and release gate · Issue #23](https://github.com/haseeb-heaven/c-plus/issues/23)
 
+## Compatibility and memory model
+
+C source and the C ABI are unchanged (`sizeof`/`alignof` of C structs, unions
+and raw pointers stay fixed); existing C++ source and ABI are unchanged too.
+The C++ ABI **may** change only for new C+ modern STL-style libraries
+(`vector<int>`-looking APIs with `push`/`push_forward`) that use no dynamic heap
+and rely on compiler-managed Goose-style datastacks: no
+`malloc`/`calloc`/`realloc`/`free`/`new`/`delete`, and no hidden heap fallback.
+Existing C/C++ mode keeps its meaning; the modern layer is opt-in. Full policy,
+mode semantics, exclusions and gate evidence:
+[docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md](docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md).
+
 ## 🧪 Verify
 
 ```sh
