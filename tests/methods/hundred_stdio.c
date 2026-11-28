@@ -9,8 +9,8 @@
  *   plain   : -DPLAIN_LIBC, cplus_libc_safe.h + libcplus_hardened.a
  *             (ordinary C names are remapped to the same C+ wrappers; this
  *              layer has no _s adapters, so the equivalent checked libc entry
- *              points cplus_fopen/cplus_fclose plus a local bmax-clamping
- *              adapter are used for the "checked API" scenarios)
+ *              points cplus_fopen/cplus_fclose plus a local hard-bmax
+ *              refusal adapter are used for the "checked API" scenarios)
  *
  * Every scenario prints exactly:
  *   hundred_stdio: case <n> <method> <scenario> <ok|FINDING:...>
@@ -63,18 +63,19 @@
 /* ------------------------------------------------------------------------- */
 #ifdef PLAIN_LIBC
 /* The hardened libc's cplus_fread/cplus_fwrite do not carry an Annex K bmax,
- * so provide a local bmax-clamping adapter with the same guard semantics as
- * the SafeCRT cplus_fread_s/cplus_fwrite_s (stdlib/safe/src/safe_io.c). */
+ * so provide a local hard-bmax adapter with the same guard semantics as the
+ * SafeCRT cplus_fread_s/cplus_fwrite_s (stdlib/safe/src/safe_io.c): an
+ * oversized request is refused with EINVAL, never silently clamped. */
 static size_t chk_fread(void *buf, size_t bmax, size_t size, size_t count, FILE *f)
 {
     if (!buf || !f || size == 0 || count == 0) return 0;
-    if (count > bmax / size) count = bmax / size;
+    if (count > bmax / size) { errno = EINVAL; return 0; }
     return cplus_fread(buf, size, count, f);
 }
 static size_t chk_fwrite(const void *buf, size_t bmax, size_t size, size_t count, FILE *f)
 {
     if (!buf || !f || size == 0 || count == 0) return 0;
-    if (count > bmax / size) count = bmax / size;
+    if (count > bmax / size) { errno = EINVAL; return 0; }
     return cplus_fwrite(buf, size, count, f);
 }
 #define CHK_FOPEN(n, m) cplus_fopen((n), (m))
@@ -1201,15 +1202,16 @@ int main(void)
         if (f) CHK_FCLOSE(f);
     }
     {
-        CASE(95, "fread_s", "bmax_clamps_count");
+        CASE(95, "fread_s", "bmax_refuses_count");
         const char *p = mpath("c95");
         char b[16] = {0};
         FILE *f;
         size_t n;
         wfile(p, "ABCDEFGHIJ", 10);
         f = CHK_FOPEN(p, "rb");
+        errno = 0;
         n = f ? chk_fread(b, 4, 1, 10, f) : 0;
-        CK(f != NULL && n == 4 && memcmp(b, "ABCD", 4) == 0);
+        CK(f != NULL && n == 0 && errno == EINVAL && b[0] == '\0');
         if (f) CHK_FCLOSE(f);
     }
     {
@@ -1221,12 +1223,14 @@ int main(void)
         CK(n == 4 && req(p, "WXYZ", 4));
     }
     {
-        CASE(97, "fwrite_s", "bmax_clamps_count");
+        CASE(97, "fwrite_s", "bmax_refuses_count");
         const char *p = mpath("c97");
         FILE *f = CHK_FOPEN(p, "wb");
-        size_t n = f ? chk_fwrite("WXYZ", 2, 1, 4, f) : 0;
+        size_t n;
+        errno = 0;
+        n = f ? chk_fwrite("WXYZ", 2, 1, 4, f) : 0;
         if (f) CHK_FCLOSE(f);
-        CK(n == 2 && req(p, "WX", 2));
+        CK(n == 0 && errno == EINVAL && req(p, "", 0));
     }
 
     /* ---- logging parity + temp-file cleanup (98-100) ------------------- */
