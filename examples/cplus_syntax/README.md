@@ -201,3 +201,32 @@ Run all three gates with:
 
 The final line is "CPLUS_SYNTAX_OPTIONAL <cases> <pass> <fail>". Set CPLUS_BIN
 or CPLUS_BUILD_ROOT to override the compiler.
+
+## Whitespace split and `vector_string` (064)
+
+C++ template syntax `vector<string>` is NOT_SUPPORTED: this compiler has no
+templates, namespaces or references. The C+ spelling is the concrete class
+`vector_string` from `stdlib/vector_string.hp`, a fixed-capacity inline array
+of `string` values with no `malloc`/`realloc`/`free`. It provides
+`push_back`, `size()`/`len()`, `at(index)`, `first()`, `last()`,
+`is_empty()`, `clear()` and `drop()`. `at(index)` returns a read-only
+`string` value that borrows the vector's inline bytes; bind it to a local
+before calling `c_str()`, because a method call on a returned class value is
+not lowered by the rewriter.
+
+| File | Feature | Verification | Golden output |
+| --- | --- | --- | --- |
+| C+_064_SplitWhitespace.cp | `text.split_whitespace()` returns `vector_string`; `len()`/`at(index)` | build + run | COUNT 4 EMPTY 0 CAPACITY 16 / FIRST This LEN 4 / ... / TOTAL 12 |
+
+Build and run the snippet from the repository root:
+
+    c+ examples/cplus_syntax/C+_064_SplitWhitespace.cp --default \
+        --sanitize=none -I. -o /tmp/syn
+    /tmp/syn
+
+Run the gate with:
+
+    sh tests/cplus_syntax/run_split_words.sh
+
+The final line is "CPLUS_SYNTAX_SPLIT_WORDS <cases> <pass> <fail>". Set
+CPLUS_BIN or CPLUS_BUILD_ROOT to override the compiler.

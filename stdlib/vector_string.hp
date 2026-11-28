@@ -1,0 +1,181 @@
+/* C+ standard library: fixed-capacity, heap-free vector of string values.
+ *
+ * 'vector_string' is the C+-achievable stand-in for C++ 'vector<string>':
+ * exact template syntax is NOT_SUPPORTED by this compiler (no templates, no
+ * namespaces, no references).  It stores a fixed-capacity inline array of
+ * 'string' values plus a byte arena; no malloc/realloc/free is performed by
+ * this type.  Each stored string borrows a bounded slice of the inline byte
+ * arena, so the bytes come from the vector object itself, not from the
+ * source text.  A 'string' returned by at()/first()/last() therefore stays
+ * readable while the vector lives; it is read-only and must not be appended
+ * to.  A no-op release allocator makes the automatic RAII drop of such a
+ * returned value a safe no-op (no view is registered for an inline address).
+ *
+ * The zero-argument string split is implemented here as the free function
+ * 'string_split_whitespace'.  The C+ rewriter lowers 'text.split_whitespace()'
+ * to 'string_split_whitespace(&text)' even when the method is not declared
+ * in class string, which avoids a circular .hp include (string -> vector of
+ * string -> string).  Callers write the method spelling either way.
+ */
+#ifndef CPLUS_STD_VECTOR_STRING_HP
+#define CPLUS_STD_VECTOR_STRING_HP
+
+#include <stddef.h>
+#include <string.h>
+#include "cplus/cplus.h"
+#include "stdlib/string.hp"
+
+#define CPLUS_VECTOR_STRING_CAPACITY 16u
+#define CPLUS_VECTOR_STRING_WORD_BYTES 64u
+
+/* Allocator bound to every stored/read-only string: allocation is refused,
+ * release is a no-op, so RAII drop cannot free inline vector memory. */
+static inline void *stdlib_vector_string_no_alloc(void *ctx, size_t size,
+                                                  size_t align) {
+    (void)ctx; (void)size; (void)align;
+    return (void *)0;
+}
+static inline void *stdlib_vector_string_no_realloc(void *ctx, void *ptr,
+                                                    size_t old_size,
+                                                    size_t new_size,
+                                                    size_t align) {
+    (void)ctx; (void)ptr; (void)old_size; (void)new_size; (void)align;
+    return (void *)0;
+}
+static inline void stdlib_vector_string_no_release(void *ctx, void *ptr,
+                                                   size_t size) {
+    (void)ctx; (void)ptr; (void)size;
+}
+static inline void stdlib_vector_string_no_reset(void *ctx) { (void)ctx; }
+
+static stdlib_allocator stdlib_vector_string_borrow_allocator_value = {
+    (void *)0,
+    stdlib_vector_string_no_alloc,
+    stdlib_vector_string_no_realloc,
+    stdlib_vector_string_no_release,
+    stdlib_vector_string_no_reset
+};
+
+/* Zeroed out-of-range result: no allocation and no registered view, so the
+ * automatic RAII drop is a no-op. */
+static inline string vector_string_empty_value(void) {
+    string empty;
+    empty.chars = (char *)0;
+    empty.count = 0u;
+    empty.space = 0u;
+    empty.alloc = (const stdlib_allocator *)0;
+    empty.view_token = 0;
+    return empty;
+}
+
+#include "stdlib/vector_string_storage.h"
+
+class vector_string {
+    struct vector_string_slots slots;
+    size_t used;
+
+    vector_string(void) {
+        this->used = 0u;
+    }
+
+    /* Copy up to WORD_BYTES-1 bytes into inline storage and publish a
+     * read-only string value pointing at them.  0 on success, -1 on a NULL
+     * argument or when the fixed capacity is exhausted. */
+    int push_back_range(const char *text, size_t count) {
+        size_t n;
+        size_t slot;
+        if (text == (const char *)0 ||
+            this->used >= CPLUS_VECTOR_STRING_CAPACITY)
+            return -1;
+        n = count;
+        if (n >= CPLUS_VECTOR_STRING_WORD_BYTES)
+            n = CPLUS_VECTOR_STRING_WORD_BYTES - 1u;
+        slot = this->used;
+        if (n > 0u)
+            __builtin_memcpy(this->slots.bytes[slot], text, n);
+        this->slots.bytes[slot][n] = '\0';
+        this->slots.items[slot].chars = this->slots.bytes[slot];
+        this->slots.items[slot].count = n;
+        this->slots.items[slot].space = n + 1u;
+        this->slots.items[slot].alloc =
+            &stdlib_vector_string_borrow_allocator_value;
+        this->slots.items[slot].view_token = 0;
+        this->used = slot + 1u;
+        return 0;
+    }
+
+    int push_back(const char *text) {
+        if (text == (const char *)0)
+            return -1;
+        return this->push_back_range(text, strlen(text));
+    }
+
+    size_t size(void) { return this->used; }
+    size_t len(void) { return this->used; }
+    size_t capacity(void) { return CPLUS_VECTOR_STRING_CAPACITY; }
+    int is_empty(void) { return this->used == 0u ? 1 : 0; }
+    int is_full(void) {
+        return this->used >= CPLUS_VECTOR_STRING_CAPACITY ? 1 : 0;
+    }
+
+    /* Read-only string value.  Out-of-range reads return an empty string.
+     * The returned value borrows this vector's inline byte arena. */
+    string at(size_t index) {
+        if (index >= this->used)
+            return vector_string_empty_value();
+        return this->slots.items[index];
+    }
+
+    string first(void) { return this->at(0u); }
+
+    string last(void) {
+        if (this->used == 0u)
+            return vector_string_empty_value();
+        return this->at(this->used - 1u);
+    }
+
+    /* Forget all elements.  No string::drop() is called: every stored
+     * string borrows inline bytes, so there is nothing to release. */
+    void clear(void) {
+        size_t i;
+        for (i = 0u; i < this->used; ++i) {
+            this->slots.items[i].chars = (char *)0;
+            this->slots.items[i].count = 0u;
+            this->slots.items[i].space = 0u;
+            this->slots.items[i].alloc = (const stdlib_allocator *)0;
+            this->slots.items[i].view_token = 0;
+        }
+        this->used = 0u;
+    }
+
+    void drop(void) { this->clear(); }
+};
+
+/* Zero-argument whitespace split.  'text.split_whitespace()' is lowered by
+ * the rewriter to this function; no method is declared in class string so
+ * the include graph stays acyclic.  Words longer than the inline byte limit
+ * are clipped, matching the documented capacity of the vector. */
+static inline vector_string string_split_whitespace(string *self) {
+    vector_string result = vector_string();
+    size_t index = 0u;
+    if (self == (string *)0 || self->chars == (char *)0)
+        return result;
+    while (index < self->count) {
+        size_t word_start;
+        while (index < self->count &&
+               stdlib_string_is_space(self->chars[index]))
+            ++index;
+        if (index >= self->count)
+            break;
+        word_start = index;
+        while (index < self->count &&
+               !stdlib_string_is_space(self->chars[index]))
+            ++index;
+        if (result.push_back_range(self->chars + word_start,
+                                   index - word_start) != 0)
+            break;
+    }
+    return result;
+}
+
+#endif /* CPLUS_STD_VECTOR_STRING_HP */
