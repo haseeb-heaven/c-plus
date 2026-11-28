@@ -1,8 +1,8 @@
-/* C+ standard library: convenience I/O and safe interactive input.
+/* C+ standard library: safe interactive input.
  *
- * print()/scan() come from the runtime; this header adds the recoverable,
- * bounded readers.  Conversion is delegated to libc (strtol, strtoll, strtof,
- * strtod) - there is no hand-written number parser here.
+ * print()/println()/scan() come from the runtime; this header adds the
+ * recoverable, bounded readers.  Conversion is delegated to libc (strtol,
+ * strtoll, strtof, strtod) - there is no hand-written number parser here.
  *
  * Every reader returns STDLIB_OK, STDLIB_EOF or STDLIB_FAIL and fills the
  * error argument (cleared on success).
@@ -24,10 +24,6 @@
  * analyzer; keep finite checks local instead (no ABI/symbol change). */
 static inline int stdlib_io_finite(double x) {
     return x == x && x <= DBL_MAX && x >= -DBL_MAX;
-}
-
-static inline void println(void) {
-    print();
 }
 
 /* Read one whitespace-delimited token into buf (always NUL-terminated).
