@@ -81,7 +81,7 @@ fi
 # --- discover all NEW cplus/stl headers and cplus_stl examples -------------
 hdr_list="$WORK/headers.txt"
 : > "$hdr_list"
-for d in "$SRC_ROOT/cplus/stl" "$SRC_ROOT/stdlib/cplus/stl"; do
+for d in "$SRC_ROOT/cplus/stl" "$SRC_ROOT/stdlib/cplus/stl" "$SRC_ROOT/stdlib/cplus_stl"; do
   find "$d" -type f \( -name '*.hp' -o -name '*.h' \) 2>/dev/null >> "$hdr_list"
 done
 sort -u "$hdr_list" > "$WORK/headers.sorted"
