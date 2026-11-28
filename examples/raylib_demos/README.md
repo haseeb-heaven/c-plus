@@ -17,6 +17,7 @@ from a `.cp` source. These are real windowed / GPU-rendered applications.
 - `shapes2d.cp` - real 2D window: moving box, circles, mouse/keyboard input.
 - `text2d.cp` - real text rendering with the built-in raylib font.
 - `cube3d.cp` - real GPU 3D: `BeginMode3D`, `DrawCube`, orbital camera, grid.
+- `doom3d.cp` - playable FPS: WASD/arrow/mouse look, firing, enemies, HP HUD.
 
 ```sh
 sh examples/raylib_demos/run.sh
@@ -75,3 +76,27 @@ sh examples/raylib_demos/run.sh  # RAYLIB_DEMOS 12 12 0
 
 `cube3d.cp` uses the same command with the source name changed; it renders
 real GPU 3D via `BeginMode3D`/`DrawCube`.
+
+## doom3d.cp - play or prove
+
+`doom3d.cp` is a genuine first-person maze shooter. Its canonical runner lives
+in its own folder, `examples/doom3d/run.sh` (see `examples/doom3d/README.md`
+for the full controls and evidence description).
+
+PLAY - no environment variable: opens a real interactive window that stays
+open until Esc or window close (WASD move, arrows or hold-RMB look, LMB/F fire,
+HP/AMMO/KILLS HUD):
+
+```sh
+sh examples/doom3d/run.sh
+```
+
+PROOF - deterministic five-frame PNG and CRC-32 evidence for the gate:
+
+```sh
+DOOM3D_PROOF=1 sh examples/doom3d/run.sh
+# DOOM3D 10 10 0
+```
+
+`sh examples/raylib_demos/run_doom.sh` is kept as a compatibility forwarder to
+the same runner, so both paths behave identically.

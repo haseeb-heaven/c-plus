@@ -1,0 +1,3 @@
+CATEGORY inferred kind=memory code=107 what=out-of-memory
+CATEGORY explicit kind=io code=109 what=read-failed
+CATEGORY cleared ok=1 kind=ok

@@ -1,0 +1,2 @@
+STATUS bad rc=-1 failed=1 code=101 category=2 what=length-too-large
+STATUS good rc=0 failed=0 ok=1 length=3

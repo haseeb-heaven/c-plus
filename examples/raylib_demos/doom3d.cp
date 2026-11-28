@@ -300,7 +300,11 @@ static void initEnemies(Enemy *enemies) {
 }
 
 int main(void) {
-    const int proof = getenv("RAYLIB_PROOF") != (char *)0;
+    /* Interactive play is the default. Only an explicit proof variable
+     * switches to the deterministic five-frame gate capture. */
+    const char *proofVar = getenv("DOOM3D_PROOF");
+    if (proofVar == (char *)0) proofVar = getenv("RAYLIB_PROOF");
+    const int proof = proofVar != (char *)0;
     InitWindow(VIEW_W, VIEW_H, "C+ first-person maze shooter");
     SetTargetFPS(60);
 
@@ -310,7 +314,13 @@ int main(void) {
     Game game = Game();
 
     int frames = 0;
-    while (!WindowShouldClose()) {
+    if (!proof) {
+        print("DOOM3D_PLAY ready (WASD move, arrows/RMB look, F fire, Esc quit)");
+        fflush(stdout);
+    }
+    /* Esc quits explicitly; raylib also reports a real window close here.
+     * Proof mode never polls input, so its framebuffer stays deterministic. */
+    while (!WindowShouldClose() && (proof || !IsKeyPressed(KEY_ESCAPE))) {
         if (proof) {
             if (frames >= PROOF_FRAMES) break;
             game.proofStep(frames, enemies);

@@ -56,19 +56,31 @@ scope-owned scratch storage and RAII drop() methods.
 | voxel_gameplay.cp | movement, collision, ray casting, place/break |
 | voxel_main.cp | raylib window, proof mode, HUD, PNG + checksum |
 
+## Play
+
+Build and launch the real first-person game from the repository root (raylib
+6.2 must be vendored in examples/raylib/lib):
+
+    sh examples/craft_cplus/run.sh
+
+With no flags or environment variables this opens a window with pointer lock
+and keeps rendering until Esc or the window close button is pressed. Full
+controls are live: mouse / arrows look, WASD move, Space jump / fly up,
+LMB or Enter break, RMB place, 1-9 and E/R select, Tab walk/fly, Shift zoom
+and F perspective/orthographic.
+
 ## Deterministic proof
 
-RAYLIB_PROOF=1 runs four fixed frames with a fixed camera path, performs a
+For the reproducible test proof, pass `--proof` (the binary itself also still
+honours `RAYLIB_PROOF=1` directly):
+
+    sh examples/craft_cplus/run.sh --proof
+    # CRAFT_PNG <bytes> <sha256>
+    # CRAFT_CPLUS 10 10 0
+
+The proof runs four fixed frames with a fixed camera path, performs a
 deterministic break/place pair, writes a real framebuffer capture to
 out/craft.png and an FNV-1a checksum of the world and player state to
-out/craft.hash. It also prints a single CRAFT_PROOF line. Without the variable
-the same binary opens an interactive window.
-
-Build and verify from the repository root (raylib 6.2 must be vendored in
-examples/raylib/lib):
-
-    sh examples/raylib_demos/run_craft.sh
-    # CRAFT_CPLUS <n> <p> <f>
-
-The runner prints CRAFT_PNG <bytes> <sha256> with the real screenshot size and
-digest before the gate line.
+out/craft.hash. It also prints a single CRAFT_PROOF line. The runner prints
+CRAFT_PNG <bytes> <sha256> with the real screenshot size and digest, then the
+CRAFT_CPLUS <cases> <pass> <fail> gate line.

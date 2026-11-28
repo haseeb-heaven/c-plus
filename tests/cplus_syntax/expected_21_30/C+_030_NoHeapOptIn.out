@@ -1,0 +1,3 @@
+NOHEAP stack=1 sum=6
+NOHEAP arena=1 value=64
+NOHEAP pool=1 slot=5
