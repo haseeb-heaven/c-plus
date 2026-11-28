@@ -138,7 +138,11 @@ while :; do
       ch=$(printf '%s' "$body" | jq -r '.params.position.character // 0')
       word=$(jq -r --arg u "$uri" --argjson l "$line" --argjson c "$ch" '
         (.[$u].text // "" | split("\n") | .[$l] // "") as $s
-        | ($s[0:$c] | [scan("[A-Za-z_][A-Za-z0-9_]*")] | last // "")
+        # Only a prefix touching the cursor belongs to the word under it;
+        # otherwise a preceding token becomes glued to this one (e.g. intdrop).
+        | (if $c > 0 and ($s[$c-1:$c] | test("^[A-Za-z0-9_]$"))
+           then ($s[0:$c] | [scan("[A-Za-z_][A-Za-z0-9_]*")] | last // "")
+           else "" end)
           + ($s[$c:] | [scan("^[A-Za-z0-9_]*")] | first // "")
       ' "$STATE/docs.json")
       htext=$(jq -r -n --argjson h "$HOVER" --arg w "$word" '$h[$w] // ""')
