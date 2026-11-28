@@ -259,7 +259,7 @@ std::string joinTokens(const TokenStream &ts, size_t from, size_t to) {
       continue;
     if (!out.empty())
       out += " ";
-    out += ts[i].text;
+    out += tokenCText(ts[i]);
   }
   return out;
 }
@@ -1414,7 +1414,10 @@ private:
       out_ += ".";
       return;
     }
-    out_ += ts[i].text;
+    // The C++-style null-pointer keyword is a C+ surface spelling only:
+    // emit the C null pointer constant so lowered C needs no <stddef.h>.
+    // NULL from <stddef.h> is an ordinary identifier and passes through.
+    out_ += tokenCText(ts[i]);
   }
 
   size_t classAt(size_t i) const {
