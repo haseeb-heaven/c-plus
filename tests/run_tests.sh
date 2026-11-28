@@ -145,6 +145,21 @@ for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
   pass "$name"
 done
 
+# --- saved-alias realloc: real lsh.c pattern must not be a false positive --
+
+if matches "realloc_saved_alias"; then
+  exe="$OUT/realloc_saved_alias"
+  if "$CPLUS" build --no-werror "$ROOT/tests/cases/realloc_saved_alias.c" \
+      --default --sanitize=none -o "$exe" >"$OUT/realloc_saved_alias.log" 2>&1 \
+     && [ "$("$exe")" = "SAVED_ALIAS_OK" ] \
+     && ! grep -q "CPLUS-REALLOC" "$OUT/realloc_saved_alias.log"; then
+    pass "realloc_saved_alias"
+  else
+    tail -6 "$OUT/realloc_saved_alias.log" >&2
+    fail "realloc_saved_alias" "saved alias still diagnosed or program failed"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do
