@@ -1735,23 +1735,33 @@ static void cplus_print_append(int d, const char *text, size_t n) {
   cplus_print_buf[d][cplus_print_len[d]] = '\0';
 }
 
-void cplus_print_end(void) {
-  if (cplus_print_depth > 0) {
-    int d = cplus_print_depth - 1;
-    size_t n = cplus_print_len[d];
-    if (n > 0) {
-      /* One fwrite for the whole line (including '\n'): stdio serializes each
-       * call, so independent per-thread buffers cannot produce interleaved
-       * partial lines.  append() always reserved room for the terminator. */
+/* print() flushes WITHOUT a trailing newline; println() flushes WITH one.
+ * One fwrite per call keeps independent per-thread buffers from interleaving.
+ */
+static void cplus_print_flush(int with_newline) {
+  if (cplus_print_depth == 0)
+    return;
+  int d = cplus_print_depth - 1;
+  size_t n = cplus_print_len[d];
+  if (n > 0 || with_newline) {
+    if (with_newline) {
       cplus_print_buf[d][n] = '\n';
       fwrite(cplus_print_buf[d], 1, n + 1, stdout);
     } else {
-      fwrite("\n", 1, 1, stdout);
+      fwrite(cplus_print_buf[d], 1, n, stdout);
     }
-    cplus_print_len[d] = 0;
-    cplus_print_first[d] = 1;
-    --cplus_print_depth;
   }
+  cplus_print_len[d] = 0;
+  cplus_print_first[d] = 1;
+  --cplus_print_depth;
+}
+
+void cplus_print_end(void) {
+  cplus_print_flush(0);
+}
+
+void cplus_println_end(void) {
+  cplus_print_flush(1);
 }
 
 void cplus_print_value(cplus_print_kind kind, ...) {

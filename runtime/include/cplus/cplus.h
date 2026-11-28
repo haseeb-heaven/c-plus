@@ -456,7 +456,8 @@ typedef enum {
  * the enclosing try frame. */
 void cplus_print_value(cplus_print_kind kind, ...);
 void cplus_print_begin(void);
-void cplus_print_end(void);
+void cplus_print_end(void);   /* print(): no trailing newline */
+void cplus_println_end(void); /* println(): appends a trailing newline */
 void cplus_scan_value(void *dest, size_t size, cplus_scan_kind kind);
 void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                          const char *expr, const char *file, int line);
@@ -578,7 +579,7 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
 #define CPLUS_S15(a, ...) (cplus_scan_one(a), CPLUS_S14(__VA_ARGS__))
 #define CPLUS_S16(a, ...) (cplus_scan_one(a), CPLUS_S15(__VA_ARGS__))
 
-#define print(...)                                                            \
+#define CPLUS_PRINT_BODY(END, ...)                                            \
   do {                                                                        \
     cplus_print_begin();                                                     \
     __VA_OPT__(CPLUS_PICK16(__VA_ARGS__, CPLUS_P16, CPLUS_P15, CPLUS_P14,      \
@@ -586,8 +587,12 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                             CPLUS_P9, CPLUS_P8, CPLUS_P7, CPLUS_P6,           \
                             CPLUS_P5, CPLUS_P4, CPLUS_P3, CPLUS_P2,           \
                             CPLUS_P1)(__VA_ARGS__));                          \
-    cplus_print_end();                                                        \
+    END();                                                                    \
   } while (0)
+
+/* print() leaves the cursor on the current line; println() ends the line. */
+#define print(...)   CPLUS_PRINT_BODY(cplus_print_end, __VA_ARGS__)
+#define println(...) CPLUS_PRINT_BODY(cplus_println_end, __VA_ARGS__)
 
 #define scan(...)                                                             \
   do {                                                                        \
