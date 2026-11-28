@@ -1,0 +1,33 @@
+/* C+ STL extension: swiss_map (header-only, heap-free DataStack storage).
+ *
+ * int -> int instantiations cover all four memory policies.  C+ has no
+ * operator overloading, so operator[] is provided as get/set.
+ */
+#ifndef CPLUS_STL_SWISS_MAP_HP
+#define CPLUS_STL_SWISS_MAP_HP
+#include "stdlib/stl/assoc_core.hp"
+#include "stdlib/stl/assoc_api.hp"
+
+STL_ASSOC_DEF(stl_swiss_map_int_int_stack, int, int, stack, STL_M_SWISS, 0u)
+STL_ASSOC_DEF(stl_swiss_map_int_int_data_stack, int, int, data_stack, STL_M_SWISS, 0u)
+STL_ASSOC_DEF(stl_swiss_map_int_int_arena, int, int, arena, STL_M_SWISS, 0u)
+STL_ASSOC_DEF(stl_swiss_map_int_int_scope, int, int, scope, STL_M_SWISS, 0u)
+
+#define swiss_map(T, U, P) assoc_type2(stl_swiss_map, T, U, P)
+#define swiss_map_init(T, U, P, s) assoc_init2(stl_swiss_map, T, U, P, s)
+#define swiss_map_drop(T, U, P, s) assoc_drop2(stl_swiss_map, T, U, P, s)
+#define swiss_map_insert(T, U, P, s, k, v) assoc_map_insert(stl_swiss_map, T, U, P, s, k, v)
+#define swiss_map_erase(T, U, P, s, k) assoc_map_erase(stl_swiss_map, T, U, P, s, k)
+#define swiss_map_find(T, U, P, s, k) assoc_map_find(stl_swiss_map, T, U, P, s, k)
+#define swiss_map_contains(T, U, P, s, k) assoc_map_contains(stl_swiss_map, T, U, P, s, k)
+#define swiss_map_get(T, U, P, s, k, out) assoc_map_get(stl_swiss_map, T, U, P, s, k, out)
+#define swiss_map_set(T, U, P, s, k, v) assoc_map_set(stl_swiss_map, T, U, P, s, k, v)
+#define swiss_map_size(T, U, P, s) assoc_size2(stl_swiss_map, T, U, P, s)
+#define swiss_map_len(T, U, P, s) swiss_map_size(T, U, P, s)
+#define swiss_map_empty(T, U, P, s) assoc_empty2(stl_swiss_map, T, U, P, s)
+#define swiss_map_is_empty(T, U, P, s) swiss_map_empty(T, U, P, s)
+#define swiss_map_clear(T, U, P, s) assoc_clear2(stl_swiss_map, T, U, P, s)
+#define swiss_map_keys(T, U, P, s, out) assoc_keys2(stl_swiss_map, T, U, P, s, out)
+#define swiss_map_values(T, U, P, s, out) assoc_values2(stl_swiss_map, T, U, P, s, out)
+
+#endif /* CPLUS_STL_SWISS_MAP_HP */
