@@ -641,7 +641,7 @@ class Game {
         DrawText(line, 16, HUD_TOP + 16, 20, kHudInk);
         DrawText("E1M1  /  RAYCAST FPS", 16, HUD_TOP + 46, 16,
                  kHudBlue);
-        DrawText("WASD move  F fire  SPACE jump  H home", 16,
+        DrawText("WASD move  RMB look  F/LMB fire  SPACE jump", 16,
                  HUD_TOP + 66, 14, kHudDim);
 
         DrawLine(VIEW_W / 2 - 10, HUD_TOP / 2, VIEW_W / 2 - 4, HUD_TOP / 2,
@@ -730,10 +730,14 @@ class Game {
 
         if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) this->rotate(ROT_SPEED);
         if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) this->rotate(-ROT_SPEED);
+        if (IsMouseButtonDown(MOUSE_RIGHT_BUTTON)) {
+            Vector2 look = GetMouseDelta();
+            this->rotate(look.x * 0.01f);
+        }
         this->move(&this->px, &this->py, this->dx * speed,
                    this->dy * speed);
 
-        if (IsKeyPressed(KEY_SPACE)) this->jumpState = 1;
+        if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_LEFT_SHIFT)) this->jumpState = 1;
         if (this->jumpState) {
             if (this->jumpH > 0 && this->jumpState == 2) {
                 this->viewH -= 4.0f; this->jumpH -= 4;
