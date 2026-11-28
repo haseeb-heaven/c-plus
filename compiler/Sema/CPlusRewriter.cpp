@@ -3321,6 +3321,7 @@ static std::set<std::string> collectDeclTypeNames(
     // body so the trailing alias name is the one recorded.
     int par = 0, brk = 0, brc = 0;
     size_t last = kNPos;
+    size_t prev = kNPos;
     for (size_t k = si + 1; k < sig.size(); ++k) {
       const Token &u = toks[sig[k]];
       if (u.kind == TokKind::Punct) {
@@ -3335,6 +3336,18 @@ static std::set<std::string> collectDeclTypeNames(
                  brc == 0) {
         last = k;
       }
+      // A function-pointer (or pointer-to-array) alias sits inside the
+      // declarator parentheses, e.g. `typedef void (*handler_fn)(void);`, so
+      // it is not the depth-zero `last` above.  Record an identifier that
+      // follows a declarator `*` and closes the parenthesised declarator;
+      // parameter names and struct fields do not match this shape.
+      if (u.kind == TokKind::Identifier && brc == 0 && prev != kNPos &&
+          toks[sig[prev]].kind == TokKind::Punct &&
+          toks[sig[prev]].text == "*" && k + 1 < sig.size() &&
+          toks[sig[k + 1]].kind == TokKind::Punct &&
+          toks[sig[k + 1]].text == ")")
+        names.insert(u.text);
+      prev = k;
     }
     if (last != kNPos)
       names.insert(toks[sig[last]].text);
