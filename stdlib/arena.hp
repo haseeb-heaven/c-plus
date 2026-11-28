@@ -83,7 +83,7 @@ typedef struct stdlib_arena {
     size_t remaining;
     uint64_t generation;
     size_t default_block;
-    int owns_first;                    /* first header came from caller storage */
+    int owns_first;                    /* 1 = VM header; 0 = caller-embedded header */
     stdlib_arena_block *first_block;   /* reset target (may be caller-owned) */
     unsigned char *first_base;         /* reset target payload */
     size_t first_capacity;
@@ -108,8 +108,8 @@ static inline uint64_t stdlib_arena_next_generation(void) {
 }
 
 /* Carve one block (descriptor + payload) from the compiler-managed VM
- * reservation.  This is the only implicit backing source in this header;
- * it never calls cplus_alloc/malloc. */
+ * reservation.  Used for initial blocks and by callers that explicitly open
+ * the next chained block; it never calls cplus_alloc/malloc. */
 static inline int stdlib_arena_vm_block(stdlib_arena *a, size_t capacity,
                                         error *err) {
     stdlib_arena_block *b;
