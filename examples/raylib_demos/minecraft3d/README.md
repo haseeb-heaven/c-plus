@@ -36,11 +36,11 @@ and the block colours (cold blue at night, full brightness at noon).
 | R | Regenerate the deterministic terrain |
 | Esc | Close the window |
 
-Run interactively (from the demo directory):
+Run from the repository root (the runner builds first):
 
 ```sh
-sh run_minecraft.sh          # builds, runs proof twice, prints the 12-case gate
-./out/minecraft3d            # real interactive GUI window
+sh examples/raylib_demos/run_minecraft.sh        # PLAY: real interactive GUI window
+sh examples/raylib_demos/run_minecraft.sh proof  # PROOF gate: MINECRAFT3D 12 12 0
 ```
 
 ## Deterministic proof mode
@@ -68,7 +68,7 @@ were rendered. Two consecutive proof runs produce byte-identical PNGs.
 ## Gate (real PNG, real checksum)
 
 ```sh
-sh examples/raylib_demos/run_minecraft.sh
+sh examples/raylib_demos/run_minecraft.sh proof
 # MINECRAFT3D 12 12 0
 ```
 

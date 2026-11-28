@@ -21,13 +21,13 @@ static int raise_quota_error(void) {
 }
 
 int main(void) {
-    print("custom before");
+    println("custom before");
     try {
         raise_quota_error();
-        print("custom unreachable");
+        println("custom unreachable");
     } catch (Exception caught) {
-        print("custom caught", caught.code, quota_exceeded.message);
+        println("custom caught", caught.code, quota_exceeded.message);
     }
-    print("custom done");
+    println("custom done");
     return 0;
 }

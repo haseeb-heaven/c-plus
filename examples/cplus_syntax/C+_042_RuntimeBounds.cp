@@ -19,7 +19,7 @@ int main(void) {
     size_t checked_index = cplus_check_index(runtime_index, sample_values.len,
                                              __FILE__, __LINE__,
                                              "sample_values");
-    print("BOUNDS index", checked_index, "value",
+    println("BOUNDS index", checked_index, "value",
           sample_values[checked_index]);
     return 0;
 }

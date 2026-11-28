@@ -25,7 +25,7 @@ int main(void) {
             scratch_stack, sizeof(int), 4u, &status);
         *outer_slot = 11;
         used_now = (size_t)(scratch_stack->top - scratch_stack->base);
-        print("outer used", used_now - base_used);
+        println("outer used", used_now - base_used);
 
         {
             stdlib_scratch_scope inner_scope = stdlib_scratch_scope(scratch_stack);
@@ -33,14 +33,14 @@ int main(void) {
                 scratch_stack, sizeof(int), 4u, &status);
             *inner_slot = 22;
             used_now = (size_t)(scratch_stack->top - scratch_stack->base);
-            print("inner used", used_now - base_used);
+            println("inner used", used_now - base_used);
         }
 
         used_now = (size_t)(scratch_stack->top - scratch_stack->base);
-        print("after inner", used_now - base_used);
+        println("after inner", used_now - base_used);
     }
 
     used_now = (size_t)(scratch_stack->top - scratch_stack->base);
-    print("after outer", used_now - base_used);
+    println("after outer", used_now - base_used);
     return 0;
 }

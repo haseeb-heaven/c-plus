@@ -23,14 +23,28 @@ managed arrays and datastack scratch; no upstream C source is compiled.
   melee, shotgun, wall and actor collision, pickups and key-door secrets.
 - E1M1 campaign tile map, HUD (health / ammo / kills) and a minimap.
 
-## Building and verifying
+## Play or prove
 
-From the repository root, with a C+ compiler and the vendored raylib:
+The canonical runner is `examples/raylib_demos/run_doom_pico.sh`. It builds
+with the C+ compiler only and links the vendored raylib.
+
+PLAY - the real E1M1 raycasting FPS (no arguments):
 
     sh examples/raylib_demos/run_doom_pico.sh
 
-The runner prints `DOOM_PICO_CPLUS <cases> <pass> <fail>`.
-Set `RAYLIB_PROOF=1` (and optionally `DOOM_PICO_PNG=path`) to run the
-deterministic proof: a fixed input script, a real PNG screenshot and a
-CRC-32 of its bytes printed as `DOOM_PICO_PROOF ...`. Two runs must be
-byte-identical.
+This opens a real windowed game and stays open until Esc or the window is
+closed. WASD (or arrow keys) move and turn, Space jumps, F or left-click
+fires; the HUD and minimap update live. Under `timeout 3` the game stays
+alive and is killed by the timeout (exit 124).
+
+PROOF - the deterministic gate:
+
+    sh examples/raylib_demos/run_doom_pico.sh proof
+    sh examples/raylib_demos/run_doom_pico.sh --proof
+    # DOOM_PICO_CPLUS 12 12 0
+
+This runs the fixed five-frame script twice, checks the real 640x480 PNG,
+its CRC-32 and byte-for-byte repeatability, and prints
+`DOOM_PICO_CPLUS <cases> <pass> <fail>`. The source enters this mode only
+when `RAYLIB_PROOF` is set; set it (and optionally `DOOM_PICO_PNG=path`)
+directly on the binary for the same `DOOM_PICO_PROOF ...` output.

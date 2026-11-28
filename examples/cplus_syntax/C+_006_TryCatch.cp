@@ -10,18 +10,18 @@
 #include "cplus/cplus.h"
 
 int main(void) {
-    print("start");
+    println("start");
     try {
         try {
             throw 42;
         } catch (Exception e) {
-            print("inner", e.code);
+            println("inner", e.code);
         }
-        print("middle");
+        println("middle");
         throw "boom";
     } catch (Exception e) {
-        print("outer", e.code, e.message);
+        println("outer", e.code, e.message);
     }
-    print("done");
+    println("done");
     return 0;
 }

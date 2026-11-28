@@ -1,4 +1,4 @@
-/* C+_019_PrintFormatting.cp - ADVANCED: print() with no format string and
+/* C+_019_PrintFormatting.cp - ADVANCED: println() with no format string and
  * several C types (integer, double, char, bool, string, size_t).
  * Build: c+ <file> --default --sanitize=none -o /tmp/syn
  * Expected stdout (exact):
@@ -16,9 +16,9 @@ int main(void) {
     const char *sensor_label = "sensor";
     size_t label_length = 6;
 
-    print("label", sensor_label, "count", item_count, "weight", average_weight);
-    print("grade", grade_letter, "ready", is_ready, "length", label_length);
-    print("mixed", item_count, "+", average_weight, "=",
+    println("label", sensor_label, "count", item_count, "weight", average_weight);
+    println("grade", grade_letter, "ready", is_ready, "length", label_length);
+    println("mixed", item_count, "+", average_weight, "=",
           (double)item_count + average_weight);
     return 0;
 }
