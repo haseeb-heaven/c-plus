@@ -120,3 +120,45 @@ Run all five gates with:
 
 The final line is "CPLUS_SYNTAX_CTL <cases> <pass> <fail>". Set CPLUS_BIN
 or CPLUS_BUILD_ROOT to override the compiler.
+
+## Modern types syntax examples (056-060)
+
+Modern C+ types are ordinary value objects.  The `cplus_new_*` family is an
+internal allocation primitive used *inside* the standard library; user code
+never calls it directly.  Construction and growth are written as plain method
+calls, and ownership is released automatically at scope exit:
+
+    string name = string("text");
+    vector numbers = vector();
+    Vec3d point = Vec3d(1.0, 2.0, 3.0);
+
+`stdlib/vec_math.hp` is header-only: `Vec2d` and `Vec3d` are exactly two or
+three doubles (checked with `_Static_assert`), hold no pointers, and allocate
+nothing.  `string` and `vector` keep their buffers inside the C+ classes, so
+the examples below show no raw allocation, pointer arithmetic or manual
+release.  `print()` emits no newline; `println()` appends one.
+
+| File | Feature | Verification | Golden output |
+| --- | --- | --- | --- |
+| C+_056_Vec3d.cp | Vec3d construction, add/subtract/scale/dot/cross/length/normalize | build + run | POSITION 10 44.5 55.6 / ADD 11 46.5 58.6 / CROSS 22.3 25.6 -24.5 / NORMAL 0.6 0.8 0 |
+| C+_057_Vec2d.cp | Vec2d construction and 2D value math | build + run | VELOCITY 3 4 / DOT 11 / LENGTH 5 / NORMAL 0.6 0.8 |
+| C+_058_StringModern.cp | `string` literal, size(), c_str(), append(), compare() | build + run | TEXT Hello, world SIZE 12 CMP 0 APPEND 1 / FIND 7 |
+| C+_059_VectorModern.cp | `vector` push_back(), at(), size(), indexed iteration | build + run | COUNT 3 MIDDLE 20 / ITEM 0 10 / ITEM 1 20 / ITEM 2 30 / SUM 60 |
+| C+_060_ModernNoRawAlloc.cp | internal allocation only; ordinary constructor/method calls | build + run | LABEL modern SIZE 6 / VALUES 3 FIRST 7 LAST 9 |
+
+Build and run one snippet from the repository root:
+
+    c+ examples/cplus_syntax/C+_056_Vec3d.cp --default --no-werror \
+        --sanitize=none -I. -o /tmp/syn
+    /tmp/syn
+
+Run all five gates with:
+
+    sh tests/cplus_syntax/run_modern_types.sh
+
+The final line is "CPLUS_SYNTAX_MODERN <cases> <pass> <fail>". Set CPLUS_BIN
+or CPLUS_BUILD_ROOT to override the compiler.  The gate uses `--no-werror`
+because `stdlib/vector.hp` currently emits one pre-existing lifetime
+diagnostic under the default policy; that warning is still printed to the
+build log, and every binary's stdout is compared byte-for-byte with its
+golden file.
