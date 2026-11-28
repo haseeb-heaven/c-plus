@@ -1,0 +1,8 @@
+linked_list built: 5 10 20 30 40 50   (7 slots)
+linked_list evens removed: 5 10 30 50   (7 slots)
+linked_list three more: 5 10 30 50 7 8 9   (8 slots)
+linked_list popped 5 and 10
+linked_list after pops: 30 50 7 8 9   (8 slots)
+linked_list 9 moved to front: 9 30 50 7 8   (8 slots)
+linked_list backwards: 8 7 50 30 9
+linked_list node 16 bytes: value and two 4-byte links
