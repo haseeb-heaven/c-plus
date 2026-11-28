@@ -1,0 +1,118 @@
+/* C+ STL extension: fixed-capacity inplace vector (CTL inplace_vec16_int).
+ * Elements live inline in the CTL object; is_full() reports capacity 16.
+ */
+#ifndef CPLUS_STL_SEQ_INPLACE_VECTOR_HP
+#define CPLUS_STL_SEQ_INPLACE_VECTOR_HP
+
+#include "cplus/cplus.h"
+#include "stdlib/cplus_stl/policy.hp"
+
+extern void *seq_inplace_vector_create(void);
+extern void seq_inplace_vector_push_back(void *handle, int value);
+extern void seq_inplace_vector_pop_back(void *handle);
+extern size_t seq_inplace_vector_size(void *handle);
+extern int seq_inplace_vector_at(void *handle, size_t index);
+extern void seq_inplace_vector_insert(void *handle, size_t index, int value);
+extern void seq_inplace_vector_erase(void *handle, size_t index);
+extern void seq_inplace_vector_fill(void *handle, int value);
+extern void seq_inplace_vector_clear(void *handle);
+
+#define CPLUS_STL_SEQ_INPLACE_CAPACITY 16u
+
+class inplace_vector {
+    void *handle;
+    int policy;
+
+    inplace_vector(size_t capacity, int memory_policy) {
+        this->handle = seq_inplace_vector_create();
+        this->policy = cplus_stl_seq_valid_policy(memory_policy)
+                           ? memory_policy : CPLUS_STL_STACK;
+        (void)capacity; /* fixed N = 16 */
+    }
+
+    size_t size(void) {
+        return this->handle == (void *)0 ? 0u
+                                         : seq_inplace_vector_size(this->handle);
+    }
+    size_t capacity(void) { return CPLUS_STL_SEQ_INPLACE_CAPACITY; }
+    int empty(void) { return this->size() == 0u; }
+    size_t len(void) { return this->size(); }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return this->size() >= CPLUS_STL_SEQ_INPLACE_CAPACITY; }
+
+    int at(size_t index, int *out) {
+        if (index >= this->size()) return -1;
+        *out = seq_inplace_vector_at(this->handle, index);
+        return 0;
+    }
+    int front(int *out) { return this->at(0u, out); }
+    int back(int *out) {
+        if (this->empty()) return -1;
+        return this->at(this->size() - 1u, out);
+    }
+    int first(int *out) { return this->front(out); }
+    int last(int *out) { return this->back(out); }
+    int peek(int *out) { return this->front(out); }
+
+    void push_back(int value) {
+        if (this->handle != (void *)0 && !this->is_full())
+            seq_inplace_vector_push_back(this->handle, value);
+    }
+    int pop_back(void) {
+        if (this->empty()) return 0;
+        int value = 0;
+        this->back(&value);
+        seq_inplace_vector_pop_back(this->handle);
+        return value;
+    }
+    int push(int value) {
+        if (this->is_full()) return -1;
+        this->push_back(value);
+        return 0;
+    }
+    int add(int value) { return this->push(value); }
+    int pop(int *out) {
+        if (this->empty()) return -1;
+        *out = this->pop_back();
+        return 0;
+    }
+    int insert(size_t index, int value) {
+        if (index > this->size() || this->is_full()) return -1;
+        seq_inplace_vector_insert(this->handle, index, value);
+        return 0;
+    }
+    int erase(size_t index) {
+        if (index >= this->size()) return -1;
+        seq_inplace_vector_erase(this->handle, index);
+        return 0;
+    }
+    void fill(int value) {
+        seq_inplace_vector_fill(this->handle, value);
+    }
+    void clear(void) { seq_inplace_vector_clear(this->handle); }
+
+    long find(int value) {
+        size_t index = 0u;
+        while (index < this->size()) {
+            int current = 0;
+            if (this->at(index, &current) == 0 && current == value)
+                return (long)index;
+            index++;
+        }
+        return -1;
+    }
+    int contains(int value) { return this->find(value) >= 0; }
+    size_t remove(int value) {
+        size_t removed = 0u, index = this->size();
+        while (index > 0u) {
+            index--;
+            int current = 0;
+            if (this->at(index, &current) == 0 && current == value)
+                if (this->erase(index) == 0) removed++;
+        }
+        return removed;
+    }
+    int policy_id(void) { return this->policy; }
+};
+
+#endif /* CPLUS_STL_SEQ_INPLACE_VECTOR_HP */
