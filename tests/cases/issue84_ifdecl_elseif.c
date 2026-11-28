@@ -6,28 +6,28 @@ static int get(void) { return 0; }
 
 int main(void) {
   if (int x = get(); x > 0) {
-    print("branch", "positive", x);
+    println("branch", "positive", x);
   } else if (x == 0) {
-    print("branch", "zero", x);
+    println("branch", "zero", x);
   } else {
-    print("branch", "negative", x);
+    println("branch", "negative", x);
   }
 
   if (int y = 2; y > 5)
-    print("nope");
+    println("nope");
   else if (int z = 3; z > 2)
-    print("nested", z);
+    println("nested", z);
   else
-    print("nope2");
+    println("nope2");
 
   if (int a = 0; a > 0) {
-    print("A", a);
+    println("A", a);
   } else if (int b = 1; b == 1) {
-    print("B", b);
+    println("B", b);
   } else if (int c = 2; c == 2) {
-    print("C", c);
+    println("C", c);
   } else {
-    print("D");
+    println("D");
   }
   return 0;
 }

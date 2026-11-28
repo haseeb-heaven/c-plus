@@ -43,12 +43,12 @@ int main(void) {
   try {
     after_return();
   } catch (Exception e) {
-    print("return", e.message);
+    println("return", e.message);
   }
   try {
     after_break();
   } catch (Exception e) {
-    print("break", e.message);
+    println("break", e.message);
   }
   return 0;
 }
