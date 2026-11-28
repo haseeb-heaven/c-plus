@@ -1,0 +1,120 @@
+/* C+ modern standard library: header-only 2D/3D vector math.
+ *
+ * Vec2d and Vec3d are plain value types: exactly two or three doubles and
+ * nothing else.  They carry no pointers, do no allocation, and change no ABI.
+ * Coordinates are public fields (x, y, z), so callers read them directly.
+ *
+ * Construction uses ordinary C+ class syntax:
+ *   Vec3d position = Vec3d(10.0, 44.5, 55.6);
+ *   Vec2d velocity = Vec2d(3.0, 4.0);
+ *
+ * Every method returns a new value and leaves its input unchanged.
+ * normalize() returns the zero vector when the length is zero.
+ */
+#ifndef CPLUS_STD_VEC_MATH_HP
+#define CPLUS_STD_VEC_MATH_HP
+
+#include "cplus/cplus.h"
+
+/* Declared directly: <math.h> inline union macros trip the C+ lifetime
+ * checker (the same approach used by stdlib/math3d.hp). */
+extern double sqrt(double x);
+
+class Vec2d {
+    double x;
+    double y;
+
+    Vec2d(double in_x, double in_y) {
+        this->x = in_x;
+        this->y = in_y;
+    }
+
+    Vec2d add(Vec2d other) {
+        return Vec2d(this->x + other.x, this->y + other.y);
+    }
+
+    Vec2d subtract(Vec2d other) {
+        return Vec2d(this->x - other.x, this->y - other.y);
+    }
+
+    Vec2d scale(double factor) {
+        return Vec2d(this->x * factor, this->y * factor);
+    }
+
+    double dot(Vec2d other) {
+        return this->x * other.x + this->y * other.y;
+    }
+
+    double length(void) {
+        return sqrt(this->dot(Vec2d(this->x, this->y)));
+    }
+
+    Vec2d normalize(void) {
+        double magnitude = this->length();
+        if (magnitude == 0.0)
+            return Vec2d(0.0, 0.0);
+        return this->scale(1.0 / magnitude);
+    }
+};
+
+class Vec3d {
+    double x;
+    double y;
+    double z;
+
+    Vec3d(double in_x, double in_y, double in_z) {
+        this->x = in_x;
+        this->y = in_y;
+        this->z = in_z;
+    }
+
+    Vec3d add(Vec3d other) {
+        return Vec3d(this->x + other.x, this->y + other.y,
+                     this->z + other.z);
+    }
+
+    Vec3d subtract(Vec3d other) {
+        return Vec3d(this->x - other.x, this->y - other.y,
+                     this->z - other.z);
+    }
+
+    Vec3d scale(double factor) {
+        return Vec3d(this->x * factor, this->y * factor,
+                     this->z * factor);
+    }
+
+    double dot(Vec3d other) {
+        return this->x * other.x + this->y * other.y +
+               this->z * other.z;
+    }
+
+    Vec3d cross(Vec3d other) {
+        return Vec3d(this->y * other.z - this->z * other.y,
+                     this->z * other.x - this->x * other.z,
+                     this->x * other.y - this->y * other.x);
+    }
+
+    double length(void) {
+        return sqrt(this->dot(Vec3d(this->x, this->y, this->z)));
+    }
+
+    Vec3d normalize(void) {
+        double magnitude = this->length();
+        if (magnitude == 0.0)
+            return Vec3d(0.0, 0.0, 0.0);
+        return this->scale(1.0 / magnitude);
+    }
+};
+
+/* Layout guard: both value types stay plain doubles, so their size and
+ * alignment never change and they remain safe across the C ABI boundary. */
+_Static_assert(sizeof(Vec2d) == 2 * sizeof(double),
+               "Vec2d must be exactly two doubles");
+_Static_assert(sizeof(Vec3d) == 3 * sizeof(double),
+               "Vec3d must be exactly three doubles");
+_Static_assert(_Alignof(Vec2d) == _Alignof(double),
+               "Vec2d must keep double alignment");
+_Static_assert(_Alignof(Vec3d) == _Alignof(double),
+               "Vec3d must keep double alignment");
+
+#endif
