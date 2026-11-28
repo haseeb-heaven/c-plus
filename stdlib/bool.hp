@@ -1,0 +1,15 @@
+/* C+ bool facade: portable boolean include path for modern C+ sources.
+ * Host <stdbool.h> supplies bool/true/false; this header adds checked helpers.
+ * No C ABI type or layout is changed. */
+#ifndef CPLUS_STDLIB_BOOL_HP
+#define CPLUS_STDLIB_BOOL_HP
+
+#include <stdbool.h>
+
+static inline bool cplus_bool_true(void)  { return true; }
+static inline bool cplus_bool_false(void) { return false; }
+static inline bool cplus_bool_not(bool value) { return !value; }
+static inline bool cplus_bool_and(bool left, bool right) { return left && right; }
+static inline bool cplus_bool_or(bool left, bool right)  { return left || right; }
+
+#endif /* CPLUS_STDLIB_BOOL_HP */
