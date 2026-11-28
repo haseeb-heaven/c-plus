@@ -1,0 +1,4 @@
+FLAT_MAP size 3 len 3 get7 70 has3 1
+FLAT_MAP keys 3 3 7 9 values 3 30 70 90
+FLAT_MAP after 2 find3 -1 find9 1
+FLAT_MAP clear 1
