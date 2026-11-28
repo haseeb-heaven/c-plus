@@ -1,11 +1,11 @@
 /* C+ STL side by side: unordered_map
  *
  * OLD C++ (reference only; this compiler rejects std:: and templates):
- *   std::unordered_map<int, int> word_counts;
- *   word_counts[1] = 1;
- *   word_counts[2] = 2;
- *   int alpha_count = word_counts.at(1);
- *   word_counts.erase(1);
+ *   std::unordered_map<std::string, int> word_counts;
+ *   word_counts["alpha"] = 1;
+ *   word_counts["beta"] = 2;
+ *   int alpha_count = word_counts.at("alpha");
+ *   word_counts.erase("alpha");
  *
  * NEW C+: same type noun and C++ method names; the memory policy is the
  * extra macro argument of the unordered_map(T, U, P) alias.  This compiler
