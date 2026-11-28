@@ -187,8 +187,9 @@ C, C ABI shims and vendored C remain out of scope).
 | Shared-primitive root audit | `sh tests/cplus_stl/run_no_heap_root.sh` | `NO_HEAP_ROOT 2 0 PASS` |
 | Existing STL no-heap gate | `sh tests/cplus_stl/run_no_heap.sh` | `CPLUS_STL_NOHEAP 54 54 0` |
 | C ABI gate | `sh tests/cplus_stl/run_abi_compat.sh` | see `docs/abi/ABI_GATE.md`; not re-claimed here |
-| C++ source/header gate | `sh tests/cplus_stl/run_cpp_compat.sh` | `CPLUS_STL_CPP 57 15 42` — **not green**: 15 C++ system-header checks pass, 42 C+ example cases fail to compile because no `c+` binary is built in this worktree |
-| Opt-in C+ no-heap gate | `sh tests/stdlib/no_heap/run.sh` | `NO_HEAP_TEST 2 1 1` — **not green**: `./build/c+` missing |
+| C++ source/header gate | `sh tests/cplus_stl/run_cpp_compat.sh` | `CPLUS_STL_CPP 57 57 0` with a repo-built `c+` |
+| Aggregate STL gate | `sh tests/cplus_stl/run_all.sh` | `CPLUS_STL_ALL 201 201 0` (all nine sibling gates) |
+| Opt-in C+ no-heap gate | `sh tests/stdlib/no_heap/run.sh` | `NO_HEAP_TEST 2 2 0` with a repo-built `c+` |
 
 A passing gate is evidence for this host, inputs and toolchain, not a proof of
 memory safety. No build, emulator, green gate or live-game claim is made here.
