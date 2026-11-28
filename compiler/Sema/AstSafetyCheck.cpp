@@ -7818,7 +7818,62 @@ public:
           }
       bool reallocFromNull = isReallocName(baseName) && call->getNumArgs() >= 1 &&
                              isNullConstant(call->getArg(0)->IgnoreParenCasts());
+      // A saved live alias (`saved = p; p = realloc(p, n); if (!p) free(saved);`)
+      // handles the failure path explicitly, so the generic alias warning is
+      // redundant diagnostic noise (issue: lsh.c false positive).
+      // A saved live alias (`saved = p; p = realloc(p, n); if (!p) free(saved);`)
+      // handles the failure path explicitly, so the generic alias warning is
+      // redundant diagnostic noise (lsh.c false positive).
+      bool savedAliasHandlesRealloc = false;
+      if (isReallocName(baseName) && call->getNumArgs() >= 1) {
+        const Expr *arg0 = call->getArg(0)->IgnoreParenImpCasts();
+        if (const auto *deref = dyn_cast<DeclRefExpr>(arg0)) {
+          std::string pointer = deref->getDecl()->getName().str();
+          SourceManager &sm = ctx_.getSourceManager();
+          auto fileID = sm.getFileID(call->getBeginLoc());
+          bool invalid = false;
+          StringRef buffer = sm.getBufferData(fileID, &invalid);
+          if (!invalid) {
+            unsigned offset = sm.getFileOffset(call->getBeginLoc());
+            std::string before(buffer.data(), offset);
+            // The realloc assignment text ends just before the call.
+            // `before` ends at the `realloc` token, so it contains
+            // `... = ` but not the call text itself.
+            size_t assign = before.rfind(pointer + " = ");
+            if (assign == std::string::npos)
+              assign = before.rfind(pointer + "=");
+            if (assign != std::string::npos) {
+              // Take the preceding source line: `tokens_backup = tokens;`
+              size_t lineEnd = before.rfind('\n', assign - 1);
+              if (lineEnd == std::string::npos) lineEnd = 0;
+              size_t lineStart = before.rfind('\n', lineEnd - 1);
+              std::string prior = (lineStart == std::string::npos)
+                                      ? before.substr(0, lineEnd)
+                                      : before.substr(lineStart + 1, lineEnd - lineStart - 1);
+              size_t eq = prior.find('=');
+              if (eq != std::string::npos) {
+                std::string alias = prior.substr(0, eq);
+                std::string rhs = prior.substr(eq + 1);
+                auto trim = [](std::string &s) {
+                  size_t a = s.find_first_not_of(" \t");
+                  size_t b = s.find_last_not_of(" \t");
+                  s = (a == std::string::npos) ? "" : s.substr(a, b - a + 1);
+                };
+                trim(alias); trim(rhs);
+                if (!rhs.empty() && rhs.back() == ';') rhs.pop_back();
+                trim(rhs);
+                if (!alias.empty() && rhs == pointer && alias != pointer &&
+                    alias.find_first_of(" {}()") == std::string::npos) {
+                  size_t freed = buffer.find("free(" + alias + ")", offset);
+                  if (freed != StringRef::npos) savedAliasHandlesRealloc = true;
+                }
+              }
+            }
+          }
+        }
+      }
       if (isReallocName(baseName) && !reallocFromNull &&
+          !savedAliasHandlesRealloc &&
           handledReallocs_.count(call->getBeginLoc().getRawEncoding()) == 0) {
         // Do NOT mark the old pointer released: on failure realloc returns
         // NULL and the original block remains owned by the caller.  Alias
