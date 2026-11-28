@@ -1,0 +1,218 @@
+# C+ STL extension API (old C++ vs new C+)
+
+`Status: documentation only.` This is a migration reference for the C+ STL
+extension. It adds no syntax, no keywords, no headers and no compiler changes.
+At commit `a0b44b5e` the C+ side is partly shipped and partly planned; every
+status below is checked against files in this repository. Where no C+ adapter
+exists the row says `NOT_IMPLEMENTED` rather than implying support. See
+[STL_EXTENSION_MEMORY.md](STL_EXTENSION_MEMORY.md) for the memory model.
+
+## Status legend
+
+| Label | Meaning (verifiable at this commit) |
+| --- | --- |
+| `IMPLEMENTED` | A shipped C+ API exists in `stdlib/*.hp`, or a gated C+ syntax example wraps the vendored container. |
+| `PARTIAL` | A shipped C+ API exists but is narrower than the C++ name (e.g. int-only keys, no generic `map` class). |
+| `NOT_IMPLEMENTED` | Only the vendored plain-C CTL header exists; no C+ adapter/API is checked in. Other agents may add one later; this document does not claim it. |
+
+Sources: `third_party/ctl/README.md` (C++ `<->` CTL mapping and C prefixes),
+`third_party/ctl/PROVENANCE.md` (pin `ede5f455392f2380dd16aead26835eece6cd20e4`,
+MIT), `docs/stdlib/CTL_ADOPTION_MATRIX.md` (ADOPT/DEFER/REJECT decisions),
+`stdlib/{vector,string,collections,ctl_span,datastack,scoped_mem,no_heap}.hp`,
+`examples/cplus_syntax/README.md` and examples 051-055. `OLD` blocks are ISO
+C++ spellings implied by the CTL mapping table; `NEW` blocks use only existing
+C+ constructs (classes, `drop()`, `error*` status, `stdlib_scratch_scope`).
+
+## Coverage table (27 containers)
+
+| # | Container | Vendored CTL / prefix | Status | Memory policy | Preserved C++ methods (in C+) | New C+ convenience methods | Detail |
+| ---: | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `vector` | `ctl/vector.h` `vec` | IMPLEMENTED - `stdlib/vector.hp`, ex 051/055 | `heap` default; `scratch` via `vector_in` | `size`, `capacity`, `reserve`, `push_back`, `at`, `pop_back`, `insert`, `erase`, `clear`, `view` | `at_checked`, `set_checked`, `slice.stale/valid`, idempotent `drop()`, `vector_in(a)` | [`§1`](#1-vector) |
+| 2 | `string` | `ctl/string.h` `str` | IMPLEMENTED - `stdlib/string.hp`, ex 052 | `heap` default; `scratch` via `string_in` | `size`, `capacity`, `at`, `c_str`, `find`, `compare`, `reserve`, `append`, `clear` | `valid()`, `copy_from`, `substr`, `field`, `to_view`, `drop()`, `string_in(a,text)` | [`§2`](#2-string) |
+| 3 | `array` | `ctl/array.h` `arrNNNN` | NOT_IMPLEMENTED (CTL DEFER) | planned: `scratch` or `heap`; no fixed-capacity C+ container today | none shipped | planned: `at_checked`, explicit heap/stack policy, `drop()` | [`§3`](#3-array) |
+| 4 | `deque` | `ctl/deque.h` `deq` | IMPLEMENTED - `stdlib/collections.hp`, ex 053 | `heap` (checked ring); ex 053 `scratch` via shim | `push_back`, `push_front`, `pop_back`, `pop_front`, `size`, `clear` | `at_checked`, `reserve`, `drop()` | [`§4`](#4-deque) |
+| 5 | `list` | `ctl/list.h` `list` | IMPLEMENTED - `stdlib/collections.hp` | `heap` (checked nodes, no exposed iterators) | `push_back`, `push_front`, `pop_back`, `pop_front`, `size`, `clear` | `at_checked`, `drop()` | [`§5`](#5-list) |
+| 6 | `forward_list` | `ctl/forward_list.h` `slist` | NOT_IMPLEMENTED (CTL DEFER; no C+ equivalent) | planned: `scratch`/`heap` checked nodes | none shipped | planned: `at_checked`, `drop()`, documented tail cost | [`§6`](#6-forward_list) |
+| 7 | `set` | `ctl/set.h` `set` | PARTIAL - `intset` in `stdlib/collections.hp` | `heap` (open addressing, tombstones, never-full) | `insert`, `contains`, `remove`, `size`, `clear` | `drop()`, failure-atomic `insert` returning status | [`§7`](#7-set) |
+| 8 | `map` | `ctl/map.h` `map` | PARTIAL - `intmap`/`strmap`, ex 054 | `heap`; ex 054 `scratch` via shim | `put`, `get`, `size`, `clear` | `checked_get`, `drop()`, failure-atomic `put` | [`§8`](#8-map) |
+| 9 | `unordered_set` | `ctl/unordered_set.h` `uset` | PARTIAL - `intset` is the C+ hash set (CTL REJECT) | `heap` (open addressing, no NULL deref on OOM) | `insert`, `contains`, `remove`, `size`, `clear` | `drop()`, status returns | [`§9`](#9-unordered_set) |
+| 10 | `unordered_map` | `ctl/unordered_map.h` `umap` | PARTIAL - `intmap`/`strmap` are the C+ hash maps (CTL REJECT) | `heap` (open addressing, power-of-two capacity) | `put`, `get`, `contains`, `remove`, `size`, `clear` | `drop()`, failure-atomic status returns | [`§10`](#10-unordered_map) |
+| 11 | `stack` | `ctl/stack.h` `stack` | IMPLEMENTED - `stdlib/collections.hp` (CTL REJECT as adapter) | `heap` (checked container) | `push`, `pop`, `size`, `clear` | `top_checked`, `drop()` | [`§11`](#11-stack) |
+| 12 | `queue` | `ctl/queue.h` `queue` | IMPLEMENTED - `stdlib/collections.hp` (CTL REJECT as adapter) | `heap` (checked container) | `push`, `pop`, `size`, `clear` | `front_checked`, `drop()` | [`§12`](#12-queue) |
+| 13 | `priority_queue` | `ctl/priority_queue.h` `pqu` | NOT_IMPLEMENTED (CTL DEFER) | planned: `scratch` via checked engine | none shipped | planned: `top_checked`, status `push`/`pop`, `drop()` | [`§13`](#13-priority_queue) |
+| 14 | `flat_map` | `ctl/flat_map.h` `fmap` | NOT_IMPLEMENTED (out of issue #24 scope) | planned: `scratch`/`heap` adapter | none shipped | planned: `checked_get`, `drop()` | [`§14`](#14-flat_map) |
+| 15 | `flat_set` | `ctl/flat_set.h` `fset` | NOT_IMPLEMENTED (out of issue #24 scope) | planned: `scratch`/`heap` adapter | none shipped | planned: `contains`, `drop()` | [`§15`](#15-flat_set) |
+| 16 | `span` | `ctl/span.h` `span` | IMPLEMENTED - `stdlib/ctl_span.hp` (CTL ADOPT) | `borrow` only; backing must be tracked | `size`, `at`, `slice` | `ctl_span_init`, `backing_live`, `error*`, `init_unsafe` escape hatch | [`§16`](#16-span) |
+| 17 | `string_view` | `ctl/strv.h` `strv` | IMPLEMENTED - `stdlib/string.hp` | `borrow` only; runtime token, no free | `size`, `data`, `equals` | `to_view`, `is_live`, `is_valid_utf8`, `raw_data` | [`§17`](#17-string_view) |
+| 18 | `multiset` | composed from `set` + `list` (CTL README) | NOT_IMPLEMENTED | planned: `scratch`/`heap` adapter | none shipped | planned: `count`, `drop()` | [`§18`](#18-multiset) |
+| 19 | `flat_multiset` | `ctl/flat_multiset.h` `fmset` | NOT_IMPLEMENTED (out of scope) | planned: `scratch`/`heap` adapter | none shipped | planned: `count`, `drop()` | [`§19`](#19-flat_multiset) |
+| 20 | `flat_multimap` | `ctl/flat_multimap.h` `fmmap` | NOT_IMPLEMENTED (out of scope) | planned: `scratch`/`heap` adapter | none shipped | planned: `checked_get`, `drop()` | [`§20`](#20-flat_multimap) |
+| 21 | `inplace_vector` | `ctl/inplace_vector.h` `inplace_vecN` | NOT_IMPLEMENTED (out of scope) | planned: inline capacity, no growth move | none shipped | planned: `at_checked`, `drop()` | [`§21`](#21-inplace_vector) |
+| 22 | `bit_vector` | `ctl/bvector.h` `bvec` | NOT_IMPLEMENTED (out of scope) | planned: packed bump storage | none shipped | planned: `get_checked`, `set_checked`, `drop()` | [`§22`](#22-bit_vector) |
+| 23 | `btree_set` | `ctl/btree_set.h` `btset` | NOT_IMPLEMENTED (out of scope) | planned: `scratch`/`heap` nodes | none shipped | planned: `contains`, `drop()` | [`§23`](#23-btree_set) |
+| 24 | `hive` | `ctl/hive.h` `hive` | NOT_IMPLEMENTED (out of scope) | planned: block-pool `scratch` | none shipped | planned: `at_checked`, stable refs, `drop()` | [`§24`](#24-hive) |
+| 25 | `swiss_map` | `ctl/swisstable.h` `swiss_TK_T` | NOT_IMPLEMENTED (CTL DEFER; security knobs need audit) | planned: checked open addressing | none shipped | planned: `checked_get`, `drop()` | [`§25`](#25-swiss_map) |
+| 26 | `hash_map` | `ctl/hashmap.h` `hmap_TK_T` | NOT_IMPLEMENTED (CTL DEFER; non-atomic resize) | planned: checked open addressing | none shipped | planned: `checked_get`, `drop()` | [`§26`](#26-hash_map) |
+| 27 | `multimap` | composed from `set` + `list` (CTL README) | NOT_IMPLEMENTED | planned: `scratch`/`heap` adapter | none shipped | planned: `checked_get`, `drop()` | [`§27`](#27-multimap) |
+
+**Coverage: 27 rows** - 26 containers named in the request plus `multimap`
+(the CTL README's companion to `multiset`, needed to reach 27). No row claims
+a C+ API that is not present at this commit.
+
+## 1. `vector`
+
+**OLD C++**
+```cpp
+#include <vector>
+std::vector<int> v;
+v.push_back(10);
+int x = v.at(0);
+```
+
+**NEW C+** - policy `heap` by default; `scratch` when bound to a data-stack
+allocator (`vector_in`). Ex 051/055 use the CTL vector through the one-time
+DataStack shim.
+```c
+vector v = vector();              /* stdlib/vector.hp; checked heap default */
+v.push_back(10);                  /* returns 0 / -1, never throws */
+int x = v.at(0);
+vector scratch_v = vector_in(stdlib_scratch_allocator());
+```
+
+Preserved: `size`, `capacity`, `reserve`, `push_back`, `at`, `pop_back`,
+`insert`, `erase`, `clear`, `view`. New: `at_checked`, `set_checked`,
+`slice.stale()`/`valid()`, idempotent `drop()`, allocator binding via
+`vector_in`. Evidence: `stdlib/vector.hp`, `examples/cplus_syntax/C+_051_CTLVector.cp`.
+
+## 2. `string`
+
+**OLD C++**
+```cpp
+#include <string>
+std::string s = "ab";
+s.append("cd");
+char c = s.at(0);
+```
+
+**NEW C+** - policy `heap` default; `scratch` via `string_in`.
+```c
+string s = string("ab");          /* stdlib/string.hp */
+s.append("cd");                   /* status-returning, failure-atomic */
+char c = s.at(0);
+string owned = string_in(stdlib_scratch_allocator(), "ab");
+```
+
+Preserved: `size`, `capacity`, `at`, `c_str`, `find`, `compare`,
+`reserve`, `append`, `clear`. New: `valid()` separates "empty" from
+"failed", `copy_from`, `substr`, `field`, `to_view`, `drop()`. Evidence:
+`stdlib/string.hp`, ex 052.
+
+## 3. `array`
+
+**OLD C++**
+```cpp
+#include <array>
+std::array<int, 4> a = { 1, 2, 3, 4 };
+int x = a.at(2);
+```
+
+**NEW C+** - `NOT_IMPLEMENTED`. No fixed-capacity C+ container is checked in
+(`docs/stdlib/CTL_ADOPTION_MATRIX.md` §5). Sketch only; do not treat as an API:
+```c
+/* NOT_IMPLEMENTED - illustrative adapter shape only */
+/* ctl/array.h defines arrNNNN; a C+ wrapper would own the handle and
+   expose at_checked(index, *out) + drop() behind a scratch/heap policy. */
+```
+
+Preserved: none shipped. Planned convenience: `at_checked`, explicit
+heap/stack policy, `drop()`; the matrix requires a checked heap path and warns
+against untrusted/oversized `N`.
+
+## 4. `deque`
+
+**OLD C++**
+```cpp
+#include <deque>
+std::deque<int> d;
+d.push_back(2);
+d.push_front(1);
+int x = d.front();
+```
+
+**NEW C+** - policy `heap` (checked ring buffer); ex 053 puts it on the
+DataStack via the shim.
+```c
+deque d = deque();                /* stdlib/collections.hp */
+d.push_back(2);
+d.push_front(1);
+int front = 0; d.at_checked(0, &front);
+```
+
+Preserved: `push_back`, `push_front`, `pop_back`, `pop_front`, `size`,
+`clear`. New: `at_checked` (no iterators can dangle), `reserve`, `drop()`.
+Evidence: `stdlib/collections.hp:680`, ex 053.
+
+## 5. `list`
+
+**OLD C++**
+```cpp
+#include <list>
+std::list<int> l;
+l.push_back(3);
+l.push_front(2);
+```
+
+**NEW C+** - policy `heap`; the C+ list exposes no iterators.
+```c
+list l = list();                  /* stdlib/collections.hp */
+l.push_back(3);
+l.push_front(2);
+int first = 0; l.at_checked(0, &first);
+```
+
+Preserved: `push_back`, `push_front`, `pop_back`, `pop_front`, `size`,
+`clear`. New: `at_checked`, `drop()`, failure-atomic mutations.
+Evidence: `stdlib/collections.hp:817`.
+
+## 6. `forward_list`
+
+**OLD C++**
+```cpp
+#include <forward_list>
+std::forward_list<int> f;
+f.push_front(4);
+```
+
+**NEW C+** - `NOT_IMPLEMENTED`; the matrix records "no C+ equivalent" and a
+DEFER decision (unchecked node `malloc`, O(n) tail walk in
+`ctl/forward_list.h`). Sketch only:
+```c
+/* NOT_IMPLEMENTED - no C+ adapter; ctl/forward_list.h (slist) is plain C.
+   Planned: checked node allocator, status push_front, drop(), documented
+   tail-operation cost. */
+```
+
+Preserved: none shipped. Planned convenience: `at_checked`, `drop()`.
+
+## 7. `set`
+
+**OLD C++**
+```cpp
+#include <set>
+std::set<int> s;
+s.insert(5);
+bool has = s.count(5) != 0;
+```
+
+**NEW C+** - `PARTIAL`: `intset` in `stdlib/collections.hp` is an int-key
+hash set (open addressing, tombstones, never-full table), not a generic ordered
+set.
+```c
+intset s = intset();              /* stdlib/collections.hp:530 */
+s.insert(5);
+int has = s.contains(5);
+```
+
+Preserved: `insert`, `contains` (count), `remove` (erase), `size`,
+`clear`. New: `drop()`, status-returning failure-atomic `insert`. CTL
+`set` is DEFER, not a shipped adapter.
