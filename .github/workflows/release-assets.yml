@@ -51,6 +51,17 @@ jobs:
           if (Test-Path $llvmBinX86) {
             Add-Content -Path $env:GITHUB_PATH -Value $llvmBinX86
           }
+      - name: Locate LLVM CMake config (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $roots = @('C:\Program Files\LLVM', 'C:\Program Files (x86)\LLVM')
+          $cfg = Get-ChildItem -Path $roots -Filter LLVMConfig.cmake -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cfg) { throw 'LLVMConfig.cmake not found under standard LLVM installs' }
+          $llvmDir = $cfg.Directory.FullName.Replace('\', '/')
+          $clangDir = (Join-Path $cfg.Directory.Parent.Parent.FullName 'lib\cmake\clang').Replace('\', '/')
+          Add-Content -Path $env:GITHUB_ENV -Value "CPLUS_LLVM_DIR=$llvmDir"
+          Add-Content -Path $env:GITHUB_ENV -Value "CPLUS_CLANG_DIR=$clangDir"
       - name: Build
         shell: bash
         run: |
@@ -66,31 +77,38 @@ jobs:
               -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
               -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
           else
-            LLVM_CONFIG="$(command -v llvm-config || true)"
-            for candidate in \
-              "/c/Program Files/LLVM/bin/llvm-config.exe" \
-              "/c/Program Files (x86)/LLVM/bin/llvm-config.exe"; do
-              if [ -z "$LLVM_CONFIG" ] && [ -x "$candidate" ]; then
-                LLVM_CONFIG="$candidate"
-              fi
-            done
-            if [ -n "$LLVM_CONFIG" ]; then
-              LLVM_DIR="$("$LLVM_CONFIG" --cmakedir)"
-            else
-              LLVM_DIR=""
+            # Prefer the CMake config dirs exported by the PowerShell discovery
+            # step (via GITHUB_ENV); only fall back to probing if they are empty.
+            LLVM_DIR="${CPLUS_LLVM_DIR:-}"
+            CLANG_DIR="${CPLUS_CLANG_DIR:-}"
+            if [ -z "$LLVM_DIR" ]; then
+              LLVM_CONFIG="$(command -v llvm-config || true)"
               for candidate in \
-                "/c/Program Files/LLVM/lib/cmake/llvm" \
-                "/c/Program Files (x86)/LLVM/lib/cmake/llvm"; do
-                if [ -z "$LLVM_DIR" ] && [ -d "$candidate" ]; then
-                  LLVM_DIR="$candidate"
+                "/c/Program Files/LLVM/bin/llvm-config.exe" \
+                "/c/Program Files (x86)/LLVM/bin/llvm-config.exe"; do
+                if [ -z "$LLVM_CONFIG" ] && [ -x "$candidate" ]; then
+                  LLVM_CONFIG="$candidate"
                 fi
               done
+              if [ -n "$LLVM_CONFIG" ]; then
+                LLVM_DIR="$("$LLVM_CONFIG" --cmakedir)"
+              else
+                for candidate in \
+                  "/c/Program Files/LLVM/lib/cmake/llvm" \
+                  "/c/Program Files (x86)/LLVM/lib/cmake/llvm"; do
+                  if [ -z "$LLVM_DIR" ] && [ -d "$candidate" ]; then
+                    LLVM_DIR="$candidate"
+                  fi
+                done
+              fi
             fi
-            if [ -z "$LLVM_DIR" ]; then
+            if [ -z "$CLANG_DIR" ] && [ -n "$LLVM_DIR" ]; then
+              CLANG_DIR="$(dirname "$LLVM_DIR")/clang"
+            fi
+            if [ -z "$LLVM_DIR" ] || [ -z "$CLANG_DIR" ]; then
               echo "error: cannot locate LLVM on Windows" >&2
               exit 1
             fi
-            CLANG_DIR="$(dirname "$LLVM_DIR")/clang"
             cmake -S . -B build -G Ninja \
               -DCMAKE_C_COMPILER=clang-cl \
               -DCMAKE_CXX_COMPILER=clang-cl \
