@@ -1,0 +1,16 @@
+sorting small [1, 2, 3, 5, 5, 6, 9]
+sorting sorted=1 bsearch(6)=5 bsearch(4)=-1 bsearch(1)=0
+sorting range [9, 8, 3, 4, 5, 6, 7, 2, 1]
+sorting million sorted=1 same=1
+sorting sample 0 1 1 2 3 4 4 6 mid=493895 last=999999
+sorting hits=592 agree=1
+sorting city lima 9700
+sorting city rome 2800
+sorting city oslo 700
+sorting city riga 600
+sorting city bern 130
+sorting initial bern 130
+sorting initial lima 9700
+sorting initial oslo 700
+sorting initial rome 2800
+sorting initial riga 600
