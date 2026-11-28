@@ -1,0 +1,1 @@
+a failed nonzero-size realloc returns NULL and leaves the original allocation valid
