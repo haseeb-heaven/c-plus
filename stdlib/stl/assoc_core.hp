@@ -114,9 +114,9 @@ static inline int name##_find(const name *s, K key) {                       \
             size_t blo = 0u, bhi = nb;                                     \
             while (blo < bhi) {                                            \
                 size_t mid = blo + (bhi - blo) / 2u;                       \
-                if (s->guide[mid] < key) blo = mid + 1u; else bhi = mid;   \
+                if (s->guide[mid] <= key) blo = mid + 1u; else bhi = mid;   \
             }                                                               \
-            lo = blo * STL_ASSOC_BLOCK;                                    \
+            lo = (blo > 0u ? blo - 1u : 0u) * STL_ASSOC_BLOCK;                                    \
             if (lo > s->used) lo = s->used;                                \
         }                                                                   \
         while (lo < hi) {                                                  \
@@ -156,4 +156,145 @@ static inline int name##_find(const name *s, K key) {                       \
     }                                                                       \
     return -1;                                                             \
 }                                                                           \
+static inline int name##_insert(name *s, K key, V val) {                   \
+    size_t i = 0u, j, pos;                                                 \
+    int found;                                                             \
+    if (!name##_valid(s) || s->used >= s->slots) return -1;                \
+    if (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) {              \
+        while (i < s->used && s->keys[i] < key) i++;                       \
+        if (s->multi == 0 && i < s->used && s->keys[i] == key) return 0;   \
+        for (j = s->used; j > i; j--) {                                    \
+            s->keys[j] = s->keys[j - 1u];                                 \
+            s->vals[j] = s->vals[j - 1u];                                 \
+        }                                                                  \
+        s->keys[i] = key; s->vals[i] = val; s->used++;                     \
+        name##_rebuild_guide(s);                                           \
+        return 0;                                                          \
+    }                                                                      \
+    found = name##_find(s, key);                                           \
+    if (found >= 0 && s->multi == 0) return 0;                             \
+    pos = (size_t)(stl_assoc_hash((unsigned long long)key) &               \
+                   (unsigned long long)(s->slots - 1u));                  \
+    if (s->mode == STL_M_CHAIN) {                                          \
+        for (i = 0u; i < s->slots; i++) {                                  \
+            size_t idx = (pos + i) & (s->slots - 1u);                      \
+            if (s->state[idx] == 0u) {                                     \
+                s->state[idx] = 1u; s->keys[idx] = key;                    \
+                s->vals[idx] = val; s->next[idx] = s->heads[pos];          \
+                s->heads[pos] = (int)idx; s->used++; return 0;             \
+            }                                                              \
+        }                                                                  \
+        return -1;                                                         \
+    }                                                                      \
+    {                                                                      \
+        long free_slot = -1;                                               \
+        for (i = 0u; i < s->slots; i++) {                                  \
+            size_t idx = (pos + i) & (s->slots - 1u);                      \
+            if (s->state[idx] == 0u || s->state[idx] == 2u) {             \
+                if (free_slot < 0) free_slot = (long)idx;                  \
+                if (s->state[idx] == 0u) break;                            \
+            }                                                              \
+        }                                                                  \
+        if (free_slot < 0) return -1;                                      \
+        i = (size_t)free_slot;                                             \
+        s->state[i] = 1u; s->keys[i] = key; s->vals[i] = val;             \
+        s->used++; return 0;                                              \
+    }                                                                      \
+}                                                                          \
+static inline int name##_erase(name *s, K key) {                           \
+    int idx = name##_find(s, key);                                         \
+    size_t j;                                                              \
+    if (idx < 0) return -1;                                                \
+    if (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) {              \
+        for (j = (size_t)idx; j + 1u < s->used; j++) {                     \
+            s->keys[j] = s->keys[j + 1u]; s->vals[j] = s->vals[j + 1u];   \
+        }                                                                  \
+        s->used--; name##_rebuild_guide(s); return 0;                     \
+    }                                                                      \
+    if (s->mode == STL_M_CHAIN) {                                          \
+        size_t pos = (size_t)(stl_assoc_hash((unsigned long long)key) &    \
+                       (unsigned long long)(s->slots - 1u));              \
+        int cur = s->heads[pos];                                           \
+        int prev = -1;                                                     \
+        while (cur >= 0 && cur != idx && cur < (int)s->slots) {           \
+            prev = cur; cur = s->next[cur];                                \
+        }                                                                  \
+        if (prev < 0) s->heads[pos] = s->next[idx];                        \
+        else s->next[prev] = s->next[idx];                                 \
+    }                                                                      \
+    s->state[idx] = 2u; s->used--; return 0;                               \
+}                                                                          \
+static inline int name##_get(const name *s, K key, V *out) {              \
+    int idx = name##_find(s, key);                                         \
+    if (idx < 0) return -1;                                                \
+    if (out != (V *)0) *out = s->vals[idx];                                \
+    return 0;                                                              \
+}                                                                          \
+static inline int name##_set(name *s, K key, V val) {                     \
+    int idx = name##_find(s, key);                                         \
+    if (idx >= 0) { s->vals[idx] = val; return 0; }                        \
+    return name##_insert(s, key, val);                                     \
+}                                                                          \
+static inline K name##_min(const name *s) {                               \
+    size_t i, end; K best = (K)0;                                         \
+    if (!name##_valid(s) || s->used == 0u) return (K)0;                   \
+    end = (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) ? s->used : s->slots;\
+    best = s->keys[0];                                                    \
+    for (i = 0u; i < end && i < STL_ASSOC_CAP; i++) {                     \
+        if (s->mode != STL_M_SORTED && s->mode != STL_M_BTREE &&          \
+            s->state[i] != 1u) continue;                                  \
+        if (i == 0u) continue;                                            \
+        if (s->keys[i] < best) best = s->keys[i];                         \
+    }                                                                     \
+    return best;                                                          \
+}                                                                         \
+static inline K name##_max(const name *s) {                               \
+    size_t i, end; K best = (K)0;                                         \
+    if (!name##_valid(s) || s->used == 0u) return (K)0;                   \
+    end = (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) ? s->used : s->slots;\
+    best = s->keys[0];                                                    \
+    for (i = 0u; i < end && i < STL_ASSOC_CAP; i++) {                     \
+        if (s->mode != STL_M_SORTED && s->mode != STL_M_BTREE &&          \
+            s->state[i] != 1u) continue;                                  \
+        if (i == 0u) continue;                                            \
+        if (s->keys[i] > best) best = s->keys[i];                         \
+    }                                                                     \
+    return best;                                                          \
+}                                                                        \
+static inline size_t name##_keys(const name *s, K *out) {                 \
+    size_t i, n = 0u;                                                     \
+    if (!name##_valid(s) || out == (K *)0) return 0u;                     \
+    if (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) {              \
+        if (s->used <= STL_ASSOC_CAP) {                                   \
+            for (i = 0u; i < s->used; i++)                                \
+                __builtin_memcpy((out + i), &s->keys[i], sizeof(K));        \
+            return s->used;                                               \
+        }                                                                 \
+    }                                                                     \
+    for (i = 0u; i < s->slots && i < STL_ASSOC_CAP; i++) {                \
+        if (s->state[i] == 1u) {                                          \
+            __builtin_memcpy((out + n), &s->keys[i], sizeof(K));            \
+            n++;                                                          \
+        }                                                                 \
+    }                                                                     \
+    return n;                                                             \
+}                                                                         \
+static inline size_t name##_values(const name *s, V *out) {               \
+    size_t i, n = 0u;                                                     \
+    if (!name##_valid(s) || out == (V *)0) return 0u;                     \
+    if (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) {              \
+        if (s->used <= STL_ASSOC_CAP) {                                   \
+            for (i = 0u; i < s->used; i++)                                \
+                __builtin_memcpy((out + i), &s->vals[i], sizeof(V));        \
+            return s->used;                                               \
+        }                                                                 \
+    }                                                                     \
+    for (i = 0u; i < s->slots && i < STL_ASSOC_CAP; i++) {                \
+        if (s->state[i] == 1u) {                                          \
+            __builtin_memcpy((out + n), &s->vals[i], sizeof(V));            \
+            n++;                                                          \
+        }                                                                 \
+    }                                                                     \
+    return n;                                                             \
+}
 #endif /* CPLUS_STL_ASSOC_CORE_HP */
