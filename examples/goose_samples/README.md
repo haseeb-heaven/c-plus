@@ -25,9 +25,10 @@ determinism and guards against output drift, not cross-language byte parity.
 | 14_bst.goose | 14_bst.cp | BST in a managed node array with integer child links, duplicate counts, recursive walks, height and range query |
 | 15_word_freq.goose | 15_word_freq.cp | embedded deterministic text, in-place lowercase, bounded dictionary of word slices, count sort, tabulated report |
 | 16_records.goose | 16_records.cp | flat order records in managed arrays, item parsing, per-customer and per-SKU aggregation, money formatting |
+| 20_life.goose | 20_life.cp | Conway's Life on a torus with two bounded byte grids, deterministic LCG soup, ASCII frames |
 
-05_shapes, 08_bignum, 10_sudoku, 11_maze, 12_huffman and the later samples
-are not ported yet.
+05_shapes, 08_bignum, 10_sudoku, 11_maze, 12_huffman, 17_calc, 18_json,
+19_vm and the graphics/game samples are not ported yet.
 
 gs.hp holds small header-only helpers shared by the ports (deterministic
 LCG, bounded slice copy, int-slice printing, ASCII lowercase).
