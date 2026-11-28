@@ -196,7 +196,8 @@ fi
 
 ex_list="$WORK/cplus_examples.txt"
 : > "$ex_list"
-find "$SRC_ROOT/examples/cplus_stl" -type f -name '*.cp' 2>/dev/null >> "$ex_list"
+find "$SRC_ROOT/examples/cplus_stl" -type f -name '*.cp' 2>/dev/null \
+  | grep -v 'shim'  >> "$ex_list"  # internal --legacy-C shims are not examples
 if [ -s "$ex_list" ]; then
   if [ -z "$CPLUS_BIN" ] || [ ! -x "$CPLUS_BIN" ]; then
     bad "cplus_example_exercise" "examples present but no C+ compiler (set CPLUS_BIN)"
