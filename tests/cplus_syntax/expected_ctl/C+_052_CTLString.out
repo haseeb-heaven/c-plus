@@ -1,0 +1,3 @@
+STRING length 6 text abcdef
+C_ABI prefix=abc
+STRING dropped 1
