@@ -1,0 +1,21 @@
+functions basics 42 3.0 5 1.5
+functions int 7
+functions float 2.5
+functions 6 ints, first 4
+functions 4 ints, first 15
+functions gaps [4, 7, 1, 7, 19]
+functions biggest gap 19 at 4
+functions first_multiple 28 -1
+functions filter [4, 8, 16, 42]
+functions map [16, 64, 225, 256, 529, 1764]
+functions fold 108 any=1 count=2
+functions top earner grace
+functions staff grace eng 135
+functions staff ada eng 120
+functions staff ken ops 95
+functions staff linus ops 90
+functions budget 255 over 2 people
+functions name ada
+functions name grace
+functions name ken
+functions name linus
