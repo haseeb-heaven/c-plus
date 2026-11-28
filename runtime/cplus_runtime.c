@@ -2072,6 +2072,13 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
     rc = scanf(" %c", (char *)dest);
     break;
   case CPLUS_SCAN_STR:
+    /* #248: the public macro sends the sentinel for a bare char *
+     * destination.  Resolve its real capacity from the out-of-band
+     * live-allocation table; an untracked/unverified pointer fails closed
+     * instead of being handed a fictitious 256-byte capacity.  Array
+     * destinations arrive with their own sizeof() and keep that bound. */
+    if (size == CPLUS_SCAN_TRACKED_CAPACITY)
+      size = cplus_alloc_bytes(dest);
     cplus_scan_min_size(size, 1u, target, file, line);
     cplus_scan_string_checked(dest, size, target, file, line);
     return;

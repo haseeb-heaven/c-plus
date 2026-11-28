@@ -481,17 +481,28 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                       default: CPLUS_PRINT_UNKNOWN)),                         \
       (x))
 
-/* #233: a `char *` / `const char *` scan destination names a caller-owned
- * buffer; it is NOT a pointer slot to be filled with input characters.  The
- * capacity below is the documented caller contract for a bare char pointer
- * (arrays keep their own sizeof).  A `const char *` destination is accepted
- * for compatibility with existing string-scan call sites: const is cast away
- * only at the void* boundary, and the runtime still enforces this capacity. */
+/* #233/#248: a `char *` scan destination names a caller-owned buffer; it is
+ * NOT a pointer slot to be filled with input characters.  Its capacity is not
+ * a compile-time constant: the header passes CPLUS_SCAN_TRACKED_CAPACITY and
+ * the runtime resolves the real size from the out-of-band live-allocation
+ * side-table (cplus_alloc_bytes).  Untracked/unverified pointers fail closed;
+ * arrays keep their own sizeof().  CPLUS_SCAN_PTR_CAPACITY is retained only
+ * for source compatibility and is no longer consulted by scan(). */
 #define CPLUS_SCAN_PTR_CAPACITY 256u
+/* Sentinel, not a real byte count: a direct cplus_scan_value_at() caller may
+ * legitimately pass size 0 and must still get the size-mismatch diagnostic. */
+#define CPLUS_SCAN_TRACKED_CAPACITY ((size_t)-1)
 
 #define CPLUS_SCAN_IS_PTR(x)                                                  \
   (__builtin_types_compatible_p(__typeof__(x), char *) ||                     \
    __builtin_types_compatible_p(__typeof__(x), const char *))
+
+/* #248: writing through a const-qualified destination is undefined.  Reject
+ * it here instead of discarding const at the void* boundary.  Top-level
+ * qualifiers are ignored by __builtin_types_compatible_p, so this also
+ * catches `const char * const` lvalues. */
+#define CPLUS_SCAN_IS_CONST_PTR(x)                                            \
+  __builtin_types_compatible_p(__typeof__(x), const char *)
 
 /* `(x) + 0` applies integer promotions, so unsigned char/short would reach
  * _Generic as `int` and be scanned with signed bounds.  Match those two types
@@ -516,13 +527,19 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                   default: CPLUS_SCAN_INT))
 
 /* The uintptr_t hop keeps the untaken branch well-typed for scalar lvalues
- * (no int-to-pointer cast diagnostic) while preserving the caller's address. */
+ * (no int-to-pointer cast diagnostic) while preserving the caller's address.
+ * The statement expression carries the compile-time const check and evaluates
+ * the destination lvalue exactly once; a char * destination carries the
+ * tracked-capacity sentinel so the runtime never assumes a fixed 256 bytes. */
 #define cplus_scan_one(x)                                                     \
-  cplus_scan_value_at((CPLUS_SCAN_IS_PTR(x) ? (void *)(uintptr_t)(x)           \
-                                            : (void *)&(x)),                  \
-                      (CPLUS_SCAN_IS_PTR(x) ? CPLUS_SCAN_PTR_CAPACITY          \
-                                            : sizeof(x)),                     \
-                      CPLUS_SCAN_KIND(x), #x, __FILE__, __LINE__)
+  __extension__({                                                             \
+    _Static_assert(!CPLUS_SCAN_IS_CONST_PTR(x),                               \
+                   "scan() needs a writable char buffer, not const char *");  \
+    cplus_scan_value_at(                                                      \
+        (CPLUS_SCAN_IS_PTR(x) ? (void *)(uintptr_t)(x) : (void *)&(x)),       \
+        (CPLUS_SCAN_IS_PTR(x) ? CPLUS_SCAN_TRACKED_CAPACITY : sizeof(x)),     \
+        CPLUS_SCAN_KIND(x), #x, __FILE__, __LINE__);                          \
+  })
 
 /* Fixed-width argument dispatch (up to 16 values). */
 #define CPLUS_PICK16(_1, _2, _3, _4, _5, _6, _7, _8,                          \

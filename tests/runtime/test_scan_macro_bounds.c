@@ -1,12 +1,16 @@
 /*===-- test_scan_macro_bounds.c - scan() macro destination bounds ----------===
  *
- * Deterministic regression for Agent 1 issue #233.  The old cplus_scan_one()
- * passed `&x` (a char**) with a hardcoded 256-byte capacity for `char *x`, so
- * up to 255 input bytes plus a NUL were written into the pointer object and
- * past it.  This harness parks the pointer lvalue in the last bytes of a
- * writable page followed by a PROT_NONE guard page: any write into the pointer
- * slot itself crosses the guard and raises a fatal signal instead of silently
- * corrupting neighbours.  The guard is verified in a forked child first.
+ * Deterministic regression for Agent 1 issue #233, updated for #248.  The old
+ * cplus_scan_one() passed `&x` (a char**) with a hardcoded 256-byte capacity
+ * for `char *x`, so up to 255 input bytes plus a NUL were written into the
+ * pointer object and past it.  This harness parks the pointer lvalue in the
+ * last bytes of a writable page followed by a PROT_NONE guard page: any write
+ * into the pointer slot itself crosses the guard and raises a fatal signal
+ * instead of silently corrupting neighbours.  The guard is verified in a
+ * forked child first.  Under #248 the pointed-to buffer is a managed
+ * allocation so scan() takes its capacity from the tracked side-table.
+ * Const-qualified destinations are now rejected at compile time (covered by
+ * tests/runtime/issues_233_234/run_suite.py), not written through here.
  *
  * A plain guard page is used instead of ASan because the host Clang/ASan
  * runtime cannot initialise here (sanitizer_malloc_mac.inc CHECK failure);
@@ -95,7 +99,7 @@ static void guard_verify(guarded_page *g) {
 }
 
 static void test_char_pointer_lvalue(guarded_page *g) {
-  static char dest[CPLUS_SCAN_PTR_CAPACITY];
+  char *dest = (char *)cplus_alloc(CPLUS_SCAN_PTR_CAPACITY);
   char input[201];
   memset(input, 'A', sizeof(input) - 1u);
   input[sizeof(input) - 1u] = '\0';
@@ -108,24 +112,14 @@ static void test_char_pointer_lvalue(guarded_page *g) {
   cplus_scan_one(*slot);
 
   CHECK(*slot == dest, "char * lvalue was overwritten by scan()");
+  CHECK(cplus_alloc_bytes(dest) == CPLUS_SCAN_PTR_CAPACITY,
+        "scan() did not use the managed allocation capacity");
   CHECK(strlen(dest) == sizeof(input) - 1u,
         "token was not written into the pointed-to buffer");
   CHECK(dest[0] == 'A' && dest[sizeof(input) - 2u] == 'A' &&
             dest[sizeof(input) - 1u] == '\0',
         "pointed-to buffer contents are wrong");
-}
-
-static void test_const_char_pointer_lvalue(guarded_page *g) {
-  static char dest[CPLUS_SCAN_PTR_CAPACITY];
-  const char **slot = (const char **)(g->base + g->page - sizeof(const char *));
-  *slot = dest;
-  set_stdin_bytes("world", 5u);
-
-  cplus_scan_one(*slot);
-
-  CHECK(*slot == dest, "const char * lvalue was overwritten by scan()");
-  CHECK(strcmp(dest, "world") == 0,
-        "const char * string did not reach the pointed-to buffer");
+  cplus_release(dest);
 }
 
 static void test_unsigned_promotion(void) {
@@ -167,7 +161,6 @@ int main(void) {
   }
   guard_verify(&g);
   test_char_pointer_lvalue(&g);
-  test_const_char_pointer_lvalue(&g);
   test_unsigned_promotion();
   test_existing_destinations();
   munmap(g.base, g.page * 2u);
