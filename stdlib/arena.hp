@@ -1,18 +1,24 @@
 /* C+ modern standard library: Arena allocator (region / bump allocator).
  *
- * MODERN LAYER ONLY.  Backing blocks come from the checked upstream heap
- * (cplus_alloc/cplus_release); the existing managed heap stays intact as the
- * default allocator for all other containers.
+ * MODERN LAYER ONLY.  No block comes from the checked heap: backing is either
+ * caller-provided storage or a compiler-managed VM reservation.  The existing
+ * managed heap stays intact as the default allocator for other containers.
  *
  * Design:
  *   - Chained blocks, each with a small header (prev pointer + capacity).
  *     Zero per-object metadata in release mode: allocation is a cursor bump.
- *   - `stdlib_arena_init(capacity)` allocates the first block from the heap.
- *   - `stdlib_arena_from_buffer(buf, len)` uses caller storage first, then
- *     spills to heap blocks when exhausted (caller buffer is never freed).
+ *   - NEW C+ ONLY API change: `stdlib_arena_init(capacity)` reserves VM for
+ *     its first block instead of calling cplus_alloc.  A refused reservation
+ *     is a recoverable STDLIB_FAIL; there is no heap fallback.
+ *   - `stdlib_arena_from_buffer(buf, len)` embeds its header in caller
+ *     storage whenever it fits; a misaligned or too-small buffer gets an
+ *     out-of-band header carved from the VM reservation.  Caller bytes are
+ *     never freed.
+ *   - Implicit block growth is refused (STDLIB_FAIL).  Pre-size at init or
+ *     provide caller storage; no new block is ever obtained from an allocator.
  *   - Power-of-two alignment enforced with bit masking (no division).
  *   - `reset` rewinds to the first block in O(1) and bumps `generation`;
- *     every live handle is invalidated.  `destroy` releases heap blocks and
+ *     every live handle is invalidated.  `destroy` drops the chain and
  *     bumps generation again.
  *   - Safe/diagnostic handle struct carries (arena*, generation).  Querying
  *     or freeing with a stale handle fails closed through error* (no abort
@@ -36,12 +42,39 @@
 #include "stdlib/error.hp"
 #include "stdlib/alloc_iface.hp"
 #include "stdlib/view_lifetime.hp"
+#include "stdlib/datastack.hp"
+
+/* Compiler-managed VM reservation for arena descriptors.  One thread-local
+ * descriptor per translation unit, mirroring stdlib/stl_policies.hp: no
+ * exported symbol, no C ABI struct change, and no allocator call. */
+#ifndef STDLIB_ARENA_RESERVE
+#define STDLIB_ARENA_RESERVE ((size_t)64u * 1024u * 1024u)
+#endif
+static __thread stdlib_datastack stdlib_arena_backing_ds;
+
+static stdlib_datastack *stdlib_arena_ds(error *err) {
+    if (stdlib_arena_backing_ds.base == (unsigned char *)0) {
+        if (stdlib_datastack_init_vm(&stdlib_arena_backing_ds,
+                                     STDLIB_ARENA_RESERVE, err) != STDLIB_OK)
+            return (stdlib_datastack *)0;
+    }
+    return &stdlib_arena_backing_ds;
+}
+
+/* Carve raw bytes from the VM reservation.  Returns 0 with a checked error
+ * when the reservation cannot be made or is exhausted; never calls an
+ * allocator. */
+static void *stdlib_arena_vm_carve(size_t bytes, size_t align, error *err) {
+    stdlib_datastack *ds = stdlib_arena_ds(err);
+    if (ds == (stdlib_datastack *)0) return (void *)0;
+    return stdlib_datastack_alloc(ds, bytes, align, err);
+}
 
 typedef struct stdlib_arena_block {
     struct stdlib_arena_block *prev;
     size_t capacity;
     unsigned char *base;       /* aligned payload start */
-    int owns;                  /* 1 when allocated from the checked heap */
+    int owns;                  /* 1 = out-of-band VM header; 0 = caller-embedded */
 } stdlib_arena_block;
 
 typedef struct stdlib_arena {
@@ -50,7 +83,7 @@ typedef struct stdlib_arena {
     size_t remaining;
     uint64_t generation;
     size_t default_block;
-    int owns_first;                    /* first block came from the heap */
+    int owns_first;                    /* first header came from caller storage */
     stdlib_arena_block *first_block;   /* reset target (may be caller-owned) */
     unsigned char *first_base;         /* reset target payload */
     size_t first_capacity;
@@ -74,10 +107,15 @@ static inline uint64_t stdlib_arena_next_generation(void) {
     return g == 0 ? 1u : g;
 }
 
-static inline int stdlib_arena_new_block(stdlib_arena *a, size_t capacity,
-                                         error *err) {
+/* Carve one block (descriptor + payload) from the compiler-managed VM
+ * reservation.  This is the only implicit backing source in this header;
+ * it never calls cplus_alloc/malloc. */
+static inline int stdlib_arena_vm_block(stdlib_arena *a, size_t capacity,
+                                        error *err) {
     stdlib_arena_block *b;
     size_t raw;
+    uintptr_t p, mask;
+    void *mem;
     error_reset(err);
     if (a == 0 || capacity == 0)
         return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
@@ -89,35 +127,61 @@ static inline int stdlib_arena_new_block(stdlib_arena *a, size_t capacity,
                               CPLUS_EXIT_BOUNDS, "arena: block size overflow"),
                STDLIB_FAIL;
     raw = sizeof(*b) + capacity + STDLIB_ALIGN_DEFAULT;
-    /* cplus_alloc aborts the process when malloc refuses a request.  Cap the
-     * raw size at the checked allocator's documented practical ceiling so an
-     * oversized block is a recoverable STDLIB_FAIL, not a fatal exit. */
     if (raw > STDLIB_ALLOC_LIMIT)
         return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
                               CPLUS_EXIT_BOUNDS,
                               "arena: block size exceeds STDLIB_ALLOC_LIMIT"),
                STDLIB_FAIL;
-    b = (stdlib_arena_block *)cplus_alloc(raw);
-    if (b == (stdlib_arena_block *)0)
+    mem = stdlib_arena_vm_carve(raw, (size_t)_Alignof(stdlib_arena_block), err);
+    if (mem == (void *)0)
         return error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
-                              CPLUS_EXIT_RESOURCE, "arena: block allocation refused"),
+                              CPLUS_EXIT_RESOURCE,
+                              "arena: VM reservation unavailable or exhausted"),
                STDLIB_FAIL;
+    b = (stdlib_arena_block *)mem;
     b->prev = a->block;
     b->capacity = capacity;
-    b->owns = 1;
-    {
-        uintptr_t p = (uintptr_t)(b + 1);
-        uintptr_t mask = (uintptr_t)STDLIB_ALIGN_DEFAULT - 1u;
-        p = (p + mask) & ~mask;
-        b->base = (unsigned char *)p;
-    }
+    b->owns = 0; /* VM bytes are not allocator-owned; never released */
+    p = (uintptr_t)(b + 1);
+    mask = (uintptr_t)STDLIB_ALIGN_DEFAULT - 1u;
+    p = (p + mask) & ~mask;
+    b->base = (unsigned char *)p;
     a->block = b;
     a->cursor = b->base;
     a->remaining = capacity;
     return STDLIB_OK;
 }
 
-/* Initialise an empty arena with one heap block of `capacity` bytes. */
+/* Implicit block growth fails closed.  A caller that needs more storage must
+ * supply it up front (stdlib_arena_from_buffer) or size the VM-backed arena at
+ * init; no allocator is consulted and no block is silently created. */
+static inline int stdlib_arena_new_block(stdlib_arena *a, size_t capacity,
+                                         error *err) {
+    size_t raw;
+    error_reset(err);
+    if (a == 0 || capacity == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_UNSUPPORTED,
+                              "arena: invalid block size"),
+               STDLIB_FAIL;
+    if (capacity > (size_t)-1 - sizeof(stdlib_arena_block) - STDLIB_ALIGN_DEFAULT)
+        return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
+                              CPLUS_EXIT_BOUNDS, "arena: block size overflow"),
+               STDLIB_FAIL;
+    raw = sizeof(stdlib_arena_block) + capacity + STDLIB_ALIGN_DEFAULT;
+    if (raw > STDLIB_ALLOC_LIMIT)
+        return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
+                              CPLUS_EXIT_BOUNDS,
+                              "arena: block size exceeds STDLIB_ALLOC_LIMIT"),
+               STDLIB_FAIL;
+    return error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
+                          CPLUS_EXIT_RESOURCE,
+                          "arena: implicit growth refused; pre-size at init or use stdlib_arena_from_buffer"),
+           STDLIB_FAIL;
+}
+
+/* Initialise an empty arena with one VM-reserved block of `capacity` bytes.
+ * NEW C+ ONLY API change: no checked-heap block is created. */
 static inline int stdlib_arena_init(stdlib_arena *a, size_t capacity, error *err) {
     error_reset(err);
     if (a == 0)
@@ -133,7 +197,7 @@ static inline int stdlib_arena_init(stdlib_arena *a, size_t capacity, error *err
     a->first_block = (stdlib_arena_block *)0;
     a->first_base = (unsigned char *)0;
     a->first_capacity = 0;
-    if (stdlib_arena_new_block(a, a->default_block, err) != STDLIB_OK)
+    if (stdlib_arena_vm_block(a, a->default_block, err) != STDLIB_OK)
         return STDLIB_FAIL;
     a->first_block = a->block;
     a->first_base = a->block->base;
@@ -141,9 +205,9 @@ static inline int stdlib_arena_init(stdlib_arena *a, size_t capacity, error *err
     return STDLIB_OK;
 }
 
-/* Heap-owned header whose payload is caller storage.  Used when the caller
- * buffer cannot hold an aligned header; only the header is released by
- * destroy, the caller bytes are never freed. */
+/* Out-of-band VM header whose payload is caller storage.  Used when the
+ * caller buffer cannot hold an aligned header; the header is carved from the
+ * compiler-managed reservation, and the caller bytes are never freed. */
 static inline int stdlib_arena_adopt_buffer(stdlib_arena *a, void *buf,
                                             size_t len, error *err) {
     stdlib_arena_block *b;
@@ -155,17 +219,21 @@ static inline int stdlib_arena_adopt_buffer(stdlib_arena *a, void *buf,
         return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                               CPLUS_EXIT_NULL_POINTER, "arena: invalid buffer"),
                STDLIB_FAIL;
-    b = (stdlib_arena_block *)cplus_alloc(sizeof(*b));
-    if (b == (stdlib_arena_block *)0)
-        return error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
-                              CPLUS_EXIT_RESOURCE, "arena: header allocation refused"),
-               STDLIB_FAIL;
+    {
+        void *hdr = stdlib_arena_vm_carve(sizeof(*b),
+                                          (size_t)_Alignof(stdlib_arena_block), err);
+        if (hdr == (void *)0)
+            return error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
+                                  CPLUS_EXIT_RESOURCE,
+                                  "arena: VM header reservation unavailable"),
+                   STDLIB_FAIL;
+        b = (stdlib_arena_block *)hdr;
+    }
     bytes = (unsigned char *)buf;
     mask = (uintptr_t)STDLIB_ALIGN_DEFAULT - 1u;
     p = (uintptr_t)buf;
     pad = (size_t)((STDLIB_ALIGN_DEFAULT - (p & mask)) & mask);
     if (pad > (uintptr_t)-1 - p) {
-        cplus_release(b);
         return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
                               CPLUS_EXIT_BOUNDS, "arena: buffer address overflow"),
                STDLIB_FAIL;
@@ -173,7 +241,7 @@ static inline int stdlib_arena_adopt_buffer(stdlib_arena *a, void *buf,
     b->prev = a->block;
     b->base = bytes + pad; /* provenance stays with the caller object */
     b->capacity = pad >= len ? 0u : len - pad;
-    b->owns = 1; /* header only; the payload remains caller-owned */
+    b->owns = 1; /* out-of-band VM header; payload remains caller-owned */
     a->block = b;
     a->cursor = b->base;
     a->remaining = b->capacity;
@@ -181,7 +249,7 @@ static inline int stdlib_arena_adopt_buffer(stdlib_arena *a, void *buf,
 }
 
 /* Initialise from caller storage.  Caller storage is used first and never
- * freed; exhaustion spills to heap blocks. */
+ * freed; exhaustion fails closed (no heap block is created). */
 static inline int stdlib_arena_from_buffer(stdlib_arena *a, void *buf,
                                            size_t len, error *err) {
     uintptr_t p, mask;
@@ -225,7 +293,7 @@ static inline int stdlib_arena_from_buffer(stdlib_arena *a, void *buf,
             a->first_base = b->base;
             a->first_capacity = b->capacity;
         } else if (!hdr_aligned) {
-            /* Misaligned caller storage: keep a properly aligned heap header
+            /* Misaligned caller storage: use a properly aligned VM header
              * and point it at the aligned payload inside the caller buffer. */
             if (stdlib_arena_adopt_buffer(a, buf, len, err) != STDLIB_OK)
                 return STDLIB_FAIL;
@@ -234,9 +302,9 @@ static inline int stdlib_arena_from_buffer(stdlib_arena *a, void *buf,
             a->first_base = a->block->base;
             a->first_capacity = a->block->capacity;
         } else {
-            /* Too small for an embedded header: use an aligned heap header
-             * over the caller bytes rather than silently allocating a fresh
-             * default-sized heap block and ignoring the caller storage. */
+            /* Too small for an embedded header: use an aligned VM header
+             * over the caller bytes rather than silently ignoring the caller
+             * storage and allocating a fresh default-sized block. */
             if (stdlib_arena_adopt_buffer(a, buf, len, err) != STDLIB_OK)
                 return STDLIB_FAIL;
             a->owns_first = 1;
@@ -245,8 +313,10 @@ static inline int stdlib_arena_from_buffer(stdlib_arena *a, void *buf,
             a->first_capacity = a->block->capacity;
         }
     } else {
-        if (stdlib_arena_new_block(a, a->default_block, err) != STDLIB_OK)
+        /* No caller storage: reserve the first block from VM instead. */
+        if (stdlib_arena_vm_block(a, a->default_block, err) != STDLIB_OK)
             return STDLIB_FAIL;
+        a->owns_first = 1;
         a->first_block = a->block;
         a->first_base = a->block->base;
         a->first_capacity = a->block->capacity;
@@ -400,9 +470,11 @@ static inline void stdlib_arena_do_reset(stdlib_arena *a, error *err) {
     /* Release spilled blocks above the reset target.  Dropping the chain
      * here would orphan them: destroy only walks from the current block. */
     b = a->block;
+    /* Spilled blocks are refused, so the chain never extends above the
+     * first block.  Keep the walk so an externally grown chain is unlinked
+     * without calling an allocator. */
     while (b != (stdlib_arena_block *)0 && b != a->first_block) {
         stdlib_arena_block *prev = b->prev;
-        if (b->owns) cplus_release(b);
         b = prev;
     }
     a->block = a->first_block;
@@ -415,14 +487,13 @@ static inline void stdlib_arena_destroy(stdlib_arena *a, error *err) {
     stdlib_arena_block *b, *prev;
     error_reset(err);
     if (a == 0 || a->block == 0) return;
-    /* Invalidate views before the heap blocks they point into are released. */
+    /* Invalidate views before their backing bytes are rewound. */
     stdlib_arena_retire_views(a);
     b = a->block;
-    /* The first buffer may be caller-owned; stop before it when !owns_first
-     * and it is a caller-embedded header.  Heap headers are always managed. */
+    /* No block is allocator-owned: VM descriptors live in the thread-local
+     * reservation and caller-embedded headers stay in caller storage. */
     while (b != (stdlib_arena_block *)0) {
         prev = b->prev;
-        if (b->owns) cplus_release(b); /* caller-embedded header stays intact */
         b = prev;
     }
     a->block = (stdlib_arena_block *)0;
