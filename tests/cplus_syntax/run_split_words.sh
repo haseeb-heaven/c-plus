@@ -1,5 +1,5 @@
 #!/bin/sh
-# C+ syntax gate for the zero-argument string::split_whitespace() result.
+# C+ syntax gate for vector_string, the C+ spelling of vector<string>.
 # POSIX sh only; no Python.  Builds C+_064_SplitWhitespace.cp with the C+
 # driver under the default warnings policy, runs it, and compares stdout to
 # the golden file in expected_split_words/.  No warning is suppressed.

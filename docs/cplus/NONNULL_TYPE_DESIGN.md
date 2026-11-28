@@ -199,6 +199,33 @@ $CPLUS check --legacy-c probe.cp
 $CPLUS check --default --sanitize=none --emit-c lowered.c probe.cp
 ```
 
-Nothing in this document was produced by modifying or rebuilding the compiler;
-the proposed pass, annotation consumer and `.hp` wrapper do not exist at this
-base and are described as design, not as delivered functionality.
+Nothing in the document body was produced by modifying or rebuilding the
+compiler; the proposed pass, annotation consumer and `.hp` wrapper do not
+exist at this base and are described as design, not as delivered
+functionality.
+
+## 8. Vec-like string collections: template syntax is NOT_SUPPORTED
+
+C++ `vector<string>` (and `std::vector<std::string>`) cannot be written in
+this compiler: P4 in section 2 shows `std::` and template arguments are parse
+errors, and C+ classes lower to plain C structs with no template facility.
+The C+-achievable spelling is the concrete facade `vector_string` in
+`stdlib/vector_string.hp`, not a bespoke view-list name.
+
+`vector_string` stores a fixed-capacity inline array of `string` values plus
+a bounded byte arena; it performs no `malloc`/`realloc`/`free`. Its API is
+`push_back`, `size()`/`len()`, `at(index)`, `first()`, `last()`,
+`is_empty()`, `clear()` and `drop()`. `at()` returns a read-only `string`
+value that borrows the vector's inline bytes, so it is valid while the
+vector lives; bind it to a local before calling `c_str()`, because a method
+call on a returned class value is not lowered by the rewriter.
+
+Because a C+ class method must be defined inline and a vector of string
+needs `string` to be complete, declaring a `string` method that returns
+`vector_string` would create a circular `.hp` include. The rewriter lowers
+`text.split_whitespace()` to the free function
+`string_split_whitespace(string *)` defined in `stdlib/vector_string.hp`;
+the method spelling is unchanged for callers. This is a concrete wrapper,
+not template syntax and not a change to the type system. Verification is the
+gate `tests/cplus_syntax/run_split_words.sh` and example
+`examples/cplus_syntax/C+_064_SplitWhitespace.cp`.
