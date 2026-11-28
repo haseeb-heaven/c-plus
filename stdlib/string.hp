@@ -496,6 +496,211 @@ class string {
         return 0;
     }
 
+    /* C++-compatible single-character append; failure-atomic via append(). */
+    int push_back(char value) {
+        char one[2];
+        one[0] = value;
+        one[1] = '\0';
+        return this->append(one);
+    }
+
+    /* Modern owned-string vocabulary.  len()/is_empty() are aliases of the
+     * C++ size()/empty() spelling; the content queries read the (ptr, len)
+     * window directly, so embedded NUL bytes are data, not terminators.
+     * In-place shape changes retire and republish the view token exactly as
+     * clear() does: a stale view fails closed instead of reading moved bytes. */
+    int empty(void) {
+        return this->count == 0u ? 1 : 0;
+    }
+
+    size_t len(void) {
+        return this->count;
+    }
+
+    int is_empty(void) {
+        return this->empty();
+    }
+
+    char first(void) {
+        if (this->chars == NULL || this->count == 0u)
+            return '\0';
+        return this->chars[0];
+    }
+
+    char last(void) {
+        if (this->chars == NULL || this->count == 0u)
+            return '\0';
+        return this->chars[this->count - 1u];
+    }
+
+    /* push(text) is the modern spelling of append(text). */
+    int push(const char *text) {
+        return this->append(text);
+    }
+
+    int contains(const char *needle) {
+        size_t n;
+        if (this->chars == NULL || needle == NULL)
+            return 0;
+        n = strlen(needle);
+        return stdlib_string_window_find(this->chars, this->count, needle, n) >= 0
+                   ? 1
+                   : 0;
+    }
+
+    int starts_with(const char *prefix) {
+        size_t n;
+        if (this->chars == NULL || prefix == NULL)
+            return 0;
+        n = strlen(prefix);
+        if (n == 0u)
+            return 1;
+        if (this->count < n)
+            return 0;
+        return __builtin_memcmp(this->chars, prefix, n) == 0 ? 1 : 0;
+    }
+
+    int ends_with(const char *suffix) {
+        size_t n;
+        if (this->chars == NULL || suffix == NULL)
+            return 0;
+        n = strlen(suffix);
+        if (n == 0u)
+            return 1;
+        if (this->count < n)
+            return 0;
+        return __builtin_memcmp(this->chars + this->count - n, suffix, n) == 0
+                   ? 1
+                   : 0;
+    }
+
+    /* Strip leading/trailing ASCII whitespace in place.  Returns 0. */
+    int trim(void) {
+        size_t start = 0u;
+        size_t end = this->count;
+        size_t kept;
+        if (this->chars == NULL || this->count == 0u)
+            return 0;
+        while (start < end && stdlib_string_is_space(this->chars[start]))
+            ++start;
+        while (end > start && stdlib_string_is_space(this->chars[end - 1u]))
+            --end;
+        kept = end - start;
+        if (kept == this->count)
+            return 0;
+        if (kept > 0u)
+            __builtin_memmove(this->chars, this->chars + start, kept);
+        stdlib_view_retire(this->chars);
+        this->chars[kept] = '\0';
+        this->count = kept;
+        this->view_token = stdlib_view_register(this->chars, this->space);
+        return 0;
+    }
+
+    /* Remove every non-overlapping occurrence of needle, compacting in place.
+     * Returns the number removed (0 when absent), -1 for NULL/empty needle or
+     * an invalid owner.  needle must not point into this string's storage. */
+    int remove(const char *needle) {
+        size_t n;
+        size_t read = 0u;
+        size_t write = 0u;
+        int removed = 0;
+        if (this->chars == NULL || needle == NULL)
+            return -1;
+        n = strlen(needle);
+        if (n == 0u)
+            return -1;
+        while (read < this->count) {
+            if (this->count - read >= n &&
+                __builtin_memcmp(this->chars + read, needle, n) == 0) {
+                ++removed;
+                read += n;
+            } else {
+                this->chars[write++] = this->chars[read++];
+            }
+        }
+        if (removed == 0)
+            return 0;
+        stdlib_view_retire(this->chars);
+        this->chars[write] = '\0';
+        this->count = write;
+        this->view_token = stdlib_view_register(this->chars, this->space);
+        return removed;
+    }
+
+    /* Replace every non-overlapping occurrence of from with to.  The new
+     * buffer is allocated before the old one is released, so to may alias this
+     * string's own storage; from must not.  Failure-atomic: -1 on invalid
+     * input, overflow or allocation refusal leaves the string intact.  Returns
+     * the number of replacements (0 when from is absent). */
+    int replace(const char *from, const char *to) {
+        size_t flen, tlen, hits = 0u, i = 0u, need, want, write = 0u;
+        long offset;
+        char *fresh;
+        if (this->chars == NULL || from == NULL || to == NULL)
+            return -1;
+        flen = strlen(from);
+        if (flen == 0u)
+            return -1;
+        tlen = strlen(to);
+        while (i < this->count) {
+            offset = stdlib_string_window_find(this->chars + i,
+                                               this->count - i, from, flen);
+            if (offset < 0)
+                break;
+            ++hits;
+            i += (size_t)offset + flen;
+        }
+        if (hits == 0u)
+            return 0;
+        if (tlen > flen) {
+            size_t delta = tlen - flen;
+            size_t extra = 0u; /* __builtin_mul_overflow writes it on success */
+            if (__builtin_mul_overflow(hits, delta, &extra) ||
+                extra > STDLIB_ALLOC_LIMIT - 1u - this->count)
+                return -1;
+            need = this->count + extra + 1u;
+        } else {
+            need = this->count - hits * (flen - tlen) + 1u;
+        }
+        want = stdlib_string_calculate_growth(need, this->space);
+        if (want == 0u || want < need)
+            return -1;
+        fresh = this->salloc(want);
+        if (fresh == NULL)
+            return -1;
+        i = 0u;
+        while (i < this->count) {
+            offset = stdlib_string_window_find(this->chars + i,
+                                               this->count - i, from, flen);
+            if (offset < 0) {
+                memcpy(fresh + write, this->chars + i, this->count - i);
+                write += this->count - i;
+                break;
+            }
+            if (offset > 0) {
+                memcpy(fresh + write, this->chars + i, (size_t)offset);
+                write += (size_t)offset;
+            }
+            if (tlen > 0u) {
+                memcpy(fresh + write, to, tlen);
+                write += tlen;
+            }
+            i += (size_t)offset + flen;
+        }
+        fresh[write] = '\0';
+        if (this->chars != NULL) {
+            stdlib_view_retire(this->chars);
+            this->sfree(this->chars);
+        }
+        this->chars = fresh;
+        this->count = write;
+        this->space = want;
+        this->view_token = stdlib_view_register(this->chars, this->space);
+        stdlib_tm_add(STDLIB_TM_GROWTH, 1);
+        return (int)hits;
+    }
+
     /* A clear is a shape change: a view snapshotted before it must stop
      * reporting the old contents even though the buffer is still owned.
      * Retire the published token and republish the same buffer under a fresh
