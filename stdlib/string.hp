@@ -27,6 +27,7 @@
 #include "stdlib/error.hp"
 #include "stdlib/alloc_iface.hp"
 #include "stdlib/view_lifetime.hp"
+#include "stdlib/io.hp"
 
 /* Strict UTF-8 (RFC 3629) validation of exactly `len` bytes: rejects overlong
  * forms, UTF-16 surrogates, code points above U+10FFFF, stray continuation
@@ -440,6 +441,7 @@ class string {
      *
      * Both paths keep this operation failure-atomic and use exactly one
      * allocation when growth is required. */
+
     int append(const char *text) {
         size_t extra;
         size_t need;
@@ -754,6 +756,20 @@ class string {
     int is_valid_utf8(void) {
         return stdlib_utf8_validate(this->chars, this->count);
     }
+
+    /* Read one line from stdin straight into this string - no char[] needed.
+     * Returns STDLIB_OK on success, STDLIB_EOF at end of input, or -1. */
+    int read_line(void) {
+        char buffer[512] = { 0 };
+        error status = error();
+        int result = read_line(buffer, sizeof(buffer), &status);
+        if (result != STDLIB_OK) return result;
+        this->clear();
+        return this->append(buffer);
+    }
+
+    /* Short alias for read_line(). */
+    int read(void) { return this->read_line(); }
 
     /* Copy up to `n` characters from `start` into `out` (always terminated). */
     int substr(size_t start, size_t n, char *out, size_t out_size) {
