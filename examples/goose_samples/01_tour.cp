@@ -74,7 +74,7 @@ int main(void) {
 
     fixed[0] = 10;
     for (i = 0; i < 5; i++) grow[used++] = (int)(i * i);
-    gs_print_ints("tour fixed", fixed, fixed.len);
+    GS_PRINT_INTS("tour fixed", fixed, fixed.len);
     printf("tour zeros=%d grow=%d total=%lld\n", zeros.len, (int)used,
            total(grow, used));
     printf("tour middle=%d,%d last=%d\n", grow[1], grow[2], grow[4]);

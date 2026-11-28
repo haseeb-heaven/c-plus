@@ -89,8 +89,8 @@ int main(void) {
     a[0] = 1; a[1] = 2; a[2] = 3;
     for (i = 0; i < 3; i++) b[i] = a[i];
     b[3] = 4;
-    gs_print_ints("memory copy", a, 3);
-    gs_print_ints("memory extended", b, 4);
+    GS_PRINT_INTS("memory copy", a, 3);
+    GS_PRINT_INTS("memory extended", b, 4);
 
     for (i = 0; i < 5; i++) stack[top++] = i * 10;
     while (top > 2) { top--; popped += stack[top]; }

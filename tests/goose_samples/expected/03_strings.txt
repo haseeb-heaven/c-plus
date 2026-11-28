@@ -1,0 +1,18 @@
+strings built 'Hello, world! 42 2.5' (20 bytes)
+strings pi=3.14159 e=2.71828
+strings formatted 00ff 11111111 0.667
+strings 'key = some value' -> 'key' / 'some value'
+strings starts=1 ends=1 missing=1
+strings 6 parts: 'alice' '30' 'paris' '' 'bob' '25'
+strings joined alice | 30 | paris |  | bob | 25
+strings lower mixed case
+strings text 'alice'
+strings number 30
+strings text 'paris'
+strings text ''
+strings text 'bob'
+strings number 25
+strings float -2500.0 parsed=1
+strings hex 255
+strings utf8 6 bytes, 3 code points
+strings people: ada (37) grace (46) linus (21)

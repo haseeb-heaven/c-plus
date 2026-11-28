@@ -30,13 +30,20 @@ static inline int gs_rand_below(uint32_t *state, int bound) {
     return (int)(gs_rand(state) % b);
 }
 
-/* Print a slice as [x, y, z]; n is supplied by the caller's array extent. */
-static inline void gs_print_ints(const char *label, const int *v, size_t n) {
-    size_t i;
-    printf("%s [", label);
-    for (i = 0; i < n; i++) printf("%s%d", i ? ", " : "", v[i]);
-    printf("]\n");
-}
+/* Print a slice as [x, y, z]. A macro keeps the caller's array extent visible
+ * to the C+ bounds analysis; a pointer parameter would lose that extent. */
+#define GS_JOIN2_(a, b) a##b
+#define GS_JOIN_(a, b) GS_JOIN2_(a, b)
+#define GS_PRINT_INTS(label, v, n) do {                                      \
+    size_t GS_JOIN_(gs_i_, __LINE__) = 0;                                    \
+    printf("%s [", (label));                                                 \
+    for (; GS_JOIN_(gs_i_, __LINE__) < (size_t)(n);                          \
+          GS_JOIN_(gs_i_, __LINE__)++) {                                     \
+        size_t gs_q_ = GS_JOIN_(gs_i_, __LINE__);                            \
+        printf("%s%d", gs_q_ ? ", " : "", (v)[gs_q_]);                       \
+    }                                                                        \
+    printf("]\n");                                                          \
+} while (0)
 
 static inline int gs_cmp_i32(const void *a, const void *b) {
     int x = *(const int *)a;
