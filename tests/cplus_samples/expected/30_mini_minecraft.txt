@@ -1,0 +1,12 @@
+world seed123 checksum 143970803 grass=5920 stone=85655 coal=5613 water=1156 wood=388 leaves=2210
+world daylight morning=1.00 night=0.00
+world clock wrap 1.00
+world seed321 checksum 3290934326 differs=1
+world ray found=1 at=10,2,7
+world mine=1 wood_bag=1
+world craft planks=1 pick=1 stone_pick=1 lamps=1
+world place lamp=1 count=1 bag=3
+world arena checksum 996223769
+world settle y=1.001 grounded=1
+world jump peak=2.359 grounded=1
+world proof seed=123 checksum=143970803 ticks=340
