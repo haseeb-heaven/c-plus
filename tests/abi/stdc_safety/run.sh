@@ -180,7 +180,7 @@ for sym in malloc_s calloc_s realloc_s free_s free_checked_s cplus_memcpy_s_auto
         bad "abi_linked_$sym"; ABI_FAIL=1
     fi
 done
-if $GREP -Eq ' T __Z' "$OUT/nm_checked.txt"; then bad abi_no_cxx_mangling; else ok abi_no_cxx_mangling; fi
+if $GREP -Eq ' T _+Z' "$OUT/nm_checked.txt"; then bad abi_no_cxx_mangling; else ok abi_no_cxx_mangling; fi
 
 # --- 8. contrast table on stdout ------------------------------------------
 say ""

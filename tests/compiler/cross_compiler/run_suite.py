@@ -17,9 +17,18 @@ BIN = os.environ.get("CPLUS_BIN", os.path.join(ROOT, "build", "c+"))
 C = {
     "cplus_strict": [BIN, "build", "--strict", "--sanitize=none"],
     "cplus_default": [BIN, "build", "--default", "--sanitize=none"],
-    "clang": ["/usr/bin/clang", "-std=gnu17", "-O2"],
-    "gcc": ["/opt/homebrew/bin/gcc-14", "-std=gnu17", "-O2"],
+    "clang": [shutil.which("clang") or "/usr/bin/clang", "-std=gnu17", "-O2"],
 }
+# GCC lives in different places per host; probe it and record TOOLCHAIN_UNAVAILABLE
+# rather than crashing on a hard-coded macOS Homebrew path (CI runs on Ubuntu).
+_gcc = None
+for _candidate in ("gcc-14", "gcc-13", "gcc-12", "gcc"):
+    _gcc = shutil.which(_candidate)
+    if _gcc:
+        break
+if _gcc:
+    C["gcc"] = [_gcc, "-std=gnu17", "-O2"]
+
 RUST = {"rustc_debug": ["rustc", "--edition", "2021", "-C", "opt-level=0"],
         "rustc_release": ["rustc", "--edition", "2021", "-O"]}
 for key, var, default in (("fil-c", "FILC_BIN", None), ("trapc", "TRAPC_BIN", None)):

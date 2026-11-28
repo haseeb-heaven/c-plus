@@ -124,7 +124,7 @@ for sym in \
         log "MISSING SYMBOL $sym in $OUT/nm_libc_to_cp.txt"
     fi
 done
-check_absent no_cxx_mangling "$OUT/nm_libc_to_cp.txt" ' T __Z'
+check_absent no_cxx_mangling "$OUT/nm_libc_to_cp.txt" ' T _+Z'
 
 # ---------------------------------------------------------------------------
 # 3. Direct-link probe: prove the STRICT C+ driver consumes the precompiled C
