@@ -148,5 +148,23 @@ else
   tail -30 /tmp/rt10.log /tmp/rt10.out /tmp/rt10.err 2>/dev/null || true
 fi
 
+# 11) cplus_alloc() must also accept a reused retired address.  The old
+# registration guard consulted cplus_retired_address_stale() here and aborted
+# with 104 ("allocator returned a live or retired address") on platforms
+# without a usable-size probe - the exact deep-suite regression.  The one-slot
+# stub makes the reuse deterministic and the zero-returning probe proves the
+# accept path never consults the stale check.
+if "$CC" -std=gnu17 -O0 -g -Wall -Wextra -U__APPLE__ -D__linux__ -D__unix__ \
+     -I"$FAKE_INC" -I"$ROOT" -I"$ROOT/runtime/include" \
+     "$ROOT/tests/runtime/test_retired_reuse_alloc.c" -lm -pthread \
+     -o "$OUT/test_retired_reuse_alloc" >/tmp/rt11.log 2>&1 \
+    && "$OUT/test_retired_reuse_alloc" >/tmp/rt11.out 2>/tmp/rt11.err \
+    && grep -q "retired_reuse_alloc: ok" /tmp/rt11.out; then
+  pass=$((pass+1)); echo "ok retired_reuse_alloc"
+else
+  fail=$((fail+1)); echo "FAIL retired_reuse_alloc"
+  tail -30 /tmp/rt11.log /tmp/rt11.out /tmp/rt11.err 2>/dev/null || true
+fi
+
 echo "runtime tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
