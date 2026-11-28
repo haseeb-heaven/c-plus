@@ -133,7 +133,7 @@ raw grep is noisy — the raw output is reproduced here rather than discarded.
 | `stdlib/scoped_mem.hp:2`, `:58` | `no per-object free`, `instead of` | (i-a) prose |
 | `stdlib/scoped_mem.hp:253` | `stdlib_slot_ref_free(r, err);` | (i-b) thin additive alias to slot-ref release |
 | `stdlib/arena.hp:12`, `:18`, `:92`, `:146`, `:184`, `:277`, `:349`, `:363`, `:521` | `spills to heap blocks`, `freeing`, `when malloc refuses`, `never freed`, `new block`, `Monotonic free: no-op`, `before any backing block is freed` | (i-a) prose |
-| `stdlib/arena.hp:300`, `:605`, `:624` | `stdlib_arena_realloc` / `stdlib_arena_op_realloc` / `v.realloc =` | (i-a) identifier/member name |
+| `stdlib/arena.hp:300`, `:605`, `:609`, `:624` | `stdlib_arena_realloc` / `stdlib_arena_op_realloc` / `v.realloc =` | (i-a) identifier/member name |
 | `stdlib/arena.hp:308`, `:321` | `"arena: invalid realloc"`, `"implausible realloc size/ptr"` | (i-a) diagnostic string literal |
 
 ### 6.3 Vendored legacy C — allowed legacy-C backend
