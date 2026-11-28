@@ -76,7 +76,8 @@ DataStack shim.
 vector v = vector();              /* stdlib/vector.hp; checked heap default */
 v.push_back(10);                  /* returns 0 / -1, never throws */
 int x = v.at(0);
-vector scratch_v = vector_in(stdlib_scratch_allocator());
+stdlib_allocator scratch_alloc = stdlib_scratch_allocator();
+vector scratch_v = vector_in(&scratch_alloc);
 ```
 
 Preserved: `size`, `capacity`, `reserve`, `push_back`, `at`, `pop_back`,
@@ -99,7 +100,8 @@ char c = s.at(0);
 string s = string("ab");          /* stdlib/string.hp */
 s.append("cd");                   /* status-returning, failure-atomic */
 char c = s.at(0);
-string owned = string_in(stdlib_scratch_allocator(), "ab");
+stdlib_allocator scratch_alloc = stdlib_scratch_allocator();
+string owned = string_in(&scratch_alloc, "ab");
 ```
 
 Preserved: `size`, `capacity`, `at`, `c_str`, `find`, `compare`,
