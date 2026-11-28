@@ -469,7 +469,9 @@ std::string lowerUnit(const std::string &text, const std::string &name,
   RewrittenSource rewritten = rewriteCPlusSource(text, diags, name, headerMode);
   if (mode == Mode::Safe) {
     checkStaticBounds(text, rewritten.arrayLengths, diags, name);
-    if (isModernCPlusSource(name))
+    // Only the main translation unit is checked: shipped .hp headers are
+    // lowered separately and must keep compiling exactly as before.
+    if (!headerMode && isModernCPlusSource(name))
       checkNonNullAssignments(text, diags, name);
     // Dynamic indices into fixed-size arrays get a C+ runtime check before
     // the access. Constant indices were either diagnosed above or left alone.
