@@ -32,6 +32,39 @@ trap 'rm -rf "$WORK_DIR"' EXIT HUP INT TERM
 
 cd "$ROOT_DIR" || exit 2
 
+# The policy-aware sequence and adaptor classes are backed by the vendored CTL
+# through one-time legacy-C shims.  Build the three object files once, then
+# link only the objects each example needs.  Nothing in user code calls the
+# process heap; storage comes from the thread DataStack.
+build_obj() {
+  name=$1; mode=$2; shift 2
+  if ! "$COMPILER" "$SOURCE_REL/$name.cp" "$mode" --sanitize=none \
+        -I. -Ithird_party/ctl -I"$SOURCE_REL" -c -o "$WORK_DIR/$name.o" \
+        >"$WORK_DIR/$name.build.log" 2>&1; then
+    note "$name shim build failed"
+    tail -6 "$WORK_DIR/$name.build.log" >&2
+    return 1
+  fi
+}
+if ! build_obj seq_ctl_shim --legacy-c ||
+   ! build_obj adaptor_shim --legacy-c ||
+   ! build_obj adaptor_shim_ops --legacy-c ||
+   ! "$COMPILER" stdlib/cplus_stl/seq_runtime.cp --default --sanitize=none \
+        -I. -c -o "$WORK_DIR/seq_runtime.o" \
+        >"$WORK_DIR/seq_runtime.build.log" 2>&1; then
+  echo "CPLUS_STL_OLDNEW 15 0 15"
+  exit 1
+fi
+
+SEQ_OBJS="$WORK_DIR/seq_runtime.o $WORK_DIR/seq_ctl_shim.o"
+ADAPTOR_OBJS="$WORK_DIR/adaptor_shim.o $WORK_DIR/adaptor_shim_ops.o"
+extra_objs() {
+  case "$1" in
+    vector|array|deque|list|forward_list) printf '%s' "$SEQ_OBJS" ;;
+    stack|queue|priority_queue) printf '%s' "$ADAPTOR_OBJS" ;;
+  esac
+}
+
 total=0
 pass=0
 fail=0
@@ -53,8 +86,9 @@ for name in vector string array deque list forward_list set map unordered_set \
     continue
   fi
 
+  objs=$(extra_objs "$name")
   if ! "$COMPILER" "$src" --default --no-werror --sanitize=none -I. \
-        -o "$bin" >"$log" 2>&1; then
+        $objs -o "$bin" >"$log" 2>&1; then
     note "$name build failed"
     tail -6 "$log" >&2
     fail=$((fail + 1))
