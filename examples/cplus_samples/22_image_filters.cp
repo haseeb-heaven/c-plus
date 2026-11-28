@@ -137,9 +137,8 @@ int main(void) {
     for (i = 0; i < IF_N; i++) {
         sum_src ^= (uint32_t)if_src[i]; sum_src *= 16777619u;
         sum_edges ^= (uint32_t)if_edges[i]; sum_edges *= 16777619u;
-        sum_pgm ^= (uint32_t)if_pgm[i]; sum_pgm *= 16777619u;
     }
-    for (i = n; i < n + IF_N; i++) {
+    for (i = 0; i < n + IF_N; i++) {
         sum_pgm ^= (uint32_t)if_pgm[i]; sum_pgm *= 16777619u;
     }
 
