@@ -497,6 +497,7 @@ the end-to-end datastack proof (C+ scoped memory + Goose arena checksum).
 
 Screenshots: [`proof/all_apps_games_screenshots/README.md`](proof/all_apps_games_screenshots/README.md).
 Philosophy: [`docs/CORE_PHILOSOPHY.md`](docs/CORE_PHILOSOPHY.md).
+STL extension: [27-container API table](docs/cplus/STL_EXTENSION_API.md) and [Goose-style heap-free memory model](docs/cplus/STL_EXTENSION_MEMORY.md).
 ## Design provenance
 
 C+ is **mostly inspired by Fil-C, the C3 language and the Goose language**:
