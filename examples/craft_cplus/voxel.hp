@@ -1,0 +1,282 @@
+#ifndef CPLUS_VOXEL_PORT_HP
+#define CPLUS_VOXEL_PORT_HP
+
+/*
+ * Voxel sandbox core, expressed in modern C+.
+ *
+ * Gameplay algorithms (terrain, chunk face culling, ambient occlusion,
+ * sight-ray block selection, AABB collision and first person integration)
+ * follow the public behaviour of the original pure-C project credited in
+ * README.md.  Every allocation is a checked C+ allocation, every temporary
+ * live in a scope-owned scratch stack, and every owner has a drop() method.
+ */
+#include "cplus/cplus.h"
+#include "raylib.h"
+#include <math.h>
+#include <stdlib.h>
+
+#define VOX_CHUNK 32
+#define VOX_HEIGHT 96
+#define VOX_AREA (VOX_CHUNK * VOX_CHUNK)
+#define VOX_MAX_CHUNKS 81
+static inline int vox_idx(int lx, int y, int lz) {
+    return (y * VOX_CHUNK + lz) * VOX_CHUNK + lx;
+}
+#define VOX_EYE 1.62f
+#define VOX_PROOF_FRAMES 4
+#define VOX_PI 3.141592653589793f
+
+/* Block identities.  Values 1..23 mirror the classic 16x16 tile atlas. */
+enum {
+    VOX_AIR = 0,
+    VOX_GRASS = 1,
+    VOX_SAND = 2,
+    VOX_STONE = 3,
+    VOX_BRICK = 4,
+    VOX_WOOD = 5,
+    VOX_CEMENT = 6,
+    VOX_DIRT = 7,
+    VOX_PLANK = 8,
+    VOX_SNOW = 9,
+    VOX_GLASS = 10,
+    VOX_COBBLE = 11,
+    VOX_LIGHT_STONE = 12,
+    VOX_DARK_STONE = 13,
+    VOX_CHEST = 14,
+    VOX_LEAVES = 15,
+    VOX_CLOUD = 16,
+    VOX_TALL_GRASS = 17,
+    VOX_YELLOW_FLOWER = 18,
+    VOX_RED_FLOWER = 19,
+    VOX_PURPLE_FLOWER = 20,
+    VOX_SUN_FLOWER = 21,
+    VOX_WHITE_FLOWER = 22,
+    VOX_BLUE_FLOWER = 23
+};
+
+typedef struct {
+    int x;
+    int y;
+    int z;
+    int w;
+} VoxBlockHit;
+
+typedef struct {
+    int p;
+    int q;
+    int index;
+    unsigned char (*blocks)[VOX_AREA];
+    int face_count;
+    int dirty;
+    int max_vertices;
+    int mesh_ready;
+    Mesh mesh;
+    float *mv;
+    float *mn;
+    unsigned char *mc;
+} VoxChunk;
+
+typedef struct VoxWorld VoxWorld;
+typedef struct VoxPlayer VoxPlayer;
+
+/* ---- free helpers (implemented in the .cp modules) -------------------- */
+int vox_chunked(int x);
+int vox_is_plant(int w);
+int vox_is_obstacle(int w);
+int vox_is_transparent(int w);
+int vox_is_destructable(int w);
+void vox_block_color(int w, float *r, float *g, float *b);
+const char *vox_block_name(int w);
+
+float vox_noise2(float x, float z, int octaves, float persistence, float scale);
+float vox_noise3(float x, float y, float z, int octaves, float persistence, float scale);
+
+VoxChunk *vox_world_find(VoxWorld *w, int p, int q);
+int vox_world_get(VoxWorld *w, int x, int y, int z);
+void vox_world_set(VoxWorld *w, int x, int y, int z, int b);
+void vox_world_generate(VoxWorld *w);
+void vox_world_remesh(VoxWorld *w);
+void vox_world_release(VoxWorld *w);
+unsigned int vox_world_digest(VoxWorld *w);
+int vox_world_blocks(VoxWorld *w);
+int vox_world_faces(VoxWorld *w);
+
+void vox_sight(float rx, float ry, float *vx, float *vy, float *vz);
+void vox_motion(int flying, int sz, int sx, float rx, float ry,
+                float *vx, float *vy, float *vz);
+void vox_player_spawn(VoxPlayer *p, VoxWorld *w);
+void vox_player_move(VoxPlayer *p, VoxWorld *w, float dt,
+                     int sz, int sx, int jump);
+int vox_raycast(VoxWorld *w, float x, float y, float z, float rx, float ry,
+                int previous, VoxBlockHit *out);
+void vox_break(VoxWorld *w, VoxPlayer *p);
+void vox_place(VoxWorld *w, VoxPlayer *p);
+unsigned int vox_player_digest(VoxPlayer *p);
+int vox_player_intersects(VoxPlayer *p, int hx, int hy, int hz);
+
+/* -------------------------------------------------------------------------
+ * ScratchStack - a datastack-style bump allocator for per-block temporaries.
+ * A local instance is a scratch scope: mark()/reset() push and pop the top,
+ * and drop() returns the single backing allocation at scope exit.
+ * ------------------------------------------------------------------------- */
+class ScratchStack {
+    unsigned char *mem;
+    size_t cap;
+    size_t top;
+
+    ScratchStack(size_t bytes) {
+        this->cap = bytes;
+        this->top = 0;
+        this->mem = (unsigned char *)cplus_alloc_array(bytes, (size_t)1);
+    }
+
+    size_t mark(void) { return this->top; }
+
+    void reset(size_t m) {
+        if (m <= this->top) {
+            this->top = m;
+        }
+    }
+
+    void *take(size_t bytes) {
+        size_t aligned = (bytes + (size_t)15) & ~((size_t)15);
+        if (this->top + aligned > this->cap) {
+            return (void *)0;
+        }
+        void *p = &this->mem[this->top];
+        this->top += aligned;
+        return p;
+    }
+
+    unsigned char *bytes_at(size_t m) {
+        if (m > this->cap) {
+            return (unsigned char *)0;
+        }
+        return &this->mem[m];
+    }
+
+    void drop(void) {
+        if (this->mem != (unsigned char *)0) {
+            cplus_release(this->mem);
+            this->mem = (unsigned char *)0;
+        }
+    }
+};
+
+/* -------------------------------------------------------------------------
+ * VoxWorld - owns a fixed grid of chunks.  Constructor generates terrain and
+ * uploads the initial meshes; drop() releases every chunk and GPU mesh.
+ * ------------------------------------------------------------------------- */
+class VoxWorld {
+    int radius;
+    int count;
+    VoxChunk chunks[VOX_MAX_CHUNKS];
+
+    VoxWorld(int r) {
+        this->radius = r;
+        this->count = 0;
+        for (int i = 0; i < VOX_MAX_CHUNKS; i++) {
+            this->chunks[i].p = 0;
+            this->chunks[i].q = 0;
+            this->chunks[i].index = i;
+            this->chunks[i].face_count = 0;
+            this->chunks[i].max_vertices = 0;
+            this->chunks[i].mesh_ready = 0;
+            this->chunks[i].mv = (float *)0;
+            this->chunks[i].mn = (float *)0;
+            this->chunks[i].mc = (unsigned char *)0;
+            this->chunks[i].dirty = 0;
+        }
+        vox_world_generate(&self);
+        vox_world_remesh(&self);
+    }
+
+    VoxChunk *find(int p, int q) { return vox_world_find(self, p, q); }
+    int get(int x, int y, int z) { return vox_world_get(self, x, y, z); }
+    void set(int x, int y, int z, int w) { vox_world_set(self, x, y, z, w); }
+    void remesh(void) { vox_world_remesh(self); }
+    int blocks(void) { return vox_world_blocks(self); }
+    int faces(void) { return vox_world_faces(self); }
+    unsigned int digest(void) { return vox_world_digest(self); }
+
+    void drop(void) { vox_world_release(self); }
+};
+
+/* -------------------------------------------------------------------------
+ * VoxPlayer - first person state, movement and block interaction.
+ * ------------------------------------------------------------------------- */
+class VoxPlayer {
+    float x;
+    float y;
+    float z;
+    float rx;
+    float ry;
+    float vy;
+    int flying;
+    int selected;
+    int breaks;
+    int places;
+
+    VoxPlayer(void) {
+        this->x = 0.0f;
+        this->y = 0.0f;
+        this->z = 0.0f;
+        this->rx = 0.0f;
+        this->ry = 0.0f;
+        this->vy = 0.0f;
+        this->flying = 0;
+        this->selected = VOX_STONE;
+        this->breaks = 0;
+        this->places = 0;
+    }
+
+    void spawn(VoxWorld *w) { vox_player_spawn(self, w); }
+    void move(VoxWorld *w, float dt, int sz, int sx, int jump) {
+        vox_player_move(self, w, dt, sz, sx, jump);
+    }
+    int raycast(VoxWorld *w, int previous, VoxBlockHit *out) {
+        return vox_raycast(w, self->x, this->y, this->z,
+                           this->rx, this->ry, previous, out);
+    }
+    void break_block(VoxWorld *w) { vox_break(w, self); }
+    void place_block(VoxWorld *w) { vox_place(w, self); }
+    unsigned int digest(void) { return vox_player_digest(self); }
+
+    void look(float dx, float dy) {
+        this->rx += dx * 0.0025f;
+        this->ry -= dy * 0.0025f;
+        if (this->rx < 0.0f) {
+            this->rx += VOX_PI * 2.0f;
+        }
+        if (this->rx >= VOX_PI * 2.0f) {
+            this->rx -= VOX_PI * 2.0f;
+        }
+        float limit = VOX_PI / 2.0f - 0.01f;
+        if (this->ry < -limit) {
+            this->ry = -limit;
+        }
+        if (this->ry > limit) {
+            this->ry = limit;
+        }
+    }
+
+    void cycle_item(int delta) {
+        static const int items[] = {
+            VOX_STONE, VOX_GRASS, VOX_SAND, VOX_BRICK, VOX_WOOD,
+            VOX_CEMENT, VOX_DIRT, VOX_PLANK, VOX_SNOW, VOX_GLASS,
+            VOX_COBBLE, VOX_LEAVES, VOX_CHEST, VOX_TALL_GRASS
+        };
+        int n = (int)(sizeof(items) / sizeof(items[0]));
+        int idx = 0;
+        for (int i = 0; i < n; i++) {
+            if (items[i] == this->selected) {
+                idx = i;
+                break;
+            }
+        }
+        idx = (idx + delta + n) % n;
+        this->selected = items[idx];
+    }
+};
+
+#endif /* CPLUS_VOXEL_PORT_HP */
