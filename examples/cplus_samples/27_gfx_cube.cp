@@ -188,12 +188,13 @@ int main(void) {
     }
     for (k = 0; k < GC_N; k++) {
         if (gc_depth[k] < 1000000) covered++;
-        sum ^= (uint32_t)gc_fb[k * 3]; sum *= 16777619u;
-        sum ^= (uint32_t)gc_fb[k * 3 + 1]; sum *= 16777619u;
-        sum ^= (uint32_t)gc_fb[k * 3 + 2]; sum *= 16777619u;
     }
     n = snprintf((char *)gc_ppm, 32, "P6\n%d %d\n255\n", GC_W, GC_H);
     if (n < 0 || n > 31) return 2;
+    for (i = 0; i < GC_N * 3; i++) gc_ppm[n + i] = gc_fb[i];
+    for (i = 0; i < n + GC_N * 3; i++) {
+        sum ^= (uint32_t)gc_ppm[i]; sum *= 16777619u;
+    }
     mid = (GC_H / 2 * GC_W + GC_W / 2) * 3;
     centre_hit = 0;
     for (i = 0; i < 3; i++) {
@@ -204,7 +205,7 @@ int main(void) {
 
     printf("gfx_cube framebuffer %dx%d faces %d visible %d covered %d\n",
            GC_W, GC_H, GC_FACES, visible, covered);
-    printf("gfx_cube P6 header %d bytes %d fnv1a %08x centre-hit %d\n",
+    printf("gfx_cube P6 header %d bytes %d ppm-fnv1a %08x centre-hit %d\n",
            n, n + GC_N * 3, (unsigned int)sum, centre_hit);
     for (k = 0; k < GC_H; k += 2) {
         printf("cube ");
