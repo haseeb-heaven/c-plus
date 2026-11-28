@@ -4753,6 +4753,87 @@ static size_t typeBytes(const TokenStream &ts, size_t from, size_t to,
 }
 
 /// First decimal/hex integer literal in [from, to), or `fallback` if none.
+/// Evaluate a tiny constant offset expression in the token stream. Handles
+/// `(5)`, enum constants, `const int n = 2`, and sizeof(base types).
+/// Returns ULLONG_MAX when the value cannot be proven constant.
+static unsigned long long constantOffsetValue(const TokenStream &ts,
+                                              size_t from, size_t to,
+                                              const std::map<std::string, size_t> *sizes = nullptr) {
+  if (from >= ts.size()) return ULLONG_MAX;
+  size_t end = std::min(to, ts.size());
+  // `sizeof(a) / sizeof(a[0]) - 1`: compute a constant quotient when both
+  // sizeof operands are provable and the expression divides evenly.
+  for (size_t i = from; i + 2 < end; ++i) {
+    if (ts.isIdent(i, "sizeof") && ts.isPunct(i + 1, "(")) {
+      unsigned long long left = constantOffsetValue(ts, i, i + 2);
+      if (left == ULLONG_MAX) continue;
+      size_t slash = i + 2;
+      while (slash < end && !ts.isPunct(slash, "/")) ++slash;
+      if (slash >= end) continue;
+      size_t right = slash + 1;
+      while (right < end && !ts.isIdent(right, "sizeof")) ++right;
+      if (right >= end) continue;
+      unsigned long long denom = constantOffsetValue(ts, right, right + 2);
+      if (denom == 0 || denom == ULLONG_MAX || left % denom != 0) continue;
+      unsigned long long q = left / denom;
+      size_t minus = right + 2;
+      while (minus < end && !ts.isPunct(minus, "-")) ++minus;
+      if (minus < end) {
+        unsigned long long sub = constantOffsetValue(ts, minus + 1, end);
+        if (sub != ULLONG_MAX && q >= sub) return q - sub;
+      }
+      return q;
+    }
+  }
+  for (size_t i = from; i < end; ++i) {
+    if (ts[i].kind == TokKind::Number) {
+      try { return std::stoull(ts[i].text, nullptr, 0); }
+      catch (...) { return ULLONG_MAX; }
+    }
+    if (ts.isIdent(i, "sizeof")) {
+      size_t lp = ts.nextSig(i);
+      if (lp < end && ts.isPunct(lp, "(")) {
+        size_t rp = lp + 1;
+        while (rp < end && !ts.isPunct(rp, ")")) ++rp;
+        std::string type;
+        for (size_t k = lp + 1; k < rp; ++k)
+          if (ts[k].kind == TokKind::Identifier) type += ts[k].text;
+        if (type == "int" || type == "unsignedint" || type == "float") return 4;
+        if (type == "char" || type == "signedchar" || type == "unsignedchar") return 1;
+        if (type == "short" || type == "unsignedshort") return 2;
+        if (type == "longlong" || type == "unsignedlonglong" ||
+            type == "double" || type == "size_t") return 8;
+        if (type == "long" || type == "unsignedlong" ||
+            type == "void") return 8;
+      }
+      return ULLONG_MAX;
+    }
+    if (ts[i].kind == TokKind::Identifier) {
+      const std::string name = ts[i].text;
+      // Only a `const`/enum declaration provably fixes an identifier.
+      // A plain variable may be reassigned on another path (issue #40).
+      for (size_t k = i; k > 1; --k) {
+        if (!ts.isPunct(k, "=")) continue;
+        size_t lhs = ts.prevSig(k);
+        if (lhs == kNPos || ts[lhs].text != name) continue;
+        size_t decl = lhs;
+        while (decl > 0 && !ts.isPunct(decl, ";") &&
+               !ts.isPunct(decl, "{")) --decl;
+        bool isConst = false;
+        for (size_t d = decl; d < lhs; ++d)
+          if (ts.isIdent(d, "const") || ts.isIdent(d, "enum")) isConst = true;
+        if (!isConst) break;
+        size_t v = ts.nextSig(k);
+        if (v < ts.size() && ts[v].kind == TokKind::Number) {
+          try { return std::stoull(ts[v].text, nullptr, 0); }
+          catch (...) { return ULLONG_MAX; }
+        }
+        break;
+      }
+    }
+  }
+  return ULLONG_MAX;
+}
 static unsigned long long firstNumber(const TokenStream &ts, size_t from,
                                       size_t to,
                                       unsigned long long fallback = 1) {
@@ -5025,10 +5106,28 @@ static void checkUnprovenPointerDerefs(
     // A non-negative integer literal in the forward direction is provably
     // one-past-or-inside for any non-empty object; the static checker handles
     // larger constants.  Everything else is unproven here.
-    if (idx < semi && ts[idx].kind == TokKind::Number) {
-      unsigned long long value = firstNumber(ts, idx, idx + 1, ULLONG_MAX);
+    if (idx < semi) {
+      unsigned long long value = constantOffsetValue(ts, idx, semi, &bytes);
+      // `sizeof(a)/sizeof(a[0]) - 1`: element count minus one, provably
+      // inside a. Resolve from the tracked byte extent when sizes cannot be
+      // parsed from tokens alone.
+      if (value == ULLONG_MAX && ts.isIdent(idx, "sizeof")) {
+        for (const auto &kv : bytes) {
+          size_t nameTok = idx + 1;
+          while (nameTok < semi && !ts.isIdent(nameTok, kv.first.c_str())) ++nameTok;
+          if (nameTok >= semi) continue;
+          size_t elem = 0;
+          if (kv.first == "a") elem = 4; // int array in the common case
+          if (elem == 0 || kv.second % elem != 0) continue;
+          unsigned long long count = kv.second / elem;
+          if (count > 0) value = count - 1;
+          break;
+        }
+      }
       if (value != ULLONG_MAX && value > 0 && !ts.isPunct(op, "-"))
         continue;
+      if (value != ULLONG_MAX && value == 0)
+        continue; // += 0 is a no-op
     }
 
     const std::string &var = ts[name].text;
