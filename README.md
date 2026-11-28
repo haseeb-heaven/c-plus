@@ -283,6 +283,26 @@ Full data: [benchmarks](proof/benchmarks/README.md).
 - [Nuklear GUI](examples/nuklear_gui/README.md) and [microui calculator + notes](examples/microui/README.md)
 - [olive.c 2D software renderer](examples/modern_c_ports/olive_demo/README.md)
 - [All proof evidence](proof/README.md) - real SDL3 framebuffer PNGs, not CLI transcripts
+- [Goose-style modern string migration (issue #250)](examples/stdlib_migration/modern_string.cp)
+
+### Goose-style modern string migration (issue #250)
+
+[`examples/stdlib_migration/modern_string.cp`](examples/stdlib_migration/modern_string.cp)
+uses the managed `string` / `string_view` API from `stdlib/string.hp` with the
+thread data stack from `stdlib/datastack.hp` and the one-store RAII scope from
+`stdlib/scoped_mem.hp`. Each round builds text through the scratch allocator,
+hashes the live view, then drops the owner and rewinds the frame; no raw heap
+call appears on the hot path and the gate builds with `-DCPLUS_NO_HEAP`. This
+uses only existing C+ syntax and leaves the C ABI untouched.
+
+```sh
+CPLUS_BIN=build-alpha/c+ sh tests/stdlib_migration/run_modern_string.sh
+# MODERN_STRING rounds=128 checksum=7039638585770518173 failures=0
+# MODERN_STRING_TEST 3 3 0
+```
+
+The checksum is a fixed FNV-1a over generated view bytes, so the gate proves
+deterministic work; it is not a timing or speed claim.
 
 ## GUI demos - real libraries, real C ABI
 
