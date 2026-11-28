@@ -169,3 +169,35 @@ because `stdlib/vector.hp` currently emits one pre-existing lifetime
 diagnostic under the default policy; that warning is still printed to the
 build log, and every binary's stdout is compared byte-for-byte with its
 golden file.
+
+## Checked optional syntax examples (061-063)
+
+C++ `std::optional<T>` template syntax is NOT supported: C+ has no templates or
+namespaces, and it rejects new keywords and Goose syntax. `stdlib/optional.hp`
+supplies four concrete C+ equivalents instead — `optional_int`,
+`optional_double`, `optional_cstr` (borrowed text) and `optional_string`
+(owned `string`). Each is a wrapper struct with the presence flag stored
+out-of-band; the payload types and their C ABI layouts are unchanged.
+`nullopt` is a `static const int` sentinel (0), the C+ stand-in for
+`std::nullopt`. Because a C+ class lowers to one constructor function,
+`optional_*_present(...)` and `optional_*_absent()` are the present/absent
+constructor factories.
+
+| File | Feature | Verification | Golden output |
+| --- | --- | --- | --- |
+| C+_061_OptionalInt.cp | `optional_int` present/absent, has_value/value/value_or/reset | build + run | PRESENT 1 8080 8080 / MISSING 0 -1 / RESET 0 0 |
+| C+_062_OptionalString.cp | `optional_string` owned text, borrowed views, deep copy, reset | build + run | NAME 1 Haseeb Haseeb / BLANK 0 anonymous / COPY Haseeb / RESET 0 0 |
+| C+_063_Nullopt.cp | `nullopt` sentinel with `optional_double` and `optional_cstr` | build + run | SENTINEL 0 1 7 / TEMPERATURE 1 21.5 21.5 0 / LABEL 1 sensor sensor unknown / RESET 1 1 |
+
+Build and run one snippet from the repository root:
+
+    c+ examples/cplus_syntax/C+_061_OptionalInt.cp --default --no-werror \
+        --sanitize=none -I. -o /tmp/syn
+    /tmp/syn
+
+Run all three gates with:
+
+    sh tests/cplus_syntax/run_optional.sh
+
+The final line is "CPLUS_SYNTAX_OPTIONAL <cases> <pass> <fail>". Set CPLUS_BIN
+or CPLUS_BUILD_ROOT to override the compiler.

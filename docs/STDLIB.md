@@ -32,6 +32,7 @@ int main(void) {
 | `stdlib/io.hp` | `read_line`, `read_int`, `read_long`, `read_float`, `read_double`, `println` | `fgets`, `strtol`, `strtoll`, `strtof`, `strtod`, `errno` |
 | `stdlib/string.hp` | `string` (`size`, `capacity`, `valid`, `at`, `c_str`, `equals`, `compare`, `find`, `append`, `reserve`, `clear`, `copy_from`, `is_valid_utf8`, `substr`, `count_fields`, `field`, `to_view`, `drop`), `string_view` (`size`, `data`, `equals`, `is_valid_utf8`) | `strlen`, `memcmp`, `strstr`, `stdlib_alloc` |
 | `stdlib/vector.hp` | `vector` (`size`, `capacity`, `reserve`, `push_back`, `pop_back`, `insert`, `erase`, `at`, `at_checked`, `clear`, `copy_from`, `shrink_to_fit`, `view`, `drop`) and generation-checked `slice` (`size`, `stale`, `valid`, `at_checked`, `sub`) | `stdlib_alloc` / `stdlib_release` |
+| `stdlib/optional.hp` | `optional_int`, `optional_double`, `optional_cstr`, `optional_string` (`has_value`, `value`, `value_or`, `reset`), constructor factories `optional_*_present` / `optional_*_absent`, `nullopt` sentinel | outer wrapper struct; payload types unchanged |
 | `stdlib/file.hp` | `file` (`is_open`, `read`, `read_line`, `write`, `write_bytes`, `seek`, `flush`, `close`, `native`, `drop`), `file_borrow`, `file_temp` | `fopen`, `tmpfile`, `fread`, `fgets`, `fputs`, `fwrite`, `fseek`, `fflush`, `fclose` |
 | `stdlib/thread.hp` | `mutex` (`is_valid`, `lock`, `unlock`, `native`, `drop`), `guard` (`holds`, `unlock`, `drop`), `condvar`, `thread` | pthreads + RAII wrappers |
 | `stdlib/net.hp` | `listener` (`is_valid`, `descriptor`, `bound_port`, `accept`, `drop`), `connection` (`is_valid`, `descriptor`, `read`, `write`, `drop`), `listener_borrow`, `connection_borrow` | POSIX sockets |
@@ -74,3 +75,10 @@ and run by `tests/stdlib/run_stdlib_tests.sh`.
   `static inline` and members lowered from a `.hp` get internal linkage.
 - The library does not hide C: native handles are reachable with `native()`.
 - `.h` files remain fully supported; these headers are additive.
+- C++ `std::optional<T>` template syntax is NOT supported: C+ has no templates
+  or namespaces. `stdlib/optional.hp` supplies concrete typed equivalents
+  (`optional_int`, `optional_double`, `optional_cstr`, `optional_string`) with
+  `nullopt` as a `static const int` sentinel. Presence is stored out-of-band in
+  each wrapper; the C ABI/layout of `int`, `double`, `char*` and `string` is
+  unchanged. Because a C+ class lowers to a single constructor function,
+  `optional_*_present(...)` and `optional_*_absent()` are constructor factories.
