@@ -15,6 +15,11 @@ Gualniera. The original license is preserved verbatim in `LICENSE`.
 All logic here has been rewritten in C+ with classes, `drop()` RAII,
 managed arrays and datastack scratch; no upstream C source is compiled.
 
+Controls: `W`/`Up` and `S`/`Down` walk forward/backward; `A`/`Left` and
+`D`/`Right` turn; hold the right mouse button and move the mouse to look;
+`F` or left mouse button fires; `Space` or left `Shift` jumps (view height);
+`Esc` closes the window. The HUD shows health, ammo and kills.
+
 ## What is preserved
 
 - DDA grid raycasting with perpendicular-distance correction and side shading.
