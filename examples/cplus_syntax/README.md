@@ -83,3 +83,40 @@ Run all ten gates with:
 
 The final line is "CPLUS_SYNTAX_21_30 <cases> <pass> <fail>". Set CPLUS_BIN
 or CPLUS_BUILD_ROOT to override the compiler.
+
+## CTL (vendored C containers) syntax examples (051-055)
+
+Small C+ snippets that consume the vendored header-only CTL containers under
+`third_party/ctl/`.  Each container is owned by a small C+ `class` whose
+`drop()` calls the matching CTL `*_free` exactly once (guarded by a
+`released` flag, because C+ zeroes a local after an explicit drop).  All five
+are compared byte-for-byte with their golden stdout.
+
+| File | Feature | Verification | Golden output |
+| --- | --- | --- | --- |
+| C+_051_CTLVector.cp | `vec_int` in a C+ RAII wrapper; `checked_at()` checked API | build + run | VECTOR size 3 first 10 middle 20 last 30 / CHECKED index_3 missing / VECTOR dropped 1 |
+| C+_052_CTLString.cp | `str` in a C+ RAII wrapper; `str_c_str()` across the C ABI boundary | build + run | STRING length 6 text abcdef / C_ABI prefix=abc / STRING dropped 1 |
+| C+_053_CTLDeque.cp | `deq_int` rolling window; `managed` `cplus_new` supplies the size | build + run | DEQUE size 3 first 2 last 4 / DEQUE sum 9 / DEQUE dropped 1 |
+| C+_054_CTLMap.cp | `map_KeyValue` in a C+ RAII wrapper; `checked_get()` status wrapper | build + run | MAP size 2 / MAP found key 7 value 70 / MAP checked missing 1 / MAP dropped 1 |
+| C+_055_CTLScopedHybrid.cp | durable `vec_int` plus a datastack scratch scope for transient data | build + run | HYBRID scratch bonus 2 top_restored 1 / HYBRID durable 2 1 2 / HYBRID dropped 1 |
+
+CTL is vendored plain C: it allocates with `realloc`/`free` and its headers
+are not part of the C+ safety layer.  These examples are therefore built with
+`--legacy-c --sanitize=none` (the same mode used by
+`apps/legacy_examples/ctl_demo/run.sh`).  C+ lowering is still active: the
+`class`/`drop()` wrappers, the `managed` allocation and the datastack
+`stdlib_scratch_scope` are all lowered and run normally.  The C ABI is
+unchanged: only the C+ wrapper objects own the CTL allocations.
+
+Build and run one snippet from the repository root:
+
+    c+ examples/cplus_syntax/C+_051_CTLVector.cp --legacy-c --sanitize=none \
+        -I. -Ithird_party/ctl -o /tmp/syn
+    /tmp/syn
+
+Run all five gates with:
+
+    sh tests/cplus_syntax/run_ctl.sh
+
+The final line is "CPLUS_SYNTAX_CTL <cases> <pass> <fail>". Set CPLUS_BIN
+or CPLUS_BUILD_ROOT to override the compiler.
