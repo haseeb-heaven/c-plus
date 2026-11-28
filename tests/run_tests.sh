@@ -324,6 +324,18 @@ if matches "link_input_filter"; then
   fi
 fi
 
+# --- nullptr / NULL null-pointer keywords ---------------------------------
+if matches "nullptr"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/nullptr/run.sh" \
+      >"$OUT/nullptr.suite.log" 2>&1; then
+    pass "nullptr_null_keywords"
+  else
+    cat "$OUT/nullptr.suite.log" >&2
+    fail "nullptr_null_keywords" "see tests/out/nullptr.suite.log"
+  fi
+fi
+
 echo
 gap_word=gaps
 [ "$GAP" -eq 1 ] && gap_word=gap
