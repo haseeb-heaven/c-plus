@@ -3401,6 +3401,45 @@ public:
     releasedVars_.erase(name);
   }
 
+  // Issue #240: a free inside a branch must be visible to a later deref or
+  // second free in that same branch.  Fork the release state on entry to a
+  // conditional/loop arm and join it at the merge point: a release is
+  // definite only when it holds on every continuing path; otherwise it
+  // becomes a possible release handled by the may-release diagnostics.
+  struct ReleaseState {
+    std::set<std::string> vars, fields;
+  };
+
+  ReleaseState snapshotRelease() const {
+    return {releasedVars_, releasedFields_};
+  }
+
+  void restoreRelease(const ReleaseState &s) {
+    releasedVars_ = s.vars;
+    releasedFields_ = s.fields;
+  }
+
+  void joinRelease(const ReleaseState &before,
+                   const std::vector<ReleaseState> &arms) {
+    restoreRelease(before);
+    for (const auto &arm : arms) {
+      for (auto it = releasedVars_.begin(); it != releasedVars_.end();)
+        if (!arm.vars.count(*it))
+          it = releasedVars_.erase(it);
+        else
+          ++it;
+      for (auto it = releasedFields_.begin(); it != releasedFields_.end();)
+        if (!arm.fields.count(*it))
+          it = releasedFields_.erase(it);
+        else
+          ++it;
+    }
+    for (const auto &arm : arms) {
+      maybeReleasedVars_.insert(arm.vars.begin(), arm.vars.end());
+      maybeReleasedVars_.insert(arm.fields.begin(), arm.fields.end());
+    }
+  }
+
   /// Canonical key for a struct field / array-element lvalue, used for
   /// exact field-sensitive release tracking (e.g. `s.p`, `a[0].p`).
   std::string lvalueKey(const Expr *expr) const {
@@ -4042,9 +4081,13 @@ public:
             reallocRebindOwner_ = owner;
             reallocRebindTemp_ = tmp;
           }
+          // Issue #240: arm-local releases in the realloc state machine are
+          // handled explicitly below; do not leak them to the merge point.
+          ReleaseState savedArmsRelease = snapshotRelease();
           r &= TraverseStmt(s->getThen());
           if (s->getElse())
             r &= TraverseStmt(s->getElse());
+          restoreRelease(savedArmsRelease);
           // If that failure arm exits the function, the only continuing path
           // is realloc SUCCESS: old aliases are invalid from here on.
           bool failureExitsNeg = !s->getElse() &&
@@ -4078,8 +4121,12 @@ public:
           clearReleased(owner);
         }
         reallocRebindOwner_ = savedRebind;
+        // Issue #240: a cleanup free in a realloc branch must not turn into
+        // a release on the continuing (success) path.
+        ReleaseState savedElseRelease = snapshotRelease();
         if (s->getElse())
           r &= TraverseStmt(s->getElse());
+        restoreRelease(savedElseRelease);
         --conditionalDepth_;
         return r;
       }
@@ -4203,7 +4250,26 @@ public:
     // an unlock or return inside one arm must not be applied to code after
     // the if. A return inside an arm is still diagnosed while it holds a lock.
     std::map<std::string, unsigned> savedLocks = heldLocks_;
-    bool r = RecursiveASTVisitor::TraverseIfStmt(s);
+    // Issue #240: traverse each arm with release updates enabled, then join
+    // the arm states at the merge point. A free in one arm is a guaranteed
+    // release inside that arm (so a later deref/second free is diagnosed)
+    // but only a possible release afterwards.
+    bool r = true;
+    if (s->getInit())
+      r = TraverseStmt(s->getInit());
+    if (s->getCond())
+      r &= TraverseStmt(s->getCond());
+    ReleaseState beforeRelease = snapshotRelease();
+    if (s->getThen())
+      r &= TraverseStmt(s->getThen());
+    ReleaseState thenRelease = snapshotRelease();
+    restoreRelease(beforeRelease);
+    if (s->getElse())
+      r &= TraverseStmt(s->getElse());
+    ReleaseState elseRelease = snapshotRelease();
+    std::vector<ReleaseState> releaseArms{thenRelease};
+    releaseArms.push_back(s->getElse() ? elseRelease : beforeRelease);
+    joinRelease(beforeRelease, releaseArms);
     heldLocks_ = savedLocks;
     // A bare `if (x)` proves x non-zero only inside the then arm.  If that
     // arm returns, the fall-through is the false arm where x may be zero;
@@ -4268,7 +4334,11 @@ public:
     long long saved = hadOld ? oldIt->second : 0;
     if (haveBound)
       loopIndexOverride_[induction] = worstIndex;
+    // Issue #240: keep release updates live inside the loop body; at the
+    // loop exit the release is only possible (the body may run zero times).
+    ReleaseState beforeRelease = snapshotRelease();
     bool r = RecursiveASTVisitor::TraverseForStmt(s);
+    joinRelease(beforeRelease, {beforeRelease, snapshotRelease()});
     if (report_) {
       if (haveCountBound) {
         if (hadOldCount)
@@ -4315,7 +4385,11 @@ public:
           isConstCharParam(nb))
         nulTraversal_.insert({nb, ni});
     }
+    // Issue #240: see TraverseForStmt — body-local release updates stay
+    // visible in the body and become only possible releases after the loop.
+    ReleaseState beforeRelease = snapshotRelease();
     bool r = RecursiveASTVisitor::TraverseWhileStmt(s);
+    joinRelease(beforeRelease, {beforeRelease, snapshotRelease()});
     if (report_)
       nulTraversal_ = savedNul;
     if (guardVar)
@@ -4327,13 +4401,21 @@ public:
     ++conditionalDepth_;
     if (!report_)
       collectMayRelease(s->getBody());
+    ReleaseState beforeRelease = snapshotRelease();
     bool r = RecursiveASTVisitor::TraverseDoStmt(s);
+    joinRelease(beforeRelease, {beforeRelease, snapshotRelease()});
     --conditionalDepth_;
     return r;
   }
   bool TraverseSwitchStmt(SwitchStmt *s) {
     ++conditionalDepth_;
+    if (!report_)
+      collectMayRelease(s->getBody());
+    ReleaseState beforeRelease = snapshotRelease();
     bool r = RecursiveASTVisitor::TraverseSwitchStmt(s);
+    // A case may release an owner; without proof that every case does, the
+    // release is only possible after the switch.
+    joinRelease(beforeRelease, {beforeRelease, snapshotRelease()});
     --conditionalDepth_;
     return r;
   }
@@ -6814,7 +6896,7 @@ public:
           report(call->getBeginLoc(), "double free of '" + an +
                                          "' through indirect call to '" +
                                          target + "'");
-        else if (conditionalDepth_ == 0) {
+        else {
           releaseLocs_[an] = call->getBeginLoc();
           markReleased(an);
         }
@@ -6844,11 +6926,11 @@ public:
           for (const auto &a : affected)
             if (releasedVars_.count(a))
               dangling = true;
-          if (dangling && conditionalDepth_ == 0)
+          if (dangling)
             report(call->getBeginLoc(),
                    "double free of global handle '" + g + "' via '" + t +
                        "'");
-          else if (conditionalDepth_ == 0)
+          else
             for (const auto &a : affected)
               markReleased(a);
         }
@@ -6871,7 +6953,7 @@ public:
               report(call->getBeginLoc(),
                      "double free after indirect call to '" + target +
                          "' which frees its argument");
-            else if (conditionalDepth_ == 0)
+            else
               markReleased(an);
           }
         }
@@ -7600,7 +7682,7 @@ public:
         // Exact field lvalue: record its release even when the argument is
         // not a plain variable reference (free(s.p), free(a[0].p)).
         std::string fkey = lvalueKey(call->getArg(0));
-        if (!fkey.empty() && conditionalDepth_ == 0) {
+        if (!fkey.empty()) {
           if (releasedFields_.count(fkey))
             report(call->getBeginLoc(), "double free of '" + fkey + "'");
           releasedFields_.insert(fkey);
@@ -7626,7 +7708,7 @@ public:
                  }())
           report(call->getBeginLoc(),
                  "double free of '" + pname + "' on some branch path");
-        else if (conditionalDepth_ == 0) {
+        else {
           std::string fkey = lvalueKey(call->getArg(0));
           if (!fkey.empty())
             releasedFields_.insert(fkey);
@@ -7696,7 +7778,7 @@ public:
             report(call->getBeginLoc(), "double free: '" + baseName +
                                             "' frees argument " +
                                             std::to_string(idx));
-          else if (conditionalDepth_ == 0)
+          else
             markReleased(an);
         }
         for (int idx : contract.ownershipTransferArgs) {
@@ -7710,7 +7792,7 @@ public:
               (unsigned)idx >= call->getNumArgs())
             continue;
           std::string an = castedVarName(call->getArg(idx));
-          if (!an.empty() && conditionalDepth_ == 0)
+          if (!an.empty())
             markReleased(an); // caller relinquishes the owned pointer
         }
         for (int idx : contract.writeArgs)
@@ -8186,7 +8268,7 @@ public:
           if (releasedVars_.count(an))
             report(call->getBeginLoc(), "double free after call to '" + target +
                                             "' which frees its argument");
-          else if (conditionalDepth_ == 0)
+          else
             markReleased(an);
         }
       }
