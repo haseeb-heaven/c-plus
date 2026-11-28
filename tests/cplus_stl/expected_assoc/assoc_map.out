@@ -1,0 +1,4 @@
+MAP size 3 len 3 get7 70 has3 1
+MAP keys 3 3 7 9 values 3 30 70 90
+MAP after 2 find3 -1 find9 1
+MAP clear 1

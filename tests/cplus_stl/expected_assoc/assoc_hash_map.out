@@ -1,0 +1,4 @@
+HASH_MAP size 3 len 3 get7 70 has3 1
+HASH_MAP keys 3 3 9 7 values 3 30 90 70
+HASH_MAP after 2 find3 -1 find9 21
+HASH_MAP clear 1
