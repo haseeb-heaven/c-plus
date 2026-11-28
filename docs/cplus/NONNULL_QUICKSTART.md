@@ -10,10 +10,12 @@ or the representation of any pointer.
 
 | Source | `--default` | `--strict` | `--legacy-c` |
 | --- | --- | --- | --- |
-| modern C+ (`*.cp`, `*.hp`) | `[CPLUS-NONNULL]` error | `[CPLUS-NONNULL]` error | no new diagnostics |
+| modern C+ main file (`*.cp`) | `[CPLUS-NONNULL]` error | `[CPLUS-NONNULL]` error | no new diagnostics |
 | plain C (`*.c`, `*.h`) | unchanged | unchanged | unchanged |
 
-The pass is Safe-mode only.  Plain C sources keep their exact C meaning in
+The pass only inspects the main translation unit; `*.hp` headers (including
+all shipped standard-library headers) are never diagnosed.  The pass is
+Safe-mode only.  Plain C sources keep their exact C meaning in
 every mode, so existing C interop, system headers and C library calls are
 never newly diagnosed.  Calls to functions whose signature is not visible in
 the translated source (for example `free(NULL)` from `<stdlib.h>`) are also
@@ -82,7 +84,7 @@ the existing `[CPLUS-SAFECC]` analysis are unchanged.
 | Nullability in the type system / ABI | NOT_IMPLEMENTED | Requires a Clang Sema fork; pointer layout must stay unchanged. |
 | `std::optional<T>`, C++ references, `nullptr` | NOT_IMPLEMENTED / rejected by compiler | No template facility, no `std::`, and `nullptr` is rejected as `[CPLUS-FFI]`. |
 | Null constant from a cast, external value or field | NOT_IMPLEMENTED (false negative) | The pass is deliberately syntactic and refuses to guess types it cannot see. |
-| Diagnostics in `*.c` / `*.h` or under `--legacy-c` | NOT_IMPLEMENTED by design | Compatibility: those sources must keep compiling unchanged. |
+| Diagnostics in `*.c` / `*.h`, `*.hp` headers, or under `--legacy-c` | NOT_IMPLEMENTED by design | Compatibility: those sources must keep compiling unchanged. |
 
 ## Tests
 
