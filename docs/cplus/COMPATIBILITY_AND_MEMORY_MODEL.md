@@ -57,8 +57,8 @@ garbage collector.
 Allowed **outside** that scope: precompiled C libraries, legacy C mode, the
 C ABI itself, C ABI shims that redirect a legacy C allocator to the data stack,
 and vendored legacy C such as `stdlib/microui/`. "No heap" is an opt-in policy
-for the new C+ layer, **not** a claim about the whole process. See §6.4 for a
-real inherited heap path that must not be papered over.
+for the new C+ layer, **not** a claim about the whole process. See §6.4 for
+the verified invariant now enforced in the two shared primitives.
 
 ## 4. Audit method and scope
 
@@ -79,7 +79,8 @@ comment, a string and those identifiers.
 
 Classification labels used below:
 - **(i-a)** allowed — non-call hit (prose comment / quoted string / identifier) in a C+ modern header;
-- **(i-b)** allowed — legacy C / C ABI shim / shared C+ infrastructure call;
+- **(i-b)** allowed — legacy C / C ABI shim call (shared C+ infrastructure
+  has no allocator calls since the VM-only fix; see §6.4);
 - **(ii)** forbidden — standalone allocator call in a user-facing C+ modern header.
 
 ## 5. Exact audit output
@@ -122,19 +123,17 @@ exit status 1. The gate is therefore not passing vacuously.
 raw hits above are non-calls. This is why the gate reports `23 0 PASS` while the
 raw grep is noisy — the raw output is reproduced here rather than discarded.
 
-### 6.2 Shared C+ infrastructure — allowed legacy-C backend, not user-facing
+### 6.2 Shared C+ infrastructure — non-call hits after the VM-only fix
 
 | file:line | raw hit | class |
 | --- | --- | --- |
-| `stdlib/datastack.hp:6`, `:33`, `:211`, `:385`, `:415` | `realloc` / `frees` / `when malloc refuses` / `non-top frees` / `scope free` in comments | (i-a) prose |
-| `stdlib/datastack.hp:317`, `stdlib/datastack.hp:394`, `:399`, `:448` | `stdlib_datastack_realloc` / `stdlib_scratch_op_realloc` / `v.realloc =` | (i-a) identifier/member name; body bumps or copies within the data stack |
-| `stdlib/datastack.hp:328`, `:341` | `"datastack: invalid realloc"`, `"implausible realloc"` | (i-a) diagnostic string literal |
-| `stdlib/datastack.hp:383` | `ds->top -= size; /* top-of-stack free is a single subtract */` | (i-a) prose; the operation is a pointer subtraction |
+| `stdlib/datastack.hp` (several lines) | `realloc` / `frees` / `scope free` in comments; diagnostic strings `"datastack: invalid realloc"`, `"implausible realloc"` | (i-a) prose/string; no allocator call |
+| `stdlib/datastack.hp` (several lines) | `stdlib_datastack_realloc` / `stdlib_scratch_op_realloc` / `v.realloc =` | (i-a) identifier/member name; body bumps or copies within the data stack |
+| `stdlib/datastack.hp` `stdlib_datastack_release` | pointer subtraction `ds->top -= size` | (i-a) one-store/top-of-stack rewind, not `free()` |
 | `stdlib/scoped_mem.hp:2`, `:58` | `no per-object free`, `instead of` | (i-a) prose |
 | `stdlib/scoped_mem.hp:253` | `stdlib_slot_ref_free(r, err);` | (i-b) thin additive alias to slot-ref release |
-| `stdlib/arena.hp:12`, `:18`, `:92`, `:146`, `:184`, `:277`, `:349`, `:363`, `:521` | `spills to heap blocks`, `freeing`, `when malloc refuses`, `never freed`, `new block`, `Monotonic free: no-op`, `before any backing block is freed` | (i-a) prose |
-| `stdlib/arena.hp:300`, `:605`, `:609`, `:624` | `stdlib_arena_realloc` / `stdlib_arena_op_realloc` / `v.realloc =` | (i-a) identifier/member name |
-| `stdlib/arena.hp:308`, `:321` | `"arena: invalid realloc"`, `"implausible realloc size/ptr"` | (i-a) diagnostic string literal |
+| `stdlib/arena.hp` (several lines) | `free` in comments such as "Monotonic free: no-op"; diagnostic strings `"arena: invalid realloc"`, `"implausible realloc size/ptr"` | (i-a) prose/string; no allocator call |
+| `stdlib/arena.hp` (several lines) | `stdlib_arena_realloc` / `stdlib_arena_op_realloc` / `v.realloc =` | (i-a) identifier/member name |
 
 ### 6.3 Vendored legacy C — allowed legacy-C backend
 
@@ -145,37 +144,47 @@ raw grep is noisy — the raw output is reproduced here rather than discarded.
 | `stdlib/microui/usage.md:133`, `:162`, `stdlib/microui/microui.c:321` | `new row` / `new container` | (i-a) prose/comment |
 | `stdlib/microui/microui_sdl3_backend.c:126`, `:128`, `:131`, `:196` | `calloc(1, sizeof(*m))`, `free(m)` | (i-b) real calls in the vendored C SDL3 backend; legacy C, deliberately outside the C+ no-heap scope |
 
-### 6.4 Real heap paths found while reading — reported, not claimed absent
+### 6.4 Shared primitives — verified no-heap invariant (fixed)
 
-The pattern does not match these because they use the C+ checked-allocator
-spellings. They are real and must be stated plainly:
+The checked-allocator spellings reported in earlier snapshots are gone. Both
+shared primitives now fail closed instead of falling back to the heap:
 
-- `stdlib/datastack.hp` `stdlib_datastack_init()` calls `cplus_alloc(capacity)`
-  for a heap-buffer backing region; `stdlib_thread_datastack()` prefers a VM
-  reservation but falls back to that checked-heap buffer when reservation
-  fails. The new headers reach this path transitively through
-  `stl_assoc_stack()` (`stdlib/stl/assoc_store.hp`) and
-  `cplus_stl_seq_stack()` (`stdlib/cplus_stl/policy.hp`). This is a real
-  inherited hidden heap fallback in **shared infrastructure**, not in the
-  user-facing container headers.
-- `stdlib/arena.hp` `stdlib_arena_new_block()` and
-  `stdlib_arena_adopt_buffer()` call `cplus_alloc`; `stdlib_arena_init()`
-  starts with a heap block and `stdlib_arena_from_buffer()` spills to heap
-  blocks on exhaustion. The `arena` policy is therefore not globally heap-free
-  at the shared-infrastructure level.
+- `stdlib/datastack.hp`: `stdlib_datastack_init()` delegates to the VM-only
+  `stdlib_datastack_init_vm()`; `stdlib_thread_datastack()` reserves VM once
+  and returns a recoverable `STDLIB_FAIL` with a category/code when the
+  reservation is refused. `stdlib_datastack_destroy()` releases only VM
+  backing. No `cplus_alloc`/`cplus_release` call remains.
+- `stdlib/arena.hp`: `stdlib_arena_init()` carves its first block from a
+  compiler-managed VM reservation; `stdlib_arena_from_buffer()` embeds the
+  header in caller storage whenever it fits and otherwise uses an out-of-band
+  VM header. Implicit block growth is refused with `STDLIB_FAIL` and the
+  diagnostic `"arena: implicit growth refused; pre-size at init or use
+  stdlib_arena_from_buffer"` — no block is ever obtained from an allocator.
+  `reset` and `destroy` do not call an allocator.
 
-Consequence: the honest claim is "**zero allocator calls in the 23 user-facing
-C+ modern headers**", not "the process is heap-free" and not "there is no heap
-path reachable from the new containers". Those shared backends are classified
-(i-b) allowed legacy/shared infrastructure for this gate; if the policy is to
-hold end-to-end, the VM-only refusal path is the work item. No warning, test or
-gate was weakened here to hide this.
+Both changes are **NEW C+ ONLY API changes**: the C ABI struct tags, field
+order, `sizeof`/`alignof` and raw pointers are unchanged, and no C source
+was altered. `libc/src/stdlib/datastack_tls.c` keeps its legacy weak
+`cplus_release` fallback for plain-C consumers; it is not reachable from the
+new C+ paths.
+
+**Verified invariant:** `sh tests/cplus_stl/run_no_heap_root.sh` strips
+comments, quoted literals and identifiers and requires **zero** allocator CALL
+sites `cplus_alloc|cplus_release|malloc|calloc|realloc|free` in
+`stdlib/datastack.hp` and `stdlib/arena.hp`. Its self-tests prove the
+detector sees six real calls and ignores prose, strings, identifiers and
+member names; a negative control with an injected `malloc(8)` reports a hit
+and fails. The honest claim is now "no allocator call is reachable from the
+two shared C+ primitives; allocation is a VM reservation or caller storage and
+a refused reservation fails closed" — not "the process is heap-free" (legacy
+C, C ABI shims and vendored C remain out of scope).
 
 ## 7. Gate pointers and snapshot results
 
 | Gate | Command | Result in this worktree snapshot |
 | --- | --- | --- |
 | New no-heap audit (this note) | `sh tests/cplus_stl/run_no_heap_audit.sh` | `CPLUS_STL_NOHEAP_AUDIT 23 0 PASS` |
+| Shared-primitive root audit | `sh tests/cplus_stl/run_no_heap_root.sh` | `NO_HEAP_ROOT 2 0 PASS` |
 | Existing STL no-heap gate | `sh tests/cplus_stl/run_no_heap.sh` | `CPLUS_STL_NOHEAP 54 54 0` |
 | C ABI gate | `sh tests/cplus_stl/run_abi_compat.sh` | see `docs/abi/ABI_GATE.md`; not re-claimed here |
 | C++ source/header gate | `sh tests/cplus_stl/run_cpp_compat.sh` | `CPLUS_STL_CPP 57 15 42` — **not green**: 15 C++ system-header checks pass, 42 C+ example cases fail to compile because no `c+` binary is built in this worktree |
@@ -188,6 +197,7 @@ memory safety. No build, emulator, green gate or live-game claim is made here.
 
 ```sh
 sh tests/cplus_stl/run_no_heap_audit.sh
+sh tests/cplus_stl/run_no_heap_root.sh
 sh tests/cplus_stl/run_no_heap.sh
 sh tests/cplus_stl/run_abi_compat.sh
 sh tests/cplus_stl/run_cpp_compat.sh
