@@ -1,0 +1,7 @@
+# Documented prefixes for NEW cplus_* helper symbols added by the STL work.
+# An export is accepted only if it starts with "cplus_" AND one of these.
+# Document a new prefix here in the same commit that introduces it.
+cplus_stl_
+cplus_vector_
+cplus_string_
+cplus_map_
