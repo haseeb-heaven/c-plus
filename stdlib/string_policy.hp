@@ -1,0 +1,51 @@
+/* C+ string memory policy: the achievable macro equivalent of the C++ form
+ *   std::string<arena> name = "Haseeb";
+ *
+ * C+ has neither namespaces nor templates (the compiler rejects both), so the
+ * policy is selected by the constructor macro instead of a template argument:
+ *   string name = string_arena("Haseeb");
+ *
+ * The arena policy means the calling thread's DataStack-backed scratch
+ * allocator: every owned byte is a bump allocation in a scoped DataStack
+ * frame, with no per-string heap malloc and no explicit release call in user
+ * code.  The allocator vtable is one lazily initialised file-scope object, so
+ * including this header requires no dynamic initialization.  The DataStack
+ * scope must outlive the string; dropping the scope reclaims every byte at
+ * once.
+ *
+ * No new keywords, no Goose syntax, and no cplus_new call appears in user
+ * code: the allocation happens inside stdlib/string.hp's string_in() factory.
+ */
+#ifndef CPLUS_STD_STRING_POLICY_HP
+#define CPLUS_STD_STRING_POLICY_HP
+
+#include "cplus/cplus.h"
+#include "stdlib/error.hp"
+#include "stdlib/alloc_iface.hp"
+#include "stdlib/datastack.hp"
+#include "stdlib/string.hp"
+
+/* Zero-initialised at load; filled on first use inside a function. */
+static stdlib_allocator cplus_stl_arena_policy_allocator;
+static int cplus_stl_arena_policy_ready;
+
+/* Returns the DataStack-backed allocator shared by every arena-policy string
+ * in this translation unit.  The vtable's operations are pure DataStack bumps. */
+static inline const stdlib_allocator *cplus_stl_arena_policy(void) {
+    if (cplus_stl_arena_policy_ready == 0) {
+        cplus_stl_arena_policy_allocator = stdlib_scratch_allocator();
+        cplus_stl_arena_policy_ready = 1;
+    }
+    return &cplus_stl_arena_policy_allocator;
+}
+
+/* Construct an owned string from a literal on the thread DataStack. */
+#define string_arena(TEXT) string_in(cplus_stl_arena_policy(), (TEXT))
+
+/* Use the macro in the initializer so the C+ rewriter still sees the plain
+ * "string name" declaration and can lower name.len() correctly:
+ *   string name = string_arena("Haseeb");
+ * A macro that expands the whole declaration hides the class binding from the
+ * rewriter and would make name.len() fail, so none is provided. */
+
+#endif /* CPLUS_STD_STRING_POLICY_HP */
