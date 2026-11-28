@@ -1,0 +1,2 @@
+TEXT Hello, world SIZE 12 CMP 0 APPEND 1
+FIND 7
