@@ -367,14 +367,16 @@ private:
     return "[" + categoryOf(message) + "] " + message;
   }
 
-  void errorAt(const Token &at, const std::string &message) {
+  void errorAt(const Token &at, const std::string &message,
+               const std::string &help =
+                   "use C+ managed allocations and cplus_* helpers") {
     Diag d;
     d.level = DiagLevel::Error;
     d.message = tagged(message);
     d.file = filename_;
     d.line = at.line;
     d.column = at.column;
-    d.help = "use C+ managed allocations and cplus_* helpers";
+    d.help = help;
     diags_.report(std::move(d));
   }
 
@@ -2597,6 +2599,19 @@ private:
     return;
   }
 
+  /// Failure-handling guidance for the CPLUS-REALLOC diagnostics.  A failed
+  /// realloc with a nonzero size returns NULL and leaves the original block
+  /// valid, so storing the result in the same pointer loses that block.  The
+  /// portable C remedy is a temporary pointer plus a NULL check; cplus_realloc
+  /// is the supported C+ alternative.  Zero-size realloc is deliberately left
+  /// out: its semantics are a separate question.
+  static constexpr const char *kReallocFailureHelp =
+      "suggested correction: a failed nonzero-size realloc returns NULL and "
+      "leaves the original allocation valid, so assigning the result to the "
+      "same pointer leaks it; use a temporary pointer, check it for NULL, and "
+      "only then replace the original (or use cplus_realloc). Zero-size "
+      "realloc has separate semantics.";
+
   /// Only reject `p = realloc(p, ...)` (and bare calls).  Wrappers such as
   /// `return realloc(p, n);` and alias assignments may be perfectly safe.
   void checkRawRealloc(size_t i) {
@@ -2631,7 +2646,7 @@ private:
         same = true;
       if (same) {
         errorAt(toks_[i], "raw realloc can lose the original block on failure; "
-                          "use cplus_realloc");
+                          "use cplus_realloc", kReallocFailureHelp);
         return;
       }
     }
@@ -2642,7 +2657,8 @@ private:
     }
     if (prev == kNPos || isPunct(prev, ";") || isPunct(prev, "{") ||
         isPunct(prev, "}"))
-      errorAt(toks_[i], "raw realloc return value is ignored");
+      errorAt(toks_[i], "raw realloc return value is ignored",
+              kReallocFailureHelp);
   }
 
   void checkNanCompare(size_t i) {
