@@ -117,7 +117,7 @@ for sym in \
     cto_apply_binary \
     cto_store_create cto_store_put cto_store_get cto_store_size cto_store_destroy \
     cto_make_int_buffer cto_consume_and_free_int_buffer cto_vsum; do
-    if grep -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$OUT/nm_libc_to_cp.txt"; then
+    if grep -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$OUT/nm_libc_to_cp.txt"; then
         PASS=$((PASS + 1)); printf 'PASS symbol:%s\n' "$sym"
     else
         FAIL=$((FAIL + 1)); printf 'FAIL symbol:%s (absent/renamed)\n' "$sym"

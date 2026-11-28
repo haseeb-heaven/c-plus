@@ -89,8 +89,8 @@ check_symbols() {
         case "$sym" in
             ''|'#'*) continue ;;
         esac
-        log "CHECK[$label:$sym]: grep -Eq '^[0-9A-Fa-f]+ T _${sym}$' $nmfile"
-        if grep -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$nmfile"; then
+        log "CHECK[$label:$sym]: grep -Eq '^[0-9A-Fa-f]+ T _?${sym}$' $nmfile"
+        if grep -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$nmfile"; then
             PASS=$((PASS + 1))
             printf 'PASS %s:%s\n' "$label" "$sym"
         else
