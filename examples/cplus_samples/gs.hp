@@ -5,8 +5,8 @@
  * self-contained translation unit with no link-time dependencies beyond
  * the C+ runtime.
  */
-#ifndef GOOSE_SAMPLES_GS_HP
-#define GOOSE_SAMPLES_GS_HP
+#ifndef CPLUS_SAMPLES_GS_HP
+#define CPLUS_SAMPLES_GS_HP
 
 #include "cplus/cplus.h"
 #include <ctype.h>
@@ -51,4 +51,4 @@ static inline int gs_cmp_i32(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
-#endif /* GOOSE_SAMPLES_GS_HP */
+#endif /* CPLUS_SAMPLES_GS_HP */
