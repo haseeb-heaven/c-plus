@@ -35,12 +35,15 @@ determinism and guards against output drift, not cross-language byte parity.
 | 30_mini_minecraft.goose | 30_mini_minecraft.cp | seeded block terrain with a coordinate hash, FNV world checksum, daylight, DDA-style ray, mining/crafting chain and fixed-step gravity/jump in a `BlockWorld` class with managed grid and datastack scratch |
 | 31_mini_doom.goose | 31_mini_doom.cp | synthetic 16x16 maze, DDA wall rays and ASCII depth strips, LCG-driven weapon damage, enemy pursuit and pickups over 240 deterministic ticks in a `MazeGame` class |
 
-05_shapes and 08_bignum are not ported yet.
 
 The two game ports are deterministic simulations, not renderers: instead of
 opening a window or drawing GPU frames they advance fixed simulation ticks
 and print ASCII ray strips, state snapshots and FNV checksums. That keeps the
 same gameplay logic under test while making output byte-stable headlessly.
+| 25_serialize.goose | 25_serialize.cp | self-relative byte offsets in a fixed record image, framing and link verification, index reload, tamper refusal |
+| 26_file_tree.goose | 26_file_tree.cp | N-ary tree of pool slots with child runs, bounded freelists, subtree release, add/remove/move listings |
+| 32_pool_worker_snapshots.goose | 32_pool_worker_snapshots.cp | flat pool snapshot copied by value, worker rebuilds slot and slice pools, parent state unchanged |
+
 
 gs.hp holds small header-only helpers shared by the ports (deterministic
 LCG, bounded slice copy, int-slice printing, ASCII lowercase).
