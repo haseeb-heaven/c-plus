@@ -1,5 +1,5 @@
 /* F-052: bounded fwrite_s/fread_s round-trip over an LCG-selected byte
- * pattern and count (1..256), with bmax clamping and invalid-argument probes.
+ * pattern and count (1..256), with hard-bmax refusal and invalid-argument probes.
  * The read-back bytes are compared to what was written. */
 #include "f100_io_common.h"
 
@@ -30,9 +30,10 @@ int main(void) {
             F100_FAIL("fread_s short read");
         F100_OP();
         if (memcmp(w, r, count) != 0) F100_FAIL("read-back mismatch");
-        /* bmax clamp: asking for more than the buffer must not overflow. */
-        if (cplus_fread_s(r, 8u, 1, 200u, f) > 8u)
-            F100_FAIL("fread_s ignored bmax clamp");
+        /* Hard bmax: an oversized request is refused with EINVAL, not clamped. */
+        errno = 0;
+        if (cplus_fread_s(r, 8u, 1, 200u, f) != 0u || errno != EINVAL)
+            F100_FAIL("fread_s did not refuse oversized bmax");
         F100_OP();
     }
     if (cplus_fread_s(NULL, sizeof r, 1, 1, f) != 0)
