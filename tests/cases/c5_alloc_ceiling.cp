@@ -69,6 +69,6 @@ int main(void) {
     if (!child_refused(ds_init_huge, (void *)0)) fails++;
     if (!child_refused(arena_init_huge, (void *)0)) fails++;
     if (!child_refused(arena_spill_huge, (void *)0)) fails++;
-    print("C5_ALLOC_CEILING", fails);
+    println("C5_ALLOC_CEILING", fails);
     return fails ? 1 : 0;
 }

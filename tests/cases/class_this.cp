@@ -11,12 +11,12 @@ class Box {
 
     int doubled(void) { return this->get() * 2; }
 
-    void drop(void) { print("drop", this->value); }
+    void drop(void) { println("drop", this->value); }
 };
 
 int main(void) {
     Box b = Box(10);
     b.add(5);
-    print("v", b.get(), "d", b.doubled());
+    println("v", b.get(), "d", b.doubled());
     return 0;
 }

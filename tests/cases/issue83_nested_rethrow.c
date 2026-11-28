@@ -15,7 +15,7 @@ int main(void) {
       throw;
     }
   } catch (Exception final_ex) {
-    print("Caught:", final_ex.message);
+    println("Caught:", final_ex.message);
   }
   return 0;
 }

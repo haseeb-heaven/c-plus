@@ -13,7 +13,7 @@ int main(void) {
       (void)ex;
     }
   }
-  print("for_break", count);
+  println("for_break", count);
 
   count = 0;
   for (int i = 0; i < 3; i++) {
@@ -25,7 +25,7 @@ int main(void) {
     }
     count += 100;
   }
-  print("catch_continue", count);
+  println("catch_continue", count);
 
   count = 0;
   while (count < 5) {
@@ -36,7 +36,7 @@ int main(void) {
       break; /* must leave the while loop */
     }
   }
-  print("while_break", count);
+  println("while_break", count);
 
   count = 0;
   switch (1) {
@@ -53,6 +53,6 @@ int main(void) {
     count = 88;
     break;
   }
-  print("switch_break", count);
+  println("switch_break", count);
   return 0;
 }

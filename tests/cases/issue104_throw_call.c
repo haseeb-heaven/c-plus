@@ -14,23 +14,23 @@ int main(void) {
   try {
     throw get_code();
   } catch (Exception e) {
-    print("function", e.code);
+    println("function", e.code);
   }
   try {
     throw compute(3, 4);
   } catch (Exception e) {
-    print("compute", e.code);
+    println("compute", e.code);
   }
   Err err = {9};
   try {
     throw err.code();
   } catch (Exception e) {
-    print("method", e.code);
+    println("method", e.code);
   }
   try {
     throw (int)get_code();
   } catch (Exception e) {
-    print("cast", e.code);
+    println("cast", e.code);
   }
   return 0;
 }

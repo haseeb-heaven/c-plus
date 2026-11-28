@@ -14,12 +14,12 @@ class Point {
     }
 
     void drop(void) {
-        print("drop", self->sum());
+        println("drop", self->sum());
     }
 };
 
 int main(void) {
     Point p = Point(2, 3);
-    print("sum=", p.sum());
+    println("sum=", p.sum());
     return 0;
 }

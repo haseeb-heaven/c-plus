@@ -16,22 +16,22 @@ static int plain_get(void) { return 33; }
 
 void first_function(void) {
   Alpha s = {0};
-  print("first", s.get());
+  println("first", s.get());
 }
 
 void second_function(void) {
   struct Plain { int (*get)(void); } s;
   s.get = plain_get;
-  print("plain", s.get()); /* must stay a plain C function-pointer call */
+  println("plain", s.get()); /* must stay a plain C function-pointer call */
 }
 
 int main(void) {
   Alpha x = {0};
   {
     Beta x = {0};
-    print("inner", x.get());
+    println("inner", x.get());
   }
-  print("outer", x.get()); /* outer Alpha binding is alive again */
+  println("outer", x.get()); /* outer Alpha binding is alive again */
   first_function();
   second_function();
   return 0;
