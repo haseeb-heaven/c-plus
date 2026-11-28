@@ -1,0 +1,54 @@
+/* C+ STL extension API aliases.
+ *
+ * C+ has no operator overloading, so map operator[] is expressed as the
+ * documented get/set pair; 'len' is a macro (C+ reserves .len as an array
+ * property).  Everything else keeps its familiar C++ name.
+ *
+ * Family macros take the concrete prefix emitted by the header (stl_set_,
+ * stl_map_, ...), key type T, optional value type U and policy P.
+ */
+#ifndef CPLUS_STL_ASSOC_API_HP
+#define CPLUS_STL_ASSOC_API_HP
+
+#define assoc_type1(prefix, T, P) prefix##_##T##_##P
+#define assoc_type2(prefix, T, U, P) prefix##_##T##_##U##_##P
+
+#define assoc_init1(prefix, T, P, s) prefix##_##T##_##P##_init(&(s))
+#define assoc_drop1(prefix, T, P, s) prefix##_##T##_##P##_drop(&(s))
+#define assoc_clear1(prefix, T, P, s) prefix##_##T##_##P##_clear(&(s))
+#define assoc_size1(prefix, T, P, s) prefix##_##T##_##P##_size(&(s))
+#define assoc_empty1(prefix, T, P, s) prefix##_##T##_##P##_empty(&(s))
+#define assoc_keys1(prefix, T, P, s, out) prefix##_##T##_##P##_keys(&(s), (out))
+
+#define assoc_init2(prefix, T, U, P, s) prefix##_##T##_##U##_##P##_init(&(s))
+#define assoc_drop2(prefix, T, U, P, s) prefix##_##T##_##U##_##P##_drop(&(s))
+#define assoc_clear2(prefix, T, U, P, s) prefix##_##T##_##U##_##P##_clear(&(s))
+#define assoc_size2(prefix, T, U, P, s) prefix##_##T##_##U##_##P##_size(&(s))
+#define assoc_empty2(prefix, T, U, P, s) prefix##_##T##_##U##_##P##_empty(&(s))
+#define assoc_keys2(prefix, T, U, P, s, out) prefix##_##T##_##U##_##P##_keys(&(s), (out))
+#define assoc_values2(prefix, T, U, P, s, out) prefix##_##T##_##U##_##P##_values(&(s), (out))
+
+/* set-like: unique or multi, no mapped value */
+#define assoc_set_insert(prefix, T, P, s, k) prefix##_##T##_##P##_insert(&(s), (k), 0)
+#define assoc_set_erase(prefix, T, P, s, k) prefix##_##T##_##P##_erase(&(s), (k))
+#define assoc_set_find(prefix, T, P, s, k) prefix##_##T##_##P##_find(&(s), (k))
+#define assoc_set_contains(prefix, T, P, s, k) \
+    (prefix##_##T##_##P##_find(&(s), (k)) >= 0)
+#define assoc_set_min(prefix, T, P, s) prefix##_##T##_##P##_min(&(s))
+#define assoc_set_max(prefix, T, P, s) prefix##_##T##_##P##_max(&(s))
+
+/* map-like: key -> value */
+#define assoc_map_insert(prefix, T, U, P, s, k, v) \
+    prefix##_##T##_##U##_##P##_insert(&(s), (k), (v))
+#define assoc_map_erase(prefix, T, U, P, s, k) \
+    prefix##_##T##_##U##_##P##_erase(&(s), (k))
+#define assoc_map_find(prefix, T, U, P, s, k) \
+    prefix##_##T##_##U##_##P##_find(&(s), (k))
+#define assoc_map_get(prefix, T, U, P, s, k, out) \
+    prefix##_##T##_##U##_##P##_get(&(s), (k), (out))
+#define assoc_map_set(prefix, T, U, P, s, k, v) \
+    prefix##_##T##_##U##_##P##_set(&(s), (k), (v))
+#define assoc_map_contains(prefix, T, U, P, s, k) \
+    (prefix##_##T##_##U##_##P##_find(&(s), (k)) >= 0)
+
+#endif /* CPLUS_STL_ASSOC_API_HP */
