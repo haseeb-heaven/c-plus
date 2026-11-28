@@ -575,26 +575,26 @@ class string {
     }
 
     /* Strip leading/trailing ASCII whitespace in place.  Returns 0. */
-    int trim(void) {
+    string trim(void) {
         size_t start = 0u;
         size_t end = this->count;
         size_t kept;
         if (this->chars == NULL || this->count == 0u)
-            return 0;
+            return string("");
         while (start < end && stdlib_string_is_space(this->chars[start]))
             ++start;
         while (end > start && stdlib_string_is_space(this->chars[end - 1u]))
             --end;
         kept = end - start;
         if (kept == this->count)
-            return 0;
+            return string(this->chars == NULL ? "" : this->chars);
         if (kept > 0u)
             __builtin_memmove(this->chars, this->chars + start, kept);
         stdlib_view_retire(this->chars);
         this->chars[kept] = '\0';
         this->count = kept;
         this->view_token = stdlib_view_register(this->chars, this->space);
-        return 0;
+        return string(this->chars);
     }
 
     /* Remove every non-overlapping occurrence of needle, compacting in place.
@@ -784,57 +784,79 @@ class string {
         return fields;
     }
 
-    /* Split on a delimiter into caller-owned buffers. Returns the number
-     * of fields written (at most max_fields). No allocation: the caller
-     * owns every output buffer. */
+    /* Split on a delimiter into caller-owned buffers. */
     size_t split(char delimiter, char *fields, size_t max_fields,
                  size_t field_bytes) {
         size_t written = 0;
         size_t index = 0;
         if (fields == NULL || field_bytes == 0) return 0;
         while (index < this->count && written < max_fields) {
-            size_t start = index;
-            while (index < this->count && this->chars[index] != delimiter)
-                ++index;
-            size_t length = index - start;
+            size_t field_start = index;
+            while (index < this->count && this->chars[index] != delimiter) ++index;
+            size_t length = index - field_start;
             char *out = fields + written * field_bytes;
             if (length >= field_bytes) length = field_bytes - 1;
-            if (length > 0) __builtin_memcpy(out, this->chars + start, length);
+            if (length > 0) __builtin_memcpy(out, this->chars + field_start, length);
             out[length] = '\0';
             ++written;
-            if (index < this->count) ++index; /* skip the delimiter */
+            if (index < this->count) ++index;
         }
         return written;
     }
 
-    /* Split on ASCII whitespace (space, tab, newline, carriage return).
-     * Consecutive whitespace collapses into one separator. */
+    /* Whitespace split (no delimiter argument). */
     size_t split_whitespace(char *fields, size_t max_fields,
                             size_t field_bytes) {
         size_t written = 0;
         size_t index = 0;
         if (fields == NULL || field_bytes == 0) return 0;
         while (index < this->count && written < max_fields) {
-            while (index < this->count &&
-                   (this->chars[index] == ' ' || this->chars[index] == '\t' ||
-                    this->chars[index] == '\n' || this->chars[index] == '\r'))
-                ++index;
+            while (index < this->count && stdlib_string_is_space(this->chars[index])) ++index;
             if (index >= this->count) break;
-            size_t start = index;
-            while (index < this->count &&
-                   this->chars[index] != ' ' && this->chars[index] != '\t' &&
-                   this->chars[index] != '\n' && this->chars[index] != '\r')
-                ++index;
-            size_t length = index - start;
+            size_t field_start = index;
+            while (index < this->count && !stdlib_string_is_space(this->chars[index])) ++index;
+            size_t length = index - field_start;
             char *out = fields + written * field_bytes;
             if (length >= field_bytes) length = field_bytes - 1;
-            if (length > 0) __builtin_memcpy(out, this->chars + start, length);
+            if (length > 0) __builtin_memcpy(out, this->chars + field_start, length);
             out[length] = '\0';
             ++written;
         }
         return written;
     }
 
+    /* Regex-style pattern: "\\s+" (or " ") means whitespace; a single
+     * character is a literal delimiter. No method overloading in C+,
+     * so this has its own name. */
+    size_t split_pattern(const char *pattern, char *fields, size_t max_fields,
+                         size_t field_bytes) {
+        size_t written = 0;
+        size_t index = 0;
+        int whitespace = pattern == NULL || strcmp(pattern, "\\s+") == 0 ||
+                         strcmp(pattern, " ") == 0;
+        char delimiter = ' ';
+        if (pattern != NULL && strcmp(pattern, "") != 0)
+            __builtin_memcpy(&delimiter, pattern, 1);
+        if (fields == NULL || field_bytes == 0) return 0;
+        while (index < this->count && written < max_fields) {
+            if (whitespace)
+                while (index < this->count && stdlib_string_is_space(this->chars[index])) ++index;
+            if (index >= this->count) break;
+            size_t field_start = index;
+            if (whitespace)
+                while (index < this->count && !stdlib_string_is_space(this->chars[index])) ++index;
+            else
+                while (index < this->count && this->chars[index] != delimiter) ++index;
+            size_t length = index - field_start;
+            char *out = fields + written * field_bytes;
+            if (length >= field_bytes) length = field_bytes - 1;
+            if (length > 0) __builtin_memcpy(out, this->chars + field_start, length);
+            out[length] = '\0';
+            ++written;
+            if (!whitespace && index < this->count) ++index;
+        }
+        return written;
+    }
     /* Copy the index-th separator-delimited field into out. */
     int field(char sep, size_t index, char *out, size_t out_size) {
         size_t current = 0;
