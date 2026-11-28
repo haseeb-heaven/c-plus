@@ -225,8 +225,9 @@ static int io_check_buf(const char *api, const void *buf, size_t bmax) {
  * the API's failure value without touching the host stream.  Out-of-range
  * bmax/size/count values and multiplication overflow are refused as well.
  *
- * Returns 0 when the request may proceed (the caller still applies the Annex K
- * count clamp for a caller-chosen smaller bound), -1 on refusal. */
+ * Returns 0 when the request may proceed, -1 on refusal.  There is deliberately
+ * no count clamp after this gate: `bmax` is a hard bound, so an oversized
+ * request is always refused (docs/CRT_IO_BOUNDS_CONTRACT.md). */
 static int io_check_request(const char *api, const void *buf, size_t bmax,
                             size_t size, size_t count, size_t known_bmax) {
     /* Overflow must be diagnosed before the RSIZE_MAX guard so callers see
@@ -354,7 +355,6 @@ size_t cplus_fread_s(void *buf, size_t bmax, size_t size, size_t count, FILE *st
     }
     if (io_check_buf("fread_s", buf, bmax) < 0 || io_check_stream("fread_s", stream) < 0) return 0;
     if (io_check_request("fread_s", buf, bmax, size, count, (size_t)-1) < 0) return 0;
-    if (count > bmax / size) count = bmax / size;
     r = fread(buf, size, count, stream);
     cplus_safe_log(CPLUS_SAFE_LOG_DEBUG, "fread_s", "ok");
     cplus_safe_stat_record("fread_s", 1);
@@ -371,7 +371,6 @@ size_t cplus_fwrite_s(const void *buf, size_t bmax, size_t size, size_t count, F
     }
     if (io_check_buf("fwrite_s", buf, bmax) < 0 || io_check_stream("fwrite_s", stream) < 0) return 0;
     if (io_check_request("fwrite_s", buf, bmax, size, count, (size_t)-1) < 0) return 0;
-    if (count > bmax / size) count = bmax / size;
     r = fwrite(buf, size, count, stream);
     cplus_safe_log(CPLUS_SAFE_LOG_DEBUG, "fwrite_s", "ok");
     cplus_safe_stat_record("fwrite_s", 1);
@@ -470,7 +469,6 @@ size_t cplus_fread_s_checked(void *buf, size_t known_bmax, size_t bmax,
     }
     if (io_checked_guard("fread_s", buf, bmax, known_bmax, stream) < 0) return 0;
     if (io_check_request("fread_s", buf, bmax, size, count, known_bmax) < 0) return 0;
-    if (count > bmax / size) count = bmax / size;
     r = fread(buf, size, count, stream);
     cplus_safe_log(CPLUS_SAFE_LOG_DEBUG, "fread_s", "ok");
     cplus_safe_stat_record("fread_s", 1);
@@ -495,7 +493,6 @@ size_t cplus_fwrite_s_checked(const void *buf, size_t known_bmax, size_t bmax,
     }
     if (io_checked_guard("fwrite_s", buf, bmax, known_bmax, stream) < 0) return 0;
     if (io_check_request("fwrite_s", buf, bmax, size, count, known_bmax) < 0) return 0;
-    if (count > bmax / size) count = bmax / size;
     r = fwrite(buf, size, count, stream);
     cplus_safe_log(CPLUS_SAFE_LOG_DEBUG, "fwrite_s", "ok");
     cplus_safe_stat_record("fwrite_s", 1);
