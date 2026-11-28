@@ -1,0 +1,2 @@
+FILE open=1 wrote=1 read=0 text=hello closed=1
+BORROW stdout_open=1

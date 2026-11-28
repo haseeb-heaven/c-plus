@@ -1,0 +1,4 @@
+examples/cplus_syntax/C+_047_ShiftOverflow.cp:11:12: warning: [CPLUS-FFI] shift count 32 is not less than the width 32 of the left operand
+      return source_value << 32;
+             ^~~~~~~~~~~~
+error: 1 C+ warning(s) treated as errors (default warning policy)

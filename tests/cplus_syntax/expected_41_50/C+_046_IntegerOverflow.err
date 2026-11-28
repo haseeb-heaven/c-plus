@@ -1,0 +1,4 @@
+examples/cplus_syntax/C+_046_IntegerOverflow.cp:16:27: warning: [CPLUS-ARITH] signed integer overflow in call to 'add_checked'
+      int overflow_result = add_checked(2147483647, 1);
+                            ^~~~~~~~~~~
+error: 1 C+ warning(s) treated as errors (default warning policy)

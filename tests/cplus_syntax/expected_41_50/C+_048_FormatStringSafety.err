@@ -1,0 +1,6 @@
+examples/cplus_syntax/C+_048_FormatStringSafety.cp:13:12: warning: [CPLUS-FFI] format string is not a string literal (potentially insecure)
+      printf(user_label);
+             ^~~~~~~~~~
+examples/cplus_syntax/C+_048_FormatStringSafety.cp:13:5: error: [CPLUS-FFI] format string in printf is not a string literal (CWE-134; attacker-controlled format)
+      printf(user_label);
+      ^~~~~~

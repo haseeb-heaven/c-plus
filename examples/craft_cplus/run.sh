@@ -1,10 +1,16 @@
 #!/bin/sh
-# Build and verify the C+ voxel gameplay port in deterministic proof mode.
-# Prints: CRAFT_CPLUS <cases> <pass> <fail>
+# Build and run the C+ voxel gameplay port (modern C+, real raylib window).
+#
+#   sh run.sh            PLAY: first-person window, pointer lock, WASD/mouse.
+#   sh run.sh --proof    TEST: four deterministic frames, real PNG + checksum.
+#                        Prints CRAFT_PNG <bytes> <sha256> and
+#                        CRAFT_CPLUS <cases> <pass> <fail>.
+#
+# Works when invoked from this directory or from the repository root.
 set -u
 D=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$D" || exit 2
-export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:"$PATH"
 export CPLUS_CLANG=/usr/bin/clang
 unset SDKROOT
 OUT="$D/out"
@@ -13,7 +19,7 @@ ROOT=$(CDPATH= cd -- "$D/../.." && pwd)
 C=${CPLUS_BIN:-"$ROOT/build/c+"}
 if [ ! -x "$C" ]; then C=$(command -v c+ 2>/dev/null || true); fi
 RL="$ROOT/examples/raylib"
-CRAFT="$ROOT/examples/craft_cplus"
+CRAFT="$D"
 RP=$(cd "$RL/lib" 2>/dev/null && pwd || true)
 LIBS="-L$RL/lib -Wl,-rpath,$RP -lraylib -lm -framework CoreVideo -framework IOKit -framework Cocoa -framework QuartzCore -framework GLUT -framework OpenGL -Wno-unused-command-line-argument"
 SRC="$CRAFT/voxel_noise.cp $CRAFT/voxel_world.cp $CRAFT/voxel_gameplay.cp $CRAFT/voxel_main.cp"
@@ -21,6 +27,17 @@ BIN="$OUT/craft"
 PNG="$OUT/craft.png"
 HASHFILE="$OUT/craft.hash"
 LOG="$OUT/craft.run.log"
+
+# PLAY is the default. --proof (or the legacy RAYLIB_PROOF env) selects the
+# deterministic proof path; in PLAY mode RAYLIB_PROOF is explicitly unset so
+# the binary opens a window and loops until Esc / window close.
+MODE=${1:-}
+if [ "$MODE" = "--proof" ] || [ -n "${RAYLIB_PROOF:-}" ]; then
+    proof=1
+else
+    proof=0
+fi
+
 pass=0; fail=0; cases=0
 check() { cases=$((cases+1)); if [ "$1" = ok ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "CRAFT_CPLUS FAIL $2"; fi; }
 
@@ -31,10 +48,18 @@ if [ -n "$C" ] && [ -x "$C" ] && "$C" build $SRC --default --sanitize=none \
 else
   check no build-craft
   tail -12 "$OUT/craft.build.log" 2>/dev/null
-  echo "CRAFT_CPLUS $cases $pass $fail"
-  [ "$fail" -eq 0 ]
+  if [ "$proof" -eq 1 ]; then
+    echo "CRAFT_CPLUS $cases $pass $fail"
+  fi
+  [ "$fail" -eq 0 ] || exit 1
 fi
 
+if [ "$proof" -eq 0 ]; then
+  unset RAYLIB_PROOF
+  exec "$BIN"
+fi
+
+# ---------------- deterministic proof path ----------------
 if RAYLIB_PROOF=1 timeout 60 "$BIN" >"$LOG" 2>&1; then
   check ok run-craft
 else
