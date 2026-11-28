@@ -28,6 +28,12 @@ So the literal `std::array<int, 3, arena>` spelling does **not** compile
 here; it is shown only as the C++ reference. The supported C+ equivalents are
 the three forms below. All are C++-shaped, and all carry an explicit policy.
 
+There is no `StlArray(int, 3, arena)` macro in this checkout: adding one that
+produces a type alias would also break `readings.at(...)` method sugar, because
+C+ lowers method calls before the C preprocessor expands macros. The supported
+spellings are the concrete-class constructor form for sequences and the
+`set(T, P)` / `map(T, U, P)` alias families for associative containers.
+
 ### 1. Associative macro aliases (stdlib/stl/*.hp) - the primary form
 
 These headers publish a macro alias whose type arguments include the policy -
