@@ -1,7 +1,7 @@
 #!/bin/sh
-# C+ syntax gate for vendored CTL examples (051-055).  CTL is plain C with raw
-# realloc/free, so the host programs are built in legacy-C mode; the C+ RAII
-# wrappers, managed allocations and datastack scopes are still lowered.
+# C+ syntax gate for vendored CTL examples (051-055).  CTL lives in a thin C
+# ABI shim built once in legacy-C mode; all of its storage comes from the
+# DataStack.  The five examples themselves build with --default.
 # POSIX sh only; no Python.  Prints: CPLUS_SYNTAX_CTL <cases> <pass> <fail>
 set -u
 
@@ -38,6 +38,16 @@ pass=0
 fail=0
 note() { echo "CPLUS_SYNTAX_CTL note $*" >&2; }
 
+SHIM_OBJ="$WORK_DIR/ctl_shim.o"
+if ! "$COMPILER" "$SOURCE_REL/ctl_datastack_shim.cp" --legacy-c \
+      --sanitize=none -I. -Ithird_party/ctl -c -o "$SHIM_OBJ" \
+      >"$WORK_DIR/shim.log" 2>&1; then
+  note "shim build failed"
+  tail -6 "$WORK_DIR/shim.log" >&2
+  echo "CPLUS_SYNTAX_CTL 5 0 5"
+  exit 1
+fi
+
 for name in 051_CTLVector 052_CTLString 053_CTLDeque 054_CTLMap 055_CTLScopedHybrid; do
   total=$((total + 1))
   src="$SOURCE_REL/C+_$name.cp"
@@ -52,8 +62,8 @@ for name in 051_CTLVector 052_CTLString 053_CTLDeque 054_CTLMap 055_CTLScopedHyb
     continue
   fi
 
-  if ! "$COMPILER" "$src" --legacy-c --sanitize=none -I. -Ithird_party/ctl \
-        -o "$bin" >"$log" 2>&1; then
+  if ! "$COMPILER" "$src" --default --sanitize=none -I. -Ithird_party/ctl \
+        "$SHIM_OBJ" -o "$bin" >"$log" 2>&1; then
     note "$name build failed"
     tail -6 "$log" >&2
     fail=$((fail + 1))

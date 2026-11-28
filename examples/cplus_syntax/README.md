@@ -87,31 +87,38 @@ or CPLUS_BUILD_ROOT to override the compiler.
 ## CTL (vendored C containers) syntax examples (051-055)
 
 Small C+ snippets that consume the vendored header-only CTL containers under
-`third_party/ctl/`.  Each container is owned by a small C+ `class` whose
-`drop()` calls the matching CTL `*_free` exactly once (guarded by a
-`released` flag, because C+ zeroes a local after an explicit drop).  All five
-are compared byte-for-byte with their golden stdout.
+`third_party/ctl/`, with **no heap allocation**.  Each container is owned by
+a C+ `class` whose `drop()` releases its handle once (guarded by a
+`released` flag).  All five are compared byte-for-byte with golden stdout.
 
 | File | Feature | Verification | Golden output |
 | --- | --- | --- | --- |
-| C+_051_CTLVector.cp | `vec_int` in a C+ RAII wrapper; `checked_at()` checked API | build + run | VECTOR size 3 first 10 middle 20 last 30 / CHECKED index_3 missing / VECTOR dropped 1 |
-| C+_052_CTLString.cp | `str` in a C+ RAII wrapper; `str_c_str()` across the C ABI boundary | build + run | STRING length 6 text abcdef / C_ABI prefix=abc / STRING dropped 1 |
-| C+_053_CTLDeque.cp | `deq_int` rolling window; `managed` `cplus_new` supplies the size | build + run | DEQUE size 3 first 2 last 4 / DEQUE sum 9 / DEQUE dropped 1 |
-| C+_054_CTLMap.cp | `map_KeyValue` in a C+ RAII wrapper; `checked_get()` status wrapper | build + run | MAP size 2 / MAP found key 7 value 70 / MAP checked missing 1 / MAP dropped 1 |
-| C+_055_CTLScopedHybrid.cp | durable `vec_int` plus a datastack scratch scope for transient data | build + run | HYBRID scratch bonus 2 top_restored 1 / HYBRID durable 2 1 2 / HYBRID dropped 1 |
+| C+_051_CTLVector.cp | `vec_int` in a RAII wrapper; `checked_at()` checked API | build + run | VECTOR size 3 first 10 middle 20 last 30 / CHECKED index_3 missing / VECTOR dropped 1 |
+| C+_052_CTLString.cp | `str` in a RAII wrapper; `str_c_str()` across the C ABI | build + run | STRING length 6 text abcdef / C_ABI prefix=abc / STRING dropped 1 |
+| C+_053_CTLDeque.cp | `deq_int` rolling window; window size from a DataStack slot | build + run | DEQUE size 3 first 2 last 4 / DEQUE sum 9 / DEQUE dropped 1 |
+| C+_054_CTLMap.cp | `map_KeyValue` in a RAII wrapper; `checked_get()` status wrapper | build + run | MAP size 2 / MAP found key 7 value 70 / MAP checked missing 1 / MAP dropped 1 |
+| C+_055_CTLScopedHybrid.cp | durable `vec_int` below the mark, scratch bonus above it | build + run | HYBRID scratch bonus 2 top_restored 1 / HYBRID durable 2 1 2 / HYBRID dropped 1 |
 
-CTL is vendored plain C: it allocates with `realloc`/`free` and its headers
-are not part of the C+ safety layer.  These examples are therefore built with
-`--legacy-c --sanitize=none` (the same mode used by
-`apps/legacy_examples/ctl_demo/run.sh`).  C+ lowering is still active: the
-`class`/`drop()` wrappers, the `managed` allocation and the datastack
-`stdlib_scratch_scope` are all lowered and run normally.  The C ABI is
-unchanged: only the C+ wrapper objects own the CTL allocations.
+CTL is vendored plain C and calls the C allocator directly from its headers;
+it has no allocator macros of its own.  A thin C ABI shim
+(`ctl_datastack_shim.cp`) is therefore built **once** in `--legacy-c` mode:
+it pre-includes `stdlib/datastack.hp` + `stdlib/scoped_mem.hp`, defines
+`malloc`/`calloc`/`realloc` macros that map to `stdlib_datastack_alloc`,
+and makes `free` a no-op.  All CTL storage is a DataStack bump, reclaimed by a
+`stdlib_scratch_scope` rewind (one store), never by per-object frees.  The
+plain-C header `ctl_datastack_shim.h` publishes only opaque handles, so the
+five example sources contain no allocator calls and no raw CTL pointers.
 
-Build and run one snippet from the repository root:
+The examples themselves build in normal `--default` mode; the C ABI and the
+C layout of every CTL container are unchanged.  In 055 the durable vector sits
+below the inner scratch mark and survives its rewind, while the scratch bonus
+is reclaimed.
 
-    c+ examples/cplus_syntax/C+_051_CTLVector.cp --legacy-c --sanitize=none \
-        -I. -Ithird_party/ctl -o /tmp/syn
+Build and run one snippet from the repository root (the shim object is built
+once by the gate script; the command below assumes `ctl_shim.o` exists):
+
+    c+ examples/cplus_syntax/C+_051_CTLVector.cp --default --sanitize=none \
+        -I. -Ithird_party/ctl ctl_shim.o -o /tmp/syn
     /tmp/syn
 
 Run all five gates with:
