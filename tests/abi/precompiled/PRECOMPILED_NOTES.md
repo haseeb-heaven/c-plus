@@ -39,6 +39,7 @@ Machine-readable transcripts:
 | `tests/abi/precompiled/precomp_shared.h` | plain-C ABI contract shared by both sides (no C+ syntax, no C+ headers) |
 | `tests/abi/precompiled/precomp_lib.c` | the small C library; compiled exactly once by `/usr/bin/clang` |
 | `tests/abi/precompiled/precomp_app.cp` | C+ app: links the saved binary, exercises behavior + layout + `stdlib/vector.hp` |
+| `tests/abi/precompiled/precompiled_env.sh` | sourced platform profile: shared-library name/link flags, sha256 tool, link-proof tool |
 | `tests/abi/precompiled/build_precompiled_lib.sh` | builds the C library once; refuses to rebuild unless `--force`; records sha256 baseline |
 | `tests/abi/precompiled/build_app_against_precompiled.sh` | builds/links/runs the C+ app against the existing binaries (static + shared); refuses if sha256 baseline differs |
 | `tests/abi/precompiled/rebuild_app_after_stdlib_change.sh` | re-runs ONLY the C+ app build with a fresh nonce; verifies library unchanged |
@@ -46,8 +47,9 @@ Machine-readable transcripts:
 | `tests/abi/precompiled/PRECOMPILED_NOTES.md` | this document |
 
 Generated in `build/abi-precompiled/`: `precomp_lib.o`, `libprecomp.a`,
-`libprecomp.dylib`, `app_static`, `app_shared`, `*.stdout`, `lib.sha256`,
-`last_nonce`, and the four `*.log` transcripts.
+the platform shared library (`libprecomp.dylib` / `libprecomp.so`),
+`app_static`, `app_shared`, `*.stdout`, `lib.sha256`, `last_nonce`, and the
+four `*.log` transcripts.
 
 ## 3. Exact commands and exit codes
 
@@ -191,3 +193,32 @@ Not supported / not exercised (stated exactly, no claim of success):
 * **Symbol-versioning / two-phase dylib interposition**: not tested. The dylib
   was linked by install name `@rpath/libprecomp.dylib` with `@loader_path`
   rpath only; no `DYLD_INSERT_LIBRARIES` or versioned install-name scenario.
+
+## 7. Portability profile (2026-11-28)
+
+`precompiled_env.sh` is sourced by every lab script and selects only the
+platform-specific names/tools; the compile-once, sha256-baseline, app-only
+rebuild and PASS/FAIL gates are identical on both platforms.
+
+| item | macOS (unchanged) | Linux (CI) |
+| --- | --- | --- |
+| saved shared binary | `libprecomp.dylib` | `libprecomp.so` |
+| extra compile flag | (none) | `-fPIC` |
+| shared link | `-dynamiclib -install_name @rpath/libprecomp.dylib` | `-shared -fPIC` |
+| app rpath | `-Wl,-rpath,@loader_path` | `-Wl,-rpath,$ORIGIN` |
+| sha256 | `/usr/bin/shasum -a 256` | `/usr/bin/sha256sum` |
+| link proof | `/usr/bin/otool -L` | `/usr/bin/readelf -d` |
+
+Clean re-run on this macOS host with `/usr/bin/clang` (Apple clang 16.0.0):
+`precompiled_lab: 3 passed, 0 failed`, stage 2 `app build/run: 6 passed, 0 failed`,
+stage 3 `rebuild: 5 passed, 0 failed`, then
+`HP_BOUNDARY: PASS (48 headers, 18 native, 25 RAII, 10 BLOCKED optional deps)`.
+`precomp_lib.o` (`bc1d74d3…`) and `libprecomp.dylib` (`27426fe9…`) sha256
+values match section 4 exactly; the archive hash stays timestamp-volatile (as
+documented in section 4) and is re-verified against its own recorded baseline
+before and after the app-only rebuild.
+
+No Linux host was available locally (no paired machine; the container VM image
+download timed out), so **no Linux run is claimed here**. The Linux branch is
+selected solely by `uname -s` and uses the tools installed by
+`.github/workflows/compiler.yml` (`clang`, `sha256sum`, `readelf`).
