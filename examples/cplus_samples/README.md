@@ -22,16 +22,20 @@ determinism and guards against output drift, not cross-language byte parity.
 | 07_sieve.goose | 07_sieve.cp | byte flags in a managed allocation, tight sieve, last-digit buckets, twin pairs, wrapping unsigned checksum |
 | 09_sorting.goose | 09_sorting.cp | insertion sort, recursive merge sort with caller scratch, binary search, LCG data, stable struct sorting |
 | 10_sudoku.goose | 10_sudoku.cp | backtracking with 9-bit row/column/box masks and a fewest-candidates heuristic, flat state struct |
+| 11_maze.goose | 11_maze.cp | shortest paths on a flat byte grid: grow-only BFS queue and a bounded binary heap with stable (cost, cell) Dijkstra order |
+| 12_huffman.goose | 12_huffman.cp | frequency counting, tree links as indices in one managed array, stable (weight, index) heap order, bit packing and decoding |
 | 13_linked_list.goose | 13_linked_list.cp | doubly linked list with a sentinel and slot freelist using bounded integer indices, move-to-front, reverse walk |
 | 14_bst.goose | 14_bst.cp | BST in a managed node array with integer child links, duplicate counts, recursive walks, height and range query |
 | 15_word_freq.goose | 15_word_freq.cp | embedded deterministic text, in-place lowercase, bounded dictionary of word slices, count sort, tabulated report |
 | 16_records.goose | 16_records.cp | flat order records in managed arrays, item parsing, per-customer and per-SKU aggregation, money formatting |
+| 17_calc.goose | 17_calc.cp | tokenizer, recursive-descent parse and evaluation with variables and deep errors reported through one status struct |
+| 18_json.goose | 18_json.cp | JSON document in a flat node pool with index links, pretty and compact printing, queries and byte-position syntax errors |
+| 19_vm.goose | 19_vm.cp | hand-assembled bytecode, flat instruction array, bounded operand stack and a deterministic dispatch loop |
 | 20_life.goose | 20_life.cp | Conway's Life on a torus with two bounded byte grids, deterministic LCG soup, ASCII frames |
 | 30_mini_minecraft.goose | 30_mini_minecraft.cp | seeded block terrain with a coordinate hash, FNV world checksum, daylight, DDA-style ray, mining/crafting chain and fixed-step gravity/jump in a `BlockWorld` class with managed grid and datastack scratch |
 | 31_mini_doom.goose | 31_mini_doom.cp | synthetic 16x16 maze, DDA wall rays and ASCII depth strips, LCG-driven weapon damage, enemy pursuit and pickups over 240 deterministic ticks in a `MazeGame` class |
 
-05_shapes, 08_bignum, 11_maze, 12_huffman, 17_calc, 18_json and 19_vm are
-not ported yet.
+05_shapes and 08_bignum are not ported yet.
 
 The two game ports are deterministic simulations, not renderers: instead of
 opening a window or drawing GPU frames they advance fixed simulation ticks
