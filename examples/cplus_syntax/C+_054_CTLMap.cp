@@ -1,6 +1,7 @@
-/* C+ syntax 054: vendored CTL map owned by a C+ class; RAII drop()
- * releases it once, and checked_get() reports a missing key by status.
- * Build: c+ <file> --legacy-c --sanitize=none -Ithird_party/ctl -o /tmp/syn
+/* C+ syntax 054: vendored CTL map behind a C ABI shim; a C+ class owns it,
+ * drop() releases it once, and checked_get() reports a missing key by status.
+ * All map nodes are DataStack bumps, reclaimed by one scope rewind.
+ * Build: c+ <file> --default --sanitize=none -I. -Ithird_party/ctl shim.o
  * Expected stdout (exact):
  *   MAP size 2
  *   MAP found key 7 value 70
@@ -8,52 +9,51 @@
  *   MAP dropped 1
  */
 #include "cplus/cplus.h"
-typedef struct KeyValue {
-    int key;
-    int value;
-} KeyValue;
-static int key_value_compare(KeyValue *left, KeyValue *right) {
-    return (left->key > right->key) - (left->key < right->key);
-}
-#define POD
-#define NOT_INTEGRAL
-#define T KeyValue
-#include <ctl/map.h>
+#include "stdlib/datastack.hp"
+#include "stdlib/scoped_mem.hp"
+#include "examples/cplus_syntax/ctl_datastack_shim.h"
+
 class CtlMap {
-    map_KeyValue entries;
+    void *handle;
     int released;
+
     CtlMap(void) {
-        this->entries = map_KeyValue_init(key_value_compare);
+        this->handle = ctl_noheap_map_create();
         this->released = 0;
     }
+
     void put(int key, int value) {
-        KeyValue row = { key, value };
-        map_KeyValue_insert(&this->entries, row);
+        ctl_noheap_map_put(this->handle, key, value);
     }
+
     int checked_get(int key, int *out_value) {
-        KeyValue probe = { key, 0 };
-        map_KeyValue_it found = map_KeyValue_find(&this->entries, probe);
-        if (map_KeyValue_it_done(&found)) return -1;
-        *out_value = found.ref->value;
-        return 0;
+        return ctl_noheap_map_get(this->handle, key, out_value);
     }
-    size_t size(void) { return map_KeyValue_size(&this->entries); }
+
+    size_t size(void) { return ctl_noheap_map_size(this->handle); }
+
     void drop(void) {
         if (this->released) return;
         this->released = 1;
-        map_KeyValue_free(&this->entries);
+        ctl_noheap_map_destroy(this->handle);
         println("MAP dropped", 1);
     }
 };
+
 int main(void) {
+    error allocation_error = error();
+    stdlib_datastack *datastack = stdlib_thread_datastack(&allocation_error);
+    if (datastack == (stdlib_datastack *)0) return 1;
+    stdlib_scratch_scope reclaim_scope = stdlib_scratch_scope(datastack);
     CtlMap scores = CtlMap();
     scores.put(7, 70);
     scores.put(3, 30);
-    int found_value = 0; int absent_value = 0;
+    int found_value = 0;
+    int absent_value = 0;
     scores.checked_get(7, &found_value);
     int absent_status = scores.checked_get(9, &absent_value);
     println("MAP size", scores.size());
     println("MAP found key 7 value", found_value);
     println("MAP checked missing", absent_status == 0 ? 0 : 1);
-    return 0;   /* CtlMap.drop() runs at scope exit */
+    return 0;
 }
