@@ -75,6 +75,13 @@ it is not propagated through casts, struct fields or unrelated aliases, and
 it does not make dereferencing a null pointer safe.  Runtime null checks and
 the existing `[CPLUS-SAFECC]` analysis are unchanged.
 
+## Migrating existing `*.cp` sources
+
+An existing modern C+ source that intentionally stores null in a pointer must
+now carry the annotation (or be changed to avoid the null constant).  This is
+the documented escape hatch for null-used-as-sentinel code; plain C (`.c`/`.h`)
+and shipped `.hp` headers need no change.
+
 ## What is NOT implemented
 
 | Feature | Status | Reason |
