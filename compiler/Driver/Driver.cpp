@@ -1337,7 +1337,11 @@ static bool sanitizerSupported(Sanitizer bit, const std::string &clang,
     return cache[key] = false;
   TempFile runLogGuard;
   runLogGuard.path = runLogPath.str().str();
+  // POSIX permissions only: the MSVC CRT has no S_IRUSR/S_IWUSR, and llvm::sys
+  // already creates these temp files with owner-only access on Windows.
+#ifndef _WIN32
   (void)::chmod(exePath.c_str(), S_IRUSR | S_IWUSR);
+#endif
   // Every argument is passed as an individual argv element.  Quoting a
   // path/flag with `'...'` into a shell string let a single quote in a
   // user-supplied -D/-I (or in a path) escape and run arbitrary commands.
@@ -1735,7 +1739,11 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
                 "instrumentation\n";
         return 1;
       }
+      // Same POSIX-only restriction as writeFd above (clang-cl/MSVC CRT has
+      // no S_IRUSR/S_IWUSR).
+#ifndef _WIN32
       (void)::chmod(objPath.c_str(), S_IRUSR | S_IWUSR);
+#endif
       std::vector<std::string> rtArgs = base;
       rtArgs.push_back("-c");
       rtArgs.push_back("-o");
