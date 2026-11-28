@@ -236,31 +236,31 @@ static inline int name##_set(name *s, K key, V val) {                     \
     return name##_insert(s, key, val);                                     \
 }                                                                          \
 static inline K name##_min(const name *s) {                               \
-    size_t i, end; K best = (K)0;                                         \
+    size_t i, end; K best = (K)0; int have = 0;                           \
     if (!name##_valid(s) || s->used == 0u) return (K)0;                   \
     end = (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) ? s->used : s->slots;\
-    best = s->keys[0];                                                    \
-    for (i = 0u; i < end && i < STL_ASSOC_CAP; i++) {                     \
+    if (end > STL_ASSOC_CAP) end = STL_ASSOC_CAP;                         \
+    for (i = 0u; i < end; i++) {                                          \
         if (s->mode != STL_M_SORTED && s->mode != STL_M_BTREE &&          \
             s->state[i] != 1u) continue;                                  \
-        if (i == 0u) continue;                                            \
+        if (have == 0) { best = s->keys[i]; have = 1; continue; }         \
         if (s->keys[i] < best) best = s->keys[i];                         \
     }                                                                     \
     return best;                                                          \
 }                                                                         \
 static inline K name##_max(const name *s) {                               \
-    size_t i, end; K best = (K)0;                                         \
+    size_t i, end; K best = (K)0; int have = 0;                           \
     if (!name##_valid(s) || s->used == 0u) return (K)0;                   \
     end = (s->mode == STL_M_SORTED || s->mode == STL_M_BTREE) ? s->used : s->slots;\
-    best = s->keys[0];                                                    \
-    for (i = 0u; i < end && i < STL_ASSOC_CAP; i++) {                     \
+    if (end > STL_ASSOC_CAP) end = STL_ASSOC_CAP;                         \
+    for (i = 0u; i < end; i++) {                                          \
         if (s->mode != STL_M_SORTED && s->mode != STL_M_BTREE &&          \
             s->state[i] != 1u) continue;                                  \
-        if (i == 0u) continue;                                            \
+        if (have == 0) { best = s->keys[i]; have = 1; continue; }         \
         if (s->keys[i] > best) best = s->keys[i];                         \
     }                                                                     \
     return best;                                                          \
-}                                                                        \
+} \
 static inline size_t name##_keys(const name *s, K *out) {                 \
     size_t i, n = 0u;                                                     \
     if (!name##_valid(s) || out == (K *)0) return 0u;                     \
