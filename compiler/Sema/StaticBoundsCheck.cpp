@@ -391,15 +391,22 @@ private:
     errorAt(at, "[CPLUS-BOUNDS] [CPLUS-SAFE-BOUNDS] " + message);
   }
 
-  void warningAt(const Token &at, const std::string &message) {
+  void warningAt(const Token &at, const std::string &message,
+                 const char *help = nullptr) {
     Diag d;
     d.level = DiagLevel::Warning;
     d.message = tagged(message);
     d.file = filename_;
     d.line = at.line;
     d.column = at.column;
-    d.help = "RAII is not guaranteed across non-local jumps; use structured "
-             "control flow in safe C+";
+    if (help) {
+      d.help = help;
+    } else {
+      // Legacy default: appropriate for setjmp/longjmp only.  Every other
+      // warning should pass a help string describing its own root cause.
+      d.help = "RAII is not guaranteed across non-local jumps; use structured "
+               "control flow in safe C+";
+    }
     diags_.report(std::move(d));
   }
 
@@ -4169,10 +4176,14 @@ private:
             }
           const std::string msg = std::string("'") + fn +
               "' keeps static state; a second call invalidates earlier results";
+          const char *kStaticStateHelp =
+              "strtok uses a hidden static parsing buffer and is not thread "
+              "safe; save each returned token before the next call, or use a "
+              "reentrant API such as strtok_r";
           if (used_after)
             errorAt(toks_[first], msg);
           else
-            warningAt(toks_[first], msg);
+            warningAt(toks_[first], msg, kStaticStateHelp);
         }
       }
     }
