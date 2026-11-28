@@ -188,8 +188,8 @@ check_symbols T5_compat_symbols "$OUT/nm_compat.txt" \
 
 for nmfile in "$OUT/nm_libc.txt" "$OUT/nm_safecrt.txt" "$OUT/nm_compat.txt"; do
     label="T5_no_cxx_mangling:$(basename "$nmfile")"
-    log "CHECK[$label]: no ' T __Z' in $nmfile"
-    if grep -Eq ' T __Z' "$nmfile"; then
+    log "CHECK[$label]: no ' T _+Z' in $nmfile"
+    if grep -Eq ' T _+Z' "$nmfile"; then
         FAIL=$((FAIL + 1))
         printf 'FAIL %s\n' "$label"
     else

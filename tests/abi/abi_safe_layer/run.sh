@@ -218,8 +218,8 @@ while read -r key sym; do
     expect_present "nm_${key}_${sym}" "$nf" "$pat"
 done < "$HERE/expected_symbols.txt"
 
-expect_absent nm_no_cxx_mangling_safecrt "$OUT/nm_safecrt.txt" ' T __Z'
-expect_absent nm_no_cxx_mangling_libc "$OUT/nm_libc.txt" ' T __Z'
+expect_absent nm_no_cxx_mangling_safecrt "$OUT/nm_safecrt.txt" ' T _+Z'
+expect_absent nm_no_cxx_mangling_libc "$OUT/nm_libc.txt" ' T _+Z'
 
 # ---------------------------------------------------------------------------
 # 7. Executable call targets: plain C names vs the checked C wrappers, all
@@ -267,7 +267,7 @@ for sym in strlen strnlen fopen fclose; do
 done
 
 for f in nm_defined_plain.txt nm_defined_safe.txt nm_defined_disable.txt; do
-    expect_absent "nm_exec_no_cxx_mangling_$f" "$OUT/$f" ' T __Z'
+    expect_absent "nm_exec_no_cxx_mangling_$f" "$OUT/$f" ' T _+Z'
 done
 
 # ---------------------------------------------------------------------------
