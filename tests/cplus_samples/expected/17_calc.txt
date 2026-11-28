@@ -1,0 +1,30 @@
+calc expressions, name = expr, quit
+calc > 1 + 2 * 3
+calc = 7
+calc > x = 3 * (2 + y)
+calc = 18
+calc > x / 4
+calc = 4.5
+calc > 2 ^ 10
+calc = 1024
+calc > -x + 1
+calc = -17
+calc > z = x / 3
+calc = 6
+calc > pi * 2
+calc = 6.283185
+calc > 1 / 0
+calc error: division by zero
+calc > missing
+calc error: unknown variable 'missing'
+calc > 2 +
+calc error: unexpected end of input
+calc > (1 + 2
+calc error: expected ')'
+calc > 3 @ 4
+calc error: unexpected character '@'
+calc > 1 2
+calc error: trailing input
+calc > x = 2 * z
+calc = 12
+calc bye
