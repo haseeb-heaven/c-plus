@@ -1,0 +1,10 @@
+bst 1000 inserts, 446 distinct keys, 7136 bytes of tree
+bst height 18, min 0, max 499
+bst 1000 keys in order, first ten [0, 0, 1, 2, 2, 2, 2, 3, 4, 4]
+bst sorted: 1
+bst 17 present, seen 3 times
+bst 42 absent
+bst 250 present, seen 1 times
+bst 499 present, seen 4 times
+bst keys in 240..260 [240, 241, 242, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260]
+bst 100 sorted inserts: height 100
