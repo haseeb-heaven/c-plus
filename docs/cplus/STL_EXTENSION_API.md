@@ -2,10 +2,44 @@
 
 `Status: documentation only.` This is a migration reference for the C+ STL
 extension. It adds no syntax, no keywords, no headers and no compiler changes.
+Every NEW C+ block below keeps the C++ type noun and C++ method names and adds
+**only a memory-policy argument**: storage is a stack/DataStack policy instead
+of the C++ default allocator. The OLD C++ blocks are reference spellings only;
+this compiler rejects `std::`, namespaces and angle-bracket templates, so they
+are never presented as compilable C+. See "Supported spellings" below.
 At commit `a0b44b5e` the C+ side is partly shipped and partly planned; every
 status below is checked against files in this repository. Where no C+ adapter
 exists the row says `NOT_IMPLEMENTED` rather than implying support. See
 [STL_EXTENSION_MEMORY.md](STL_EXTENSION_MEMORY.md) for the memory model.
+
+## Supported spellings (compiler reality)
+
+The C+ driver lowers source to C before the C preprocessor runs. Verified
+probes with `build-alpha/c+`: `#include <vector>` + `std::vector<int, arena> v;`
+fails (no C++ std headers); `namespace`/`::` fails; `vector<int> v;` fails
+(no angle-bracket templates). Therefore **literal `std::` syntax does not
+compile here** and this document never claims it does.
+
+The exact supported forms that carry a policy are:
+
+- Associative macro aliases from `stdlib/stl/*.hp`: `set(int, arena) s;`,
+  `map(int, int, scope) m;`, `unordered_set(int, arena) s;`,
+  `unordered_map(int, int, arena) m;`, `flat_set(int, arena) s;`,
+  `flat_map(int, int, arena) m;`. Each has `*_init`/`*_drop` and C++ method
+  helpers `*_insert`, `*_erase`, `*_get`, `*_set`, `*_contains`,
+  `*_size`, `*_empty`, `*_clear`. A macro alias is invisible to C+ lowering,
+  so method-call sugar and constructor sugar are unavailable on the alias; use
+  the helpers.
+- String constructor macro from `stdlib/string_policy.hp`:
+  `string s = string_arena("ab");`. The class name is spelled directly so
+  `s.append(...)` / `s.size()` still lower correctly.
+- Sequence and adaptor classes: an ordinary C++ class construction whose last
+  argument is the policy, e.g. `vector v = vector(4, CPLUS_STL_DATA_STACK);`
+  and `stl_stack st = stl_stack(CPLUS_STL_POLICY_DATA_STACK, 8);`.
+
+Convenience aliases (`len`, `is_empty`, `first`, `last`, `push`, `add`) are
+additive and never replace a C++ method name. Borrow-only views own no bytes
+and take no policy.
 
 ## Status legend
 
@@ -21,7 +55,8 @@ MIT), `docs/stdlib/CTL_ADOPTION_MATRIX.md` (ADOPT/DEFER/REJECT decisions),
 `stdlib/{vector,string,collections,ctl_span,datastack,scoped_mem,no_heap}.hp`,
 `examples/cplus_syntax/README.md` and examples 051-055. `OLD` blocks are ISO
 C++ spellings implied by the CTL mapping table; `NEW` blocks use only existing
-C+ constructs (classes, `drop()`, `error*` status, `stdlib_scratch_scope`).
+C+ constructs (classes, `drop()`, `error*` status, `stdlib_scratch_scope`) plus
+one explicit policy argument. `OLD` blocks are not C+ and are not claimed to compile.
 
 ## Coverage table (27 containers)
 
@@ -69,15 +104,12 @@ v.push_back(10);
 int x = v.at(0);
 ```
 
-**NEW C+** - policy `heap` by default; `scratch` when bound to a data-stack
-allocator (`vector_in`). Ex 051/055 use the CTL vector through the one-time
-DataStack shim.
+**NEW C+** - same `vector` noun and C++ methods; the only added spelling is the
+policy argument (DataStack storage via the one-time CTL shim).
 ```c
-vector v = vector();              /* stdlib/vector.hp; checked heap default */
-v.push_back(10);                  /* returns 0 / -1, never throws */
-int x = v.at(0);
-stdlib_allocator scratch_alloc = stdlib_scratch_allocator();
-vector scratch_v = vector_in(&scratch_alloc);
+vector v = vector(4, CPLUS_STL_DATA_STACK);   /* stdlib/cplus_stl/vector.hp */
+v.push_back(10);
+int x = 0; v.at(0, &x);
 ```
 
 Preserved: `size`, `capacity`, `reserve`, `push_back`, `at`, `pop_back`,
@@ -95,13 +127,13 @@ s.append("cd");
 char c = s.at(0);
 ```
 
-**NEW C+** - policy `heap` default; `scratch` via `string_in`.
+**NEW C+** - same `string` noun and C++ methods; the policy is the constructor
+macro `string_arena` from `stdlib/string_policy.hp` (DataStack arena, no heap
+malloc).
 ```c
-string s = string("ab");          /* stdlib/string.hp */
-s.append("cd");                   /* status-returning, failure-atomic */
-char c = s.at(0);
-stdlib_allocator scratch_alloc = stdlib_scratch_allocator();
-string owned = string_in(&scratch_alloc, "ab");
+string s = string_arena("ab");    /* stdlib/string_policy.hp */
+s.append("cd");
+int same = s.compare("abcd") == 0;
 ```
 
 Preserved: `size`, `capacity`, `at`, `c_str`, `find`, `compare`,
@@ -206,13 +238,13 @@ s.insert(5);
 bool has = s.count(5) != 0;
 ```
 
-**NEW C+** - `PARTIAL`: `intset` in `stdlib/collections.hp` is an int-key
-hash set (open addressing, tombstones, never-full table), not a generic ordered
-set.
+**NEW C+** - same `set` noun and C++ method names; the policy is the extra
+macro argument of `set(T, P)` (`stdlib/stl/set.hp`). C+ instantiates int keys.
 ```c
-intset s = intset();              /* stdlib/collections.hp:530 */
-s.insert(5);
-int has = s.contains(5);
+set(int, scope) s;                /* stdlib/stl/set.hp */
+set_init(int, scope, s);
+set_insert(int, scope, s, 5);
+int has = set_contains(int, scope, s, 5);
 ```
 
 Preserved: `insert`, `contains` (count), `remove` (erase), `size`,
@@ -229,13 +261,15 @@ m[7] = 70;
 int v = m.at(7);
 ```
 
-**NEW C+** - `PARTIAL`: `intmap` / `strmap` in `stdlib/collections.hp`
-cover int keys and owned string keys; generic ordered pairs are not shipped.
-Ex 054 wraps the CTL map on the DataStack via the shim.
+**NEW C+** - same `map` noun and C++ method names; the policy is the extra
+macro argument of `map(T, U, P)` (`stdlib/stl/map.hp`). C+ has no operator
+overloading, so `insert` / `get` are the `operator[]` forms.
 ```c
-intmap scores = intmap();         /* stdlib/collections.hp:120 */
-scores.put(7, 70);
-int found = 0; scores.get(7, &found);   /* status, no exception */
+map(int, int, scope) scores;      /* stdlib/stl/map.hp */
+map_init(int, int, scope, scores);
+map_insert(int, int, scope, scores, 7, 70);
+int found = -1;
+map_get(int, int, scope, scores, 7, &found);
 ```
 
 Ex 054 convenience: `ctl_noheap_map_create` + `checked_get` in a C+ class
@@ -404,7 +438,9 @@ int x = s[2];
 
 **NEW C+** - `IMPLEMENTED` as `ctl_span` in `stdlib/ctl_span.hp`
 (CTL decision ADOPT). Policy `borrow`: it allocates nothing and refuses
-untracked backing storage at init.
+untracked backing storage at init, so no memory-policy argument applies. The C
+array below is the span backing store, exactly as in the C++ form, not a
+replacement for `std::array`.
 ```c
 ctl_span s = ctl_span();
 int rc = ctl_span_init(&s, tracked_buffer, count, sizeof(int), &err);
