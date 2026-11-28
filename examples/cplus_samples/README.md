@@ -38,11 +38,11 @@ LCG, bounded slice copy, int-slice printing, ASCII lowercase).
 
 From the repository root, with build-alpha/c+ already built:
 
-    tests/goose_samples/run.sh
+    tests/cplus_samples/run.sh
 
 The runner compiles each source with
 "c+ build <file>.cp --default --sanitize=none -I<repo-root>", runs it twice,
 requires empty stderr, compares the two runs and compares against
-tests/goose_samples/expected/<name>.txt. It prints
+tests/cplus_samples/expected/<name>.txt. It prints
 GOOSE_SAMPLES <cases> <pass> <fail> and exits non-zero on any failure.
 Set CPLUS=/path/to/c+ to use a different compiler binary.

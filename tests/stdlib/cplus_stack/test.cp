@@ -1,6 +1,6 @@
 /* Goose-style facade proof: one-store scope, dynamic arena, stable refs. */
 #include "cplus/cplus.h"
-#include "stdlib/goose_mem.hp"
+#include "stdlib/cplus_stack.hp"
 
 struct item { int id; int hp; };
 
