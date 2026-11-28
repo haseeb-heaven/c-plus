@@ -1,0 +1,34 @@
+/* C+ STL extension: flat_multiset (header-only, heap-free DataStack storage).
+ *
+ * Instantiations below cover int keys with each memory policy; add more by
+ * repeating STL_ASSOC_DEF with the same layout and a different key type.
+ */
+#ifndef CPLUS_STL_FLAT_MULTISET_HP
+#define CPLUS_STL_FLAT_MULTISET_HP
+#include "stdlib/stl/assoc_core.hp"
+#include "stdlib/stl/assoc_api.hp"
+
+STL_ASSOC_DEF(stl_flat_multiset_int_stack, int, int, stack, STL_M_SORTED, 1u)
+STL_ASSOC_DEF(stl_flat_multiset_int_data_stack, int, int, data_stack, STL_M_SORTED, 1u)
+STL_ASSOC_DEF(stl_flat_multiset_int_arena, int, int, arena, STL_M_SORTED, 1u)
+STL_ASSOC_DEF(stl_flat_multiset_int_scope, int, int, scope, STL_M_SORTED, 1u)
+
+#define flat_multiset(T, P) assoc_type1(stl_flat_multiset, T, P)
+#define flat_multiset_init(T, P, s) assoc_init1(stl_flat_multiset, T, P, s)
+#define flat_multiset_drop(T, P, s) assoc_drop1(stl_flat_multiset, T, P, s)
+#define flat_multiset_insert(T, P, s, k) assoc_set_insert(stl_flat_multiset, T, P, s, k)
+#define flat_multiset_add(T, P, s, k) flat_multiset_insert(T, P, s, k)
+#define flat_multiset_erase(T, P, s, k) assoc_set_erase(stl_flat_multiset, T, P, s, k)
+#define flat_multiset_remove(T, P, s, k) flat_multiset_erase(T, P, s, k)
+#define flat_multiset_find(T, P, s, k) assoc_set_find(stl_flat_multiset, T, P, s, k)
+#define flat_multiset_contains(T, P, s, k) assoc_set_contains(stl_flat_multiset, T, P, s, k)
+#define flat_multiset_size(T, P, s) assoc_size1(stl_flat_multiset, T, P, s)
+#define flat_multiset_len(T, P, s) flat_multiset_size(T, P, s)
+#define flat_multiset_empty(T, P, s) assoc_empty1(stl_flat_multiset, T, P, s)
+#define flat_multiset_is_empty(T, P, s) flat_multiset_empty(T, P, s)
+#define flat_multiset_min(T, P, s) assoc_set_min(stl_flat_multiset, T, P, s)
+#define flat_multiset_max(T, P, s) assoc_set_max(stl_flat_multiset, T, P, s)
+#define flat_multiset_clear(T, P, s) assoc_clear1(stl_flat_multiset, T, P, s)
+#define flat_multiset_keys(T, P, s, out) assoc_keys1(stl_flat_multiset, T, P, s, out)
+
+#endif /* CPLUS_STL_FLAT_MULTISET_HP */
