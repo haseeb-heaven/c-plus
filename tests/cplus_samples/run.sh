@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deterministic gate for the Goose-inspired C+ sample ports.
 #
-# Builds every examples/goose_samples/*.cp with the SAFE DEFAULT policy and
+# Builds every examples/cplus_samples/*.cp with the SAFE DEFAULT policy and
 # with sanitizers OFF (the samples are checked by C+ analysis, not by UBSan),
 # runs each sample twice, and verifies:
 #   * build succeeded with no diagnostics,
@@ -13,9 +13,9 @@
 # Prints: GOOSE_SAMPLES <cases> <pass> <fail>. Exit 0 iff all cases pass.
 set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-SRC="$ROOT/examples/goose_samples"
-EXP="$ROOT/tests/goose_samples/expected"
-OUT="$ROOT/tests/goose_samples/out"
+SRC="$ROOT/examples/cplus_samples"
+EXP="$ROOT/tests/cplus_samples/expected"
+OUT="$ROOT/tests/cplus_samples/out"
 CPLUS=${CPLUS:-"$ROOT/build-alpha/c+"}
 
 if [ ! -x "$CPLUS" ]; then

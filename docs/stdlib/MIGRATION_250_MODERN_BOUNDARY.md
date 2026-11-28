@@ -18,7 +18,7 @@ that keep them from aliasing each other's bytes:
 | pooled allocations | `stdlib/mempool.hp` | slab pool or grow-only slot array | slot free / generation bump; RAII destroy |
 | recoverable errors + lifetimes | `stdlib/error.hp`, `stdlib/view_lifetime.hp` | value-typed `error`, shared token registry | `clear()` / `retire*` calls |
 
-Two facades expose these layers under a single name: `stdlib/goose_mem.hp`
+Two facades expose these layers under a single name: `stdlib/cplus_stack.hp`
 (Goose-style spelling) and `stdlib/scoped_mem.hp` (scrubbed spelling, plus a
 chained stack and checked arena takes). Both are typedef/adapter wrappers; they
 add no C struct field and no new linked symbol.
@@ -27,7 +27,7 @@ add no C struct field and no new linked symbol.
 
 | class | file | construction | `drop()` effect |
 | --- | --- | --- | --- |
-| `goose_scope` | `stdlib/goose_mem.hp:36` | `goose_scope(ds)` | saves `top` + `generation`; one-store restore only when generation matches |
+| `goose_scope` | `stdlib/cplus_stack.hp:36` | `goose_scope(ds)` | saves `top` + `generation`; one-store restore only when generation matches |
 | `stdlib_scoped_scope` | `stdlib/scoped_mem.hp:38` | `stdlib_scoped_scope(stack)` | same contract under the scrubbed spelling |
 | `stdlib_scratch_scope` | `stdlib/datastack.hp:416` | `stdlib_scratch_scope(stack)` | retires views in the rewound range, debug-poison, restore `top` in one store |
 | `stdlib_datastack_chained_scope` | `stdlib/scoped_mem.hp:154` | `stdlib_datastack_chained_scope(chain)` | poisons first chunk + spill, restores first-chunk `top`, rewinds spill arena |
@@ -113,7 +113,7 @@ scoped family exposes itself through `stdlib_scratch_allocator`,
 
 ## 7. Facade surface (what callers actually spell)
 
-| `stdlib/goose_mem.hp` | `stdlib/scoped_mem.hp` | underlying primitive |
+| `stdlib/cplus_stack.hp` | `stdlib/scoped_mem.hp` | underlying primitive |
 | --- | --- | --- |
 | `goose_stack_current`, `goose_alloc`, `goose_allocator`, `goose_scope` | `stdlib_scoped_stack_current`, `stdlib_scoped_alloc`, `stdlib_scoped_allocator`, `stdlib_scoped_scope` | thread data stack + one-store scope |
 | `goose_arena` / `open`, `take`, `rewind` | `stdlib_datastack_chained{,_init,_blocks,_is_live,_alloc,_destroy,_scope}`; `stdlib_dyn_arena{,_open,_take,_release,_rewind}` | chained bump arena, tracked arena take/release/rewind |

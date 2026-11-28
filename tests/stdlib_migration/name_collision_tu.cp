@@ -41,7 +41,7 @@
 #include "stdlib/file.hp"
 #include "stdlib/fs.hp"
 #include "stdlib/gameeng.hp"
-#include "stdlib/goose_mem.hp"
+#include "stdlib/cplus_stack.hp"
 #include "stdlib/gsl_adapt.hp"
 #include "stdlib/io.hp"
 #include "stdlib/lifetime_adapt.hp"

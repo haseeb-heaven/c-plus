@@ -6,7 +6,7 @@ cd "$ROOT" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
 unset CPLUS_CLANG
-D=tests/stdlib/goose_mem
+D=tests/stdlib/cplus_stack
 pass=0; fail=0; cases=0
 if ! timeout 300 ./build/c+ build "$D/test.cp" --default --no-werror --sanitize=none \
       -I. -o "$D/test" -- build/libc/libcplus_hardened.a >"$D/build.log" 2>&1; then

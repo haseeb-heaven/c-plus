@@ -13,7 +13,7 @@
 #include "stdlib/datastack.hp"
 #include "stdlib/arena.hp"
 #include "stdlib/mempool.hp"
-#include "stdlib/goose_mem.hp"
+#include "stdlib/cplus_stack.hp"
 
 struct migration_item {
     int id;
