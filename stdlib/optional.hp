@@ -1,0 +1,210 @@
+/* C+ checked optional values: concrete, typed alternative to std::optional<T>.
+ *
+ * C++ 'std::optional<T>' template syntax is NOT supported by this front end:
+ * C+ has neither templates nor namespaces, and it rejects Goose syntax and
+ * new keywords.  The C+ equivalents are four ordinary classes below, one per
+ * payload type; each one is a distinct wrapper struct with the presence tag
+ * stored out-of-band.  The underlying int / double / const char* / string
+ * types and their C ABI layouts are unchanged.
+ *
+ *   C++                         C+ equivalent
+ *   std::optional<int>          optional_int
+ *   std::optional<double>       optional_double
+ *   std::optional<char*>        optional_cstr        (borrowed text)
+ *   std::optional<std::string>  optional_string      (owned string)
+ *   std::nullopt                nullopt              (static const int, 0)
+ *   opt.has_value()             opt.has_value()      (1 / 0)
+ *   opt.value()                 opt.value()          (see type notes)
+ *   opt.value_or(fallback)      opt.value_or(fallback)
+ *   opt.reset()                 opt.reset()
+ *
+ * Construction: a C+ class lowers to ONE C constructor function (no
+ * overloading), so 'present' and 'absent' are constructor factories that pass
+ * a presence tag to that single constructor:
+ *
+ *   optional_int found = optional_int_present(42);
+ *   optional_int none  = optional_int_absent();
+ *
+ * 'nullopt' is the sentinel *value* used for the absent tag (not a distinct
+ * C++ nullopt_t object): 'optional_int none = optional_int(42, nullopt);'
+ * behaves as absent and value_or() returns its fallback.  Compare
+ * 'has_value() == nullopt' for a C++-style emptiness test.
+ *
+ * optional_cstr never allocates and never owns its text: the caller must keep
+ * the pointed-to bytes alive.  optional_string owns a stdlib string; value()
+ * and value_or() return a borrowed const char* view, and reset() releases the
+ * owned buffer once.  Scalar variants allocate nothing.
+ *
+ * No new keywords, no Goose syntax, no C ABI layout changes.
+ */
+#ifndef CPLUS_STDLIB_OPTIONAL_HP
+#define CPLUS_STDLIB_OPTIONAL_HP
+
+#include <stddef.h>
+#include "cplus/cplus.h"
+#include "stdlib/string.hp"
+
+/* Presence tags.  nullopt is the public sentinel for 'absent'. */
+#define CPLUS_OPTIONAL_PRESENT 1
+#define CPLUS_OPTIONAL_ABSENT 0
+static const int nullopt = CPLUS_OPTIONAL_ABSENT;
+
+/* Checked optional int: presence flag plus an int, both inside the wrapper. */
+class optional_int {
+    int held_value;
+    int presence_flag;
+
+    /* Single constructor; use the factories below. */
+    optional_int(int value, int presence) {
+        this->presence_flag = presence;
+        this->held_value = presence == CPLUS_OPTIONAL_PRESENT ? value : 0;
+    }
+
+    int has_value(void) {
+        return this->presence_flag;
+    }
+
+    int value(void) {
+        return this->held_value;
+    }
+
+    int value_or(int fallback) {
+        return this->presence_flag == CPLUS_OPTIONAL_PRESENT
+                   ? this->held_value : fallback;
+    }
+
+    void reset(void) {
+        this->presence_flag = CPLUS_OPTIONAL_ABSENT;
+        this->held_value = 0;
+    }
+};
+
+#define optional_int_present(VALUE) \
+    optional_int((VALUE), CPLUS_OPTIONAL_PRESENT)
+#define optional_int_absent() optional_int(0, CPLUS_OPTIONAL_ABSENT)
+
+/* Checked optional double. */
+class optional_double {
+    double held_value;
+    int presence_flag;
+
+    optional_double(double value, int presence) {
+        this->presence_flag = presence;
+        this->held_value = presence == CPLUS_OPTIONAL_PRESENT ? value : 0.0;
+    }
+
+    int has_value(void) {
+        return this->presence_flag;
+    }
+
+    double value(void) {
+        return this->held_value;
+    }
+
+    double value_or(double fallback) {
+        return this->presence_flag == CPLUS_OPTIONAL_PRESENT
+                   ? this->held_value : fallback;
+    }
+
+    void reset(void) {
+        this->presence_flag = CPLUS_OPTIONAL_ABSENT;
+        this->held_value = 0.0;
+    }
+};
+
+#define optional_double_present(VALUE) \
+    optional_double((VALUE), CPLUS_OPTIONAL_PRESENT)
+#define optional_double_absent() optional_double(0.0, CPLUS_OPTIONAL_ABSENT)
+
+/* Checked optional C string: borrowed text, no allocation, no ownership. */
+class optional_cstr {
+    const char *held_text;
+    int presence_flag;
+
+    optional_cstr(const char *text, int presence) {
+        this->presence_flag = presence;
+        this->held_text = presence == CPLUS_OPTIONAL_PRESENT &&
+                                  text != (const char *)0
+                              ? text : "";
+    }
+
+    int has_value(void) {
+        return this->presence_flag;
+    }
+
+    const char *value(void) {
+        return this->presence_flag == CPLUS_OPTIONAL_PRESENT
+                   ? this->held_text : "";
+    }
+
+    const char *value_or(const char *fallback) {
+        if (this->presence_flag == CPLUS_OPTIONAL_PRESENT)
+            return this->held_text;
+        return fallback != (const char *)0 ? fallback : "";
+    }
+
+    void reset(void) {
+        this->presence_flag = CPLUS_OPTIONAL_ABSENT;
+        this->held_text = "";
+    }
+};
+
+#define optional_cstr_present(VALUE) \
+    optional_cstr((VALUE), CPLUS_OPTIONAL_PRESENT)
+#define optional_cstr_absent() optional_cstr("", CPLUS_OPTIONAL_ABSENT)
+
+/* Deep copies go through a helper: this front end does not lower a method
+ * call whose argument is written directly as "&this->field". */
+static inline string optional_string_copy_text(string *source) {
+    string duplicate = string("");
+    duplicate.copy_from(source);
+    return duplicate;
+}
+
+/* Checked optional owned string.  The wrapper owns the string buffer; value()
+ * is a borrowed view and reset() releases the buffer exactly once. */
+class optional_string {
+    int presence_flag;
+    string held_text;
+
+    optional_string(const char *text, int presence) {
+        this->presence_flag = presence;
+        if (presence == CPLUS_OPTIONAL_PRESENT && text != (const char *)0)
+            this->held_text = string(text);
+    }
+
+    int has_value(void) {
+        return this->presence_flag;
+    }
+
+    /* Borrowed view: valid until reset() or the wrapper leaves scope. */
+    const char *value(void) {
+        return this->presence_flag == CPLUS_OPTIONAL_PRESENT
+                   ? this->held_text.c_str() : "";
+    }
+
+    const char *value_or(const char *fallback) {
+        if (this->presence_flag == CPLUS_OPTIONAL_PRESENT)
+            return this->held_text.c_str();
+        return fallback != (const char *)0 ? fallback : "";
+    }
+
+    /* Deep copy for callers that need an independent owned string. */
+    string copy_value(void) {
+        if (this->presence_flag == CPLUS_OPTIONAL_PRESENT)
+            return optional_string_copy_text(&this->held_text);
+        return string("");
+    }
+
+    void reset(void) {
+        if (this->presence_flag == CPLUS_OPTIONAL_PRESENT)
+            this->held_text.drop();
+        this->presence_flag = CPLUS_OPTIONAL_ABSENT;
+    }
+};
+
+#define optional_string_present(VALUE) \
+    optional_string((VALUE), CPLUS_OPTIONAL_PRESENT)
+#define optional_string_absent() optional_string("", CPLUS_OPTIONAL_ABSENT)
+
+#endif /* CPLUS_STDLIB_OPTIONAL_HP */
