@@ -33,6 +33,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace cplus {
@@ -555,6 +556,26 @@ private:
     return {}; // file scope
   }
 
+  /// Byte span in which the declaration at `idx` is visible.  Both fixed
+  /// arrays (#236) and managed allocations (#249) use this so a use site
+  /// resolves against the innermost visible declaration instead of a
+  /// same-named declaration in an unrelated function or closed block.
+  std::pair<size_t, size_t> visibleByteRange(size_t idx) const {
+    const size_t last =
+        ts[ts.size() - 1].offset + ts[ts.size() - 1].text.size();
+    size_t from = ts[idx].offset;
+    size_t to = last;
+    DeclScope scope = scopeForDecl(idx);
+    if (scope.open != kNPos) {
+      if (idx < scope.open)
+        from = ts[scope.open].offset; // parameter: visible from the body
+      to = scope.close == kNPos
+               ? last
+               : ts[scope.close].offset + ts[scope.close].text.size();
+    }
+    return {from, to};
+  }
+
   void recordBinding(const std::string &name, size_t declIdx,
                      const std::string &cls) {
     DeclScope scope = scopeForDecl(declIdx);
@@ -1011,21 +1032,10 @@ private:
         // Keep a scope-resolved extent alongside the flat map: the latter is
         // still exported for the static checker, but every consumer that
         // decides a bound at a use site must use the visible declaration.
-        const size_t last = ts[ts.size() - 1].offset +
-                            ts[ts.size() - 1].text.size();
-        DeclScope scope = scopeForDecl(i);
         ScopedArrayExtent e;
         e.name = ts[i].text;
         e.extent = len;
-        e.from = ts[i].offset;
-        e.to = last;
-        if (scope.open != kNPos) {
-          const size_t openOffset = ts[scope.open].offset;
-          if (e.from < openOffset) e.from = openOffset; // parameter
-          e.to = scope.close == kNPos ? last
-                                      : ts[scope.close].offset +
-                                            ts[scope.close].text.size();
-        }
+        std::tie(e.from, e.to) = visibleByteRange(i);
         scopedArrays_.push_back(std::move(e));
       }
     }
@@ -1589,7 +1599,8 @@ private:
       size_t at = expr.find("@NAME@");
       if (at != std::string::npos)
         expr.replace(at, 6, var);
-      dynamicLengths_.push_back({i, var, expr, exprFrom, exprTo});
+      auto [from, to] = visibleByteRange(name);
+      dynamicLengths_.push_back({i, var, expr, exprFrom, exprTo, from, to});
     }
     // Propagate length metadata to simple aliases: `int *q = p;` where p is
     // already a tracked managed allocation. No arithmetic is inferred.
@@ -1600,18 +1611,22 @@ private:
       if (rhs >= ts.size() || ts[rhs].kind != TokKind::Identifier)
         continue;
       const std::string alias = ts[i].text, src = ts[rhs].text;
-      if (src == alias || dynamicPointers_.count(alias) ||
-          !dynamicPointers_.count(src))
+      if (src == alias || !dynamicPointers_.count(src))
         continue;
+      // The alias is a new declaration: even when the same spelling was
+      // already aliased in another function, bind this alias to the source
+      // visible here and to this declaration's lexical scope.
       dynamicPointers_.insert(alias);
-      for (const auto &entry : dynamicLengths_)
-        if (entry.name == src) {
-          std::string e = entry.expr;
-          size_t at = e.find(src);
-          if (at != std::string::npos)
-            e.replace(at, src.size(), alias);
-          dynamicLengths_.push_back({i, alias, e, entry.exprFrom, entry.exprTo});
-        }
+      const DynamicLength *source = dynamicLengthFor(src, i);
+      if (source == nullptr)
+        continue;
+      std::string e = source->expr;
+      size_t at = e.find(src);
+      if (at != std::string::npos)
+        e.replace(at, src.size(), alias);
+      auto [from, to] = visibleByteRange(i);
+      dynamicLengths_.push_back(
+          {i, alias, e, source->exprFrom, source->exprTo, from, to});
     }
     // Record explicit releases so a `.len` query after release can be made
     // to trap instead of returning the folded constant.
@@ -1682,6 +1697,33 @@ private:
     return true;
   }
 
+  struct DynamicLength {
+    size_t pos;
+    std::string name;
+    std::string expr;
+    size_t exprFrom = kNPos;
+    size_t exprTo = kNPos;
+    size_t from = 0; ///< byte offset where the declaration becomes visible
+    size_t to = 0;   ///< byte offset where its lexical scope closes
+  };
+
+  /// Innermost visible allocation length for `name` at `pos`.  Source
+  /// order alone is not enough: a declaration in an earlier function or in a
+  /// closed block must never supply the extent for a later use (issue #249).
+  const DynamicLength *dynamicLengthFor(const std::string &name,
+                                        size_t pos) const {
+    const DynamicLength *best = nullptr;
+    const size_t at = ts[pos].offset;
+    for (const DynamicLength &e : dynamicLengths_) {
+      if (e.name != name || e.pos >= pos || at < e.from || at > e.to)
+        continue;
+      if (best == nullptr || e.from > best->from ||
+          (e.from == best->from && e.pos > best->pos))
+        best = &e;
+    }
+    return best;
+  }
+
   std::string lengthExprFor(const std::string &name, size_t pos) const {
     const ScopedArrayExtent *best = nullptr;
     for (const ScopedArrayExtent &e : scopedArrays_)
@@ -1690,10 +1732,10 @@ private:
         best = &e;
     if (best != nullptr)
       return "(" + std::to_string(best->extent) + ")";
-    for (const auto &entry : dynamicLengths_)
-      if (entry.pos < pos && entry.name == name &&
-          isConstantSizeExpr(entry.exprFrom, entry.exprTo))
-        return "(" + entry.expr + ")";
+    const DynamicLength *dynamic = dynamicLengthFor(name, pos);
+    if (dynamic != nullptr &&
+        isConstantSizeExpr(dynamic->exprFrom, dynamic->exprTo))
+      return "(" + dynamic->expr + ")";
     if (dynamicPointers_.count(name))
       return "cplus_alloc_count(" + name + ", sizeof(*" + name + "))";
     return std::string();
@@ -2169,13 +2211,6 @@ private:
   std::map<std::string, size_t> arrays_;
   std::vector<ScopedArrayExtent> scopedArrays_;
   std::set<std::string> dynamicPointers_;
-  struct DynamicLength {
-    size_t pos;
-    std::string name;
-    std::string expr;
-    size_t exprFrom = kNPos;
-    size_t exprTo = kNPos;
-  };
   std::vector<DynamicLength> dynamicLengths_;
   struct ReleaseInfo {
     size_t pos;
