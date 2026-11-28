@@ -16,9 +16,10 @@
 #define FALSE 0
 #endif
 
-/* C++ `nullptr` is NOT supported by this C+ front end (the analyzer rejects
- * the token); use NULL. Kept explicit here so callers see a single answer:
- * C++ bool/true/false are available; nullptr is not. */
+/* C++ `nullptr` IS supported: the C+ front end lowers it to the C null
+ * pointer constant `((void*)0)` in generated C. `NULL` from <stddef.h> is
+ * preserved as-is, and both spellings work in modern C+ and --legacy-C.
+ * No C ABI or struct layout is affected. */
 
 static inline bool cplus_bool_true(void)  { return true; }
 static inline bool cplus_bool_false(void) { return false; }

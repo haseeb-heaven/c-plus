@@ -11,9 +11,10 @@
  *   4. #elifdef preprocessor directive   - C23 (warns as a C2x extension in
  *      default mode, clean under -std=c2x)
  *
- * Note: C23 nullptr was probed too and compiles with plain clang -std=c2x,
- * but the C+ driver frontend rejects it ([CPLUS-FFI] error). It is therefore
- * deliberately not used here; see RESULTS.md.
+ * Note: C23 nullptr was probed too and compiles with plain clang -std=c2x.
+ * The C+ driver now accepts it as a C+ null-pointer keyword and lowers it to
+ * the C null pointer constant; this file still avoids it so it remains a
+ * genuine C23-only feature probe; see RESULTS.md.
  *
  * Expected output (clang -std=c2x, __STDC_VERSION__ == 202000L):
  *   STDC=202000 mask=10 branch=elifdef-taken
