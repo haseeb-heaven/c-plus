@@ -105,6 +105,20 @@ The library layer reduces common risks at the point where programs use APIs:
 
 The standard library and hardened libc are **in progress**, not a complete ISO C replacement. Library checks complement compiler analysis; they do not make arbitrary raw pointers safe. See [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
 
+### 4. Two library models — checked vs modern (issue #250)
+
+| Model | What it is | Use when |
+| --- | --- | --- |
+| **CHECKED `_s`** | Plain C wrappers under `stdlib/safe/`; checked heap, capacity proven at each call; exported C ABI and legacy symbols unchanged | Hardening existing C source, public C boundaries or precompiled C libraries you cannot rewrite |
+| **MODERN Goose-style C+** | `.hp` modules with RAII `drop()`, datastack/arena allocation, one-store release and stable handles | Writing new C+ source where you own the call sites and want no per-object malloc on the hot path |
+
+Neither is a complete ISO C replacement: the checked layer covers a catalogued
+subset, and "no heap" is an opt-in policy for C+ source, not a claim about C or
+library internals. Full map in the
+[migration overview](docs/stdlib/MIGRATION_250.md), call-by-call choices in the
+[compatibility matrix](docs/SAFE_S_COMPATIBILITY_MATRIX.md), and verification in
+the [ABI gate](docs/abi/ABI_GATE.md) / `tests/compiler/abi_gate/run.sh`.
+
 ## 🧪 Safety examples
 
 The following examples show the difference between a violation that can be proven before execution and one that is only known at runtime.
