@@ -27,7 +27,7 @@ class SafeCoordinate {
         this->wrapped_value->vertical += vertical_delta;
     }
 
-    void drop(void) { print("wrapper drop", this->sum()); }
+    void drop(void) { println("wrapper drop", this->sum()); }
 };
 
 int main(void) {

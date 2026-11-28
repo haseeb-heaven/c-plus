@@ -13,7 +13,7 @@ resource struct Measurement {
 };
 
 void Measurement_drop(Measurement *self) {
-    print("inner drop", self->sample_value);
+    println("inner drop", self->sample_value);
     self->sample_value = 0;
 }
 
@@ -29,13 +29,13 @@ class Reading {
     int total(void) { return this->primary.sample_value * this->scale_factor; }
 
     void drop(void) {
-        print("outer drop", this->total());
+        println("outer drop", this->total());
         Measurement_drop(&this->primary);
     }
 };
 
 int main(void) {
     Reading composite = Reading(7, 3);
-    print("reading", composite.primary.sample_value, "x", composite.scale_factor);
+    println("reading", composite.primary.sample_value, "x", composite.scale_factor);
     return 0;   /* Reading.drop() runs here and chains to Measurement_drop */
 }

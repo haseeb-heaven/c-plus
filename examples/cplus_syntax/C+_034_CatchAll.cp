@@ -19,17 +19,17 @@ static void raise_text(void) {
 }
 
 int main(void) {
-    print("ALL before");
+    println("ALL before");
     try {
         raise_integer();
     } catch (...) {
-        print("ALL integer", 91);
+        println("ALL integer", 91);
     }
     try {
         raise_text();
     } catch (Exception caught_value) {
-        print("ALL text", caught_value.code, caught_value.message);
+        println("ALL text", caught_value.code, caught_value.message);
     }
-    print("ALL after");
+    println("ALL after");
     return 0;
 }

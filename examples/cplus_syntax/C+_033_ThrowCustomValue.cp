@@ -27,12 +27,12 @@ int main(void) {
     try {
         check_limit(1);
     } catch (Exception voltage_caught) {
-        print("VALUE", voltage_caught.code, voltage_fault.limit_message);
+        println("VALUE", voltage_caught.code, voltage_fault.limit_message);
     }
     try {
         check_limit(0);
     } catch (Exception device_caught) {
-        print("VALUE", device_caught.code, device_fault.limit_message);
+        println("VALUE", device_caught.code, device_fault.limit_message);
     }
     return 0;
 }

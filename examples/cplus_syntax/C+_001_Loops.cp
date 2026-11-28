@@ -8,16 +8,16 @@
 #include "cplus/cplus.h"
 int main(void) {
     int fixed[] = {10, 20, 30};
-    print("fixed", fixed.len);
+    println("fixed", fixed.len);
     int sum = 0;
     for (auto v : fixed) sum += v;
-    print("fixed sum", sum);
+    println("fixed sum", sum);
     managed int *m = cplus_new_array(int, 5);
     for (auto i = 0; i < m.len; i++) m[i] = (int)i + 1;
     int msum = 0;
     for (auto v : m) msum += v;
-    print("managed", m.len, "sum", msum);
+    println("managed", m.len, "sum", msum);
     size_t idx = 3;
-    print("index", idx, "->", m[idx]);
+    println("index", idx, "->", m[idx]);
     return 0;
 }

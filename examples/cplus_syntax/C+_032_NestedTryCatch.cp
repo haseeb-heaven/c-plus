@@ -11,17 +11,17 @@
 #include "cplus/cplus.h"
 
 int main(void) {
-    print("NEST enter");
+    println("NEST enter");
     try {
         try {
             throw 41;
         } catch (Exception inner_exception) {
-            print("NEST inner", inner_exception.code);
+            println("NEST inner", inner_exception.code);
             throw;
         }
     } catch (Exception outer_exception) {
-        print("NEST outer", outer_exception.code);
+        println("NEST outer", outer_exception.code);
     }
-    print("NEST leave");
+    println("NEST leave");
     return 0;
 }

@@ -13,11 +13,11 @@ int main(void) {
     size_t checked_index = cplus_check_index(element_index, sample_values.len,
                                             __FILE__, __LINE__, "sample_values");
 
-    print("index", checked_index, "->", sample_values[checked_index]);
+    println("index", checked_index, "->", sample_values[checked_index]);
 
     size_t byte_count = sizeof(sample_values);
     cplus_check_bounds(sample_values, byte_count, 8u, __FILE__, __LINE__,
                        "sample_values[2]");
-    print("bounds", 8u, "of", byte_count, "ok");
+    println("bounds", 8u, "of", byte_count, "ok");
     return 0;
 }

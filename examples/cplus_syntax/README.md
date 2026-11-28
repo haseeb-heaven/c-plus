@@ -1,3 +1,21 @@
+## print() vs println()
+
+`print(...)` writes its arguments to stdout **without** a trailing newline.
+`println(...)` writes the same argument list **and** appends `\n`. Use
+`println()` for ordinary line-oriented output; use `print()` when several
+calls build one line, or when you want to choose the line ending yourself.
+Both are format-free builtins: no `%` placeholders and no `&` on arguments.
+
+`C+_002_PrintScan.cp` is the teaching example for both forms. Its `print()`
+call starts a line, its `println()` call appends the rest of that line and
+ends it, so the golden output for those two calls is a single line:
+
+    print("label=", label, "n=", n, "ratio=", ratio);  /* no newline */
+    println(" flag", flag, "char", ch);               /* ends the line */
+
+All other runnable snippets use `println()` where their golden output expects
+a line ending.
+
 ## Advanced C+ syntax examples (006-010)
 
 Small, standalone snippets covering advanced new C+ syntax only. Files 006,

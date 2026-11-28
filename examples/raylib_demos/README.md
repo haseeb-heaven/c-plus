@@ -1,6 +1,6 @@
 # Real raylib demos in modern C+
 
-Three genuine GUI demos built with the C+ compiler in default (modern C+)
+Five genuine GUI demos built with the C+ compiler in default (modern C+)
 mode - not `--legacy-c`. Each uses C+ `class` state and methods, compiled
 from a `.cp` source. These are real windowed / GPU-rendered applications.
 
@@ -18,6 +18,7 @@ from a `.cp` source. These are real windowed / GPU-rendered applications.
 - `text2d.cp` - real text rendering with the built-in raylib font.
 - `cube3d.cp` - real GPU 3D: `BeginMode3D`, `DrawCube`, orbital camera, grid.
 - `doom3d.cp` - playable FPS: WASD/arrow/mouse look, firing, enemies, HP HUD.
+- `minecraft3d.cp` - playable first-person block world: WASD/mouse, place/break blocks.
 
 ```sh
 sh examples/raylib_demos/run.sh
@@ -100,3 +101,26 @@ DOOM3D_PROOF=1 sh examples/doom3d/run.sh
 
 `sh examples/raylib_demos/run_doom.sh` is kept as a compatibility forwarder to
 the same runner, so both paths behave identically.
+
+## minecraft3d.cp - play or prove
+
+`minecraft3d.cp` is a genuine first-person block world (WASD move, mouse look,
+left/right click to place/break blocks). Its runner is
+`examples/raylib_demos/run_minecraft.sh`.
+
+PLAY - no arguments: opens a real interactive window that stays open until Esc
+or window close (the runner execs the game directly; no proof variables):
+
+```sh
+sh examples/raylib_demos/run_minecraft.sh
+```
+
+PROOF - deterministic four-frame PNG and checksum evidence for the gate:
+
+```sh
+sh examples/raylib_demos/run_minecraft.sh proof   # or --proof
+# MINECRAFT3D 12 12 0
+```
+
+Proof mode is enabled only by the `RAYLIB_PROOF` environment variable, which the
+runner sets on the `proof` path; the default path uses `while (!WindowShouldClose())`.

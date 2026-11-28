@@ -14,13 +14,13 @@ static void raise_single_code(void) {
 }
 
 int main(void) {
-    print("TRY before");
+    println("TRY before");
     try {
         raise_single_code();
-        print("TRY unreachable");
+        println("TRY unreachable");
     } catch (Exception caught_value) {
-        print("TRY caught", caught_value.code, "single-handler");
+        println("TRY caught", caught_value.code, "single-handler");
     }
-    print("TRY after");
+    println("TRY after");
     return 0;
 }
