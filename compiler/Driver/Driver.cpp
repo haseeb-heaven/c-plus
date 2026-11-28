@@ -5,6 +5,7 @@
 
 #include "Analysis/OwnershipAnalysis.h"
 #include "Sema/CPlusRewriter.h"
+#include "Sema/NonNullCheck.h"
 #include "Sema/RaiiLowering.h"
 #include "Sema/StaticBoundsCheck.h"
 #include "Sema/AstSafetyCheck.h"
@@ -53,6 +54,16 @@ namespace {
 
 static bool g_logEnabled = false;
 static int g_logLevel = 3; // CLOG_WARN
+
+/// The obvious-null diagnostic is scoped to modern C+ sources (.cp/.hp).
+/// Plain C (.c/.h) keeps its exact C meaning in both Safe and legacy modes.
+static bool isModernCPlusSource(const std::string &path) {
+  auto ends = [&](const char *suffix) {
+    size_t n = std::strlen(suffix);
+    return path.size() >= n && path.compare(path.size() - n, n, suffix) == 0;
+  };
+  return ends(".cp") || ends(".hp");
+}
 
 /// Set for the lifetime of a STRICT Safe run. Every security-critical path
 /// lookup (runtime library, clang backend, shipped include dir and .hp header
@@ -458,6 +469,8 @@ std::string lowerUnit(const std::string &text, const std::string &name,
   RewrittenSource rewritten = rewriteCPlusSource(text, diags, name, headerMode);
   if (mode == Mode::Safe) {
     checkStaticBounds(text, rewritten.arrayLengths, diags, name);
+    if (isModernCPlusSource(name))
+      checkNonNullAssignments(text, diags, name);
     // Dynamic indices into fixed-size arrays get a C+ runtime check before
     // the access. Constant indices were either diagnosed above or left alone.
   }
