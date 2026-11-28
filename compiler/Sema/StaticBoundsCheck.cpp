@@ -2639,6 +2639,78 @@ private:
       "only then replace the original (or use cplus_realloc). Zero-size "
       "realloc has separate semantics.";
 
+  /// True when an earlier statement in the same block saved the realloc
+  /// argument in a distinct live variable: `saved = p; p = realloc(p, n);`.
+  /// The saved pointer still owns the original block if realloc fails, so
+  /// this is the portable failure-safe idiom and must not be diagnosed.
+  bool hasSavedReallocAlias(size_t call, const std::string &lhsText,
+                            const std::string &argBase) const {
+    if (lhsText.empty() || argBase.empty())
+      return false;
+    size_t stmtEnd = call;
+    for (size_t depth = 0; depth < 64 && stmtEnd > 0; ++depth) {
+      // Find the end (a ;, { or }) of the statement before stmtEnd.
+      size_t end = stmtEnd;
+      while (end > 0) {
+        size_t k = end - 1;
+        if (trivia(k)) { --end; continue; }
+        if (isPunct(k, ";") || isPunct(k, "{") || isPunct(k, "}"))
+          break;
+        --end;
+      }
+      if (end == 0) break;
+      // Find that statement start, bounded by the preceding separator.
+      size_t stmtStart = end - 1;
+      while (stmtStart > 0) {
+        size_t k = stmtStart - 1;
+        if (trivia(k)) { --stmtStart; continue; }
+        if (isPunct(k, ";") || isPunct(k, "{") || isPunct(k, "}"))
+          break;
+        --stmtStart;
+      }
+      if (stmtStart == 0) break;
+      size_t start = stmtStart;
+      while (start < end && trivia(start)) ++start;
+      size_t eq = kNPos;
+      for (size_t k = start; k < end; ++k) {
+        if (isPunct(k, "=")) { eq = k; break; }
+        if (isPunct(k, ";")) break;
+      }
+      if (eq != kNPos) {
+        size_t lhs = lvalueStart(eq);
+        std::string alias = exprText(lhs, eq);
+        std::string aliasBase = baseName(lhs, eq);
+        std::string rhs;
+        for (size_t k = end; k > eq + 1; --k) {
+          if (trivia(k - 1)) continue;
+          if (toks_[k - 1].kind == TokKind::Identifier) {
+            rhs = toks_[k - 1].text;
+            break;
+          }
+        }
+        if (!alias.empty() && alias == aliasBase && alias != lhsText &&
+            alias != argBase && rhs == argBase) {
+          bool live = true;
+          for (size_t k = eq + 1; k < call && live; ++k) {
+            if (isIdent(k, alias)) {
+              size_t after = nextSig(k);
+              if (after < call && isPunct(after, "=")) live = false;
+            }
+            if (isIdent(k, "free")) {
+              size_t lp = nextSig(k);
+              if (lp < call && isPunct(lp, "(") &&
+                  isIdent(nextSig(lp), alias))
+                live = false;
+            }
+          }
+          if (live) return true;
+        }
+      }
+      if (isPunct(end, "{") || isPunct(end, "}")) break;
+      stmtEnd = stmtStart;
+    }
+    return false;  }
+
   /// Only reject `p = realloc(p, ...)` (and bare calls).  Wrappers such as
   /// `return realloc(p, n);` and alias assignments may be perfectly safe.
   void checkRawRealloc(size_t i) {
@@ -2671,7 +2743,9 @@ private:
       // block too: the plain variable is the base of the reallocated object.
       if (!same && !lhsText.empty() && lhsText == lhsBase && lhsBase == argBase)
         same = true;
-      if (same) {
+      bool direct = lhsText == argText;
+      if (same && !(direct &&
+                    hasSavedReallocAlias(i, lhsText, argBase))) {
         errorAt(toks_[i], "raw realloc can lose the original block on failure; "
                           "use cplus_realloc", kReallocFailureHelp);
         return;
