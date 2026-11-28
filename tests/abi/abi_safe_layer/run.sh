@@ -214,7 +214,7 @@ while read -r key sym; do
         libc)    nf="$OUT/nm_libc.txt" ;;
         *) printf 'FAIL bad expected-symbol key: %s\n' "$key"; FAIL=$((FAIL+1)); continue ;;
     esac
-    pat="^[0-9A-Fa-f]+ T _${sym}"'$'
+    pat="^[0-9A-Fa-f]+ T _?${sym}"'$'
     expect_present "nm_${key}_${sym}" "$nf" "$pat"
 done < "$HERE/expected_symbols.txt"
 
@@ -245,7 +245,7 @@ for sym in malloc_s calloc_s realloc_s free_s cplus_memcpy_s_auto \
            cplus_memmove_s_auto cplus_memset_s_auto cplus_memcmp_s_auto \
            cplus_strcpy_s_auto cplus_strncpy_s_auto cplus_strcat_s_auto \
            cplus_strncat_s_auto cplus_printf cplus_fread cplus_fwrite; do
-    pat="^[0-9A-Fa-f]+ T _${sym}"'$'
+    pat="^[0-9A-Fa-f]+ T _?${sym}"'$'
     expect_present "safe_defines_${sym}" "$OUT/nm_defined_safe.txt" "$pat"
     expect_absent  "plain_has_no_${sym}" "$OUT/nm_defined_plain.txt" "$pat"
     expect_absent  "disable_has_no_${sym}" "$OUT/nm_defined_disable.txt" "$pat"

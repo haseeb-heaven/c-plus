@@ -83,7 +83,7 @@ check_symbols() {
     symfile=$3
     while IFS= read -r sym; do
         [ -n "$sym" ] || continue
-        if grep -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$nmfile"; then
+        if grep -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$nmfile"; then
             PASS=$((PASS + 1))
             printf 'PASS %s:%s\n' "$label" "$sym"
         else
