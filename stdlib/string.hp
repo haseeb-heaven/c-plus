@@ -281,6 +281,76 @@ class string_view {
     }
 };
 
+/* Fixed-capacity, heap-free collection of borrowed word windows.
+ *
+ * string_words is the C+ value-type counterpart of a Vec-like view list: the
+ * windows live inline in the returned object (no malloc/realloc/free) and
+ * borrow their bytes from the source string.  Each word is reached as a
+ * string_view through at()/first()/last(); the usual lifetime rule of the
+ * direct string_view(ptr, len) constructor applies -- the source string must
+ * stay alive and unchanged while the words are in use.  Only c_str(index)
+ * copies a single word into the object's bounded inline render buffer; that
+ * buffer is reused by the next call.
+ *
+ * C+ has no templates or references, so Vec<&str> is spelled string_words,
+ * and chained calls such as words.at(0).c_str() are not lowered by the
+ * rewriter (a method call on a returned class value is not recognised).
+ * Write words.c_str(0), or bind the view first:
+ *   string_view first_word = words.at(0);
+ */
+#define CPLUS_STRING_WORDS_CAPACITY 16u
+#define CPLUS_STRING_WORD_RENDER_BYTES 64u
+
+class string_words {
+    const char *word_starts[CPLUS_STRING_WORDS_CAPACITY];
+    size_t word_lengths[CPLUS_STRING_WORDS_CAPACITY];
+    size_t used_count;
+    char render_buffer[CPLUS_STRING_WORD_RENDER_BYTES];
+
+    string_words(void) {
+        this->used_count = 0u;
+        this->render_buffer[0] = '\0';
+    }
+
+    size_t size(void) { return this->used_count; }
+    size_t len(void) { return this->used_count; }
+    size_t capacity(void) { return CPLUS_STRING_WORDS_CAPACITY; }
+    int is_empty(void) { return this->used_count == 0u ? 1 : 0; }
+    int is_full(void) {
+        return this->used_count >= CPLUS_STRING_WORDS_CAPACITY ? 1 : 0;
+    }
+
+    /* Borrowed window, empty when index is out of range. */
+    string_view at(size_t index) {
+        if (index >= this->used_count) return string_view(NULL, 0u);
+        return string_view(this->word_starts[index],
+                           this->word_lengths[index]);
+    }
+
+    string_view first(void) { return this->at(0u); }
+
+    string_view last(void) {
+        if (this->used_count == 0u) return string_view(NULL, 0u);
+        return this->at(this->used_count - 1u);
+    }
+
+    /* Bounded, NUL-terminated rendering of one word.  The bytes are copied
+     * into this object's inline buffer; the pointer is valid until the next
+     * c_str() call on the same string_words value.  Longer words are clipped
+     * to CPLUS_STRING_WORD_RENDER_BYTES - 1 bytes. */
+    const char *c_str(size_t index) {
+        string_view word = this->at(index);
+        size_t count = word.len();
+        const char *bytes = word.data();
+        if (count >= CPLUS_STRING_WORD_RENDER_BYTES)
+            count = CPLUS_STRING_WORD_RENDER_BYTES - 1u;
+        if (count > 0u && bytes != (const char *)0)
+            __builtin_memcpy(this->render_buffer, bytes, count);
+        this->render_buffer[count] = '\0';
+        return this->render_buffer;
+    }
+};
+
 class string {
     char *chars;
     size_t count;
@@ -820,9 +890,12 @@ class string {
         return written;
     }
 
-    /* Whitespace split (no delimiter argument). */
-    size_t split_whitespace(char *fields, size_t max_fields,
-                            size_t field_bytes) {
+    /* C+ has no method overloading: the former
+     * split_whitespace(char *, size_t, size_t) that fills caller-owned
+     * buffers is renamed split_whitespace_into().  The name
+     * split_whitespace() is reserved for the zero-argument form below. */
+    size_t split_whitespace_into(char *fields, size_t max_fields,
+                                 size_t field_bytes) {
         size_t written = 0;
         size_t index = 0;
         if (fields == NULL || field_bytes == 0) return 0;
@@ -839,6 +912,35 @@ class string {
             ++written;
         }
         return written;
+    }
+
+    /* Zero-argument whitespace split: returns a heap-free, fixed-capacity
+     * collection of borrowed word windows into this string.  No word is
+     * copied and nothing is allocated; words borrow this->chars, so the
+     * string must outlive the returned value. */
+    string_words split_whitespace(void) {
+        string_words result = string_words();
+        size_t index = 0u;
+        if (this->chars == (char *)0) return result;
+        while (index < this->count) {
+            while (index < this->count &&
+                   stdlib_string_is_space(this->chars[index]))
+                ++index;
+            if (index >= this->count) break;
+            size_t word_start = index;
+            while (index < this->count &&
+                   !stdlib_string_is_space(this->chars[index]))
+                ++index;
+            /* Direct field writes: C+ does not lower a method call on a
+             * local class value from inside another class's method. */
+            if (result.used_count < CPLUS_STRING_WORDS_CAPACITY) {
+                result.word_starts[result.used_count] =
+                    this->chars + word_start;
+                result.word_lengths[result.used_count] = index - word_start;
+                result.used_count++;
+            }
+        }
+        return result;
     }
 
     /* Regex-style pattern: "\\s+" (or " ") means whitespace; a single
