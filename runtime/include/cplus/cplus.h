@@ -459,6 +459,27 @@ typedef enum {
   CPLUS_PRINT_UNKNOWN
 } cplus_print_kind;
 
+/* Tagged values for exact-placement print_fmt().  This is an explicit C+
+ * helper type; it does not change the layout of any existing C struct.
+ * Every entry uses the same kind tags as cplus_print_value(), so both
+ * spellings accept precisely the same scalar and C-string types. */
+typedef union cplus_fmt_payload {
+    int int_value;
+    unsigned int uint_value;
+    long long_value;
+    unsigned long ulong_value;
+    long long llong_value;
+    unsigned long long ullong_value;
+    double double_value;
+    long double ldouble_value;
+    const char *str_value;
+} cplus_fmt_payload;
+
+typedef struct cplus_fmt_value {
+    cplus_print_kind kind;
+    cplus_fmt_payload payload;
+} cplus_fmt_value;
+
 /* One generic entry point.  The macro passes a type tag plus the value
  * through varargs, so no association is type-checked against the wrong C
  * type the way separate overloaded functions would be.  Print scratch
@@ -469,6 +490,21 @@ void cplus_print_value(cplus_print_kind kind, ...);
 void cplus_print_begin(void);
 void cplus_print_end(void);   /* print(): no trailing newline */
 void cplus_println_end(void); /* println(): appends a trailing newline */
+
+/* Exact-placement helper: every `{}` in `format` consumes one value in
+ * order; literal text is copied verbatim.  A placeholder/value count
+ * mismatch fails closed with a deterministic diagnostic. */
+void cplus_print_fmt_run(const char *format, const cplus_fmt_value *values,
+                         size_t value_count, int with_newline);
+
+/* Varargs adapter used by the print_fmt() macros.  It builds the tagged
+ * array with the same type tags the macro derives from each argument, then
+ * hands that array to cplus_print_fmt_run(). */
+void cplus_print_fmt_varargs(const char *format,
+                             const cplus_print_kind *kinds,
+                             size_t value_count, int with_newline, ...);
+
+#define CPLUS_FMT_MAX_VALUES 16
 void cplus_scan_value(void *dest, size_t size, cplus_scan_kind kind);
 void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                          const char *expr, const char *file, int line);
@@ -573,6 +609,45 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
 #define CPLUS_P15(a, ...) (cplus_print_arg(a), CPLUS_P14(__VA_ARGS__))
 #define CPLUS_P16(a, ...) (cplus_print_arg(a), CPLUS_P15(__VA_ARGS__))
 
+/* print_fmt() derives each value's type tag with exactly the same expression
+ * cplus_print_arg() uses, then passes the values themselves as varargs.  A
+ * runtime adapter fills the tagged array; this avoids duplicating the type
+ * dispatch and keeps every unselected branch well-typed. */
+#define CPLUS_FMT_KIND(x)                                                      \
+    (__builtin_types_compatible_p(__typeof__(x), char)                         \
+         ? CPLUS_PRINT_CHAR                                                    \
+         : _Generic((x) + 0,                                                    \
+                    char *: CPLUS_PRINT_STR,                                    \
+                    const char *: CPLUS_PRINT_STR,                              \
+                    int: CPLUS_PRINT_INT,                                       \
+                    unsigned int: CPLUS_PRINT_UINT,                             \
+                    long: CPLUS_PRINT_LONG,                                     \
+                    unsigned long: CPLUS_PRINT_ULONG,                           \
+                    long long: CPLUS_PRINT_LLONG,                               \
+                    unsigned long long: CPLUS_PRINT_ULLONG,                     \
+                    float: CPLUS_PRINT_DOUBLE,                                  \
+                    double: CPLUS_PRINT_DOUBLE,                                 \
+                    long double: CPLUS_PRINT_LDOUBLE,                           \
+                    _Bool: CPLUS_PRINT_BOOL,                                    \
+                    default: CPLUS_PRINT_UNKNOWN))
+
+#define CPLUS_K1(a) CPLUS_FMT_KIND(a)
+#define CPLUS_K2(a, ...) CPLUS_FMT_KIND(a), CPLUS_K1(__VA_ARGS__)
+#define CPLUS_K3(a, ...) CPLUS_FMT_KIND(a), CPLUS_K2(__VA_ARGS__)
+#define CPLUS_K4(a, ...) CPLUS_FMT_KIND(a), CPLUS_K3(__VA_ARGS__)
+#define CPLUS_K5(a, ...) CPLUS_FMT_KIND(a), CPLUS_K4(__VA_ARGS__)
+#define CPLUS_K6(a, ...) CPLUS_FMT_KIND(a), CPLUS_K5(__VA_ARGS__)
+#define CPLUS_K7(a, ...) CPLUS_FMT_KIND(a), CPLUS_K6(__VA_ARGS__)
+#define CPLUS_K8(a, ...) CPLUS_FMT_KIND(a), CPLUS_K7(__VA_ARGS__)
+#define CPLUS_K9(a, ...) CPLUS_FMT_KIND(a), CPLUS_K8(__VA_ARGS__)
+#define CPLUS_K10(a, ...) CPLUS_FMT_KIND(a), CPLUS_K9(__VA_ARGS__)
+#define CPLUS_K11(a, ...) CPLUS_FMT_KIND(a), CPLUS_K10(__VA_ARGS__)
+#define CPLUS_K12(a, ...) CPLUS_FMT_KIND(a), CPLUS_K11(__VA_ARGS__)
+#define CPLUS_K13(a, ...) CPLUS_FMT_KIND(a), CPLUS_K12(__VA_ARGS__)
+#define CPLUS_K14(a, ...) CPLUS_FMT_KIND(a), CPLUS_K13(__VA_ARGS__)
+#define CPLUS_K15(a, ...) CPLUS_FMT_KIND(a), CPLUS_K14(__VA_ARGS__)
+#define CPLUS_K16(a, ...) CPLUS_FMT_KIND(a), CPLUS_K15(__VA_ARGS__)
+
 #define CPLUS_S1(a) (cplus_scan_one(a))
 #define CPLUS_S2(a, ...) (cplus_scan_one(a), CPLUS_S1(__VA_ARGS__))
 #define CPLUS_S3(a, ...) (cplus_scan_one(a), CPLUS_S2(__VA_ARGS__))
@@ -604,6 +679,30 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
 /* print() leaves the cursor on the current line; println() ends the line. */
 #define print(...)   CPLUS_PRINT_BODY(cplus_print_end, __VA_ARGS__)
 #define println(...) CPLUS_PRINT_BODY(cplus_println_end, __VA_ARGS__)
+
+/* print_fmt() replaces each `{}` with the next value and copies all other
+ * bytes verbatim: no automatic spaces are inserted.  The trailing sentinel
+ * keeps the kind array nonempty when no values are supplied; the runtime
+ * checks the placeholder count against the value count before emitting. */
+#define CPLUS_FMT_BODY(NEWLINE, FORMAT, ...)                                   \
+    do {                                                                       \
+        const cplus_print_kind cplus_fmt_kinds[] = {                           \
+            __VA_OPT__(CPLUS_PICK16(__VA_ARGS__, CPLUS_K16, CPLUS_K15,         \
+                                    CPLUS_K14, CPLUS_K13, CPLUS_K12,          \
+                                    CPLUS_K11, CPLUS_K10, CPLUS_K9,           \
+                                    CPLUS_K8, CPLUS_K7, CPLUS_K6,             \
+                                    CPLUS_K5, CPLUS_K4, CPLUS_K3,             \
+                                    CPLUS_K2, CPLUS_K1)(__VA_ARGS__),)        \
+            CPLUS_PRINT_UNKNOWN                                               \
+        };                                                                    \
+        cplus_print_fmt_varargs(                                              \
+            (FORMAT), cplus_fmt_kinds,                                        \
+            ((sizeof(cplus_fmt_kinds) / sizeof(cplus_fmt_kinds[0])) - 1u),     \
+            (NEWLINE) __VA_OPT__(,) __VA_ARGS__);                              \
+    } while (0)
+
+#define print_fmt(...)   CPLUS_FMT_BODY(0, __VA_ARGS__)
+#define println_fmt(...) CPLUS_FMT_BODY(1, __VA_ARGS__)
 
 #define scan(...)                                                             \
   do {                                                                        \
