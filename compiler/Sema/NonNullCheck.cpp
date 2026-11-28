@@ -16,7 +16,8 @@ namespace {
 constexpr size_t kNPos = static_cast<size_t>(-1);
 bool isMark(const Token &t) {
   return t.kind == TokKind::Identifier &&
-         (t.text == "CPLUS_NULLABLE" || t.text == "cplus_nullable"); }
+         (t.text == "CPLUS_NULLABLE" || t.text == "cplus_nullable");
+}
 bool isNullConstant(const Token &t) {
   if (t.kind == TokKind::Identifier) return t.text == "NULL";
   if (t.kind != TokKind::Number) return false;
