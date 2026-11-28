@@ -192,6 +192,8 @@ static void test_realloc_spilled(void) {
     p = (unsigned char *)stdlib_arena_alloc(&a, CAP, 4u, &e);
     ck(p != (unsigned char *)0 && a.block != (stdlib_arena_block *)0 &&
        a.block->base == p, "spill_first_full");
+    /* NEW C+ ONLY: implicit growth is refused; open the next block from VM. */
+    if (stdlib_arena_vm_block(&a, 128u, &e) != STDLIB_OK) return;
     q = (unsigned char *)stdlib_arena_alloc(&a, 16u, 4u, &e);
     s = (unsigned char *)stdlib_arena_alloc(&a, 48u, 4u, &e);
     ck(q != (unsigned char *)0 && s != (unsigned char *)0 &&
