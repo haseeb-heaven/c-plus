@@ -221,3 +221,104 @@ evidence only for the exercised paths, not a blanket memory-safety claim.
 **Non-claims:** no Goose-equivalence, no Rust/Fil-C equivalence, no proof of
 pointer provenance or full memory safety, no claim that upstream allocator calls
 are C+-controlled, and no live-game/runtime success inferred from a build alone.
+# Issue #250 migration overview — the two library models
+
+C+ ships **two additive library layers**. They solve different problems, so pick
+the one that fits the code you own rather than treating them as successive steps
+of one rewrite. This page is the overview; the linked documents hold the
+authoritative contracts and tables.
+
+| | CHECKED `_s` layer | MODERN Goose-style C+ layer |
+| --- | --- | --- |
+| Source shape | Plain C headers and wrappers under `stdlib/safe/` | C+ `.hp` modules under `stdlib/` |
+| ABI | Exported C ABI unchanged: layouts, signatures and legacy symbols stay as-is | C+ types and `drop()` in source you own; metadata stays out-of-band |
+| Memory | Checked heap plus a live-allocation table; capacity proven at each call | Arena-first: VM data stacks, arenas and slot pools; one-store release, no per-object malloc on the hot path |
+| Failure | Refusal with a C constraint-violation code (for example `ESNOSPC 406`) | Recoverable `error*` status; stale handles refused |
+| Mechanism | Direct `_s` symbols and `safe_c.h` source macros | RAII `drop()`, scoped scratch and generation-tagged handles |
+
+## 1. CHECKED `_s` — harden C without moving the ABI
+
+This layer keeps ordinary C call shapes. Include
+[`stdlib/safe/safe_c.h`](../../stdlib/safe/safe_c.h) first (or force-include it)
+to map ordinary spellings in one translation unit, then link
+`build/safe/libcplus_safecrt.a` plus `build/libc/libcplus_hardened.a`.
+Precompiled archives that call `malloc`, `memcpy` or `printf` are untouched.
+
+- `*_s_auto` helpers add a proven-capacity argument through a source macro:
+  ABI-preserving **at the call site**, not link-time interposition.
+- Annex K spellings such as `printf_s`, `scanf_s` and `fopen_s` are **not**
+  exported under those names; keep the legacy symbol at a public C boundary.
+- The machine-readable catalog is `safeSAbiCatalog` in
+  [`compiler/Analysis/libc_contracts.json`](../../compiler/Analysis/libc_contracts.json).
+  Read the decision table in
+  [`SAFE_S_COMPATIBILITY_MATRIX.md`](../../docs/SAFE_S_COMPATIBILITY_MATRIX.md)
+  and the two dedicated guides
+  [`SAFE_S_ABI_PRESERVING.md`](../../docs/SAFE_S_ABI_PRESERVING.md) and
+  [`SAFE_S_NON_ABI_PRESERVING.md`](../../docs/SAFE_S_NON_ABI_PRESERVING.md)
+  before changing a call site.
+
+## 2. MODERN — Goose-style C+ for source you own
+
+This layer is a typed, RAII wrapper surface written in C+ itself. Its API is
+indexed in [`STDLIB.md`](../../docs/STDLIB.md); ownership and cleanup rules are
+in [`MODERN_STDLIB.md`](../../docs/MODERN_STDLIB.md) and
+[`CORE_PHILOSOPHY.md`](../../docs/CORE_PHILOSOPHY.md).
+
+- [datastack.hp](../../stdlib/datastack.hp),
+  [arena.hp](../../stdlib/arena.hp) and
+  [mempool.hp](../../stdlib/mempool.hp) provide bump allocation, dynamic
+  arenas and stable generation-tagged handles; `drop()` restores a saved stack
+  top with one store instead of freeing each object.
+- [scoped_mem.hp](../../stdlib/scoped_mem.hp) is the facade; the design and
+  its limits are recorded in
+  [`SCOPED_MEMORY_DESIGN.md`](SCOPED_MEMORY_DESIGN.md).
+- `-DCPLUS_NO_HEAP` plus [no_heap.hp](../../stdlib/no_heap.hp) makes raw
+  heap calls a compile-time refusal in C+ source. This is an opt-in policy,
+  described honestly in [`NO_HEAP_MODE.md`](NO_HEAP_MODE.md).
+- Data stacks and arenas follow ideas from GooseLang; no Goose source was
+  copied. Provenance is in
+  [`DESIGN_PROVENANCE.md`](../../docs/DESIGN_PROVENANCE.md).
+
+## 3. When to use each
+
+| Situation | Model | Why |
+| --- | --- | --- |
+| Existing C source, an exported C API, or a precompiled `.a` | CHECKED `_s` | Call shape, layouts and legacy symbols stay unchanged |
+| A legacy call site whose destination capacity cannot be proven | CHECKED `_s` (strict mode) | Refuse explicitly instead of guessing a capacity at a public boundary |
+| New `.cp` code where you own every call site | MODERN | RAII `drop()` and `error*` keep cleanup and failure local |
+| Short-lived allocations on a hot path | MODERN | Bump allocate and rewind with one store; no per-object malloc |
+| Crossing into C with native handles | MODERN `native()`, CHECKED at the boundary | Keep C+ ergonomics internally and the ordinary C ABI externally |
+
+The layers compose: the modern `.hp` modules sit above the checked libc and
+runtime rather than replacing them. This is a choice of layer, not a flag day.
+
+## 4. Migration gates
+
+- [`docs/abi/ABI_GATE.md`](../../docs/abi/ABI_GATE.md) — the fail-closed C ABI
+  non-regression gate. Run
+  `CPLUS_BIN="$PWD/build/c+" sh tests/compiler/abi_gate/run.sh`
+  (runner: [`tests/compiler/abi_gate/run.sh`](../../tests/compiler/abi_gate/run.sh));
+  relevant suites include `safe_s_catalog`, `host_abi_purity`, `c_to_cp`
+  and `precompiled`.
+- [`check_safe_s_catalog.py`](../../tests/compiler/abi_gate/check_safe_s_catalog.py)
+  — sync check between the catalog, shipped headers and the three `_s` docs.
+- [`tests/stdlib/no_heap/run.sh`](../../tests/stdlib/no_heap/run.sh) —
+  end-to-end `NO_HEAP_TEST` verdict for the opt-in C+ no-heap policy.
+
+A passing gate is evidence for the exercised subset on the recorded hosts, not
+a memory-safety theorem; see [`LIMITATIONS.md`](../../docs/LIMITATIONS.md).
+
+## 5. Honest scope
+
+- Neither layer is a complete ISO C replacement. The checked layer covers a
+  catalogued subset of C calls, and Annex K names are not shipped.
+- Signature parity does not prove pointer provenance, lifetime or alias safety,
+  and it does not make a checked function equivalent for invalid input.
+- "No heap" applies only to opt-in C+ source policy. The checked heap remains
+  the backing allocator inside the libraries, and ordinary C keeps
+  `malloc`/`free`.
+- No Rust, Fil-C or Goose equivalence and no 100% memory-safety claim is made;
+  numbers are host-specific measurements, not guarantees.
+- Repository guardrails still apply: C ABI sacred, no new features or keywords,
+  no silenced warnings or tests, small atomic commits — see
+  [`AGENTS.md`](../../AGENTS.md).
