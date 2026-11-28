@@ -1,5 +1,5 @@
 image_filters P5 96x64 pgm-header 13 bytes 6157
-image_filters blurred-fnv1a 81aee94a edges-fnv1a c9c1af2c pgm-fnv1a d2be5e45
+image_filters blurred-fnv1a 81aee94a edges-fnv1a c9c1af2c pgm-fnv1a 3126289a
 image_filters blurred-hist 15 1162 1292 1008 1145 664 569 289
 image_filters edges-hist 1521 998 1200 1407 419 282 207 110
 image_filters strong-edges 955 of 6144
