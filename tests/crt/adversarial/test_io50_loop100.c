@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include "safe_io.h"
@@ -71,12 +72,15 @@ int main(void) {
     CHECK(rej == ITERS && ftell(f) == 0);
     CHECK(cplus_fclose_s(f) == 0);
 
+    /* Oversized requests are refused with EINVAL on every iteration; no byte
+     * is written and the stream stays at offset 0. */
     f = cplus_fopen_s(path, "wb+"); CHECK(f != NULL);
     for (i = 0; i < ITERS; ++i) {
         rewind(f);
-        if (cplus_fwrite_s(payload, sizeof payload, 1, 64, f) != sizeof payload) bad++;
+        errno = 0;
+        if (cplus_fwrite_s(payload, sizeof payload, 1, 64, f) != 0 || errno != EINVAL) bad++;
     }
-    CHECK(bad == 0 && ftell(f) == (long)sizeof payload);
+    CHECK(bad == 0 && ftell(f) == 0L);
     CHECK(cplus_fclose_s(f) == 0);
 
     CHECK(cplus_fopen_s(path, NULL) == NULL);
