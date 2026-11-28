@@ -202,8 +202,9 @@ if [ -s "$ex_list" ]; then
     bad "cplus_example_exercise" "examples present but no C+ compiler (set CPLUS_BIN)"
   else
     while IFS= read -r src; do
-      if "$CPLUS_BIN" "$src" --default --no-werror --sanitize=none \
-           -I"$SRC_ROOT" -c -o "$WORK/ex.o" >"$WORK/ex.log" 2>&1; then
+      rel=${src#"$SRC_ROOT"/}
+      if (cd "$SRC_ROOT" && "$CPLUS_BIN" "$rel" --default --no-werror \
+           --sanitize=none -I. -c -o "$WORK/ex.o") >"$WORK/ex.log" 2>&1; then
         ok "cplus_example:$(basename -- "$src")"
       else
         bad "cplus_example:$(basename -- "$src")" "C+ compile failed"
