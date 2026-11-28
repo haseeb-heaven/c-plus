@@ -246,7 +246,15 @@ static inline void clog_log(clog_level_t level, const char *file, int line,
   va_end(args);
 }
 
-/* Convenience macros */
+/* Convenience macros. Windows SDK headers (wingdi.h) define ERROR, so clear
+   these generic names before installing clog's logging macros; otherwise
+   clang-cl/MSVC reports -Wmacro-redefinition on every include. */
+#undef TRACE
+#undef DEBUG
+#undef INFO
+#undef WARN
+#undef ERROR
+#undef FATAL
 #define TRACE(...)                                                             \
   clog_log(CLOG_TRACE, __FILE__, __LINE__, __func__, __VA_ARGS__)
 #define DEBUG(...)                                                             \
