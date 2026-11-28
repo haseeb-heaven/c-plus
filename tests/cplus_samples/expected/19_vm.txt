@@ -1,0 +1,39 @@
+vm countdown:
+vm   0  push 3
+vm   1  store 0
+vm   2  load 0
+vm   3  jz 11
+vm   4  load 0
+vm   5  print
+vm   6  load 0
+vm   7  push 1
+vm   8  sub
+vm   9  store 0
+vm  10  jump 2
+vm  11  halt
+vm   out: 3
+vm   out: 2
+vm   out: 1
+vm ran 32 instructions
+vm factorial:
+vm   0  push 1
+vm   1  store 1
+vm   2  push 10
+vm   3  store 0
+vm   4  load 0
+vm   5  jz 15
+vm   6  load 1
+vm   7  load 0
+vm   8  mul
+vm   9  store 1
+vm  10  load 0
+vm  11  push 1
+vm  12  sub
+vm  13  store 0
+vm  14  jump 4
+vm  15  load 1
+vm  16  print
+vm  17  halt
+vm   out: 3628800
+vm ran 119 instructions
+vm an instruction is 8 bytes: tag plus largest operand
