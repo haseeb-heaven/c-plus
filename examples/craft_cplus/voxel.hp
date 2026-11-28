@@ -260,6 +260,18 @@ class VoxPlayer {
         }
     }
 
+    /* Digit keys 1-9 select the first nine palette items (upstream on_key). */
+    void select_slot(int slot) {
+        static const int items[] = {
+            VOX_STONE, VOX_GRASS, VOX_SAND, VOX_BRICK, VOX_WOOD,
+            VOX_CEMENT, VOX_DIRT, VOX_PLANK, VOX_SNOW, VOX_GLASS,
+            VOX_COBBLE, VOX_LEAVES, VOX_CHEST, VOX_TALL_GRASS
+        };
+        if (slot >= 1 && slot <= 9) {
+            this->selected = items[slot - 1];
+        }
+    }
+
     void cycle_item(int delta) {
         static const int items[] = {
             VOX_STONE, VOX_GRASS, VOX_SAND, VOX_BRICK, VOX_WOOD,

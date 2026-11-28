@@ -62,6 +62,18 @@ fi
 LH=$(sed -n 's/.* hash= *\([0-9a-f][0-9a-f]*\).*/\1/p' "$LOG" 2>/dev/null | head -1)
 if [ -n "$LH" ] && [ "$LH" = "$FH" ]; then check ok hashmatch-craft; else check no hashmatch-craft; fi
 
+# FPS controls are exercised through the same handlers as live input.
+if grep -q 'CONTROLS look=' "$LOG" 2>/dev/null; then
+  check ok control-line-craft
+else
+  check no control-line-craft
+fi
+if grep -Eq 'CONTROLS look=[1-9][0-9]* move=[1-9][0-9]* jump=[1-9][0-9]* edit=[1-9][0-9]* select=[1-9][0-9]* fly=[1-9][0-9]* ortho=[1-9][0-9]* firstperson=1 pointerlock=1 projection=perspective' "$LOG" 2>/dev/null; then
+  check ok fps-controls-craft
+else
+  check no fps-controls-craft
+fi
+
 SHA=$(shasum -a 256 "$PNG" 2>/dev/null | awk '{print $1}')
 echo "CRAFT_PNG $PB $SHA"
 echo "CRAFT_CPLUS $cases $pass $fail"

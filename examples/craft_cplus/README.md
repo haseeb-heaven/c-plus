@@ -27,6 +27,12 @@ scope-owned scratch storage and RAII drop() methods.
 - **First person movement** - sight/motion vectors, WASD strafing, jump and
   gravity, fly mode, 0.25-unit AABB collision against obstacles, sub-stepped
   integration and respawn on the highest solid block.
+- **Input parity with the upstream game** - pointer-lock mouse look
+  (raylib `DisableCursor` + `GetMouseDelta`, the equivalent of
+  `GLFW_CURSOR_DISABLED`), arrow keys as a mouse-look fallback, Enter as a
+  click equivalent, digits 1-9 for direct block selection alongside E/R cycle,
+  Tab walk/fly, Shift FOV zoom and F perspective/orthographic toggle. Escape
+  releases the pointer; clicking re-locks it.
 
 ## C+ safety structure
 
