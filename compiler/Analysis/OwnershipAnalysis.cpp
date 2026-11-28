@@ -575,11 +575,21 @@ private:
       written_.insert(k);
       return;
     }
-    // Non-constant index / arrow / nested: conservatively mark the whole base.
-    if (const auto *ase = dyn_cast<ArraySubscriptExpr>(base))
-      base = ase->getBase()->IgnoreParenImpCasts();
-    else if (const auto *me = dyn_cast<MemberExpr>(base))
-      base = me->getBase()->IgnoreParenImpCasts();
+    // Non-constant index / arrow / nested: walk through EVERY subscript and
+    // member layer to reach the underlying declaration.  A single unwrap
+    // left `a[i][j]` as `a[i]`, so multi-dimensional writes were never
+    // recorded and reads were falsely reported as uninitialized.
+    for (unsigned depth = 0; depth < 64; ++depth) {
+      if (const auto *ase = dyn_cast<ArraySubscriptExpr>(base)) {
+        base = ase->getBase()->IgnoreParenImpCasts();
+        continue;
+      }
+      if (const auto *me = dyn_cast<MemberExpr>(base)) {
+        base = me->getBase()->IgnoreParenImpCasts();
+        continue;
+      }
+      break;
+    }
     if (const auto *dr = dyn_cast<DeclRefExpr>(base))
       if (const auto *vd = dyn_cast<VarDecl>(dr->getDecl()))
         if (tracked_.count(vd))

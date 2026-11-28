@@ -4329,9 +4329,10 @@ private:
         if (toks_[k].kind != TokKind::Identifier || inDirectiveLine(k))
           continue;
         const std::string &word = toks_[k].text;
-        // A later getenv() call is an invalidation point too: the environ
-        // table is shared state and a second lookup can reuse/reallocate it.
-        if (!isEnvMutator(word) && word != "getenv")
+        // Only environment MUTATORS (setenv/putenv/unsetenv) can invalidate
+        // previously returned getenv pointers. A second getenv() lookup is
+        // read-only and does not reallocate environ (POSIX getenv).
+        if (!isEnvMutator(word))
           continue;
         size_t lp = nextSig(k);
         if (!isPunct(lp, "("))

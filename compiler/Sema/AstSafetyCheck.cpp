@@ -596,6 +596,18 @@ public:
     if (!expr)
       return std::string();
     const Expr *e = expr->IgnoreParenImpCasts();
+    // Struct-field owners (`s.d` in `realloc(s.d, n)`) are valid owners; use
+    // the printed spelling so release/realloc state keys agree.
+    if (isa<MemberExpr>(e)) {
+      std::string text;
+      llvm::raw_string_ostream os(text);
+      e->printPretty(os, nullptr, PrintingPolicy(ctx_.getLangOpts()));
+      os.flush();
+      text.erase(std::remove_if(text.begin(), text.end(),
+                                [](char c) { return c == ' ' || c == '\t'; }),
+                 text.end());
+      return text;
+    }
     const auto *ref = dyn_cast<DeclRefExpr>(e);
     const auto *vd = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
     return vd ? vd->getNameAsString() : std::string();
@@ -7117,9 +7129,17 @@ public:
     // format string.
     unsigned fmtShift = 0;
     if (rawName.rfind("__builtin___", 0) == 0) {
-      if (rawName.find("nprintf_chk") != std::string::npos) // sn/vsnprintf
+      // FORTIFY signatures place the format after the destination and size:
+      //   sprintf_chk(dst,flag,osz,fmt,...)    -> fmt at 3 (base 1 + 2)
+      //   snprintf_chk(dst,maxlen,flag,osz,fmt)-> fmt at 4 (base 2 + 2)
+      //   printf_chk(fmt,...)                  -> fmt at 0 (base 0 + 1? no)
+      //   fprintf_chk(stream,flag,fmt,...)     -> fmt at 2 (base 1 + 1)
+      // Match the specific builtin first; `sprintf_chk` is a substring of
+      // `snprintf_chk` only in reverse, so order matters here.
+      if (rawName.find("snprintf_chk") != std::string::npos ||
+          rawName.find("sprintf_chk") != std::string::npos)
         fmtShift = 2;
-      else if (rawName.find("printf_chk") != std::string::npos) // printf
+      else if (rawName.find("printf_chk") != std::string::npos)
         fmtShift = 1;
     }
     // Register every constant-sized allocator call, including allocations
