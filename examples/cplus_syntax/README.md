@@ -34,39 +34,34 @@ The final line is "CPLUS_SYNTAX_ADV <cases> <pass> <fail>". Set CPLUS_BIN to
 override the compiler (default build-alpha/c+) or CPLUS_BUILD_ROOT to override
 the checkout root.
 
-## C+ syntax examples (031-040)
 
-Ten standalone snippets covering exceptions, recoverable errors and the C ABI
-boundary. All ten are built and run, then their stdout is compared
-byte-for-byte with a golden file.
+## Memory and RAII syntax examples (021-030)
+
+Small, standalone snippets covering allocation, ownership and RAII. All ten
+are built with `--default --sanitize=none`, run, and compared byte-for-byte
+with their golden stdout.
 
 | File | Feature | Verification | Golden output |
 | --- | --- | --- | --- |
-| C+_031_TrySingleCatch.cp | one try frame with a single Exception handler and an integer throw | build + run | TRY before / TRY caught 31 single-handler / TRY after |
-| C+_032_NestedTryCatch.cp | nested try frames with a bare rethrow from the inner handler | build + run | NEST enter / NEST inner 41 / NEST outer 41 / NEST leave |
-| C+_033_ThrowCustomValue.cp | throw codes taken from two custom fault records | build + run | VALUE 73 over-voltage / VALUE 74 device-offline |
-| C+_034_CatchAll.cp | catch-all handler for integer and string throws | build + run | ALL before / ALL integer 91 / ALL text 1 catch-all-message / ALL after |
-| C+_035_ErrorTypeStatus.cp | stdlib error type with code, category, message and status return | build + run | STATUS bad rc=-1 failed=1 code=101 category=2 what=length-too-large / STATUS good rc=0 failed=0 ok=1 length=3 |
-| C+_036_ErrorCategoryMessage.cp | inferred vs explicit error categories, stdlib_category_name() | build + run | CATEGORY inferred kind=memory code=107 what=out-of-memory / CATEGORY explicit kind=io code=109 what=read-failed / CATEGORY cleared ok=1 kind=ok |
-| C+_037_StdlibOkPattern.cp | three-way STDLIB_OK / STDLIB_EOF / STDLIB_FAIL status pattern | build + run | READ 2 rc=0 ok=1 / READ 0 rc=1 ok=1 / READ -1 rc=-1 ok=0 what=negative-length |
-| C+_038_SafeCAbiWrapper.cp | C+ class wrapping a plain C struct with unchanged layout | build + run | ABI count=7 accepted=1 rejected=0 bytes=8 |
-| C+_039_GfxNuklearFacade.cp | stdlib/gfx_nuklear.hp facade with plain-C stub backend | build + run, CPATH=stdlib/nuklear | NUKLEAR frames=2 events=5 clicks=4 label=nuklear-ok quit=0 |
-| C+_040_GfxMicrouiFacade.cp | stdlib/gfx_microui.hp facade with plain-C stub backend | build + run, CPATH=stdlib/microui | MICROUI frames=2 events=6 calc=42 quit=0 |
+| C+_021_ManagedRelease.cp | managed-heap `cplus_new` with explicit `cplus_release` | build + run | ALLOC bytes=4 value=41 / RELEASE live_restored=1 |
+| C+_022_ArrayLoopInit.cp | `cplus_new_array`, loop init, automatic drop | build + run | ARRAY len=4 sum=10 first=1 last=4 |
+| C+_023_NestedScratchRewind.cp | nested `stdlib_scratch_enter` / `leave` rewind marks | build + run | REWIND outer=32 inner=64 after_inner=32 after_outer=0 sum=1931 |
+| C+_024_ChainedDatastack.cp | chained datastack spill blocks and scope drop | build + run | CHAIN spilled=1 live=1 stale=1 reused=1 |
+| C+_025_ArenaToken.cp | `stdlib_arena_take_checked` + token validation and rewind refusal | build + run | TOKEN valid=1 value=77 rewind_refused=1 stale=1 released=1 rewind=1 used=0 |
+| C+_026_MemPoolSlots.cp | `stdlib_mem_pool` slot alloc, checked release and reuse | build + run | POOL live=2 peak=2 reused=1 zeroed=1 double_free_refused=1 |
+| C+_027_StringBuilderRaii.cp | stdlib `string` builder with idempotent RAII `drop` | build + run | BUILD text=alphabetagamma size=14 append=1 |
+| C+_028_VectorPushPop.cp | push/pop vector with a dynamic buffer and RAII `drop` | build + run | VEC size=2 popped=30 rc=0 first=10 / VEC drop size=2 capacity=4 |
+| C+_029_FileHandleRaii.cp | owned `file_temp` drop vs borrowed stdout drop | build + run | FILE open=1 wrote=1 read=0 text=hello closed=1 / BORROW stdout_open=1 |
+| C+_030_NoHeapOptIn.cp | `CPLUS_NO_HEAP` opt-in: scoped, arena and pool only | build + run | NOHEAP stack=1 sum=6 / NOHEAP arena=1 value=64 / NOHEAP pool=1 slot=5 |
 
-Build and run any one of them from the repository root:
+Build and run a runnable snippet from the repository root:
 
-    c+ examples/cplus_syntax/C+_031_TrySingleCatch.cp --default --sanitize=none -o /tmp/syn
+    c+ examples/cplus_syntax/C+_021_ManagedRelease.cp --default --sanitize=none -o /tmp/syn
     /tmp/syn
-
-Examples 039 and 040 include facade headers whose plain-C ABI headers live in
-stdlib/nuklear and stdlib/microui; the gate puts both on the include path:
-
-    CPATH=$PWD/stdlib/nuklear:$PWD/stdlib/microui c+ examples/cplus_syntax/C+_039_GfxNuklearFacade.cp --default --sanitize=none -o /tmp/syn
 
 Run all ten gates with:
 
-    sh tests/cplus_syntax/run_31_40.sh
+    sh tests/cplus_syntax/run_21_30.sh
 
-The final line is "CPLUS_SYNTAX_31_40 <cases> <pass> <fail>". Set CPLUS_BIN to
-override the compiler (default build-alpha/c+) or CPLUS_BUILD_ROOT to override
-the checkout root. Golden stdout files live in tests/cplus_syntax/expected_31_40/.
+The final line is "CPLUS_SYNTAX_21_30 <cases> <pass> <fail>". Set CPLUS_BIN
+or CPLUS_BUILD_ROOT to override the compiler.
