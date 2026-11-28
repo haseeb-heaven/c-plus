@@ -365,6 +365,16 @@ private:
   /// uninitialised handle, so the scope-exit destructor would run on garbage.
   bool jumpSkipsOwnerInit(size_t from, size_t to) const {
     for (size_t k = from; k < to; ++k) {
+      // Issue #238: a whole nested block that the jump skips dies with its
+      // own scope, so an owner declared inside it is never live at the label.
+      // Skip it rather than reporting a false positive.
+      if (isPunct(k, "{")) {
+        size_t close = matchingBrace(k);
+        if (close >= to)
+          break;
+        k = close;
+        continue;
+      }
       if (toks_[k].kind == TokKind::Comment) {
         if (startsWith(toks_[k].text, kOwnPrefix) ||
             startsWith(toks_[k].text, kMemPrefix))
@@ -388,15 +398,24 @@ private:
   }
 
   /// Resolve the label of a `goto` and report whether the skipped region
-  /// declares an owner.  The scan stops at a brace boundary so an unrelated
-  /// later block is never blamed.
+  /// declares an owner that is live at the label.  Issue #238: the `}` that
+  /// closes the goto's own block must not stop the scan: the label may
+  /// be in the enclosing scope just after it, and an owner declared there
+  /// would be reached with an uninitialised handle.  Balanced inner blocks
+  /// are skipped so owners confined to a scope that closes before the label
+  /// are not blamed.
   bool gotoSkipsOwner(size_t i) const {
     size_t lbl = nextSig(i);
     if (lbl >= toks_.size() || toks_[lbl].kind != TokKind::Identifier)
       return false;
     for (size_t k = lbl + 1; k < toks_.size(); ++k) {
-      if (isPunct(k, "}"))
-        return false;
+      if (isPunct(k, "{")) {
+        size_t close = matchingBrace(k);
+        if (close == kNPos)
+          return false;
+        k = close;
+        continue;
+      }
       if (toks_[k].kind == TokKind::Identifier &&
           toks_[k].text == toks_[lbl].text && isPunct(nextSig(k), ":"))
         return jumpSkipsOwnerInit(lbl + 1, k);
@@ -828,7 +847,7 @@ private:
     if (scopes_.empty())
       return;
     Scope &s = scopes_.back();
-    std::string drops = dropsFor(scopes_.size() - 1, scopes_.size(), DeclId{});
+    std::string drops = dropsFor(scopes_.size() - 1, scopes_.size(), {});
     if (!drops.empty())
       insertBefore(t, drops);
 
@@ -986,9 +1005,9 @@ private:
                 t, "re-borrow the new owner instead");
     }
     if (t.text == "return") {
-      DeclId exclude;
-      checkReturnValue(i, &exclude);
-      std::string drops = dropsFor(0, scopes_.size(), exclude);
+      std::vector<DeclId> excluded;
+      checkReturnValue(i, &excluded);
+      std::string drops = dropsFor(0, scopes_.size(), excluded);
       if (!drops.empty())
         insertReturnCleanup(i, drops);
       atStmtStart_ = false;
@@ -1355,10 +1374,12 @@ private:
   }
 
   /// Cleanup calls for scopes [from, to), innermost first, and within one
-  /// scope in reverse declaration order.  `exclude` names the single binding
-  /// whose ownership has been transferred and must not be destroyed here; it is
-  /// an identity, not a name, so the outer binding of a shadowed name is still
-  /// destroyed by its own scope exit.
+  /// scope in reverse declaration order.  `exclude` names the bindings whose
+  /// ownership has been transferred and must not be destroyed here; each is an
+  /// identity, not a name, so the outer binding of a shadowed name is still
+  /// destroyed by its own scope exit.  Issue #238: a non-bare return such as
+  /// `return (c ? r1 : r2);` transfers one of several candidates, so more
+  /// than one binding may need excluding.
   ///
   /// Issue #68: there is deliberately no translation-unit-wide set of moved
   /// *names* here.  Transfers are recorded on the binding itself (`moved` /
@@ -1371,16 +1392,22 @@ private:
   /// with `cplus_zero`, so the automatic destructor sees an empty handle and
   /// becomes a no-op.  The only remaining suppression is for a drop embedded
   /// in `defer`, whose text is itself the scope-exit cleanup.
-  std::string dropsFor(size_t from, size_t to, DeclId exclude) {
+  std::string dropsFor(size_t from, size_t to,
+                       const std::vector<DeclId> &exclude) {
     std::string out;
     for (size_t p = to; p > from; --p) {
       const auto &vars = scopes_[p - 1].vars;
       for (size_t k = vars.size(); k > 0; --k) {
         const DeclId id{p - 1, k - 1};
         const OwnedVar &v = vars[k - 1];
-        if ((exclude.valid() && exclude.scope == p - 1 &&
-             exclude.var == k - 1) ||
-            v.deferDropped)
+        bool transferred = v.deferDropped;
+        for (const DeclId &x : exclude) {
+          if (x.scope == p - 1 && x.var == k - 1) {
+            transferred = true;
+            break;
+          }
+        }
+        if (transferred)
           continue;
         // At a scope exit the name may already denote an inner shadow, so the
         // drop has to go through the saved address instead.  This only matters
@@ -1427,48 +1454,106 @@ private:
                                  : l.stackSizeAtKeyword;
     if (from > scopes_.size())
       from = scopes_.size();
-    return dropsFor(from, scopes_.size(), DeclId{});
+    return dropsFor(from, scopes_.size(), {});
   }
 
-  void checkReturnValue(size_t i, DeclId *excluded) {
-    size_t v = nextSig(i);
-    if (v >= toks_.size() || toks_[v].kind != TokKind::Identifier)
-      return;
-    // Only a direct `return x;` transfers the object.  An expression such as
-    // `return x[0] == 1;` merely reads through it and is safe.
-    size_t after = nextSig(v);
-    if (after < toks_.size() && !isPunct(after, ";"))
-      return;
-    // Borrow-escape checks moved to the AST return-expression analysis in
-    // AstSafetyCheck (issue #26).  The token-level form only recognized a bare
-    // `return b;` and was bypassed by casts, parentheses, conditionals and
-    // helper calls; keeping it here would also duplicate the semantic
-    // diagnostic for the direct form.
-    DeclId id = findLiveOwner(toks_[v].text);
-    OwnedVar *owner = ownerAt(id);
-    if (!owner)
+  /// Issue #238: find the owner(s) whose value IS the result of a return
+  /// expression.  A bare `return x;` is the common case, but parentheses and
+  /// a conditional expression also produce the owner itself and therefore
+  /// transfer it.  An expression that only reads through an owner
+  /// (`return x[0];`, `return f(x);`) is not a transfer and must keep its
+  /// normal scope-exit cleanup.  Nested groups are skipped when locating the
+  /// top-level `? :` so a condition containing `?` cannot split the value
+  /// branches incorrectly.
+  void collectTransferredOwners(size_t from, size_t to,
+                                std::vector<DeclId> *out) const {
+    // Token ranges split at `?`/`:` land on surrounding whitespace; trim it
+    // so a one-token value branch is still recognized as an identifier.
+    while (from < to && isTrivia(from))
+      ++from;
+    while (to > from && isTrivia(to - 1))
+      --to;
+    while (from < to && isPunct(from, "(") && matchingParen(from) == to - 1) {
+      ++from;
+      --to;
+    }
+    if (from >= to)
       return;
 
-    if (owner->managed) {
-      Diag d;
-      d.level = DiagLevel::Error;
-      d.message = "managed pointer '" + owner->name +
-                  "' cannot escape its owning scope";
-      d.file = filename_;
-      d.line = toks_[v].line;
-      d.column = toks_[v].column;
-      d.help = "managed memory is released at scope exit; copy the data or "
-               "use an explicit resource";
-      diags_.report(std::move(d));
+    size_t question = kNPos;
+    size_t colon = kNPos;
+    int nested = 0;
+    for (size_t k = from; k < to; ++k) {
+      if (isPunct(k, "(") || isPunct(k, "[") || isPunct(k, "{")) {
+        ++nested;
+      } else if (isPunct(k, ")") || isPunct(k, "]") || isPunct(k, "}")) {
+        if (nested > 0)
+          --nested;
+      } else if (nested == 0 && isPunct(k, "?")) {
+        if (question == kNPos)
+          question = k;
+      } else if (nested == 0 && isPunct(k, ":") && question != kNPos &&
+                 colon == kNPos) {
+        colon = k;
+      }
+    }
+    if (question != kNPos && colon != kNPos && colon > question + 1 &&
+        colon + 1 < to) {
+      collectTransferredOwners(question + 1, colon, out);
+      collectTransferredOwners(colon + 1, to, out);
       return;
+    }
+
+    if (to != from + 1 || toks_[from].kind != TokKind::Identifier)
+      return;
+    DeclId id = findLiveOwner(toks_[from].text);
+    const OwnedVar *owner = ownerAt(id);
+    if (!owner || owner->managed)
+      return;
+    for (const DeclId &existing : *out)
+      if (existing.scope == id.scope && existing.var == id.var)
+        return;
+    out->push_back(id);
+  }
+
+  void checkReturnValue(size_t i, std::vector<DeclId> *excluded) {
+    size_t semi = statementEnd(i);
+    if (semi == kNPos)
+      return;
+    size_t first = nextSig(i);
+    if (first >= semi)
+      return; // `return;`
+
+    // Keep the direct managed-pointer escape diagnostic (issue #26).  Borrow
+    // escapes through larger expressions are reported by AstSafetyCheck.
+    if (nextSig(first) == semi && toks_[first].kind == TokKind::Identifier) {
+      DeclId id = findLiveOwner(toks_[first].text);
+      OwnedVar *owner = ownerAt(id);
+      if (owner && owner->managed) {
+        Diag d;
+        d.level = DiagLevel::Error;
+        d.message = "managed pointer '" + owner->name +
+                    "' cannot escape its owning scope";
+        d.file = filename_;
+        d.line = toks_[first].line;
+        d.column = toks_[first].column;
+        d.help = "managed memory is released at scope exit; copy the data or "
+                 "use an explicit resource";
+        diags_.report(std::move(d));
+        return;
+      }
     }
 
     // Returning a resource local transfers ownership to the caller.  The
     // local's normal scope-exit cleanup is unreachable after the return, so
     // no move expression is needed; emitting one would only add a memset on
     // every returned value and block optimisation of the caller's loop.
-    *excluded = id;
-    owner->moved = true;
+    collectTransferredOwners(first, semi, excluded);
+    for (const DeclId &id : *excluded) {
+      OwnedVar *owner = ownerAt(id);
+      if (owner)
+        owner->moved = true;
+    }
   }
 
   void checkAssignment(size_t i) {
