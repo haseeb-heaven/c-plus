@@ -8,6 +8,19 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#ifndef CTL_MALLOC
+#define CTL_MALLOC malloc
+#endif
+#ifndef CTL_CALLOC
+#define CTL_CALLOC calloc
+#endif
+#ifndef CTL_REALLOC
+#define CTL_REALLOC realloc
+#endif
+#ifndef CTL_FREE
+#define CTL_FREE free
+#endif
+
 #define CAT(a, b) a##b
 #define PASTE(a, b) CAT(a, b)
 #define JOIN(prefix, name) PASTE(prefix, PASTE(_, name))
