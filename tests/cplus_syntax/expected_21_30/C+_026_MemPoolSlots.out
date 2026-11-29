@@ -1,0 +1,1 @@
+POOL live=2 peak=2 reused=1 zeroed=1 double_free_refused=1

@@ -1,0 +1,11 @@
+tour answer=42 count=2 byte=255 ratio=0.75 single=1.5 yes=1
+tour widths 0 297 42
+tour fixed [10, 2, 3, 4]
+tour zeros=8 grow=5 total=30
+tour middle=1,4 last=16
+tour divide=3 status=0
+tour zero_status=1 q=3
+tour first_ge5=9 none=1
+tour player=gus 1.5,2.5 sum=4.0 hp=70
+tour acc=25
+tour print 10 0 gus

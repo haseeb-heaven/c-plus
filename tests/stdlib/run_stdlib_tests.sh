@@ -159,7 +159,7 @@ for src in "$ROOT"/tests/stdlib/*.cp; do
       [ -f "$CLIP" ] || { skip "$name" "ffmpeg CLI unavailable for the fixture"; continue; } ;;
     sdl_test|gui_test)
       pkg-config --exists sdl3 || { skip "$name" "SDL3 development files missing"; continue; } ;;
-    http_test)
+    http_test|http_issue63_test)
       pkg-config --exists libcurl || { skip "$name" "libcurl development files missing"; continue; } ;;
     async_test)
       pkg-config --exists libuv || { skip "$name" "libuv development files missing"; continue; } ;;
@@ -258,6 +258,21 @@ if matches "multi_tu"; then
     pass "multi_tu"
   else
     fail "multi_tu" "build or run failed; see build/stdlib-tests/multi_tu.build.log"
+  fi
+fi
+
+if matches "multi_tu"; then
+  if "$CPLUS" build "$ROOT/tests/stdlib/multi_tu_meta/main.cp" \
+      "$ROOT/tests/stdlib/multi_tu_meta/part_a.cp" \
+      "$ROOT/tests/stdlib/multi_tu_meta/part_b.cp" \
+      -o "$OUT/multi_tu_meta" >"$OUT/multi_tu_meta.build.log" 2>&1 && \
+      "$OUT/multi_tu_meta" >"$OUT/multi_tu_meta.out" 2>"$OUT/multi_tu_meta.err" && \
+      diff -u "$ROOT/tests/stdlib/multi_tu_meta.expected" \
+        "$OUT/multi_tu_meta.out" >"$OUT/multi_tu_meta.diff" 2>&1 && \
+      [ ! -s "$OUT/multi_tu_meta.err" ]; then
+    pass "multi_tu_meta"
+  else
+    fail "multi_tu_meta" "build/run/output failed; see build/stdlib-tests/multi_tu_meta.build.log"
   fi
 fi
 

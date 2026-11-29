@@ -367,14 +367,16 @@ private:
     return "[" + categoryOf(message) + "] " + message;
   }
 
-  void errorAt(const Token &at, const std::string &message) {
+  void errorAt(const Token &at, const std::string &message,
+               const std::string &help =
+                   "use C+ managed allocations and cplus_* helpers") {
     Diag d;
     d.level = DiagLevel::Error;
     d.message = tagged(message);
     d.file = filename_;
     d.line = at.line;
     d.column = at.column;
-    d.help = "use C+ managed allocations and cplus_* helpers";
+    d.help = help;
     diags_.report(std::move(d));
   }
 
@@ -389,15 +391,22 @@ private:
     errorAt(at, "[CPLUS-BOUNDS] [CPLUS-SAFE-BOUNDS] " + message);
   }
 
-  void warningAt(const Token &at, const std::string &message) {
+  void warningAt(const Token &at, const std::string &message,
+                 const char *help = nullptr) {
     Diag d;
     d.level = DiagLevel::Warning;
     d.message = tagged(message);
     d.file = filename_;
     d.line = at.line;
     d.column = at.column;
-    d.help = "RAII is not guaranteed across non-local jumps; use structured "
-             "control flow in safe C+";
+    if (help) {
+      d.help = help;
+    } else {
+      // Legacy default: appropriate for setjmp/longjmp only.  Every other
+      // warning should pass a help string describing its own root cause.
+      d.help = "RAII is not guaranteed across non-local jumps; use structured "
+               "control flow in safe C+";
+    }
     diags_.report(std::move(d));
   }
 
@@ -614,8 +623,13 @@ private:
 
   static Interval constant(long v) { return {true, v, v}; }
 
+  /// Find the *last* top-level operator in `ops`.  C's binary `+`, `-`,
+  /// `*`, `/` and `%` are left-associative, so `10 - 7 + i` splits as
+  /// `(10 - 7) + i`.  Splitting on the first operator instead evaluates it
+  /// as `10 - (7 + i)`, which hides an out-of-bounds while-loop index.
   size_t findTopOp(size_t from, size_t to, const std::string &ops) const {
     int paren = 0, bracket = 0;
+    size_t found = kNPos;
     for (size_t k = from; k < to; ++k) {
       if (isPunct(k, "(")) ++paren;
       else if (isPunct(k, ")")) --paren;
@@ -624,9 +638,9 @@ private:
       else if (paren == 0 && bracket == 0 &&
                toks_[k].kind == TokKind::Punct &&
                ops.find(toks_[k].text[0]) != std::string::npos)
-        return k;
+        found = k;
     }
-    return kNPos;
+    return found;
   }
 
   /// Conservative interval evaluation for simple index expressions.  Anything
@@ -776,6 +790,24 @@ private:
     return true;
   }
 
+  /// A `+`/`-` at `k` is binary only when the preceding significant token
+  /// can end an operand.  This keeps unary signs (`-1 + 9`, `1 - -2`) out of
+  /// the left-associative binary split while still folding chains correctly.
+  bool isBinarySign(size_t from, size_t k) const {
+    if (k <= from)
+      return false;
+    size_t p = k;
+    while (p > from && trivia(p - 1))
+      --p;
+    if (p == from)
+      return false;
+    const Token &t = toks_[p - 1];
+    if (t.kind == TokKind::Number || t.kind == TokKind::Identifier ||
+        t.kind == TokKind::CharLit)
+      return true;
+    return isPunct(p - 1, ")") || isPunct(p - 1, "]");
+  }
+
   /// Evaluate a compile-time integer expression used as an index.  Handles
   /// literals, signs, local constant facts, `cond ? a : b` and literal-return
   /// helpers.  Unknown expressions simply return false (no diagnostic).
@@ -805,6 +837,8 @@ private:
     // is what makes chained pointer formation (`q = a + 3 + 4`) and derived
     // recursive indices (`p[i + 9]`) provable.  Doing it first keeps
     // `-1 + 9` correct (the unary rule alone would read it as `-(1 + 9)`).
+    // Split on the *last* binary sign: C's `+`/`-` are left-associative, so
+    // `10 - 7 + 2` is `(10 - 7) + 2` (5), not `10 - (7 + 2)` (1).
     // Only fully constant operands are consumed; anything else falls through
     // to the existing conservative handlers, so no valid C is rejected.
     {
@@ -815,8 +849,10 @@ private:
         else if (isPunct(k, ")")) --paren;
         else if (isPunct(k, "[")) ++bracket;
         else if (isPunct(k, "]")) --bracket;
-        else if (k > from && paren == 0 && bracket == 0 &&
-                 (isPunct(k, "+") || isPunct(k, "-"))) { op = k; break; }
+        else if (paren == 0 && bracket == 0 &&
+                 (isPunct(k, "+") || isPunct(k, "-")) &&
+                 isBinarySign(from, k))
+          op = k;
       }
       if (op != kNPos) {
         long a = 0, b = 0;
@@ -2597,6 +2633,91 @@ private:
     return;
   }
 
+  /// Failure-handling guidance for the CPLUS-REALLOC diagnostics.  A failed
+  /// realloc with a nonzero size returns NULL and leaves the original block
+  /// valid, so storing the result in the same pointer loses that block.  The
+  /// portable C remedy is a temporary pointer plus a NULL check; cplus_realloc
+  /// is the supported C+ alternative.  Zero-size realloc is deliberately left
+  /// out: its semantics are a separate question.
+  static constexpr const char *kReallocFailureHelp =
+      "suggested correction: a failed nonzero-size realloc returns NULL and "
+      "leaves the original allocation valid, so assigning the result to the "
+      "same pointer leaks it; use a temporary pointer, check it for NULL, and "
+      "only then replace the original (or use cplus_realloc). Zero-size "
+      "realloc has separate semantics.";
+
+  /// True when an earlier statement in the same block saved the realloc
+  /// argument in a distinct live variable: `saved = p; p = realloc(p, n);`.
+  /// The saved pointer still owns the original block if realloc fails, so
+  /// this is the portable failure-safe idiom and must not be diagnosed.
+  bool hasSavedReallocAlias(size_t call, const std::string &lhsText,
+                            const std::string &argBase) const {
+    if (lhsText.empty() || argBase.empty())
+      return false;
+    size_t stmtEnd = call;
+    for (size_t depth = 0; depth < 64 && stmtEnd > 0; ++depth) {
+      // Find the end (a ;, { or }) of the statement before stmtEnd.
+      size_t end = stmtEnd;
+      while (end > 0) {
+        size_t k = end - 1;
+        if (trivia(k)) { --end; continue; }
+        if (isPunct(k, ";") || isPunct(k, "{") || isPunct(k, "}"))
+          break;
+        --end;
+      }
+      if (end == 0) break;
+      // Find that statement start, bounded by the preceding separator.
+      size_t stmtStart = end - 1;
+      while (stmtStart > 0) {
+        size_t k = stmtStart - 1;
+        if (trivia(k)) { --stmtStart; continue; }
+        if (isPunct(k, ";") || isPunct(k, "{") || isPunct(k, "}"))
+          break;
+        --stmtStart;
+      }
+      if (stmtStart == 0) break;
+      size_t start = stmtStart;
+      while (start < end && trivia(start)) ++start;
+      size_t eq = kNPos;
+      for (size_t k = start; k < end; ++k) {
+        if (isPunct(k, "=")) { eq = k; break; }
+        if (isPunct(k, ";")) break;
+      }
+      if (eq != kNPos) {
+        size_t lhs = lvalueStart(eq);
+        std::string alias = exprText(lhs, eq);
+        std::string aliasBase = baseName(lhs, eq);
+        std::string rhs;
+        for (size_t k = end; k > eq + 1; --k) {
+          if (trivia(k - 1)) continue;
+          if (toks_[k - 1].kind == TokKind::Identifier) {
+            rhs = toks_[k - 1].text;
+            break;
+          }
+        }
+        if (!alias.empty() && alias == aliasBase && alias != lhsText &&
+            alias != argBase && rhs == argBase) {
+          bool live = true;
+          for (size_t k = eq + 1; k < call && live; ++k) {
+            if (isIdent(k, alias)) {
+              size_t after = nextSig(k);
+              if (after < call && isPunct(after, "=")) live = false;
+            }
+            if (isIdent(k, "free")) {
+              size_t lp = nextSig(k);
+              if (lp < call && isPunct(lp, "(") &&
+                  isIdent(nextSig(lp), alias))
+                live = false;
+            }
+          }
+          if (live) return true;
+        }
+      }
+      if (isPunct(end, "{") || isPunct(end, "}")) break;
+      stmtEnd = stmtStart;
+    }
+    return false;  }
+
   /// Only reject `p = realloc(p, ...)` (and bare calls).  Wrappers such as
   /// `return realloc(p, n);` and alias assignments may be perfectly safe.
   void checkRawRealloc(size_t i) {
@@ -2629,9 +2750,11 @@ private:
       // block too: the plain variable is the base of the reallocated object.
       if (!same && !lhsText.empty() && lhsText == lhsBase && lhsBase == argBase)
         same = true;
-      if (same) {
+      bool direct = lhsText == argText;
+      if (same && !(direct &&
+                    hasSavedReallocAlias(i, lhsText, argBase))) {
         errorAt(toks_[i], "raw realloc can lose the original block on failure; "
-                          "use cplus_realloc");
+                          "use cplus_realloc", kReallocFailureHelp);
         return;
       }
     }
@@ -2642,7 +2765,8 @@ private:
     }
     if (prev == kNPos || isPunct(prev, ";") || isPunct(prev, "{") ||
         isPunct(prev, "}"))
-      errorAt(toks_[i], "raw realloc return value is ignored");
+      errorAt(toks_[i], "raw realloc return value is ignored",
+              kReallocFailureHelp);
   }
 
   void checkNanCompare(size_t i) {
@@ -4052,10 +4176,14 @@ private:
             }
           const std::string msg = std::string("'") + fn +
               "' keeps static state; a second call invalidates earlier results";
+          const char *kStaticStateHelp =
+              "strtok uses a hidden static parsing buffer and is not thread "
+              "safe; save each returned token before the next call, or use a "
+              "reentrant API such as strtok_r";
           if (used_after)
             errorAt(toks_[first], msg);
           else
-            warningAt(toks_[first], msg);
+            warningAt(toks_[first], msg, kStaticStateHelp);
         }
       }
     }
@@ -4201,9 +4329,10 @@ private:
         if (toks_[k].kind != TokKind::Identifier || inDirectiveLine(k))
           continue;
         const std::string &word = toks_[k].text;
-        // A later getenv() call is an invalidation point too: the environ
-        // table is shared state and a second lookup can reuse/reallocate it.
-        if (!isEnvMutator(word) && word != "getenv")
+        // Only environment MUTATORS (setenv/putenv/unsetenv) can invalidate
+        // previously returned getenv pointers. A second getenv() lookup is
+        // read-only and does not reallocate environ (POSIX getenv).
+        if (!isEnvMutator(word))
           continue;
         size_t lp = nextSig(k);
         if (!isPunct(lp, "("))
@@ -6725,20 +6854,10 @@ private:
   /// Apply an assignment to the tracked fact for `name`.
   void flowAssign(FlowState &state, const std::string &name, size_t eq) {
     std::vector<size_t> r;
-    int depth = 0;
-    for (size_t k = nextSig(eq); k < toks_.size() && !isPunct(k, ";"); ++k) {
-      if (isPunct(k, "("))
-        ++depth;
-      else if (isPunct(k, ")") && depth > 0)
-        --depth;
-      // A comma only separates declarators/assignments at top level; commas
-      // inside an allocator call (`calloc(n, sz)`, `cplus_new_array(T, n)`)
-      // belong to the RHS and must stay in the tracked expression.
-      if (depth == 0 && isPunct(k, ","))
-        break;
+    for (size_t k = nextSig(eq); k < toks_.size() && !isPunct(k, ";") &&
+                              !isPunct(k, ","); ++k)
       if (!trivia(k))
         r.push_back(k);
-    }
     if (r.empty()) {
       auto it = state.find(name);
       if (it != state.end())
@@ -6749,13 +6868,6 @@ private:
     if (alloc == "malloc" || alloc == "calloc" || alloc == "cplus_alloc" ||
         alloc == "cplus_zalloc" || alloc == "cplus_new" ||
         alloc == "cplus_new_array") {
-      // An allocation whose size is derived from SIZE_MAX traps before it can
-      // return a block, so there is no live owner to leak on any path.
-      for (size_t t : r)
-        if (isIdent(t, "SIZE_MAX")) {
-          state[name] = FlowFact{};
-          return;
-        }
       FlowFact f;
       f.null = FlowNull::Unknown; // allocation may fail; never assume non-null
       f.own = FlowOwn::Live;
@@ -6866,8 +6978,16 @@ private:
         bool fall = false;
         FlowState merged;
         size_t after = afterThen;
-        size_t es = afterThen < end ? nextSig(afterThen) : kNPos;
-        if (es != kNPos && es < end && isIdent(es, "else")) {
+        // For a braceless `then`, afterThen is already nextSig(stop) and so
+        // already points at the `else` token.  Calling nextSig() again here
+        // would step past `else` and walk its body with the joined (Unknown)
+        // null fact instead of the false-branch fact, hiding definite NULL
+        // dereferences in the else arm.  Only skip leading trivia for the
+        // braced case, where afterThen is close + 1.
+        size_t es = afterThen;
+        while (es < end && trivia(es))
+          ++es;
+        if (es < end && isIdent(es, "else")) {
           size_t elsePos = nextSig(es);
           FlowBlockResult elseR;
           if (elsePos < end && isPunct(elsePos, "{")) {
@@ -7218,6 +7338,21 @@ private:
           if (isIdent(k, "for") || isIdent(k, "while") || isIdent(k, "do"))
             inLoop = true;
         if (inLoop)
+          continue;
+        /* A `managed T *p = ...` declaration is lowered with RAII cleanup by
+         * RaiiLowering; the token-level flow pass does not model that cleanup,
+         * so it must not report a definite leak for it. */
+        size_t stmtStart = allocPos;
+        while (stmtStart > sig.bodyOpen && toks_[stmtStart - 1].text != "managed") {
+          if (isPunct(stmtStart - 1, ";") || isPunct(stmtStart - 1, "{"))
+            break;
+          --stmtStart;
+        }
+        bool isManaged = false;
+        for (size_t k = stmtStart > 0 ? stmtStart - 1 : 0; k <= allocPos && k < toks_.size(); ++k)
+          if (toks_[k].text == "managed")
+            isManaged = true;
+        if (isManaged)
           continue;
         if (allocPos == kNPos || allocPos >= toks_.size())
           allocPos = sig.bodyClose;

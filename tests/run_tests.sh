@@ -14,12 +14,19 @@
 
 set -u
 
+# Some macOS CI images have no GNU timeout; keep commands bounded where the
+# utility exists and report that fact instead of failing on a missing tool.
+if ! command -v timeout >/dev/null 2>&1; then
+    timeout() { _t_secs=$1; shift; printf 'note: GNU timeout unavailable; running unbounded: %s\n' "$*"; "$@"; }
+fi
+
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
 OUT="$ROOT/tests/out"
 PATTERN=${1:-}
 PASS=0
 FAIL=0
+GAP=0
 FAILED=""
 
 mkdir -p "$OUT"
@@ -47,6 +54,13 @@ fail() {
   FAILED="$FAILED
   - $1: $2"
   printf '  FAIL %s (%s)\n' "$1" "$2"
+}
+
+# A real, documented limitation is reported separately: it is evidence that
+# the case was exercised, but it is NOT a pass and is never counted as one.
+gap() {
+  GAP=$((GAP + 1))
+  printf '  gap  %s\n' "$1"
 }
 
 # --- positive tests --------------------------------------------------------
@@ -97,16 +111,23 @@ for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
        grep -qF '[CPLUS-FFI]' "$OUT/$name.log"; then
       pass "$name (warning-only known gap; not a compile-time rejection)"
     elif [ "$name" = "bugcat8" ]; then
-      # Verified known gap: the compiler now lowers this VLA safely instead of
-      # rejecting it.  Prove the lowered program actually runs (not a skip).
-      # --legacy-c avoids the CI compiler checkout's warning policy; the
-      # proof we need here is that the program compiles and RUNS, not a
-      # safety promise about the VLA lowering internals.
-      if timeout 60 "$CPLUS" build "$src" --legacy-c \
-           -o "$OUT/$name.lowered" >>"$OUT/$name.log" 2>&1 && \
+      # Real compiler gap: the VLA's side-effecting extent is lowered instead
+      # of rejected, so `c+ check` exits 0 (even with --strict).  This case
+      # therefore CANNOT pass as a compile_fail test.  Exercise the lowered
+      # program for evidence, but record it as a GAP, never as a pass.
+      # Blocker: CPlusRewriter.cpp must reject a VLA extent with side effects
+      # (or an unchecked run-time bound); compiler/ is owned by another agent,
+      # so report the blocker rather than fabricate a compile-time rejection.
+      # See tests/known_gaps/README.md.
+      if timeout 60 "$CPLUS" build --no-werror -w "$src" \
+              -o "$OUT/$name.lowered" >>"$OUT/$name.log" 2>&1 &&
          timeout 10 "$OUT/$name.lowered" >>"$OUT/$name.runlog" 2>&1; then
-        pass "$name (documented known gap: VLA program compiles and runs; no compile-time rejection)"
+        gap "$name (VLA compiles and runs, but is NOT rejected by the compiler)"
+        printf '  blocker: %s\n' \
+          "compiler must reject VLA extent side effects; compiler/ owned by another agent"
       else
+        tail -12 "$OUT/$name.log" 2>/dev/null || true
+        tail -12 "$OUT/$name.runlog" 2>/dev/null || true
         fail "$name" "lowered VLA program did not run; see $OUT/$name.runlog"
       fi
     else
@@ -123,6 +144,21 @@ for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
   fi
   pass "$name"
 done
+
+# --- saved-alias realloc: real lsh.c pattern must not be a false positive --
+
+if matches "realloc_saved_alias"; then
+  exe="$OUT/realloc_saved_alias"
+  if "$CPLUS" build --no-werror "$ROOT/tests/cases/realloc_saved_alias.c" \
+      --default --sanitize=none -o "$exe" >"$OUT/realloc_saved_alias.log" 2>&1 \
+     && [ "$("$exe")" = "SAVED_ALIAS_OK" ] \
+     && ! grep -q "CPLUS-REALLOC" "$OUT/realloc_saved_alias.log"; then
+    pass "realloc_saved_alias"
+  else
+    tail -6 "$OUT/realloc_saved_alias.log" >&2
+    fail "realloc_saved_alias" "saved alias still diagnosed or program failed"
+  fi
+fi
 
 # --- run-time negative tests ----------------------------------------------
 
@@ -184,8 +220,105 @@ if [ -f "$ROOT/tests/legacy/plain.c" ] && matches "legacy"; then
   fi
 fi
 
+# --- instrumented-runtime compile-only regression -------------------------
+
+if matches "instrumented_runtime_linker_flags"; then
+  if /bin/sh "$ROOT/tests/compiler/run_instrumented_runtime_regression.sh" \
+      >"$OUT/instrumented_runtime_linker_flags.suite.log" 2>&1; then
+    pass "instrumented_runtime_linker_flags"
+  else
+    cat "$OUT/instrumented_runtime_linker_flags.suite.log" >&2
+    fail "instrumented_runtime_linker_flags" \
+      "see tests/out/instrumented_runtime_linker_flags.suite.log"
+  fi
+fi
+
+# --- nested do/while lowered cleanup (issue #228) --------------------------
+
+if matches "issue228"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/agent1/regression_issue228.sh" \
+      >"$OUT/issue228.suite.log" 2>&1; then
+    pass "issue228_nested_do_while_lowered"
+  else
+    cat "$OUT/issue228.suite.log" >&2
+    fail "issue228_nested_do_while_lowered" \
+      "see tests/out/issue228.suite.log"
+  fi
+fi
+
+# --- issue #246: clog readiness published after mutex setup ----------------
+if matches "issue246"; then
+  if /bin/sh "$ROOT/tests/runtime/clog_init_order.sh" \
+      >"$OUT/issue246.suite.log" 2>&1; then
+    pass "issue246_clog_init_publish_order"
+  else
+    cat "$OUT/issue246.suite.log" >&2
+    fail "issue246_clog_init_publish_order" \
+      "see tests/out/issue246.suite.log"
+  fi
+fi
+
+# --- vendored third-party header FFI diagnostics --------------------------
+
+if matches "vendored_header_ffi"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/vendored_header_ffi_provenance.sh" \
+      >"$OUT/vendored_header_ffi.suite.log" 2>&1; then
+    pass "vendored_header_ffi"
+  else
+    cat "$OUT/vendored_header_ffi.suite.log" >&2
+    fail "vendored_header_ffi" \
+      "see tests/out/vendored_header_ffi.suite.log"
+  fi
+fi
+
+# --- issue #227: STRICT extern effect classification ----------------------
+
+if matches "issue227_strict"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/agent1/regression_issue227.sh" \
+      >"$OUT/issue227_strict.suite.log" 2>&1; then
+    pass "issue227_strict"
+  else
+    cat "$OUT/issue227_strict.suite.log" >&2
+    fail "issue227_strict" "see tests/out/issue227_strict.suite.log"
+  fi
+fi
+
+# --- issue #241: clearReleased() must not revive dangling aliases ----------
+
+if matches "issue241"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/agent1/regression_issue241.sh" \
+      >"$OUT/issue241.suite.log" 2>&1; then
+    pass "issue241_clear_released_alias"
+  else
+    cat "$OUT/issue241.suite.log" >&2
+    fail "issue241_clear_released_alias" \
+      "see tests/out/issue241.suite.log"
+  fi
+fi
+
+# --- linker inputs must not be lowered as C+ source ------------------------
+
+if matches "link_input_filter"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh       "$ROOT/tests/compiler/link_input_filter.sh"       >"$OUT/link_input_filter.suite.log" 2>&1; then
+    pass "link_input_filter"
+  else
+    cat "$OUT/link_input_filter.suite.log" >&2
+    fail "link_input_filter" "see tests/out/link_input_filter.suite.log"
+  fi
+fi
+
 echo
-echo "C+ tests: $PASS passed, $FAIL failed"
+gap_word=gaps
+[ "$GAP" -eq 1 ] && gap_word=gap
+echo "C+ tests: $PASS passed, $FAIL failed, $GAP documented $gap_word (NOT passes)"
+if [ "$GAP" -ne 0 ]; then
+  printf 'note: %s documented gap(s) are not passing tests; see tests/known_gaps/README.md\n' \
+    "$GAP" >&2
+fi
 if [ "$FAIL" -ne 0 ]; then
   printf '%s\n' "$FAILED"
   exit 1

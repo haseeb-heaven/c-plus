@@ -7,10 +7,11 @@
  *   - fopen_s validates out/name/mode; a failed open returns non-zero and
  *     leaves the handle NULL.
  *   - fclose_s clears the handle; a second close is a defined error, not UB.
- *   - fread_s/fwrite_s return 0 on NULL/degenerate args and CLAMP `count` to
- *     bmax/size so they can never write past the caller's truthful bound.
- *   - a write/rewind/read round-trip returns the exact bytes.
+ *   - fread_s/fwrite_s return 0 on NULL/degenerate args and REFUSE a request
+ *     whose size * count exceeds bmax with errno = EINVAL; no byte moves.
+ *   - an exact-fit write/rewind/read round-trip returns the exact bytes.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include "safe_io.h"
@@ -46,7 +47,7 @@ int main(void) {
     /* --- fclose of NULL is a defined error --- */
     CHECK(cplus_fclose_s(NULL) == EOF);
 
-    /* --- open a scratch stream for the round-trip and clamping checks --- */
+    /* --- open a scratch stream for the round-trip and refusal checks --- */
     f = cplus_fopen_s(path, "wb+");
     CHECK(f != NULL);
 
@@ -61,22 +62,25 @@ int main(void) {
     CHECK(cplus_fread_s(buf, sizeof buf, 0, 1, f) == 0);      /* size == 0   */
     CHECK(cplus_fread_s(buf, sizeof buf, 1, 0, f) == 0);      /* count == 0  */
 
-    /* --- write with count clamped to bmax/size: ask 8, bound 4 -> writes 4 --- */
-    CHECK(cplus_fwrite_s(payload, 4, 1, 8, f) == 4);
+    /* --- oversized write: ask 8, bound 4 -> EINVAL, no byte written --- */
+    errno = 0;
+    CHECK(cplus_fwrite_s(payload, 4, 1, 8, f) == 0);
+    CHECK(errno == EINVAL);
+    CHECK(ftell(f) == 0L);
 
-    /* --- read it back with the same clamp; exact bytes returned --- */
+    /* --- oversized read: EINVAL, destination untouched --- */
     rewind(f);
     {
         char r[16];
-        size_t n;
         memset(r, 0, sizeof r);
-        n = cplus_fread_s(r, 4, 1, 8, f);         /* clamped to 4 elements */
-        CHECK(n == 4);
-        CHECK(memcmp(r, "ABCD", 4) == 0);
-        CHECK(r[4] == '\0');                      /* nothing past the bound */
+        errno = 0;
+        CHECK(cplus_fread_s(r, 4, 1, 8, f) == 0);
+        CHECK(errno == EINVAL);
+        CHECK(r[0] == '\0');
     }
 
-    /* --- a truthful, exactly-sized read also returns the exact bytes --- */
+    /* --- an exact-fit write/read round-trip returns the exact bytes --- */
+    CHECK(cplus_fwrite_s(payload, 4, 1, 4, f) == 4);
     rewind(f);
     {
         char r[16];
@@ -85,9 +89,11 @@ int main(void) {
         CHECK(memcmp(r, "ABCD", 4) == 0);
     }
 
-    /* --- bound smaller than one element -> clamped count 0 -> returns 0 --- */
+    /* --- bound smaller than one element -> EINVAL refusal --- */
     rewind(f);
+    errno = 0;
     CHECK(cplus_fread_s(buf, 1, 4, 2, f) == 0);
+    CHECK(errno == EINVAL);
 
     /* --- close exactly once: double close caught safely --- */
     CHECK(cplus_fclose_s(f) == 0);

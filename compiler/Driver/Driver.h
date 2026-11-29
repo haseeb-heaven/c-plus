@@ -71,9 +71,6 @@ struct DriverOptions {
   // DEFAULT (false): report proven errors, warn on unverified operations.
   // STRICT (true): reject unverified operations rather than warn.
   bool strict = false;
-  // --safety=fast keeps compile-time checks, data-stack handling and UBSan
-  // but omits pointer-to-extent side-table lookups in lowered C.
-  bool fastSafety = true;
   bool verbose = false;
   // Issue #34: every C+ warning is fatal by default. --legacy-c keeps plain-C
   // behaviour unless -Werror is requested explicitly; -w never suppresses C+
@@ -113,7 +110,9 @@ std::string findCPlusIncludeDir();
 std::string findCPlusRuntimeLib();
 
 /// Directory that holds tests/, demos/, benchmarks/.
-std::string findSourceRoot();
+/// `trustEnvRoot == false` ignores the CPLUS_ROOT environment override;
+/// STRICT Safe mode uses that form for every security-critical lookup.
+std::string findSourceRoot(bool trustEnvRoot = true);
 
 } // namespace cplus
 

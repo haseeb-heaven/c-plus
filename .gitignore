@@ -26,7 +26,7 @@ cplus_rewritten.c
 .agent
 .codex
 
-scratch
+scratch/
 
 # Root-level compiled test/demo artifacts (user-run, not shipped)
 # (ignore the file/dir name; git will ignore both files and dirs with these names)
@@ -38,8 +38,6 @@ null_outparam
 repro_shadow_return
 t
 
-# Dev scratch dir
-scratch
 
 benchmarks/out/
 
@@ -124,11 +122,65 @@ tests/compiler/borrow_escape/results/*.bin
 tests/compiler/default_policy/results/*.bin
 tests/compiler/pointer_provenance/results/*.bin
 tests/compiler/ast_identity/results/*.bin
+
+# Generated root binaries and test artifacts (never commit).
+/branch_free_null_ok
+/case_CTRL_direct_null
+/init_all_branches
+/len_runtime_metadata
+/null_outparam
+/app_dump.db
+/out/
+# Generated benchmark logs/artifacts (never commit; source + scripts stay).
+benchmarks/**/*.log
+benchmarks/**/*.err
+benchmarks/**/*.profraw
+benchmarks/**/*.profdata
 tests/compiler/data_race/results/*.bin
 tests/compiler/abi_link_flags/results/*.bin
 tests/compiler/abi_link_flags/cases/*.o
 tests/compiler/abi_link_flags/cases/*.a
 tests/compiler/abi_link_flags/cases/*.dylib
 tests/compiler/raii_cleanup/results/*.bin
-tests/compiler/proof1_uaf/results/*.bin
-tests/compiler/libc_contract_matrix/results/*.bin
+
+# Generated app proof artifacts (runners recreate them).
+apps/gui_app/bin/
+apps/gui_app/results/
+
+# Generated example artifacts (runners recreate them).
+examples/**/bin/
+examples/**/out/
+examples/**/results/
+examples/**/.run/
+examples/modern_c_ports/*.pgm
+examples/modern_c_ports/*.ppm
+
+# Generated benchmark / adversarial artifacts (runners recreate them).
+benchmarks/**/results/
+benchmarks/**/out/
+benchmarks/**/.build/
+tests/**/results/
+/deep_collections_growth
+
+# Local scratch / duplicate demo trees (not part of the source tree).
+/demos/
+/out/
+/.cache/
+/scratch/
+
+# Flat runner artifacts written directly into test directories (not results/).
+tests/stdlib/scoped_mem/*.log
+tests/stdlib/scoped_mem/*.out
+tests/stdlib/scoped_mem/*.err
+tests/stdlib/scoped_mem/test_chain
+tests/stdlib/scoped_mem/test_poison
+tests/stdlib/scoped_mem/test_release
+
+# OpenQodex local tool state (reports/config are tool-local, not source).
+/.openqodex/
+
+# Additional scoped_mem runner binaries (cross-TU and poison regressions).
+tests/stdlib/scoped_mem/gen_test
+tests/stdlib/scoped_mem/scratch_view_owner
+tests/stdlib/scoped_mem/scratch_view_owner_release
+tests/stdlib/scoped_mem/test_align

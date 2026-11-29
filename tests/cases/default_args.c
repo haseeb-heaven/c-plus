@@ -13,6 +13,6 @@ int add(int a, int b = 2, int c = 3) {
 
 int main(void) {
     int *p = get_data();
-    print("first", p[0], "add", add(1), add(1, 5), add(1, 5, 9));
+    println("first", p[0], "add", add(1), add(1, 5), add(1, 5, 9));
     return 0;
 }

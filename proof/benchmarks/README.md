@@ -1,63 +1,64 @@
-# Benchmark evidence (committed binaries + raw output + screenshots)
+# Benchmark evidence
 
-Every number comes from a binary built from the committed source and run on
-this host (Apple clang 16 / arm64, restricted PATH, bounded timeout). Raw
-stdout, the binaries, build logs and SVG screenshots are all in this folder.
+Single host (Apple clang 16 / arm64, 2026-11-28). Every binary printed the same
+checksum for its workload, so no work was optimized away. C3 and Fil-C are
+absent on this host: `NOT_TESTED`.
 
-| Benchmark | Source | Binary | Raw result | Screenshot |
-|---|---|---|---|---|
-| scoped-memory-style bump vs checked heap | [bump_bench.cp](../../benchmarks/scoped_bump/bump_bench.cp) | [bump_bench](bin/bump_bench) | [scoped_bump.out](results/scoped_bump.out) | [scoped_bump.svg](screenshots/scoped_bump.svg) |
-| Modern libs on scratch | [bench.cp](../../benchmarks/scoped_apps/bench.cp) | [scoped_apps](bin/scoped_apps) | [scoped_apps.out](results/scoped_apps.out) | [scoped_apps.svg](screenshots/scoped_apps.svg) |
+## One category: 2M-iteration integer mix (same checksum 16776346274400)
 
-Measured on the committed run:
+| Language | Compile time | Runtime | Time in seconds | Winner/Score |
+|---|---:|---:|---:|---|
+| C+ `--release --sanitize=none` | 1.364 s | 0.003604 s | 1.802e-9 s/iter | 4th runtime |
+| Rust `-O` | 0.796 s | 0.002208084 s | 1.104e-9 s/iter | **fastest runtime** |
+| Zig `ReleaseFast` | 6.710 s | 0.00253 s | 1.265e-9 s/iter | 3rd runtime |
+| Goose native (`goose build`) | 0.220 s | 0.002486 s | 1.243e-9 s/iter | **fastest compile** |
+| C+ `--default --sanitize=none` | 1.017 s | 0.01878 s | 9.390e-9 s/iter | guarded mode |
+| C3 | NOT_TESTED | NOT_TESTED | NOT_TESTED | compiler not installed |
+| Fil-C | NOT_TESTED | NOT_TESTED | NOT_TESTED | compiler not installed |
 
-```text
-BENCH bump_ns_per_op 30
-BENCH heap_ns_per_op 328
-SCOPED_APPS bump_ns_per_op 23
-SCOPED_APPS heap_ns_per_op 206
-SCOPED_APPS modern_ns_per_op 146
-```
+All values are seconds: compile time converted from ms, runtime converted from
+ns, and `Time in seconds` is ns/iter converted to seconds.
 
-That is ~10.9x and ~9.0x lower allocation latency for the scoped-memory-style bump
-path in these two runs. Earlier runs measured 86/261 ns and 60/162 ns; timings
-are host/load dependent, so the deterministic gates only assert bucketed
-verdicts (`BENCH_SCOPED 4 4 0`, `SCOPED_APPS_BENCH 3 3 0`). No equivalence with
-Goose/Rust/Fil-C is claimed.
+## Long-running complex workload
 
-Cross-language *outcome* evidence (not timing): `tests/rust_vs_cplus/run_compare.sh`
-reports 473 matched / 119 documented differences / 0 failures, and
-`tests/stdlib/upstream_reuse/run_memory_safety.sh` reports `MEMSAFE 5 5 0`.
+`benchmarks/complex_workload.c` at scale 100, compiled with `c+ --legacy-c`.
+Checksums were identical on repeat: no phase was optimized away.
 
-`SHA256SUMS.txt` pins the binaries and raw outputs.
+| Phase | Time (s) |
+|---|---:|
+| matrix | 100.496 |
+| hash | 0.041 |
+| sort | 0.006 |
+| arena | 1.772 |
+| primes | 0.006 |
+| bubble | 0.698 |
+| **TOTAL** | **103.019** |
 
-## Head-to-head rounds: C+ vs Rust (committed raw data)
+## Memory model
 
-Runner: [`benchmarks/language_rounds/run.sh`](../../benchmarks/language_rounds/run.sh);
-sources: [`bench.cp`](../../benchmarks/language_rounds/bench.cp) and
-[`bench.rs`](../../benchmarks/language_rounds/bench.rs); raw result:
-[`language_rounds.txt`](language_rounds.txt); screenshot:
-[`language_rounds.svg`](screenshots/language_rounds.svg).
+| Model | Language | ns/op | Gate |
+|---|---|---:|---|
+| bump | C+ | 30 | `MEMORY_MODEL_TEST 3 3 0` |
+| heap | C+ | 328 | - |
+| bump | Goose | 61 | - |
+| heap | Goose | 163 | - |
 
-5 rounds of an identical 2M-iteration integer/struct workload:
+## Raw logs
 
-| Round | C+ ns | Rust ns | Winner |
-|---|---:|---:|---|
-| 1 | 19419000 | 2260500 | Rust |
-| 2 | 28790000 | 2284750 | Rust |
-| 3 | 22856000 | 3040792 | Rust |
-| 4 | 19778000 | 2265625 | Rust |
-| 5 | 21166000 | 2266583 | Rust |
+- Round data: [language_rounds.txt](language_rounds.txt), [zig_rounds.txt](zig_rounds.txt), [goose_rounds.txt](goose_rounds.txt)
+- Heavy loop: [heavy/](heavy/)
+- Allocation: [results/scoped_bump.out](results/scoped_bump.out), [results/scoped_apps.out](results/scoped_apps.out), [bin/bump_bench](bin/bump_bench)
+- Screenshots: [screenshots/](screenshots/)
+- Pinned hashes: [SHA256SUMS.txt](SHA256SUMS.txt)
+- Sources: [bench.cp](../../benchmarks/language_rounds/bench.cp), [bench.rs](../../benchmarks/language_rounds/bench.rs), [bench.zig](../../benchmarks/language_rounds/bench.zig), [bench.goose](../../benchmarks/language_rounds/bench.goose)
 
-**Rust won 5/5 on this compute loop.** This is reported honestly: the C+
-advantage measured above is on **memory allocation** (bump/arena/pool), not on
-raw arithmetic loops. No claim that C+ is faster at everything.
+## License and provenance
 
-`trapc` is **NOT TESTABLE**: no public compiler, source, or license has been
-published, so no comparison number exists. Fil-C is now **TESTED** using the
-real upstream release: the published compiler is Linux-only, so
-`tests/compiler/cross_compiler/run_filc_docker.sh` runs it (and the binaries it
-produces) in a Linux aarch64 Docker container with this repository mounted.
-Results are in `tests/compiler/cross_compiler/results/filc_docker_summary.json`:
-const-oob and null-deref trap (exit 133), signed-overflow and clean scenarios
-run cleanly. These are real measurements, not macOS-native numbers.
+C+ is inspired by Fil-C, the C3 language and Goose. GooseLang
+(<https://github.com/aardappel/goose>, Apache-2.0) supplied the scoped/arena
+ideas; TrapC and Rust are safety references, not code sources. No source was
+copied unless vendored with its own license. This is not a claim of equivalence
+to any of them, nor of 100% memory safety. Details:
+[docs/DESIGN_PROVENANCE.md](../../docs/DESIGN_PROVENANCE.md),
+[docs/libc/SAFER_UPSTREAM_INTEGRATION.md](../../docs/libc/SAFER_UPSTREAM_INTEGRATION.md),
+[docs/security/upstream-techniques.md](../../docs/security/upstream-techniques.md).

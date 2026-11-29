@@ -634,15 +634,15 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin \
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin \
   build/c+ build --release --legacy-c \
   benchmarks/safety_compare/modern.cp -o build/bench_safety/cplus_legacy_modern
-CPLUS_GOOSE=/Users/haseeb-mir/.local/bin/goose \
-  "$CPLUS_GOOSE" build benchmarks/safety_compare/modern.goose \
+CPLUS_SCOPED=/Users/haseeb-mir/.local/bin/scoped \
+  "$CPLUS_SCOPED" build benchmarks/safety_compare/modern.scoped \
   -o build/bench_safety/scoped_apps
 rustc -O benchmarks/safety_compare/modern.rs -o build/bench_safety/rust_modern
 
 python3 - <<'PY'
 import subprocess,time,statistics
 out='build/bench_safety'
-variants=['cplus_safe','cplus_legacy','rust','goose']
+variants=['cplus_safe','cplus_legacy','rust','scoped']
 bins={v:f'{out}/{v}_modern' for v in variants}
 for v in variants: subprocess.run([bins[v]],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
 samples={v:[] for v in variants}
@@ -658,7 +658,7 @@ PY
 Reproduce the original loop/nested comparison:
 
 ```sh
-CPLUS_GOOSE=<path> sh benchmarks/safety_compare/run_bench.sh
+CPLUS_SCOPED=<path> sh benchmarks/safety_compare/run_bench.sh
 ```
 
 To obtain the **missing isolated** metadata overhead, a new experiment is

@@ -1,0 +1,6 @@
+examples/cplus_syntax/C+_043_UseAfterFree.cp:15:5: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] use-after-free: dereference of released pointer 'allocated_value'
+      *allocated_value = 9;
+      ^
+help: suggested correction: do not use after release; copy the data or transfer ownership with cplus_move()
+note: allocation: examples/cplus_syntax/C+_043_UseAfterFree.cp:12
+note: owner released: examples/cplus_syntax/C+_043_UseAfterFree.cp:14

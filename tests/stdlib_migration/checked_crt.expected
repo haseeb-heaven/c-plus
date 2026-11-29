@@ -1,0 +1,23 @@
+CHECKED_CRT memcpy_ok OK rc=0 byte3=4
+IGNORE CONSTRAINT HANDLER: (406) memcpy_s: slen exceeds max
+CHECKED_CRT memcpy_refused OK rc=406
+CHECKED_CRT memcmp_ok OK rc=0 diff=0
+CHECKED_CRT memzero_ok OK rc=0 zero=1
+IGNORE CONSTRAINT HANDLER: (401) memzero_s: dmax is 0
+CHECKED_CRT memzero_zero_refused OK rc=401
+CHECKED_CRT strcpy_ok OK rc=0
+IGNORE CONSTRAINT HANDLER: (406) strcpy_s: not enough space for src
+CHECKED_CRT strcpy_refused OK rc=406
+CHECKED_CRT strnlen OK len=8
+CHECKED_CRT strcat_cmp OK rc=0 indicator=0
+CHECKED_CRT strtok OK tokens=2
+CHECKED_CRT snprintf OK rc=6
+CHECKED_CRT sscanf OK rc=1
+CHECKED_CRT fopen OK stream=1
+CHECKED_CRT fwrite_fread OK w=3 r=3
+CHECKED_CRT fclose OK rc=0
+CHECKED_CRT fclose_double OK refused=1
+CHECKED_CRT getenv OK len=8
+CHECKED_CRT upstream_memrchr OK rc=0 index=3
+CHECKED_CRT upstream_bsearch OK value=5
+CHECKED_CRT SUMMARY 19 0

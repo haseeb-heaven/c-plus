@@ -81,8 +81,21 @@ expect_trap() {
   # host. Bound each trap probe so a hang is a recorded failure, never an
   # infinite gate. A timed-out probe with a real diagnostic still counts as a
   # trap because the safety error was emitted before the runtime stalled.
-  timeout 20 "$OUT/$name" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"
-  rc=$?
+  # macOS runner images may not ship GNU `timeout`; fall back to a plain
+  # background launch with a shell sleep watchdog (bounded, no dependency).
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 20 "$OUT/$name" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"
+    rc=$?
+  else
+    ( "$OUT/$name" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr" ) &
+    probe_pid=$!
+    ( sleep 20; kill -0 "$probe_pid" 2>/dev/null && kill "$probe_pid" 2>/dev/null ) &
+    watchdog_pid=$!
+    wait "$probe_pid" 2>/dev/null
+    rc=$?
+    kill "$watchdog_pid" 2>/dev/null || true
+    wait "$watchdog_pid" 2>/dev/null || true
+  fi
   # Platform sanitizer abort codes differ (SIGABRT 134 on macOS, exit 1 on
   # some Linux toolchains). Accept a different non-zero code only when the
   # program emitted a real sanitizer/C+ diagnostic, never for a bare exit.

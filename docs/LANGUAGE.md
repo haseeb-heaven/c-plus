@@ -397,8 +397,13 @@ scan(n, d, name);
 ```
 
 It reads whitespace-separated values from standard input. Strings are copied
-into the destination array up to its `sizeof` (or 256 bytes for a `char *`),
-and a failed conversion is a fatal input error (exit 109).
+into the destination array up to its `sizeof`. For a bare writable `char *`
+the destination is the buffer the pointer refers to, not the pointer object;
+scan() takes its capacity from the live allocation side-table, so the pointer
+must be a managed allocation (for example from `cplus_alloc`) with room for
+the NUL. An untracked, released or `const char *` destination is rejected
+(a `const` destination fails at compile time). A failed conversion is a
+fatal input error (exit 109).
 
 Both macros reserve the names `print` and `scan` in C+ code.
 

@@ -175,7 +175,7 @@ variants printed checksum `2200000200000`.
 
 The "modern" workload exercises `stdlib/string.hp` and `stdlib/vector.hp`:
 2,000,000 × `push_back` + `at` reads and 200,000 × `append`. Its source files
-are `benchmarks/safety_compare/modern.{cp,rs,goose}`.
+are `benchmarks/safety_compare/modern.{cp,rs,scoped}`.
 
 **Honest interpretation (quoted from `RESULTS.md`):** the fair comparison is
 C+ safe vs C+ legacy — same driver, same `-O2`, same source; the only
@@ -276,7 +276,7 @@ to separate insertion/removal cost from query cost.
 To reproduce the **recorded** whole-mode numbers instead:
 
 ```sh
-CPLUS_GOOSE=<path> sh benchmarks/safety_compare/run_bench.sh
+CPLUS_SCOPED=<path> sh benchmarks/safety_compare/run_bench.sh
 ```
 
 ---

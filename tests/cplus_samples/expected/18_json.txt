@@ -1,0 +1,38 @@
+json parsed 171 bytes into 18 nodes
+{
+  "name": "cplus",
+  "nested": {
+    "depth": 2,
+    "list": [
+      10,
+      20,
+      30
+    ],
+    "flag": true
+  },
+  "authors": [
+    {
+      "name": "ada",
+      "born": 1815
+    },
+    {
+      "name": "grace",
+      "born": 1906
+    }
+  ],
+  "nothing": null,
+  "note": "line\nbreak"
+}
+json compact 183 bytes
+{"name": "cplus","nested": {"depth": 2,"list": [10,20,30],"flag": true},"authors": [{"name": "ada","born": 1815},{"name": "grace","born": 1906}],"nothing": null,"note": "line\nbreak"}
+json name = "cplus"
+json nested.depth = 2
+json nested.list[2] = 30
+json author 0: ada born 1815
+json author 1: grace born 1906
+json '[1, 2' -> unclosed container at byte 5
+json '{"a" 1}' -> expected ':' at byte 5
+json '[tru]' -> unexpected token at byte 1
+json '"abc' -> unterminated string at byte 4
+json '{"k": [1, 2,]}' -> bad number at byte 12
+json '1 2' -> trailing input at byte 2

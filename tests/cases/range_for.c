@@ -6,7 +6,7 @@ int main(void) {
     for (auto v : values) {
         total += v;
     }
-    print("total", total);
+    println("total", total);
 
     managed int *heap = cplus_new_array(int, 3);
     int i = 0;
@@ -15,6 +15,6 @@ int main(void) {
         (void)x;
         i++;
     }
-    print("heap", heap[0], heap[1], heap[2], "len", heap.len);
+    println("heap", heap[0], heap[1], heap[2], "len", heap.len);
     return 0;
 }

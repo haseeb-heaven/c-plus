@@ -1,9 +1,9 @@
 #!/bin/sh
 # Build and run the C+ application against the ALREADY-BUILT precompiled C
 # library.  This script NEVER compiles precomp_lib.c and NEVER re-creates the
-# archive/dylib: it only invokes the C+ driver on precomp_app.cp and links the
-# saved binary.  It refuses to run if the saved binaries do not match the
-# sha256 baseline recorded by build_precompiled_lib.sh.
+# archive/shared library: it only invokes the C+ driver on precomp_app.cp and
+# links the saved binary.  It refuses to run if the saved binaries do not match
+# the sha256 baseline recorded by build_precompiled_lib.sh.
 #
 # Usage: build_app_against_precompiled.sh [--nonce N] [--mode static|shared|all]
 set -u
@@ -14,6 +14,7 @@ export CPLUS_CLANG=/usr/bin/clang
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 CPLUS="$ROOT/build/c+"
 OUT="$ROOT/build/abi-precompiled"
+. "$ROOT/tests/abi/precompiled/precompiled_env.sh" || exit 2
 LOG="$OUT/app_build.log"
 NONCE=0
 MODE=all
@@ -45,23 +46,22 @@ if [ ! -x "$CPLUS" ]; then
     printf 'C+ driver missing: %s\n' "$CPLUS" >&2
     exit 2
 fi
-if [ ! -f "$OUT/libprecomp.a" ] || [ ! -f "$OUT/libprecomp.dylib" ] || \
+if [ ! -f "$OUT/libprecomp.a" ] || [ ! -f "$OUT/$PRECOMP_SHARED_LIB" ] || \
    [ ! -f "$OUT/lib.sha256" ]; then
     printf 'precompiled library missing; run build_precompiled_lib.sh first\n' >&2
     exit 2
 fi
 
-sha256_of() {
-    /usr/bin/shasum -a 256 "$1" | /usr/bin/awk '{print $1}'
-}
 baseline_a=$(/usr/bin/awk '$2=="libprecomp.a"{print $1}' "$OUT/lib.sha256")
-baseline_d=$(/usr/bin/awk '$2=="libprecomp.dylib"{print $1}' "$OUT/lib.sha256")
+baseline_d=$(/usr/bin/awk -v lib="$PRECOMP_SHARED_LIB" \
+    '$2==lib{print $1}' "$OUT/lib.sha256")
 current_a=$(sha256_of "$OUT/libprecomp.a")
-current_d=$(sha256_of "$OUT/libprecomp.dylib")
+current_d=$(sha256_of "$OUT/$PRECOMP_SHARED_LIB")
 if [ "$baseline_a" != "$current_a" ] || [ "$baseline_d" != "$current_d" ]; then
     printf 'PRECOMPILED LIBRARY SHA256 MISMATCH; refusing to pretend it is unchanged\n' >&2
     printf '  libprecomp.a baseline=%s current=%s\n' "$baseline_a" "$current_a" >&2
-    printf '  libprecomp.dylib baseline=%s current=%s\n' "$baseline_d" "$current_d" >&2
+    printf '  %s baseline=%s current=%s\n' "$PRECOMP_SHARED_LIB" \
+        "$baseline_d" "$current_d" >&2
     exit 3
 fi
 
@@ -71,7 +71,7 @@ mkdir -p "$OUT"
     printf 'date_utc=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     printf 'nonce=%s mode=%s\n' "$NONCE" "$MODE"
     printf 'baseline libprecomp.a=%s\n' "$baseline_a"
-    printf 'baseline libprecomp.dylib=%s\n' "$baseline_d"
+    printf 'baseline %s=%s\n' "$PRECOMP_SHARED_LIB" "$baseline_d"
 } >> "$LOG"
 
 log() { printf '%s\n' "$*" >> "$LOG"; }
@@ -138,7 +138,7 @@ if [ "$MODE" = shared ] || [ "$MODE" = all ]; then
     if ! run app_shared_build /dev/null \
          "$CPLUS" build --sanitize=none \
          "$ROOT/tests/abi/precompiled/precomp_app.cp" -o "$OUT/app_shared" -- \
-         "$OUT/libprecomp.dylib" -Wl,-rpath,@loader_path \
+         "$OUT/$PRECOMP_SHARED_LIB" "$PRECOMP_RPATH_FLAG" \
          "$INC_FLAG" "$NONCE_FLAG" "$SUPPRESS"; then
         printf 'FAIL app_shared_build (see %s)\n' "$LOG" >&2
         FAIL=$((FAIL + 1))
@@ -155,8 +155,9 @@ if [ "$MODE" = shared ] || [ "$MODE" = all ]; then
             printf 'FAIL app_shared_run (nonzero rc)\n'
         fi
         check_final app_shared_summary "$OUT/app_shared.stdout"
-        log "--- otool -L app_shared (linked dylib proof) ---"
-        /usr/bin/otool -L "$OUT/app_shared" >> "$LOG" 2>&1
+        log "--- $PRECOMP_LINK_PROBE_LABEL app_shared (linked $PRECOMP_LINK_PROOF_WORD proof) ---"
+        "$PRECOMP_LINK_PROBE" $PRECOMP_LINK_PROBE_ARGS "$OUT/app_shared" \
+            >> "$LOG" 2>&1
     fi
 fi
 

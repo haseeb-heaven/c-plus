@@ -11,7 +11,7 @@ toolchain PATH (`/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`),
 | `sh apps/run_all.sh` (web server via curl, SQL-like DB, headless game engine) | `APPS 3 3 0` |
 | `sh proof/games_apps/run.sh` | `PROOF_GAMES 10 0` |
 | `sh proof/real_apps_cross_platform/run.sh` (8 apps, Mach-O + PE32+) | `CROSS_PROOF 58 58 0` |
-| `sh proof/modern_c_ports/run.sh` (16 modern-C ports, binaries committed) | `PORTS_MODERN_C 16 16 0` |
+| `sh examples/modern_c_ports/run.sh` (16 modern-C ports, binaries committed) | `PORTS_MODERN_C 16 16 0` |
 | `sh apps/games3d/run.sh` (real app, not a demo) | `SCENE3D 1 4 0 13` |
 | `sh apps/gui_app/run.sh` (real app, not a demo) | `GUI_APP 30 6 0 24` (this runner's Windows `-v` capture is conservative/BLOCKED) |
 | `sh apps/cli_app/run.sh` (real app, not a demo) | `CLI_APP_RESULT built=1 pass=17 fail=0 total=17 wincross=ok` |
@@ -20,9 +20,9 @@ toolchain PATH (`/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`),
 The three suites above were moved from `apps/legacy_examples/{games3d,gui_app,cli_app}` into
 `apps/`; the old `apps/legacy_examples/.../run.sh` entries are compatibility shims only.
 Their screenshots, rendered from actual runner stdout:
-[games3d.svg](../../proof/all_apps_games_screenshots/screenshots/games3d.svg),
-[gui_app.svg](../../proof/all_apps_games_screenshots/screenshots/gui_app.svg),
-[cli_app.svg](../../proof/all_apps_games_screenshots/screenshots/cli_app.svg).
+[games3d.svg](../../proof/all_apps_games_screenshots/cli_transcripts/games3d.svg),
+[gui_app.svg](../../proof/all_apps_games_screenshots/cli_transcripts/gui_app.svg),
+[cli_app.svg](../../proof/all_apps_games_screenshots/cli_transcripts/cli_app.svg).
 The separate cross-platform pack
 [`proof/real_apps_cross_platform/`](../../proof/real_apps_cross_platform/README.md)
 captures genuine PE32+ runs under Highball/Wine (`CROSS_PROOF 58 58 0`); that

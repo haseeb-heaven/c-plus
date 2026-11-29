@@ -12,12 +12,7 @@
 #include <pthread.h>
 
 #include "cplus_libc.h"
-
-/* Generation-aware primitives from alloc.c. They execute the entire
- * validate/host-operation/proof sequence under the allocator's metadata
- * lock, closing the check-then-act race in this wrapper layer. */
-extern int cplus_alloc_realloc_proof(void **ptr, size_t new_size);
-extern int cplus_alloc_free_verified(void *target);
+#include "alloc_internal.h"
 
 /* Best-effort diagnostic counters. They are independent of the allocator's
  * counters in alloc.c and only describe wrapper activity. */
@@ -37,6 +32,8 @@ static void bump(unsigned long *counter) {
 }
 
 int cplus_alloc_atomic_realloc(void **ptr, size_t new_size) {
+    void *old;
+    cplus_alloc_meta before;
     int rc;
 
     if (ptr == NULL) {
@@ -44,26 +41,56 @@ int cplus_alloc_atomic_realloc(void **ptr, size_t new_size) {
         bump(&g_atomic_realloc_invalid);
         return EINVAL;
     }
+    /* Zero-size reallocation has no unambiguous failure-atomic outcome here:
+     * cplus_realloc maps it to a 1-byte block, while hosts that release the
+     * block would leave a dangling *ptr with an EINVAL-style refusal. Refuse
+     * it before touching either the slot or the allocation. */
+    if (new_size == 0) {
+        errno = EINVAL;
+        bump(&g_atomic_realloc_invalid);
+        return EINVAL;
+    }
 
-    /* The check, realloc and failure proof share one allocator lock; no
-     * separate metadata snapshot can go stale between them. */
-    rc = cplus_alloc_realloc_proof(ptr, new_size);
-    if (rc == -1) {
+    old = *ptr;
+    if (old != NULL) {
+        /* Untracked/freed pointers are refused before the underlying
+         * realloc can touch them; *ptr is deliberately left as-is. */
+        if (cplus_alloc_get_meta(old, &before) != 0 || before.is_live != 1) {
+            errno = EINVAL;
+            bump(&g_atomic_realloc_invalid);
+            return EINVAL;
+        }
+    }
+
+    /* The generation observed above is re-verified inside the allocator under
+     * its own lock, across the host realloc and the metadata update. No other
+     * thread can free or recycle old between the check and the operation. */
+    rc = cplus_alloc_realloc_generation(ptr, new_size,
+                                        old != NULL ? before.generation : 0);
+    if (rc == CPLUS_ALLOC_GEN_OK) {
+        bump(&g_atomic_realloc_ok);
+        return 0;
+    }
+    if (rc == CPLUS_ALLOC_GEN_STALE) {
         bump(&g_atomic_realloc_inconsistent);
         errno = EINVAL;
         bump(&g_atomic_realloc_fail);
         return EINVAL;
     }
-    if (rc != 0) {
-        bump(&g_atomic_realloc_fail);
-        return rc;
+    if (rc == CPLUS_ALLOC_GEN_INVALID) {
+        errno = EINVAL;
+        bump(&g_atomic_realloc_invalid);
+        return EINVAL;
     }
-    bump(&g_atomic_realloc_ok);
-    return 0;
+    errno = ENOMEM;
+    bump(&g_atomic_realloc_fail);
+    return ENOMEM;
 }
 
 int cplus_alloc_checked_free(void **ptr) {
     void *target;
+    cplus_alloc_meta before;
+    int rc;
 
     if (ptr == NULL || *ptr == NULL) {
         errno = EINVAL;
@@ -72,15 +99,23 @@ int cplus_alloc_checked_free(void **ptr) {
     }
 
     target = *ptr;
-    /* Validate generation, retire metadata and release the block atomically:
-     * a concurrent free/reuse cannot slip between a pre-check and the free. */
-    if (cplus_alloc_free_verified(target) != 0) {
+    if (cplus_alloc_get_meta(target, &before) != 0 || before.is_live != 1) {
+        /* Double free / stale / foreign pointer: refuse using metadata and
+         * keep the caller's slot unchanged so the error is observable. */
         errno = EINVAL;
         bump(&g_checked_free_refused);
         return EINVAL;
     }
 
-    *ptr = NULL;
+    /* One lock-protected check-and-act: the generation observed above must
+     * still be live when the host free runs. On refusal the caller's slot is
+     * untouched; only a successful free publishes NULL. */
+    rc = cplus_alloc_free_generation(ptr, before.generation);
+    if (rc != CPLUS_ALLOC_GEN_OK) {
+        errno = EINVAL;
+        bump(&g_checked_free_refused);
+        return EINVAL;
+    }
     bump(&g_checked_free_ok);
     return 0;
 }

@@ -38,7 +38,6 @@ struct Options {
   bool sanitizerExplicit = false;
   bool autoRuntime = false;
   bool strict = false;
-  bool fastSafety = true;
   bool verbose = false;
   // Issue #34: warning-as-error is the default policy; -Werror is accepted but
   // redundant. --legacy-c opts out unless -Werror is explicit.
@@ -79,9 +78,6 @@ void printUsage(raw_ostream &os) {
   os << "  --legacy-c       legacy C compatibility mode (NOT memory safe)\n";
   os << "  --default        DEFAULT mode: report proven errors, warn if unverified\n";
   os << "  --strict         STRICT mode: reject unverified operations (fail closed)\n";
-  os << "  --safety=fast    compile-time + data-stack + UBSan; no side-table lookups\n";
-  os << "                   (default)\n";
-  os << "  --safety=strict  opt-in full checked-heap side-table tracking\n";
   os << "  --sanitize=LIST  comma-separated: none|address|undefined|memory|thread|\n";
   os << "                   leak|cfi|integer (Safe mode defaults to undefined)\n";
   os << "  --no-sanitize    plain unsanitized build (alias: --sanitize=none)\n";
@@ -174,16 +170,10 @@ int main(int argc, char **argv) {
     }
     if (a == "--strict") {
       opts.strict = true;
-      opts.fastSafety = false;
       continue;
     }
     if (a == "--default") {
       opts.strict = false;
-      continue;
-    }
-    if (a == "--safety=fast" || a == "--safety=strict") {
-      opts.fastSafety = a == "--safety=fast";
-      opts.strict = !opts.fastSafety;
       continue;
     }
     if (a == "--sanitize" || a.rfind("--sanitize=", 0) == 0 ||
@@ -336,6 +326,33 @@ int main(int argc, char **argv) {
       opts.extraArgs.emplace_back(value);
       continue;
     }
+    // -framework/-weak_framework take a following token. Both must be link
+    // args, never source inputs: a bare "Cocoa" positional would otherwise be
+    // lowered as C+ source.
+    if (a == "-framework" || a == "-weak_framework") {
+      if (i + 1 >= argc) {
+        errs() << "error: " << a << " requires a value\n";
+        return 1;
+      }
+      opts.extraArgs.emplace_back(a);
+      opts.extraArgs.emplace_back(argv[++i]);
+      continue;
+    }
+    // A bare library/object path is a linker input, not a source file. Without
+    // this, c+ tries to lower a 5 MB .a archive as C+ source and the tokenizer
+    // scans it quadratically for minutes.
+    auto isLinkInputArg = [](const std::string &s) {
+      auto ends = [&](const char *suffix) {
+        size_t n = std::strlen(suffix);
+        return s.size() >= n && s.compare(s.size() - n, n, suffix) == 0;
+      };
+      return ends(".a") || ends(".so") || ends(".dylib") || ends(".lib") ||
+             ends(".o") || ends(".obj") || ends(".tbd");
+    };
+    if (isLinkInputArg(a)) {
+      opts.extraArgs.emplace_back(a);
+      continue;
+    }
     if (a == "-I" || a == "-D" || a == "-U" || a == "-L" || a == "-l") {
       if (i + 1 >= argc) {
         errs() << "error: " << a << " requires a value\n";
@@ -437,7 +454,6 @@ int main(int argc, char **argv) {
   d.sanitizerExplicit = opts.sanitizerExplicit;
   d.autoRuntime = opts.autoRuntime;
   d.strict = opts.strict;
-  d.fastSafety = opts.fastSafety;
   d.verbose = opts.verbose;
   d.warningsAsErrors = opts.warningsAsErrors;
   d.warningsAsErrorsExplicit = opts.warningsAsErrorsExplicit;

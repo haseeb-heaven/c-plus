@@ -21,6 +21,11 @@ cd "$ROOT" || exit 2
 # The reused ABI checkers select clang themselves; an inherited CPLUS_CLANG
 # makes tests/abi/run_abi_layouts.sh hang on this host.
 unset CPLUS_CLANG
+# Newer Clang backends need an explicit SDK; discover it rather than hard-code.
+if [ -z "${SDKROOT:-}" ] && command -v xcrun >/dev/null 2>&1; then
+    SDKROOT=$(xcrun --sdk macosx --show-sdk-path 2>/dev/null) || SDKROOT=
+    export SDKROOT
+fi
 
 CC=/usr/bin/clang
 AR=/usr/bin/ar
@@ -152,6 +157,8 @@ inner() {
         -Dcplus_alloc_live_bytes=dup_cplus_alloc_live_bytes \
         -Dcplus_alloc_live_count=dup_cplus_alloc_live_count \
         -Dcplus_alloc_check_generation=dup_cplus_alloc_check_generation \
+        -Dcplus_alloc_realloc_generation=dup_cplus_alloc_realloc_generation \
+        -Dcplus_alloc_free_generation=dup_cplus_alloc_free_generation \
         -Dcplus_alloc_remaining_capacity=dup_cplus_alloc_remaining_capacity \
         -Dcplus_alloc_meta_register=dup_cplus_alloc_meta_register \
         -Dcplus_alloc_double_free_count=dup_cplus_alloc_double_free_count \
@@ -220,7 +227,7 @@ inner() {
     fi
     # Source-level arena/slot-pool allocator pairings (no exported symbols):
     # build and run a C+ probe that allocates and releases via the same API.
-    build_step allocator_pairing_build 30 ./build/c+ build \
+    build_step allocator_pairing_build 30 ${CPLUS_BIN:-./build/c+} build \
         tests/pr31_abi/allocator_pairing.cp --default --no-werror --sanitize=none \
         -I"$ROOT" -o "$OUT/allocator_pairing" -- "$ARCHIVE"
     if [ -x "$OUT/allocator_pairing" ] && timeout 10 "$OUT/allocator_pairing" \
@@ -256,7 +263,8 @@ inner() {
             > "$OUT/abi_compat.log" 2>&1; then
         record_ok reuse_run_abi_compat
     elif grep -q '__cplus_checked_add_i64' "$OUT/abi_compat.log" 2>/dev/null || \
-         grep -q 'CPLUS-LIFETIME' "$OUT/abi_layouts.log" 2>/dev/null; then
+         grep -q 'CPLUS-LIFETIME' "$OUT/abi_layouts.log" 2>/dev/null || \
+         grep -q 'CPLUS-LIFETIME' build/abi/compat/results.log 2>/dev/null; then
         # T3a compile fails on the same compiler-side math.h lifetime analysis
         # (independently reproduced: CPLUS-LIFETIME on system math.h), or on the
         # known external runtime symbol skew. Both are Agent 1 scope, not libc+.

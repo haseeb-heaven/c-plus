@@ -7,7 +7,7 @@ resource struct Buffer {
 
 void Buffer_drop(Buffer *self) {
     if (self->id != 0) {
-        print("drop", self->id);
+        println("drop", self->id);
         self->id = 0;
     }
 }
@@ -21,6 +21,6 @@ static void process(int trigger_error) {
 
 int main(void) {
     process(1);
-    print("done");
+    println("done");
     return 0;
 }

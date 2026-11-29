@@ -2,7 +2,7 @@
 # Top-level driver for the precompiled-library compatibility lab.
 #
 # Sequence (the library is compiled ONCE, then only the C+ app is rebuilt):
-#   1. sh build_precompiled_lib.sh            -> build/abi-precompiled/libprecomp.a + .dylib
+#   1. sh build_precompiled_lib.sh            -> libprecomp.a + platform shared library
 #   2. sh build_app_against_precompiled.sh     -> static + shared C+ apps, linked to saved binaries
 #   3. sh rebuild_app_after_stdlib_change.sh   -> rebuild ONLY the C+ app; library sha256 unchanged
 #

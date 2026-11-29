@@ -25,6 +25,7 @@
 #include "cplus_stdatomic.h"
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -124,6 +125,26 @@ static void fail_flag_bad_order(void) {
 }
 static void fail_fence_bad_order(void) { cplus_atomic_thread_fence(42); }
 
+/* Self-contained substring test: glibc >= 2.43 defines strstr as a _Generic
+ * C11 macro, which -std=c99 -pedantic rejects when the macro is expanded.
+ * Guard diagnostics are plain NUL-terminated strings, so a local scan keeps
+ * this test portable without weakening the assertion in expect_fatal. */
+static int contains_needle(const char *haystack, const char *needle) {
+    const char *p;
+
+    if (needle == NULL || *needle == '\0') return 1;
+    for (p = haystack; *p != '\0'; ++p) {
+        const char *h = p;
+        const char *n = needle;
+        while (*n != '\0' && *h == *n) {
+            ++h;
+            ++n;
+        }
+        if (*n == '\0') return 1;
+    }
+    return 0;
+}
+
 /* Runs fn() in a child with stderr captured; the guard must exit with `code`
  * after printing a message containing `needle`. */
 static int expect_fatal(void (*fn)(void), int code, const char *needle) {
@@ -166,7 +187,7 @@ static int expect_fatal(void (*fn)(void), int code, const char *needle) {
                buf);
         return 0;
     }
-    if (needle != NULL && strstr(buf, needle) == NULL) {
+    if (needle != NULL && !contains_needle(buf, needle)) {
         printf("  diagnostic mismatch: expected '%s', got '%s'\n", needle, buf);
         return 0;
     }

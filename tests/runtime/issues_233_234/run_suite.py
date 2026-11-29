@@ -85,8 +85,9 @@ int main(void) {
   return 0;
 }
 """),
-         stdin="abcdefghi\n", out=b"", rc=101, err="not enough space",
-         env={}, flags=[], compile_error=None),
+         stdin="abcdefghi\n", out=b"", rc=101,
+         err="string destination of 8 byte(s)", env={}, flags=[],
+         compile_error=None),
     dict(name="233_scan_char_array_still_bounded",
          source=prog("""
 int main(void) {
@@ -108,8 +109,9 @@ int main(void) {
   return 0;
 }
 """),
-         stdin="abc\n", out=b"", rc=101, err="not enough space",
-         env={}, flags=[], compile_error=None),
+         stdin="abc\n", out=b"", rc=101,
+         err="string destination of 3 byte(s)", env={}, flags=[],
+         compile_error=None),
     dict(name="233_scan_unsigned_char_accepts_full_range",
          source=prog("""
 int main(void) {
@@ -174,6 +176,47 @@ int main(void) {
 }
 """),
          stdin="xy\n", out=b"i=1\nOK\n", rc=0, err="", env={}, flags=[],
+         compile_error=None),
+    # ------------------------------------------------------------------ #248
+    dict(name="248_scan_char_ptr_exact_fit_uses_tracked_capacity",
+         source=prog("""
+int main(void) {
+  char *buf = (char *)cplus_alloc(8);
+  scan(buf); /* 7 characters + NUL is an exact fit for the 8-byte block */
+  if (strcmp(buf, "abcdefg") != 0) return 2;
+  if (cplus_alloc_bytes(buf) != 8u) return 3;
+  cplus_release(buf);
+  puts("OK");
+  return 0;
+}
+"""),
+         stdin="abcdefg\n", out=b"OK\n", rc=0, err="", env={}, flags=[],
+         compile_error=None),
+    dict(name="248_scan_raw_char_ptr_rejected",
+         source=prog("""
+int main(void) {
+  char raw[16] = {0};
+  char *p = raw; /* no tracked capacity exists for this unmanaged pointer */
+  scan(p);
+  puts("UNEXPECTED: unmanaged pointer was written into");
+  return 0;
+}
+"""),
+         stdin="abc\n", out=b"", rc=105,
+         err="pointer is not a live C+ allocation", env={}, flags=[],
+         compile_error=None),
+    dict(name="248_scan_released_char_ptr_rejected",
+         source=prog("""
+int main(void) {
+  char *p = (char *)cplus_alloc(16);
+  cplus_release(p);
+  scan(p);
+  puts("UNEXPECTED: released pointer was written into");
+  return 0;
+}
+"""),
+         stdin="abc\n", out=b"", rc=105,
+         err="pointer is not a live C+ allocation", env={}, flags=[],
          compile_error=None),
     dict(name="233_const_char_ptr_rejected_at_compile_time",
          source=prog("""

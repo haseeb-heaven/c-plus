@@ -5,12 +5,6 @@
  * returns an owned sound, and every handle releases its resource in drop().
  * Mixing and decoding are miniaudio's job.
  *
- * The ma_* structs are NOT relocatable: miniaudio registers their addresses
- * with the engine's node graph and its background audio threads.  Each C+
- * wrapper therefore owns a heap-allocated ma_* object through a pointer.  A
- * by-value return of a wrapper copies that stable pointer instead of copying
- * the struct out from under the engine/graph/threads.
- *
  * Constructors never use `->` on other objects, because a C+ constructor body
  * rewrites `->` to `.` (that is how `this->field` maps to the result struct).
  * Pass a native pointer instead.
@@ -19,13 +13,17 @@
 #define CPLUS_STD_AUDIO_HP
 
 #include <errno.h>
-#include <math.h>
 #include <stdlib.h>
 #include <time.h>
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "miniaudio.h"
 
+/* miniaudio structs are non-relocatable: ma_engine_init()/ma_device_init()
+ * register their addresses with worker threads and ma_sound_init_from_file()
+ * links &sound->engineNode into the engine's node graph.  Every wrapper owns
+ * its native struct on the stable heap so returning a wrapper by value copies
+ * only an owning pointer, never a graph/thread-visible address. */
 class audio_context {
     ma_context *context;
     int initialized;
@@ -35,9 +33,10 @@ class audio_context {
             ma_result rc;
             error_reset(err);
             this->initialized = 0;
-            this->context = (ma_context *)cplus_alloc(sizeof(ma_context));
-            if (this->context == (ma_context *)0) {
-                error_fail(err, CPLUS_EXIT_RESOURCE, "audio_context: allocation failed");
+            this->context = (ma_context *)stdlib_alloc(sizeof(ma_context));
+            if (this->context == NULL) {
+                error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
+                               "audio_context: out of memory");
                 break;
             }
             if (use_null) {
@@ -49,8 +48,8 @@ class audio_context {
                 rc = ma_context_init(NULL, 0, NULL, this->context);
             }
             if (rc != MA_SUCCESS) {
-                cplus_release(this->context);
-                this->context = (ma_context *)0;
+                stdlib_release(this->context);
+                this->context = NULL;
                 error_fail(err, CPLUS_EXIT_RESOURCE, "audio_context: init failed");
                 break;
             }
@@ -59,7 +58,7 @@ class audio_context {
     }
 
     int valid(void) {
-        return this->initialized != 0;
+        return this->initialized != 0 && this->context != NULL;
     }
 
     /* Borrowed native context for APIs that need the miniaudio type. */
@@ -68,11 +67,11 @@ class audio_context {
     }
 
     void drop(void) {
-        if (this->context != (ma_context *)0) {
+        if (this->context != NULL) {
             if (this->initialized)
                 ma_context_uninit(this->context);
-            cplus_release(this->context);
-            this->context = (ma_context *)0;
+            stdlib_release(this->context);
+            this->context = NULL;
         }
         this->initialized = 0;
     }
@@ -87,20 +86,21 @@ class audio_sound {
         do {
             error_reset(err);
             this->initialized = 0;
-            this->sound = (ma_sound *)0;
+            this->sound = NULL;
             if (owner_engine == NULL || path == NULL) {
                 error_fail(err, CPLUS_EXIT_UNSUPPORTED, "audio_sound: invalid argument");
                 break;
             }
-            this->sound = (ma_sound *)cplus_alloc(sizeof(ma_sound));
-            if (this->sound == (ma_sound *)0) {
-                error_fail(err, CPLUS_EXIT_RESOURCE, "audio_sound: allocation failed");
+            this->sound = (ma_sound *)stdlib_alloc(sizeof(ma_sound));
+            if (this->sound == NULL) {
+                error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
+                               "audio_sound: out of memory");
                 break;
             }
             if (ma_sound_init_from_file(owner_engine, path, 0, NULL, NULL,
                                         this->sound) != MA_SUCCESS) {
-                cplus_release(this->sound);
-                this->sound = (ma_sound *)0;
+                stdlib_release(this->sound);
+                this->sound = NULL;
                 error_fail(err, CPLUS_EXIT_IO, "audio_sound: cannot load file");
                 break;
             }
@@ -109,7 +109,7 @@ class audio_sound {
     }
 
     int valid(void) {
-        return this->initialized != 0;
+        return this->initialized != 0 && this->sound != NULL;
     }
 
     int play(error *err) {
@@ -143,11 +143,11 @@ class audio_sound {
     }
 
     void drop(void) {
-        if (this->sound != (ma_sound *)0) {
+        if (this->sound != NULL) {
             if (this->initialized)
                 ma_sound_uninit(this->sound);
-            cplus_release(this->sound);
-            this->sound = (ma_sound *)0;
+            stdlib_release(this->sound);
+            this->sound = NULL;
         }
         this->initialized = 0;
     }
@@ -164,17 +164,18 @@ class audio_engine {
         do {
             error_reset(err);
             this->initialized = 0;
-            this->engine = (ma_engine *)0;
-            this->engine = (ma_engine *)cplus_alloc(sizeof(ma_engine));
-            if (this->engine == (ma_engine *)0) {
-                error_fail(err, CPLUS_EXIT_RESOURCE, "audio_engine: allocation failed");
-                break;
-            }
+            this->engine = NULL;
             config = ma_engine_config_init();
             config.pContext = owner_context;
+            this->engine = (ma_engine *)stdlib_alloc(sizeof(ma_engine));
+            if (this->engine == NULL) {
+                error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
+                               "audio_engine: out of memory");
+                break;
+            }
             if (ma_engine_init(&config, this->engine) != MA_SUCCESS) {
-                cplus_release(this->engine);
-                this->engine = (ma_engine *)0;
+                stdlib_release(this->engine);
+                this->engine = NULL;
                 error_fail(err, CPLUS_EXIT_RESOURCE, "audio_engine: init failed");
                 break;
             }
@@ -183,7 +184,7 @@ class audio_engine {
     }
 
     int valid(void) {
-        return this->initialized != 0;
+        return this->initialized != 0 && this->engine != NULL;
     }
 
     ma_engine *native(void) {
@@ -194,12 +195,6 @@ class audio_engine {
         error_reset(err);
         if (!this->valid()) {
             error_fail(err, CPLUS_EXIT_UNSUPPORTED, "audio_engine::set_volume: invalid engine");
-            return STDLIB_FAIL;
-        }
-        /* NaN, +/-Inf and negative gain would poison the mixer graph. */
-        if (!isfinite(volume) || volume < 0.0f) {
-            error_fail_cat(err, STDLIB_CATEGORY_RANGE, CPLUS_EXIT_BOUNDS,
-                           "audio_engine::set_volume: volume must be finite and non-negative");
             return STDLIB_FAIL;
         }
         ma_engine_set_volume(this->engine, volume);
@@ -220,18 +215,19 @@ class audio_engine {
         return STDLIB_OK;
     }
 
-    /* Loads an owned sound; check sound.valid() before playing. */
+    /* Loads an owned sound; check sound.valid() before playing.  The returned
+     * sound holds a stable heap pointer into this engine's node graph. */
     audio_sound load(const char *path, error *err) {
         audio_sound loaded = audio_sound(this->engine, path, err);
         return loaded;
     }
 
     void drop(void) {
-        if (this->engine != (ma_engine *)0) {
+        if (this->engine != NULL) {
             if (this->initialized)
                 ma_engine_uninit(this->engine);
-            cplus_release(this->engine);
-            this->engine = (ma_engine *)0;
+            stdlib_release(this->engine);
+            this->engine = NULL;
         }
         this->initialized = 0;
     }
@@ -245,46 +241,44 @@ class audio_device {
                  unsigned channels, ma_device_data_proc callback, void *user,
                  error *err) {
         ma_device_config config;
-        error_reset(err);
-        this->initialized = 0;
-        this->device = (ma_device *)0;
-        if (owner_context == NULL) {
-            error_fail(err, CPLUS_EXIT_UNSUPPORTED, "audio_device: invalid context");
-        } else if (sample_rate == 0u || channels == 0u || callback == NULL) {
-            /* Explicit zero/NULL arguments must fail here: miniaudio would
-             * otherwise substitute defaults or silently no-op. */
-            error_fail_cat(err, STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
-                           "audio_device: sample_rate, channels and callback must be non-zero");
-        } else {
-            this->device = (ma_device *)cplus_alloc(sizeof(ma_device));
-            if (this->device == (ma_device *)0) {
-                error_fail(err, CPLUS_EXIT_RESOURCE, "audio_device: allocation failed");
-            } else {
-                config = ma_device_config_init(capture ? ma_device_type_capture
-                                                       : ma_device_type_playback);
-                config.sampleRate = sample_rate;
-                config.dataCallback = callback;
-                config.pUserData = user;
-                if (capture) {
-                    config.capture.format = ma_format_f32;
-                    config.capture.channels = channels;
-                } else {
-                    config.playback.format = ma_format_f32;
-                    config.playback.channels = channels;
-                }
-                if (ma_device_init(owner_context, &config, this->device) == MA_SUCCESS) {
-                    this->initialized = 1;
-                } else {
-                    cplus_release(this->device);
-                    this->device = (ma_device *)0;
-                    error_fail(err, CPLUS_EXIT_RESOURCE, "audio_device: init failed");
-                }
+        do {
+            error_reset(err);
+            this->initialized = 0;
+            this->device = NULL;
+            if (owner_context == NULL) {
+                error_fail(err, CPLUS_EXIT_UNSUPPORTED, "audio_device: invalid context");
+                break;
             }
-        }
+            this->device = (ma_device *)stdlib_alloc(sizeof(ma_device));
+            if (this->device == NULL) {
+                error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
+                               "audio_device: out of memory");
+                break;
+            }
+            config = ma_device_config_init(capture ? ma_device_type_capture
+                                                   : ma_device_type_playback);
+            config.sampleRate = sample_rate;
+            config.dataCallback = callback;
+            config.pUserData = user;
+            if (capture) {
+                config.capture.format = ma_format_f32;
+                config.capture.channels = channels;
+            } else {
+                config.playback.format = ma_format_f32;
+                config.playback.channels = channels;
+            }
+            if (ma_device_init(owner_context, &config, this->device) != MA_SUCCESS) {
+                stdlib_release(this->device);
+                this->device = NULL;
+                error_fail(err, CPLUS_EXIT_RESOURCE, "audio_device: init failed");
+                break;
+            }
+            this->initialized = 1;
+        } while (0);
     }
 
     int valid(void) {
-        return this->initialized != 0;
+        return this->initialized != 0 && this->device != NULL;
     }
 
     int start(error *err) {
@@ -318,11 +312,11 @@ class audio_device {
     }
 
     void drop(void) {
-        if (this->device != (ma_device *)0) {
+        if (this->device != NULL) {
             if (this->initialized)
                 ma_device_uninit(this->device);
-            cplus_release(this->device);
-            this->device = (ma_device *)0;
+            stdlib_release(this->device);
+            this->device = NULL;
         }
         this->initialized = 0;
     }
@@ -337,17 +331,18 @@ class audio_decoder {
             ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
             error_reset(err);
             this->initialized = 0;
-            this->decoder = (ma_decoder *)0;
+            this->decoder = NULL;
             if (path == NULL)
                 break;
-            this->decoder = (ma_decoder *)cplus_alloc(sizeof(ma_decoder));
-            if (this->decoder == (ma_decoder *)0) {
-                error_fail(err, CPLUS_EXIT_RESOURCE, "audio_decoder: allocation failed");
+            this->decoder = (ma_decoder *)stdlib_alloc(sizeof(ma_decoder));
+            if (this->decoder == NULL) {
+                error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
+                               "audio_decoder: out of memory");
                 break;
             }
             if (ma_decoder_init_file(path, &config, this->decoder) != MA_SUCCESS) {
-                cplus_release(this->decoder);
-                this->decoder = (ma_decoder *)0;
+                stdlib_release(this->decoder);
+                this->decoder = NULL;
                 error_fail(err, CPLUS_EXIT_IO, "audio_decoder: cannot open file");
                 break;
             }
@@ -356,7 +351,7 @@ class audio_decoder {
     }
 
     int valid(void) {
-        return this->initialized != 0;
+        return this->initialized != 0 && this->decoder != NULL;
     }
 
     unsigned channels(void) {
@@ -396,16 +391,18 @@ class audio_decoder {
     }
 
     void drop(void) {
-        if (this->decoder != (ma_decoder *)0) {
+        if (this->decoder != NULL) {
             if (this->initialized)
                 ma_decoder_uninit(this->decoder);
-            cplus_release(this->decoder);
-            this->decoder = (ma_decoder *)0;
+            stdlib_release(this->decoder);
+            this->decoder = NULL;
         }
         this->initialized = 0;
     }
 };
 
+/* Returned by value: only the stable heap pointer is copied, never the
+ * non-relocatable ma_decoder itself. */
 static inline audio_decoder decoder_from_memory(const void *data, size_t size,
                                                 error *err) {
     audio_decoder out = audio_decoder(NULL, err);
@@ -415,14 +412,15 @@ static inline audio_decoder decoder_from_memory(const void *data, size_t size,
         error_fail(err, CPLUS_EXIT_IO, "decoder_from_memory: empty buffer");
         return out;
     }
-    out.decoder = (ma_decoder *)cplus_alloc(sizeof(ma_decoder));
-    if (out.decoder == (ma_decoder *)0) {
-        error_fail(err, CPLUS_EXIT_RESOURCE, "decoder_from_memory: allocation failed");
+    out.decoder = (ma_decoder *)stdlib_alloc(sizeof(ma_decoder));
+    if (out.decoder == NULL) {
+        error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
+                       "decoder_from_memory: out of memory");
         return out;
     }
     if (ma_decoder_init_memory(data, size, &config, out.decoder) != MA_SUCCESS) {
-        cplus_release(out.decoder);
-        out.decoder = (ma_decoder *)0;
+        stdlib_release(out.decoder);
+        out.decoder = NULL;
         error_fail(err, CPLUS_EXIT_IO, "decoder_from_memory: not decodable");
         return out;
     }

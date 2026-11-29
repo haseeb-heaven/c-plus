@@ -4,7 +4,8 @@
  * Covers: valid init/destroy/join, NULL (and zeroed-handle) refusal,
  * double-destroy refusal without crashing, double-join refusal, rollback on
  * an underlying pthread failure, concurrent double-destroy (exactly one
- * winner), and bounded side-table exhaustion. Output contract:
+ * winner), and oldest-first reclaim of completed DONE records so the bounded
+ * side table cannot permanently refuse every later destroy. Output contract:
  *
  *   sync_checked: <checks> <failures>
  *
@@ -99,36 +100,33 @@ static void test_concurrent_destroy(void)
     CHECK_EQ(pthread_mutex_destroy(&a.guard), 0, "race guard destroy");
 }
 
-/* ---- DONE slots are reclaimed, never a permanent ENOMEM ---------------- */
-static void test_done_reclamation(void)
+/* ---- completed DONE records are reclaimed, never a permanent ENOMEM ------ */
+static void test_reclaim(void)
 {
-    enum { PASSES = 3 };
-    const size_t per_pass = (size_t)CPLUS_SYNC_CHECKED_CAPACITY + 8u;
+    enum { EXTRA = 8 };
+    const size_t limit = (size_t)CPLUS_SYNC_CHECKED_CAPACITY * 2u + EXTRA;
     cplus_mtx_t **objs;
-    size_t pass, i;
-    size_t successes = 0;
+    size_t i;
 
-    objs = (cplus_mtx_t **)calloc(per_pass, sizeof *objs);
-    CHECK(objs != NULL, "reclamation object array alloc");
+    objs = (cplus_mtx_t **)calloc(limit, sizeof *objs);
+    CHECK(objs != NULL, "reclaim object array alloc");
     if (objs == NULL) return;
 
-    for (pass = 0; pass < PASSES; ++pass) {
-        for (i = 0; i < per_pass; ++i) {
-            objs[i] = (cplus_mtx_t *)calloc(1, sizeof *objs[i]);
-            if (objs[i] == NULL) break;
-            CHECK_EQ(cplus_mtx_init(objs[i], CPLUS_MTX_PLAIN), CPLUS_THRD_SUCCESS,
-                     "reclamation mtx init");
-            CHECK_EQ(cplus_mtx_destroy_checked(objs[i]), 0,
-                     "destroy accepted after older DONE slots are retired");
-            ++successes;
-        }
-        CHECK(i == per_pass, "all objects destroyed in this pass");
-        for (i = 0; i < per_pass; ++i) {
-            free(objs[i]);
-            objs[i] = NULL;
-        }
+    for (i = 0; i < limit; ++i) {
+        objs[i] = (cplus_mtx_t *)calloc(1, sizeof *objs[i]);
+        if (objs[i] == NULL) break;
+        CHECK_EQ(cplus_mtx_init(objs[i], CPLUS_MTX_PLAIN), CPLUS_THRD_SUCCESS,
+                 "reclaim mtx init");
+        /* Crossing CPLUS_SYNC_CHECKED_CAPACITY used to brick the table with a
+         * permanent ENOMEM. Completed records must be recycled instead. */
+        CHECK_EQ(cplus_mtx_destroy_checked(objs[i]), 0,
+                 "checked destroy accepted beyond table capacity");
     }
-    CHECK(successes == PASSES * per_pass, "no permanent ENOMEM over lifetime");
+    CHECK_EQ(i, limit, "every distinct object was destroyed");
+
+    for (i = 0; i < limit; ++i) {
+        if (objs[i] != NULL) free(objs[i]);
+    }
     free(objs);
 }
 
@@ -190,8 +188,8 @@ int main(void)
     /* (6) concurrent double-destroy */
     test_concurrent_destroy();
 
-    /* (7) DONE slots are reclaimed, so repeated destroy waves keep working. */
-    test_done_reclamation();
+    /* (7) completed records are reclaimed after the table fills */
+    test_reclaim();
 
     printf("sync_checked: %d %d\n", g_checks, g_failures);
     return g_failures != 0;

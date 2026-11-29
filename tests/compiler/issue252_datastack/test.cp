@@ -2,7 +2,7 @@
  * Verifies one-store scope reclamation and stable handles across growth.
  */
 #include "cplus/cplus.h"
-#include "stdlib/goose_mem.hp"
+#include "stdlib/cplus_stack.hp"
 
 struct item252 { int id; };
 

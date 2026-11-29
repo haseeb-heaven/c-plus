@@ -214,12 +214,12 @@ while read -r key sym; do
         libc)    nf="$OUT/nm_libc.txt" ;;
         *) printf 'FAIL bad expected-symbol key: %s\n' "$key"; FAIL=$((FAIL+1)); continue ;;
     esac
-    pat="^[0-9A-Fa-f]+ T _${sym}"'$'
+    pat="^[0-9A-Fa-f]+ T _?${sym}"'$'
     expect_present "nm_${key}_${sym}" "$nf" "$pat"
 done < "$HERE/expected_symbols.txt"
 
-expect_absent nm_no_cxx_mangling_safecrt "$OUT/nm_safecrt.txt" ' T __Z'
-expect_absent nm_no_cxx_mangling_libc "$OUT/nm_libc.txt" ' T __Z'
+expect_absent nm_no_cxx_mangling_safecrt "$OUT/nm_safecrt.txt" ' T _+Z'
+expect_absent nm_no_cxx_mangling_libc "$OUT/nm_libc.txt" ' T _+Z'
 
 # ---------------------------------------------------------------------------
 # 7. Executable call targets: plain C names vs the checked C wrappers, all
@@ -245,7 +245,7 @@ for sym in malloc_s calloc_s realloc_s free_s cplus_memcpy_s_auto \
            cplus_memmove_s_auto cplus_memset_s_auto cplus_memcmp_s_auto \
            cplus_strcpy_s_auto cplus_strncpy_s_auto cplus_strcat_s_auto \
            cplus_strncat_s_auto cplus_printf cplus_fread cplus_fwrite; do
-    pat="^[0-9A-Fa-f]+ T _${sym}"'$'
+    pat="^[0-9A-Fa-f]+ T _?${sym}"'$'
     expect_present "safe_defines_${sym}" "$OUT/nm_defined_safe.txt" "$pat"
     expect_absent  "plain_has_no_${sym}" "$OUT/nm_defined_plain.txt" "$pat"
     expect_absent  "disable_has_no_${sym}" "$OUT/nm_defined_disable.txt" "$pat"
@@ -267,7 +267,7 @@ for sym in strlen strnlen fopen fclose; do
 done
 
 for f in nm_defined_plain.txt nm_defined_safe.txt nm_defined_disable.txt; do
-    expect_absent "nm_exec_no_cxx_mangling_$f" "$OUT/$f" ' T __Z'
+    expect_absent "nm_exec_no_cxx_mangling_$f" "$OUT/$f" ' T _+Z'
 done
 
 # ---------------------------------------------------------------------------

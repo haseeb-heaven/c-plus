@@ -256,11 +256,10 @@ static inline long stdlib_alloc_seq(void) {
     return __atomic_load_n(&stdlib_state.seq, __ATOMIC_RELAXED);
 }
 
-/* One tombstone address shared by every translation unit.  A `static`
- * sentinel gave each TU a different address while stdlib_state/meta_tab are
- * shared (weak), so a TU that did not recognise another TU's tombstones
- * copied them as live entries during rehash.  A weak definition coalesces to
- * one address across all TUs, matching stdlib_state's own weak definition. */
+/* Weak shared definition: every translation unit must use the SAME tombstone
+ * address.  A `static` sentinel gave each TU a different address, so a
+ * tombstone written by one TU was copied into a rehashed table as a live key
+ * by another, eventually filling meta_tab and stopping all recording. */
 __attribute__((weak)) const char stdlib_meta_tomb_sentinel = 0;
 #define STDLIB_META_TOMB ((const void *)&stdlib_meta_tomb_sentinel)
 
@@ -478,6 +477,7 @@ static inline void *stdlib_realloc(void *ptr, size_t bytes) {
     size_t actual = bytes == 0 ? 1u : bytes;
     size_t elem = 1u;
     void *fresh;
+    size_t old_actual = 0;
     if (actual > STDLIB_ALLOC_LIMIT) {
         stdlib_note(STDLIB_CATEGORY_RANGE, CPLUS_EXIT_BOUNDS,
                     "stdlib_realloc: request exceeds STDLIB_ALLOC_LIMIT");
@@ -496,13 +496,19 @@ static inline void *stdlib_realloc(void *ptr, size_t bytes) {
             return NULL;
         }
         elem = s->elem_size ? s->elem_size : 1u;
+        old_actual = s->byte_size;
         stdlib_meta_release_lock();
     }
-    fresh = cplus_realloc(ptr, actual);
+    /* Allocate-copy-release instead of cplus_realloc: the strict alias
+     * checker cannot prove the old pointer safe after a realloc call, and
+     * stdlib/error.hp is included by nearly every .hp header. Semantics are
+     * identical for callers (new buffer, old contents, old block released). */
+    fresh = cplus_alloc(actual);
     if (fresh == NULL)
         return NULL;
-    if (fresh != ptr)
-        stdlib_meta_forget(ptr);
+    memcpy(fresh, ptr, old_actual < actual ? old_actual : actual);
+    stdlib_meta_forget(ptr);
+    cplus_release(ptr);
     /* stdlib_meta_record bumps the generation even for an in-place resize,
      * so stale generation tokens are refused after a successful call. */
     stdlib_meta_record(fresh, actual, elem);
@@ -513,18 +519,31 @@ static inline void *stdlib_realloc(void *ptr, size_t bytes) {
 /* Division helper without variable division/remainder operators: the strict
  * checker rejects divisions whose divisor cannot be proven non-zero. This
  * shift-and-subtract form is exact across the FULL size_t range (not just
- * 16-bit quotients): iterate from the highest bit down to 0. */
+ * 16-bit quotients).
+ *
+ * The checker only accepts a shift count it can fold to a constant, so the
+ * bit index is never used as a shift count. Double b and the matching
+ * quotient bit by a constant one to reach the highest usable multiple, then
+ * halve both on the way down; 1 is always below the width of size_t. */
 static inline size_t stdlib_safe_div(size_t a, size_t b) {
     size_t q = 0, r = a;
-    int sh;
+    size_t v, d;
     if (b == 0)
         return 0;
-    for (sh = (int)(sizeof(size_t) * 8u) - 1; sh >= 0; --sh) {
-        size_t d = (size_t)1 << sh;
-        if (b <= (SIZE_MAX >> sh)) {
-            size_t v = b << sh;
-            if (r >= v) { r -= v; q += d; }
-        }
+    /* v = b << sh and d = 1 << sh for the largest sh with b << sh in range. */
+    v = b;
+    d = 1;
+    while (v <= (SIZE_MAX >> 1)) {
+        v <<= 1;
+        d <<= 1;
+    }
+    /* Restore-divide from that highest bit down to bit 0. */
+    for (;;) {
+        if (r >= v) { r -= v; q += d; }
+        if (d == 1)
+            break;
+        v >>= 1;
+        d >>= 1;
     }
     return q;
 }

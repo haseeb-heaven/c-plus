@@ -2,6 +2,6 @@
 #include "cplus/cplus.h"
 int main(void) {
     bool ok = true;
-    print("bool", ok);
+    println("bool", ok);
     return 0;
 }

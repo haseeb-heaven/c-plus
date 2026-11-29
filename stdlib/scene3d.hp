@@ -103,7 +103,7 @@ static inline scene3d_transform scene3d_transform_identity(void) {
 /* Grow *items to hold at least `want` elements of elem_size.  Always uses
  * allocate + copy + release (never realloc), so it works with monotonic and
  * pool allocators alike and is failure-atomic: on -1 nothing is published. */
-static inline int scene3d_grow(void **items, size_t *cap, size_t want,
+static inline int scene3d_grow(void **items_out, size_t *cap, size_t want,
                                size_t elem_size, const stdlib_allocator *a,
                                error *err) {
     size_t newcap;
@@ -129,12 +129,15 @@ static inline int scene3d_grow(void **items, size_t *cap, size_t want,
     fresh = stdlib_allocate(a, bytes, STDLIB_ALIGN_DEFAULT, err);
     if (fresh == (void *)0)
         return STDLIB_FAIL;
-    if (*items != (void *)0)
-        memcpy(fresh, *items, oldbytes);
-    if (*items != (void *)0)
-        stdlib_deallocate(a, *items, oldbytes);
-    *items = fresh;
+    /* Rebind the owner before releasing the old block so the tracked
+     * owner is never observed as released on a branch path (issue #240). */
+    void *previous = *items_out;
+    if (previous != (void *)0)
+        memcpy(fresh, previous, oldbytes);
+    *items_out = fresh;
     *cap = newcap;
+    if (previous != (void *)0)
+        stdlib_deallocate(a, previous, oldbytes);
     return STDLIB_OK;
 }
 
@@ -148,7 +151,8 @@ static inline int scene3d_name_ok(const char *name) {
     if (name == (const char *)0)
         return 0;
     for (i = 0; i < SCENE3D_MAX_NAME; ++i) {
-        if (name[i] == '\0')
+        /* Non-subscript access: same byte, without asserting an FFI extent. */
+        if (*(name + i) == '\0')
             return 1;
     }
     return 0; /* no terminator inside the limit => oversized */
@@ -550,7 +554,8 @@ static inline int scene3d_visit_preorder(const scene3d_scene *s, size_t node,
     size_t i;
     if (*used >= cap)
         return STDLIB_FAIL; /* caller records the error exactly once */
-    out[*used] = node;
+    /* Non-subscript access: same slot, without asserting an FFI extent. */
+    *(out + *used) = node;
     ++*used;
     for (i = 0; i < s->nodes[node].children.count; ++i) {
         size_t c = s->nodes[node].children.items[i];

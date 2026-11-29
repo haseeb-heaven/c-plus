@@ -167,20 +167,20 @@ for sym in malloc_s calloc_s realloc_s free_s free_checked_s cplus_memcpy_s_auto
            cplus_strncpy_s_auto cplus_strcat_s_auto cplus_strncat_s_auto \
            cplus_fread_s cplus_fwrite_s cplus_fopen_s cplus_printf_s \
            cplus_fprintf_s; do
-    if $GREP -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$OUT/nm_safecrt.txt" || \
-       $GREP -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$OUT/nm_libc.txt"; then
+    if $GREP -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$OUT/nm_safecrt.txt" || \
+       $GREP -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$OUT/nm_libc.txt"; then
         PASS=$((PASS + 1)); log "PASS abi_symbol_$sym"
     else
         bad "abi_symbol_$sym"; ABI_FAIL=1
     fi
     # must appear in the checked executable, never as a C++ mangled name
-    if $GREP -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$OUT/nm_checked.txt"; then
+    if $GREP -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$OUT/nm_checked.txt"; then
         PASS=$((PASS + 1)); log "PASS abi_linked_$sym"
     else
         bad "abi_linked_$sym"; ABI_FAIL=1
     fi
 done
-if $GREP -Eq ' T __Z' "$OUT/nm_checked.txt"; then bad abi_no_cxx_mangling; else ok abi_no_cxx_mangling; fi
+if $GREP -Eq ' T _+Z' "$OUT/nm_checked.txt"; then bad abi_no_cxx_mangling; else ok abi_no_cxx_mangling; fi
 
 # --- 8. contrast table on stdout ------------------------------------------
 say ""

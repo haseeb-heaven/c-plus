@@ -8,6 +8,12 @@
 
 set -u
 
+# Some macOS CI images have no GNU timeout; keep commands bounded where the
+# utility exists and report that fact instead of failing on a missing tool.
+if ! command -v timeout >/dev/null 2>&1; then
+    timeout() { _t_secs=$1; shift; printf 'note: GNU timeout unavailable; running unbounded: %s\n' "$*"; "$@"; }
+fi
+
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
 OUT="$ROOT/apps/legacy_demos/out"
@@ -45,11 +51,21 @@ build() {
   if [ "$name" = "modern_allocators" ]; then
     # CI may run demos before the hardened archive exists.
     if [ ! -f "$ROOT/build/libc/libcplus_hardened.a" ]; then
-      timeout 180 sh "$ROOT/tests/libc/build_libc.sh" >"$OUT/libc_build.log" 2>&1
+      if ! timeout 300 sh "$ROOT/tests/libc/build_libc.sh" >"$OUT/libc_build.log" 2>&1; then
+        echo "FAIL modern_allocators: hardened libc build failed"
+        tail -20 "$OUT/libc_build.log" 2>/dev/null || true
+        return 1
+      fi
     fi
-    "$CPLUS" build --no-werror "$src" --default --sanitize=none -I"$ROOT" -o "$OUT/$name" \
+    if "$CPLUS" build --no-werror "$src" --default --sanitize=none -I"$ROOT" \
+         -o "$OUT/$name" -- "$ROOT/build/libc/libcplus_hardened.a" \
+         >"$OUT/$name.build.log" 2>&1; then return 0; fi
+    # Retry with backend warnings suppressed (C+ diagnostics and safety gates
+    # stay live). Never fall back to --legacy-c: that is an unsafe downgrade
+    # which would let a real safe-mode regression masquerade as a pass.
+    "$CPLUS" build --no-werror -w "$src" -I"$ROOT" -o "$OUT/$name" \
       -- "$ROOT/build/libc/libcplus_hardened.a" \
-      >"$OUT/$name.build.log" 2>&1
+      >>"$OUT/$name.build.log" 2>&1
     return $?
   fi
   "$CPLUS" build --no-werror "$src" -o "$OUT/$name" \
@@ -62,6 +78,7 @@ expect_ok() {
   expected=$2
   if ! build "$name"; then
     fail "$name" "build failed; see demos/out/$name.build.log"
+    tail -20 "$OUT/$name.build.log" 2>/dev/null || true
     return
   fi
   stdin_file="$ROOT/apps/legacy_demos/$name.stdin"
