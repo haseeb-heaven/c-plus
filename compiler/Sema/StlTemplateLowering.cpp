@@ -177,3 +177,283 @@ std::string policyName(const std::vector<Token> &tokens, size_t begin, size_t en
   return policy;
 }
 
+std::string renderString(const std::vector<Token> &tokens, size_t begin, size_t end,
+                         std::vector<std::string> &generated,
+                         const std::string &filename, DiagnosticEngine &diags,
+                         const Token &site) {
+  int depth = 0;
+  for (size_t i = begin; i < end; ++i) {
+    if (punct(tokens, i, "<")) ++depth;
+    else if (punct(tokens, i, ">")) --depth;
+    else if (punct(tokens, i, ",") && depth == 0) {
+      diags.error("std::string requires at most one memory policy", filename,
+                  site.line, site.column);
+      return {};
+    }
+  }
+  std::string policy = policyName(tokens, begin, end, filename, diags, site);
+  if (policy.empty()) return {};
+  std::string tag = "__cplus_stl_string_" + policy;
+  std::string code =
+      "class " + tag + " {\n"
+      "  cplus_stl_string_state *data;\n"
+      "  " + tag + "(const char *text) { this->data = cplus_stl_string_create(" + policy + ", text); }\n"
+      "  size_t size(void) { return cplus_stl_string_size(this->data); }\n"
+      "  size_t len(void) { return cplus_stl_string_size(this->data); }\n"
+      "  int empty(void) { return cplus_stl_string_size(this->data) == 0u; }\n"
+      "  int is_empty(void) { return cplus_stl_string_size(this->data) == 0u; }\n"
+      "  int is_full(void) { return this->data != (cplus_stl_string_state*)0 && this->data->region.stack.capacity == this->data->region.stack.top - this->data->region.stack.base; }\n"
+      "  void append(const char *text) { cplus_stl_string_append(this->data, text); }\n"
+      "  void push_back(char value) { cplus_stl_string_push(this->data, value); }\n"
+      "  void push(char value) { cplus_stl_string_push(this->data, value); }\n"
+      "  char pop_back(void) { return cplus_stl_string_pop(this->data); }\n"
+      "  char pop(void) { return cplus_stl_string_pop(this->data); }\n"
+      "  char get(size_t index) { return cplus_stl_string_get(this->data, index); }\n"
+      "  char at(size_t index) { return cplus_stl_string_get(this->data, index); }\n"
+      "  void set(size_t index, char value) { cplus_stl_string_set(this->data, index, value); }\n"
+      "  char first(void) { return cplus_stl_string_get(this->data, 0u); }\n"
+      "  char last(void) { return cplus_stl_string_last(this->data); }\n"
+      "  char back(void) { return cplus_stl_string_last(this->data); }\n"
+      "  char peek(void) { return cplus_stl_string_last(this->data); }\n"
+      "  long find(const char *text) { return cplus_stl_string_find(this->data, text); }\n"
+      "  int compare(const char *text) { const char *left = cplus_stl_string_c_str(this->data); if (left == text) return 0; if (left == (const char*)0) return -1; if (text == (const char*)0) return 1; return strcmp(left, text); }\n"
+      "  int contains(const char *text) { return cplus_stl_string_contains(this->data, text); }\n"
+      "  int starts_with(const char *text) { return cplus_stl_string_starts_with(this->data, text); }\n"
+      "  int ends_with(const char *text) { return cplus_stl_string_ends_with(this->data, text); }\n"
+      "  void trim(void) { cplus_stl_string_trim(this->data); }\n"
+      "  void replace(const char *before, const char *after) { cplus_stl_string_replace(this->data, before, after); }\n"
+      "  void remove(size_t index, size_t count) { cplus_stl_string_remove(this->data, index, count); }\n"
+      "  void clear(void) { cplus_stl_string_clear(this->data); }\n"
+      "  void drop(void) { cplus_stl_string_release(this->data); this->data = (cplus_stl_string_state*)0; }\n"
+      "  const char *c_str(void) { return cplus_stl_string_c_str(this->data); }\n"
+      "};\n";
+  if (std::find(generated.begin(), generated.end(), code) == generated.end())
+    generated.push_back(std::move(code));
+  return tag;
+}
+
+std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end,
+                      std::vector<std::string> &generated,
+                      const std::string &filename, DiagnosticEngine &diags,
+                      const Token &site, const std::string &name = "map") {
+  int depth = 0;
+  std::vector<size_t> commas;
+  for (size_t i = begin; i < end; ++i) {
+    if (punct(tokens, i, "<")) ++depth;
+    else if (punct(tokens, i, ">")) --depth;
+    else if (punct(tokens, i, ",") && depth == 0) commas.push_back(i);
+  }
+  if (commas.size() != 1 && commas.size() != 2) {
+    diags.error("std::" + name + " requires a key type, a value type, and at most one memory policy",
+                filename, site.line, site.column);
+    return {};
+  }
+  size_t keyEnd = commas[0];
+  size_t valueEnd = commas.size() == 2 ? commas[1] : end;
+  std::string key = renderType(tokens, begin, keyEnd, generated, filename, diags, site);
+  std::string value = renderType(tokens, keyEnd + 1, valueEnd, generated, filename,
+                                 diags, site);
+  std::string policy = policyName(tokens, commas.size() == 2 ? commas[1] + 1 : end,
+                                  end, filename, diags, site);
+  if (key.empty() || value.empty() || policy.empty()) return {};
+  bool stringValue = value.rfind("__cplus_stl_string_", 0) == 0;
+  if (!stringValue && value.rfind("__cplus_stl_", 0) == 0) {
+    diags.error("nested map values must be scalar types or std::string", filename,
+                site.line, site.column);
+    return {};
+  }
+  std::string tag = "__cplus_stl_" + name + "_" + identifier(key + "_" + value + "_" + policy);
+  std::string entry = tag + "_entry";
+  bool flat = name == "flat_map" || name == "flat_multimap";
+  bool hashed = name == "unordered_map" || name == "swiss_map" ||
+                name == "hash_map";
+  std::string tree = (hashed ? "umap_" : "map_") + entry;
+  std::string header = hashed ? "unordered_map" : "map";
+  std::string node = hashed ? "" : tree + "_node";
+  std::string iterator = tree + "_it";
+  std::string storage = stringValue ? "cplus_stl_string_state *" : value;
+  std::string valuePolicy = stringValue ? value.substr(std::string("__cplus_stl_string_").size()) : "";
+  std::string zero = stringValue ? "(cplus_stl_string_state*)0" : "0";
+  std::string code =
+      "typedef struct " + entry + " { " + key + " key; " + storage + " value; } " + entry + ";\n";
+  if (hashed) {
+    bool stringKey = key.find("char") != std::string::npos &&
+                     key.find('*') != std::string::npos;
+    std::string hashBody = stringKey ?
+        "const unsigned char *p = (const unsigned char*)value->key; size_t hash = (size_t)1469598103934665603ull; if (p == (const unsigned char*)0) return hash; while (*p) { hash ^= *p++; hash *= (size_t)1099511628211ull; } return hash;" :
+        "const unsigned char *bytes = (const unsigned char*)&value->key; size_t hash = (size_t)1469598103934665603ull; size_t i; for (i = 0u; i < sizeof(" + key + "); ++i) { hash ^= bytes[i]; hash *= (size_t)1099511628211ull; } return hash;";
+    std::string equalBody = stringKey ?
+        "const char *left = a->key; const char *right = b->key; return left == right || (left != (const char*)0 && right != (const char*)0 && strcmp(left, right) == 0);" :
+        "return a->key == b->key;";
+    code += "static size_t " + entry + "_hash(" + entry + " *value) { " + hashBody + " }\n"
+            "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { " + equalBody + " }\n";
+  }
+  else if (name == "flat_multimap")
+    code += "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { return a->key < b->key; }\n";
+  else
+    code += "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { return (a->key > b->key) - (a->key < b->key); }\n";
+  if (stringValue) {
+    code += "static void " + entry + "_free(" + entry + " *v) { cplus_stl_string_release(v->value); }\n"
+            "static " + entry + " " + entry + "_copy(" + entry + " *v) { " + entry + " out = *v; out.value = cplus_stl_string_clone(v->value); return out; }\n";
+  } else {
+    code += "static void " + entry + "_free(" + entry + " *v) { (void)v; }\n"
+            "static " + entry + " " + entry + "_copy(" + entry + " *v) { return *v; }\n";
+  }
+  code += "#define T " + entry + "\n" +
+          (hashed ? "#define POD\n#define NOT_INTEGRAL\n" : "") +
+          (name == "flat_multimap" ? "#define CTL_SET_MULTI\n" : "") +
+          "#define CTL_MALLOC(...) cplus_stl_map_alloc(__VA_ARGS__)\n"
+          "#define CTL_CALLOC(...) cplus_stl_ctl_calloc(__VA_ARGS__)\n"
+          "#define CTL_REALLOC(...) cplus_stl_ctl_realloc(__VA_ARGS__)\n"
+          "#define CTL_FREE(...) cplus_stl_map_dealloc(__VA_ARGS__)\n"
+          "#include <ctl/" + header + ".h>\n"
+          "#undef CTL_MALLOC\n"
+          "#undef CTL_CALLOC\n"
+          "#undef CTL_REALLOC\n"
+          "#undef CTL_FREE\n"
+          "#undef POD\n"
+          "#undef NOT_INTEGRAL\n"
+          "#undef CTL_SET_MULTI\n"
+          "#undef T\n";
+  if (name != "map" && stringValue) {
+    diags.error("nested map values must be scalar types or std::string in std::map",
+                filename, site.line, site.column);
+    return {};
+  }
+  if (flat || hashed) {
+    std::string lookup = iterator + " it; it = " + tree + "_find(self, q); if (" +
+                         iterator + "_done(&it)) return 0; *out = " + iterator +
+                         "_ref(&it)->value; return 1;";
+    code += "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, " + value + " *out) { " + entry + " q = {key, " + zero + "}; " + lookup + " }\n"
+            "static " + value + " " + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + value + " out = " + zero + "; cplus_stl_require(" + tag + "_find_value(self, key, &out), \"map key not found\"); return out; }\n";
+  } else if (stringValue) {
+    code += "static const char *" + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); cplus_stl_map_require(n, \"map key not found\"); return cplus_stl_string_c_str(n->value.value); }\n"
+            "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, cplus_stl_string_state **out) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); if (n == (" + node + "*)0) return 0; *out = n->value.value; return 1; }\n";
+  } else {
+    code += "static " + value + " " + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); cplus_stl_map_require(n, \"map key not found\"); return n->value.value; }\n"
+            "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, " + value + " *out) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); if (n == (" + node + "*)0) return 0; *out = n->value.value; return 1; }\n";
+  }
+  code += "class " + tag + " {\n"
+          "  " + tree + " data;\n"
+          "  cplus_stl_owner owner;\n"
+          "  int policy;\n"
+          "  int released;\n"
+          "  " + tag + "() { error e = error(); cplus_stl_mark mark = {0}; this->policy = " + policy + "; mark = cplus_stl_enter(this->policy, &e); if (mark.policy < 0 || cplus_stl_owner_init(&this->owner, this->policy, mark, &e) != STDLIB_OK) { this->released = 1; } else { cplus_stl_ctl_current = this->policy; this->data = " + tree + "_init(" + (hashed ? entry + "_hash, " : "") + entry + "_compare); cplus_stl_ctl_current = -1; } }\n"
+          "  size_t size(void) { return this->data.size; }\n"
+          "  size_t len(void) { return this->data.size; }\n"
+          "  int empty(void) { return this->data.size == 0u; }\n"
+          "  int is_empty(void) { return this->data.size == 0u; }\n"
+          "  int is_full(void) { return 0; }\n";
+  std::string assign = name == "flat_multimap" ? "insert_multi" : "insert_or_assign";
+  std::string inserted = flat || hashed ? "!" + iterator + "_done(&it)" :
+                        "it.node != (" + node + "*)0";
+  if (stringValue) {
+    code += "  int set(" + key + " key, const char *text) { if (cplus_stl_owner_extend(&this->owner) != STDLIB_OK) return 0; cplus_stl_string_state *owned = cplus_stl_string_create(" + valuePolicy + ", text); if (owned == (cplus_stl_string_state*)0) return 0; " + entry + " v = {key, cplus_stl_string_adopt(owned, this->policy)}; if (v.value == (cplus_stl_string_state*)0) return 0; " + iterator + " it; cplus_stl_ctl_current = this->policy; it = " + tree + "_" + assign + "(&this->data, v); cplus_stl_ctl_current = -1; if (!(" + inserted + ")) { cplus_stl_string_release(v.value); return 0; } return 1; }\n"
+            "  int add(" + key + " key, const char *text) { return this->set(key, text); }\n"
+            "  int insert(" + key + " key, const char *text) { return this->set(key, text); }\n"
+            "  const char *get(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
+            "  int find(" + key + " key, const char **out) { cplus_stl_string_state *value = (cplus_stl_string_state*)0; int found = " + tag + "_find_value(&this->data, key, &value); if (found) *out = cplus_stl_string_c_str(value); return found; }\n";
+  } else {
+    code += "  int set(" + key + " key, " + value + " value) { if (cplus_stl_owner_extend(&this->owner) != STDLIB_OK) return 0; " + entry + " v = {key, value}; " + iterator + " it; cplus_stl_ctl_current = this->policy; it = " + tree + "_" + assign + "(&this->data, v); cplus_stl_ctl_current = -1; return " + inserted + "; }\n"
+            "  int add(" + key + " key, " + value + " value) { return this->set(key, value); }\n"
+            "  int insert(" + key + " key, " + value + " value) { return this->set(key, value); }\n"
+            "  " + value + " get(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
+            "  int find(" + key + " key, " + value + " *out) { return " + tag + "_find_value(&this->data, key, out); }\n";
+  }
+  std::string popErase = name == "flat_multimap" ? tree + "_erase_it(&it);" :
+      entry + " q = {key, " + zero + "}; " + tree + "_erase(&this->data, q);";
+  code += "  int contains(" + key + " key) { " + entry + " q = {key, " + zero + "}; return " + tree + "_contains(&this->data, q); }\n"
+          "  int remove(" + key + " key) { " + entry + " q = {key, " + zero + "}; " + (name == "flat_multimap" ? "return (int)" + tree + "_erase_key(&this->data, q);" : flat ? "int found = " + tree + "_contains(&this->data, q); " + tree + "_erase(&this->data, q); return found;" : "int found = " + tree + "_contains(&this->data, q); " + tree + "_erase(&this->data, q); return found;") + " }\n"
+          "  int erase(" + key + " key) { return this->remove(key); }\n"
+          "  void clear(void) { " + tree + "_clear(&this->data); }\n"
+          "  " + key + " first(void) { " + iterator + " it; it = " + tree + "_begin(&this->data); cplus_stl_require(!" + iterator + "_done(&it), \"map key not found\"); return " + iterator + "_ref(&it)->key; }\n"
+          "  " + key + " last(void) { " + iterator + " it; " + key + " key; it = " + tree + "_begin(&this->data); cplus_stl_require(!" + iterator + "_done(&it), \"map key not found\"); key = " + iterator + "_ref(&it)->key; while (!" + iterator + "_done(&it)) { key = " + iterator + "_ref(&it)->key; " + iterator + "_next(&it); } return key; }\n"
+          "  " + key + " peek(void) { return this->first(); }\n"
+          "  " + key + " pop(void) { " + iterator + " it; it = " + tree + "_begin(&this->data); cplus_stl_require(!" + iterator + "_done(&it), \"map key not found\"); " + key + " key = " + iterator + "_ref(&it)->key; " + popErase + " return key; }\n";
+  code += "  size_t keys(" + key + " *out, size_t capacity) { " + iterator + " it; it = " + tree + "_begin(&this->data); size_t n = 0u; while (!" + iterator + "_done(&it) && n < capacity) { *out = " + iterator + "_ref(&it)->key; ++out; " + iterator + "_next(&it); ++n; } return n; }\n";
+  if (stringValue)
+    code += "  size_t values(const char **out, size_t capacity) { " + iterator + " it; it = " + tree + "_begin(&this->data); size_t n = 0u; while (!" + iterator + "_done(&it) && n < capacity) { *out = cplus_stl_string_c_str(" + iterator + "_ref(&it)->value); ++out; " + iterator + "_next(&it); ++n; } return n; }\n";
+  else
+    code += "  size_t values(" + value + " *out, size_t capacity) { " + iterator + " it; it = " + tree + "_begin(&this->data); size_t n = 0u; while (!" + iterator + "_done(&it) && n < capacity) { *out = " + iterator + "_ref(&it)->value; ++out; " + iterator + "_next(&it); ++n; } return n; }\n";
+  code += "  void drop(void) { error e = error(); if (this->released) return; this->released = 1; cplus_stl_ctl_current = this->policy; " + tree + "_free(&this->data); cplus_stl_ctl_current = -1; cplus_stl_owner_release(&this->owner, &e); }\n"
+          "};\n";
+  if (std::find(generated.begin(), generated.end(), code) == generated.end())
+    generated.push_back(std::move(code));
+  return tag;
+}
+
+std::vector<size_t> templateCommas(const std::vector<Token> &tokens,
+                                   size_t begin, size_t end) {
+  std::vector<size_t> commas;
+  int depth = 0;
+  for (size_t i = begin; i < end; ++i) {
+    if (punct(tokens, i, "<")) ++depth;
+    else if (punct(tokens, i, ">")) --depth;
+    else if (punct(tokens, i, ",") && depth == 0) commas.push_back(i);
+  }
+  return commas;
+}
+
+void appendGenerated(std::vector<std::string> &generated, std::string code) {
+  if (std::find(generated.begin(), generated.end(), code) == generated.end())
+    generated.push_back(std::move(code));
+}
+
+std::string ctlDefine(const std::string &tag, const std::string &type,
+                      const std::string &header,
+                      const std::string &before = "",
+                      const std::string &after = "") {
+  return "typedef " + type + " " + tag + "_element;\n" + before +
+         "#define T " + tag + "_element\n"
+         "#define POD\n"
+         "#define CTL_MALLOC(...) cplus_stl_ctl_alloc(__VA_ARGS__)\n"
+         "#define CTL_CALLOC(...) cplus_stl_ctl_calloc(__VA_ARGS__)\n"
+         "#define CTL_REALLOC(...) cplus_stl_ctl_realloc(__VA_ARGS__)\n"
+         "#define CTL_FREE(...) cplus_stl_ctl_dealloc(__VA_ARGS__)\n"
+         "#include <ctl/" + header + ".h>\n"
+         "#undef CTL_MALLOC\n"
+         "#undef CTL_CALLOC\n"
+         "#undef CTL_REALLOC\n"
+         "#undef CTL_FREE\n"
+         "#undef POD\n"
+         "#undef T\n" + after;
+}
+
+struct CtlSequenceSpec {
+  std::string name;
+  std::string header;
+  std::string prefix;
+  std::string before;
+  std::string init;
+  std::string size;
+  std::string push;
+  std::string pop;
+  std::string valueAt;
+  std::string insert;
+  std::string erase;
+  std::string peek;
+  int fixed = -1;
+  bool bounded = false;
+  bool frontPush = false;
+  bool adaptor = false;
+  bool compare = false;
+  bool compareInit = true;
+  bool reverseCompare = false;
+  bool iteratorPop = false;
+  bool frontOnly = false;
+  bool keyed = false;
+  bool multiKey = false;
+  bool pointerFind = false;
+  bool hash = false;
+  int compareMode = 0;
+  std::string access;
+  std::string begin;
+  std::string clear;
+  std::string pushFront;
+  std::string popFront;
+  std::string valueFront;
+  bool top = false;
+  bool indexFind = false;
+  std::string assign;
+};
+
