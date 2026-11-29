@@ -1,0 +1,253 @@
+/* C+ wide integers - issue #251 (ABI-safe, inline-value subset).
+ * int256 / uint256 are four 64-bit limbs stored inline in a C+ class.
+ * No heap, no allocator, no pointer members; all arithmetic is fixed-size
+ * and deterministic.  Real arbitrary-precision / template bignums are NOT
+ * IMPLEMENTED; these are fixed 256-bit values only.
+ */
+#ifndef CPLUS_ADVANCED_WIDEINT_HP
+#define CPLUS_ADVANCED_WIDEINT_HP
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "cplus/cplus.h"
+
+/* Maximum decimal digits: 256 bits / log2(10) < 78, plus a sign. */
+#define CPLUS_WIDEINT_DECIMAL_CAPACITY 80
+
+/* --- unsigned 256-bit --------------------------------------------------- */
+class uint256 {
+    uint64_t limbs[4]; /* little-endian: limbs[0] is the least significant */
+
+    uint256(void) {
+        int index;
+        for (index = 0; index < 4; index++) this->limbs[index] = 0ull;
+    }
+
+    uint256 add(uint256 other) {
+        uint256 result = uint256();
+        uint64_t carry = 0ull;
+        int index;
+        for (index = 0; index < 4; index++) {
+            uint64_t left = this->limbs[index];
+            uint64_t right = other.limbs[index];
+            uint64_t sum = left + right;
+            uint64_t carry_one = sum < left ? 1ull : 0ull;
+            uint64_t total = sum + carry;
+            uint64_t carry_two = total < sum ? 1ull : 0ull;
+            result.limbs[index] = total;
+            carry = carry_one + carry_two;
+        }
+        return result;
+    }
+
+    uint256 subtract(uint256 other) {
+        uint256 result = uint256();
+        uint64_t borrow = 0ull;
+        int index;
+        for (index = 0; index < 4; index++) {
+            uint64_t left = this->limbs[index];
+            uint64_t right = other.limbs[index];
+            uint64_t first = left - right;
+            uint64_t borrow_one = left < right ? 1ull : 0ull;
+            uint64_t diff = first - borrow;
+            uint64_t borrow_two = first < borrow ? 1ull : 0ull;
+            result.limbs[index] = diff;
+            borrow = borrow_one + borrow_two;
+        }
+        return result;
+    }
+
+    int equal(uint256 other) {
+        int index;
+        for (index = 0; index < 4; index++) {
+            if (this->limbs[index] != other.limbs[index]) return 0;
+        }
+        return 1;
+    }
+
+    int bit_length(void) {
+        int index;
+        for (index = 3; index >= 0; index--) {
+            uint64_t limb = this->limbs[index];
+            int bits = 0;
+            if (limb == 0ull) continue;
+            while (limb != 0ull) { bits++; limb >>= 1; }
+            return index * 64 + bits;
+        }
+        return 0;
+    }
+
+    int to_decimal(char *buffer, size_t capacity) {
+        uint64_t work[4];
+        char reversed[CPLUS_WIDEINT_DECIMAL_CAPACITY];
+        char output[CPLUS_WIDEINT_DECIMAL_CAPACITY];
+        int count = 0;
+        int index;
+        if (buffer == NULL || capacity < 2u) return 0;
+        for (index = 0; index < 4; index++) work[index] = this->limbs[index];
+        for (;;) {
+            uint64_t remainder = 0ull;
+            int nonzero = 0;
+            for (index = 3; index >= 0; index--) {
+                unsigned __int128 current =
+                    ((unsigned __int128)remainder << 64) |
+                    (unsigned __int128)work[index];
+                work[index] = (uint64_t)(current / 10u);
+                remainder = (uint64_t)(current % 10u);
+                if (work[index] != 0ull) nonzero = 1;
+            }
+            reversed[count++] = (char)('0' + (int)remainder);
+            if (!nonzero) break;
+            if (count >= CPLUS_WIDEINT_DECIMAL_CAPACITY - 1) return 0;
+        }
+        for (index = 0; index < count; index++) {
+            output[index] = reversed[count - 1 - index];
+        }
+        output[count] = '\0';
+        if ((size_t)(count + 1) > capacity) return 0;
+        memcpy(buffer, output, (size_t)count + 1);
+        return count;
+    }
+};
+
+static uint256 uint256_zero(void) { return uint256(); }
+
+static uint256 uint256_from_u64(uint64_t value) {
+    uint256 result = uint256();
+    result.limbs[0] = value;
+    return result;
+}
+
+/* --- signed 256-bit (two's complement in uint64 limbs) ------------------ */
+class int256 {
+    uint64_t limbs[4]; /* little-endian; sign is the top bit of limbs[3] */
+
+    int256(void) {
+        int index;
+        for (index = 0; index < 4; index++) this->limbs[index] = 0ull;
+    }
+
+    int256 add(int256 other) {
+        int256 result = int256();
+        uint64_t carry = 0ull;
+        int index;
+        for (index = 0; index < 4; index++) {
+            uint64_t left = this->limbs[index];
+            uint64_t right = other.limbs[index];
+            uint64_t sum = left + right;
+            uint64_t carry_one = sum < left ? 1ull : 0ull;
+            uint64_t total = sum + carry;
+            uint64_t carry_two = total < sum ? 1ull : 0ull;
+            result.limbs[index] = total;
+            carry = carry_one + carry_two;
+        }
+        return result;
+    }
+
+    int256 subtract(int256 other) {
+        int256 result = int256();
+        uint64_t borrow = 0ull;
+        int index;
+        for (index = 0; index < 4; index++) {
+            uint64_t left = this->limbs[index];
+            uint64_t right = other.limbs[index];
+            uint64_t first = left - right;
+            uint64_t borrow_one = left < right ? 1ull : 0ull;
+            uint64_t diff = first - borrow;
+            uint64_t borrow_two = first < borrow ? 1ull : 0ull;
+            result.limbs[index] = diff;
+            borrow = borrow_one + borrow_two;
+        }
+        return result;
+    }
+
+    int256 negate(void) {
+        int256 result = int256();
+        uint64_t carry = 1ull;
+        int index;
+        for (index = 0; index < 4; index++) {
+            uint64_t inverted = ~this->limbs[index];
+            uint64_t value = inverted + carry;
+            if (value != 0ull) carry = 0ull;
+            result.limbs[index] = value;
+        }
+        return result;
+    }
+
+    int equal(int256 other) {
+        int index;
+        for (index = 0; index < 4; index++) {
+            if (this->limbs[index] != other.limbs[index]) return 0;
+        }
+        return 1;
+    }
+
+    int is_negative(void) { return (int)(this->limbs[3] >> 63); }
+
+    /* Bit length of the magnitude, so negative values do not report 256. */
+    int bit_length(void) {
+        int256 magnitude = this->is_negative() ? this->negate() : *this;
+        int index;
+        for (index = 3; index >= 0; index--) {
+            uint64_t limb = magnitude.limbs[index];
+            int bits = 0;
+            if (limb == 0ull) continue;
+            while (limb != 0ull) { bits++; limb >>= 1; }
+            return index * 64 + bits;
+        }
+        return 0;
+    }
+
+    int to_decimal(char *buffer, size_t capacity) {
+        int negative = this->is_negative();
+        int256 magnitude = negative ? this->negate() : *this;
+        uint64_t work[4];
+        char reversed[CPLUS_WIDEINT_DECIMAL_CAPACITY];
+        char output[CPLUS_WIDEINT_DECIMAL_CAPACITY];
+        int count = 0;
+        int index;
+        int written = 0;
+        if (buffer == NULL || capacity < 2u) return 0;
+        for (index = 0; index < 4; index++) work[index] = magnitude.limbs[index];
+        for (;;) {
+            uint64_t remainder = 0ull;
+            int nonzero = 0;
+            for (index = 3; index >= 0; index--) {
+                unsigned __int128 current =
+                    ((unsigned __int128)remainder << 64) |
+                    (unsigned __int128)work[index];
+                work[index] = (uint64_t)(current / 10u);
+                remainder = (uint64_t)(current % 10u);
+                if (work[index] != 0ull) nonzero = 1;
+            }
+            reversed[count++] = (char)('0' + (int)remainder);
+            if (!nonzero) break;
+            if (count >= CPLUS_WIDEINT_DECIMAL_CAPACITY - 2) return 0;
+        }
+        if (negative) output[0] = '-';
+        for (index = 0; index < count; index++) {
+            output[negative + index] = reversed[count - 1 - index];
+        }
+        written = count + negative;
+        output[written] = '\0';
+        if ((size_t)(written + 1) > capacity) return 0;
+        memcpy(buffer, output, (size_t)written + 1);
+        return written;
+    }
+};
+
+static int256 int256_zero(void) { return int256(); }
+
+static int256 int256_from_u64(uint64_t value) {
+    int256 result = int256();
+    result.limbs[0] = value;
+    return result;
+}
+
+static int256 int256_from_negative_u64(uint64_t value) {
+    int256 result = int256_from_u64(value);
+    return result.negate();
+}
+
+#endif /* CPLUS_ADVANCED_WIDEINT_HP */
