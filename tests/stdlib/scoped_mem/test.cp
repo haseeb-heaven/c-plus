@@ -30,6 +30,7 @@ int main(void) {
     if (stdlib_dyn_arena_open(&arena, 4096u, &e) != 0) fails++;
     p = (unsigned char *)stdlib_dyn_arena_take(&arena, 128u, &e);
     if (p == (unsigned char *)0) fails++;
+    else stdlib_dyn_arena_release(&arena, p, &e);
     stdlib_dyn_arena_rewind(&arena, &e);
     if (stdlib_arena_used(&arena) != 0u) fails++;
     stdlib_arena_destroy(&arena, &e);
@@ -41,8 +42,8 @@ int main(void) {
     else { it->id = 7; it->hp = 9; }
     stdlib_pool_ref_release(&ref, &e);
     {
-        stdlib_slot_pool_scope guard = stdlib_slot_pool_scope(&pool);
-        guard.drop();
+        stdlib_slot_pool_scope pool_scope = stdlib_slot_pool_scope(&pool);
+        pool_scope.drop();
     }
     print("SCOPED_MEM", fails);
     return fails ? 1 : 0;
