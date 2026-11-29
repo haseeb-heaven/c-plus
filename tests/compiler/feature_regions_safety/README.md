@@ -6,7 +6,7 @@ Run:
 CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/feature_regions_safety/run_suite.py
 ```
 
-The suite writes its fourteen deterministic cases into `cases/` and records
+The suite writes its twenty-three deterministic cases into `cases/` and records
 exact commands, exit codes, stdout/stderr and emitted-C inspections in
 `results/summary.txt` and `results/summary.json`.
 
@@ -33,6 +33,16 @@ exact commands, exit codes, stdout/stderr and emitted-C inspections in
   a thin `T *`; pointers escaping the region via a global/out-parameter or
   `return` are rejected with `[CPLUS-LIFETIME]`, and release is checked by the
   token's magic field (double release is a no-op).
+* **#252** — nested regions keep independent tokens and backing blocks.  The
+  inner token is reclaimed at its own close in LIFO order without disturbing
+  live outer allocations, and a live outer allocation keeps its address and
+  contents across two nested scopes.  `pos_region_nested_dynamic_values`,
+  `pos_region_nested_reclaim` and `pos_region_stable_addresses_nested` check
+  the runtime values plus the emitted init/take/release calls (including an
+  `inspect-nested-region-reclaim` check that every release stays inside its own
+  block and that the helper actually reclaims the backing block).  The
+  negative case rejects storing an inner region pointer in an enclosing-region
+  binding, which would outlive the reclaimed block.
 * **Location restore** — `pos_region_line_location` checks that the synthetic
   `#line 1 "<cplus-region-prelude>"` is followed by a `#line` that restores the
   original file/line: `__LINE__` prints source line 6 and a `#warning` on source
