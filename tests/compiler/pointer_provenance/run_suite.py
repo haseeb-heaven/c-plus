@@ -5,6 +5,11 @@ Negatives must be rejected by both `check` and `build` in STRICT; positives
 must build and run with exact stdout. Exact commands, exit codes, stdout and
 stderr are recorded. Hard timeouts; no `|| true`, skips or suppressed failures.
 
+Issue #252 pointer/memory-safety regressions add bounds-checked indexing,
+nullability, safe pointer arithmetic, provenance (integer-laundered pointer),
+uninitialized-memory detection and the explicit unsafe boundary, each with a
+negative (must-reject) and a positive (must-build-and-run) case.
+
 Run: CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/pointer_provenance/run_suite.py
 """
 import datetime
@@ -64,6 +69,35 @@ NEG = [
      "int main(void){ int *p=cplus_new_array(int,4); int *q=identity(p); "
      "q[5]=1; printf(\"%d\\n\",q[5]); cplus_release(p); return 0; }\n",
      "exceeds heap allocation"),
+    # Issue #252 pointer/memory-safety categories (additive regressions).
+    # Bounds-checked indexing: provably out-of-range constant stack index.
+    ("neg_bounds_constant_index", STD +
+     "int main(void){ int a[4]={0}; printf(\"%d\\n\", a[5]); return 0; }\n",
+     "constant array index 5 is outside the bounds of 'a'"),
+    # Nullability: a null pointer dereferenced on every path.
+    ("neg_null_deref", STD +
+     "int main(void){ int *p=(int*)0; *p=7; return 0; }\n",
+     "definite null dereference of 'p'"),
+    # Safe pointer arithmetic: more than one past the end of the array.
+    ("neg_safe_arithmetic_past_end", STD +
+     "int main(void){ int a[4]={0}; int *p=a+5; printf(\"%d\\n\", *p); return 0; }\n",
+     "pointer arithmetic more than one past the end of 'a'"),
+    # Provenance: integer value laundered through a struct field into a pointer.
+    ("neg_provenance_lost_from_struct_field", STD +
+     "struct S{uintptr_t u;}; int main(void){ struct S s; "
+     "s.u=(uintptr_t)malloc(16); int *q=(int*)s.u; q[9]=7; "
+     "printf(\"%d\\n\", q[9]); return 0; }\n",
+     "pointer created from integer value has unverifiable provenance"),
+    # Uninitialized-memory detection: local read before initialization.
+    ("neg_uninitialized_local_read", STD +
+     "int main(void){ int x; printf(\"%d\\n\", x); return 0; }\n",
+     "variable 'x' is uninitialized when used here"),
+    # Explicit unsafe boundary: unverified FFI sink with pointer effects
+    # (no validated effect summary in this TU) must not be a laundering hole.
+    ("neg_unsafe_boundary_sink", STD +
+     "extern void cplus_unverified_sink(void *p);\n"
+     "int main(void){ int v=7; cplus_unverified_sink(&v); return 0; }\n",
+     "[CPLUS-FFI] function 'cplus_unverified_sink'"),
 ]
 
 POS = [
@@ -83,6 +117,22 @@ POS = [
     ("pos_malloc_cast_in_bounds", STD +
      "int main(void){ int *p=(int*)malloc(16); p[3]=7; printf(\"%d\\n\",p[3]); "
      "free(p); return 0; }\n", "7\n"),
+    # Issue #252 pointer/memory-safety categories (additive positives).
+    ("pos_bounds_checked_index", STD +
+     "int main(void){ int a[4]={0}; a[3]=7; printf(\"%d\\n\", a[3]); return 0; }\n", "7\n"),
+    ("pos_null_guarded_deref", STD +
+     "int main(void){ int x=7; int *p=&x; if(p) printf(\"%d\\n\", *p); "
+     "else printf(\"0\\n\"); return 0; }\n", "7\n"),
+    ("pos_safe_arithmetic_in_bounds", STD +
+     "int main(void){ int a[4]={0}; int *p=a+3; *p=7; printf(\"%d\\n\", *p); return 0; }\n", "7\n"),
+    ("pos_provenance_clean_heap", STD +
+     "int main(void){ int *p=malloc(16); p[3]=7; printf(\"%d\\n\", p[3]); "
+     "free(p); return 0; }\n", "7\n"),
+    ("pos_initialized_local_read", STD +
+     "int main(void){ int x=7; printf(\"%d\\n\", x); return 0; }\n", "7\n"),
+    ("pos_unsafe_boundary_defined_helper", STD +
+     "int cplus_core_helper(int x){ return x+1; }\n"
+     "int main(void){ printf(\"%d\\n\", cplus_core_helper(6)); return 0; }\n", "7\n"),
 ]
 
 
