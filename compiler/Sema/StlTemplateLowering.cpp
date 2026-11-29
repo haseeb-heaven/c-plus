@@ -946,3 +946,139 @@ std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t en
 }
 
 } // namespace
+
+bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
+                       const std::string &filename) {
+  splitNestedTemplateClosers(tokens);
+  std::vector<Token> output;
+  std::vector<std::string> generated;
+  size_t insertAt = 0;
+  while (insertAt < tokens.size()) {
+    if (tokens[insertAt].kind == TokKind::Punct && tokens[insertAt].text == "#") {
+      size_t newline = insertAt;
+      while (newline < tokens.size() && !(tokens[newline].kind == TokKind::Whitespace &&
+                                         tokens[newline].text.find('\n') != std::string::npos))
+        ++newline;
+      output.insert(output.end(), tokens.begin() + insertAt, tokens.begin() + newline);
+      insertAt = newline;
+    } else if (trivia(tokens[insertAt])) {
+      output.push_back(tokens[insertAt++]);
+    } else {
+      break;
+    }
+  }
+  for (size_t i = insertAt; i < tokens.size();) {
+    size_t name = i;
+    if (tokens[name].kind == TokKind::Identifier && tokens[name].text == "std" &&
+        punct(tokens, next(tokens, name + 1), "::"))
+      name = next(tokens, name + 2);
+    size_t open = next(tokens, name + 1);
+    if (name >= tokens.size() || tokens[name].kind != TokKind::Identifier ||
+        !stlTemplateName(tokens[name].text) ||
+        !punct(tokens, open, "<")) {
+      output.push_back(tokens[i++]);
+      continue;
+    }
+    int depth = 0;
+    size_t close = open;
+    for (; close < tokens.size(); ++close) {
+      if (punct(tokens, close, "<")) ++depth;
+      else if (punct(tokens, close, ">") && --depth == 0) break;
+    }
+    if (close == tokens.size()) {
+      diags.error("unterminated STL template", filename, tokens[i].line,
+                  tokens[i].column);
+      return false;
+    }
+    std::string type = renderType(tokens, i, close + 1, generated, filename, diags,
+                                  tokens[i]);
+    if (type.empty()) return false;
+    Token replacement = tokens[i];
+    replacement.kind = TokKind::Identifier;
+    replacement.text = type;
+    output.push_back(replacement);
+    size_t after = next(tokens, close + 1);
+    size_t callOpen = after < tokens.size() ? next(tokens, after + 1) : tokens.size();
+    if (after < tokens.size() && tokens[after].kind == TokKind::Identifier &&
+        punct(tokens, callOpen, "(")) {
+      int nesting = 0;
+      size_t callClose = callOpen;
+      for (; callClose < tokens.size(); ++callClose) {
+        if (punct(tokens, callClose, "(")) ++nesting;
+        else if (punct(tokens, callClose, ")") && --nesting == 0) break;
+      }
+      size_t semicolon = callClose < tokens.size() ? next(tokens, callClose + 1) : tokens.size();
+      if (callClose == tokens.size() || semicolon == tokens.size() ||
+          !punct(tokens, semicolon, ";")) {
+        diags.error("unterminated STL declaration", filename, tokens[i].line,
+                    tokens[i].column);
+        return false;
+      }
+      output.insert(output.end(), tokens.begin() + close + 1,
+                    tokens.begin() + callOpen);
+      Token equals = tokens[after]; equals.kind = TokKind::Punct; equals.text = "=";
+      Token ctor = tokens[after]; ctor.kind = TokKind::Punct;
+      ctor.text = type + "_ctor(" + spelling(tokens, callOpen + 1, callClose) + ")";
+      output.push_back(equals);
+      output.push_back(ctor);
+      output.insert(output.end(), tokens.begin() + callClose + 1,
+                    tokens.begin() + semicolon + 1);
+      i = semicolon + 1;
+      continue;
+    }
+    if (after < tokens.size() && tokens[after].kind == TokKind::Identifier &&
+        punct(tokens, next(tokens, after + 1), "=")) {
+      size_t equalsIndex = next(tokens, after + 1);
+      size_t initial = next(tokens, equalsIndex + 1);
+      size_t semicolon = initial;
+      int nesting = 0;
+      for (; semicolon < tokens.size(); ++semicolon) {
+        if (punct(tokens, semicolon, "(") || punct(tokens, semicolon, "[") ||
+            punct(tokens, semicolon, "{")) ++nesting;
+        else if (punct(tokens, semicolon, ")") || punct(tokens, semicolon, "]") ||
+                 punct(tokens, semicolon, "}")) --nesting;
+        else if (punct(tokens, semicolon, ";") && nesting == 0) break;
+      }
+      if (semicolon == tokens.size()) {
+        diags.error("unterminated STL declaration", filename, tokens[i].line,
+                    tokens[i].column);
+        return false;
+      }
+      output.insert(output.end(), tokens.begin() + close + 1,
+                    tokens.begin() + equalsIndex);
+      Token equals = tokens[equalsIndex]; equals.kind = TokKind::Punct; equals.text = "=";
+      Token ctor = tokens[after]; ctor.kind = TokKind::Punct;
+      ctor.text = type + "_ctor(" + spelling(tokens, initial, semicolon) + ")";
+      output.push_back(equals);
+      output.push_back(ctor);
+      i = semicolon;
+      continue;
+    }
+    if (after < tokens.size() && tokens[after].kind == TokKind::Identifier &&
+        punct(tokens, next(tokens, after + 1), ";")) {
+      size_t semicolon = next(tokens, after + 1);
+      output.insert(output.end(), tokens.begin() + close + 1,
+                    tokens.begin() + semicolon);
+      Token equals = tokens[after]; equals.kind = TokKind::Punct; equals.text = "=";
+      Token ctor = tokens[after]; ctor.kind = TokKind::Punct;
+      ctor.text = type + (type.rfind("__cplus_stl_string_view_", 0) == 0 ? "_ctor((const char*)0)" :
+                          type.rfind("__cplus_stl_span_", 0) == 0 ? "_ctor((void*)0, 0u)" :
+                          type.rfind("__cplus_stl_string_", 0) == 0 ? "_ctor(\"\")" : "_ctor()");
+      output.push_back(equals);
+      output.push_back(ctor);
+      i = semicolon;
+      continue;
+    }
+    i = close + 1;
+  }
+  std::string prefix;
+  for (const auto &code : generated) prefix += code + "\n";
+  std::vector<Token> wrappers = lexCPlus(prefix);
+  tokens.clear();
+  tokens.insert(tokens.end(), output.begin(), output.begin() + insertAt);
+  tokens.insert(tokens.end(), wrappers.begin(), wrappers.end());
+  tokens.insert(tokens.end(), output.begin() + insertAt, output.end());
+  return true;
+}
+
+} // namespace cplus
