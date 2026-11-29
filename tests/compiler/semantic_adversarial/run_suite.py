@@ -310,6 +310,75 @@ int main(void){ int a[4]={1,2,3,4}; volatile int v=2; int i=v; printf("%d\n", a[
 static int idx(void){ return 2; }
 int main(void){ int a[4]={1,2,3,4}; int i=idx(); printf("%d\n", a[i]); return 0; }
 ''', "run", ("3\n", 0)),
+
+    # ---- issue #252: checked arithmetic traps -----------------------------
+    # Reject cases assert the exact [CPLUS-ARITH] diagnostic; run cases assert
+    # that defined/bounded arithmetic still compiles and produces exact output.
+    ("arith_add_overflow", "arithmetic", r'''
+#include <limits.h>
+int main(void){ int v = INT_MAX; return v + 1; }
+''', "reject", "[CPLUS-ARITH] signed integer overflow in addition"),
+    ("arith_sub_overflow", "arithmetic", r'''
+#include <limits.h>
+int main(void){ int v = INT_MIN; return v - 1; }
+''', "reject", "[CPLUS-ARITH] signed integer overflow in subtraction"),
+    ("arith_mul_overflow", "arithmetic", r'''
+int main(void){ int v = 100000; return v * v; }
+''', "reject", "[CPLUS-ARITH] signed integer overflow in multiplication"),
+    ("arith_div_zero", "arithmetic", r'''
+int main(void){ int z = 0; return 1 / z; }
+''', "reject", "[CPLUS-ARITH] division by zero"),
+    ("arith_mod_zero", "arithmetic", r'''
+int main(void){ int z = 0; return 1 % z; }
+''', "reject", "[CPLUS-ARITH] remainder by zero"),
+    ("arith_div_unproven", "arithmetic", r'''
+static int div(int n, int d){ return n / d; }
+int main(int argc, char **argv){ (void)argv; return div(100, argc - 1); }
+''', "reject", "[CPLUS-ARITH] division by zero cannot be excluded"),
+    ("arith_helper_overflow", "arithmetic", r'''
+#include <limits.h>
+static int safe_add(int a, int b){ return a + b; }
+int main(void){ volatile int big = INT_MAX; return safe_add(big, 1); }
+''', "reject", "[CPLUS-ARITH] signed integer overflow in call to 'safe_add'"),
+    ("arith_safe_boundary", "arithmetic", r'''
+#include <stdio.h>
+#include <limits.h>
+int main(void){ int v = INT_MAX - 1; printf("%d\n", v + 1); return 0; }
+''', "run", ("2147483647\n", 0)),
+    ("arith_safe_unsigned_wrap", "arithmetic", r'''
+#include <stdio.h>
+#include <limits.h>
+int main(void){ unsigned v = UINT_MAX; printf("%u\n", v + 1u); return 0; }
+''', "run", ("0\n", 0)),
+    ("arith_guarded_div", "arithmetic", r'''
+#include <stdio.h>
+static int div10(int d){ if (d == 0) return -1; return 10 / d; }
+int main(void){ printf("%d\n", div10(2)); return 0; }
+''', "run", ("5\n", 0)),
+
+    # ---- issue #252: error propagation through a call chain --------------
+    ("err_propagation", "errors", r'''
+#include <stdio.h>
+typedef struct Err { int code; const char *msg; } Err;
+typedef struct Result { int ok; int value; } Result;
+static void err_set(Err *e, int code, const char *msg) { e->code = code; e->msg = msg; }
+static void err_clear(Err *e) { e->code = 0; e->msg = ""; }
+static int leaf(int input, Result *out, Err *e) {
+    if (input < 0) { err_set(e, 111, "negative"); out->ok = 0; out->value = -1; return -1; }
+    err_clear(e);
+    out->ok = 1; out->value = input * 2; return 0;
+}
+static int middle(int input, Result *out, Err *e) { return leaf(input, out, e); }
+static int top(int input, Result *out, Err *e) { return middle(input, out, e); }
+int main(void) {
+    Result r; Err e;
+    int rc = top(21, &r, &e);
+    printf("ok %d %d %d %d\n", rc, r.ok, r.value, e.code);
+    rc = top(-3, &r, &e);
+    printf("bad %d %d %d %s\n", rc, r.ok, e.code, e.msg);
+    return 0;
+}
+''', "run", ("ok 0 1 42 0\nbad -1 0 111 negative\n", 0)),
 ]
 
 
