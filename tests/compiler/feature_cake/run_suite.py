@@ -10,6 +10,12 @@ CPLUS-OPT / CPLUS-OWN / CPLUS-VIEW diagnostic. BUILD cases assert the emitted C
 contains no Cake qualifier token, that sizeof(qualified pointer) equals
 sizeof(void *), and that defer cleanup runs in deterministic LIFO order.
 No case is skipped and no failure is suppressed.
+
+The additive ISSUE252_* cases exercise EXISTING type-system features relevant
+to issue #252 - generic monomorphisation, auto inference, tagged unions /
+variants, compile-time evaluation and checked references / slices - with the
+same build/run/emit-C gates.  Tagged cases live beside the other positive
+region-safety fixtures and are named pos_tagged*.
 """
 import datetime
 import json
@@ -51,6 +57,54 @@ CHECK_CASES = [
 ]
 
 BUILD_CASES = ["abi_erasure", "defer_lifo", "defer_owner_exit"]
+
+# Issue #252 additive type-system cases.  These reuse EXISTING features only;
+# no new keyword, syntax or ABI change is introduced.  Tuples are
+# (name, extension, exact stdout, required emitted-C substrings,
+#  forbidden emitted-C substrings).
+ISSUE252_CASES = [
+    ("issue252_generic_mono", ".c",
+     "I=30 C=b D=1.5 SZ=1 L=3\n",
+     ["struct Box_int {", "int *data;", "size_t len;", "size_t cap;",
+      "static inline int Box_int_at", "static inline size_t Box_int_len",
+      "struct Box_char {", "char *data;", "static inline char Box_char_at",
+      "struct Box_double {", "double *data;",
+      "static inline double Box_double_at", "typedef struct Box_int Box_int;"],
+     ["generic Box", "Box<int>", "Box<char>", "Box<double>", "vtable",
+      "__cplus_vtable", "cplus$generic"]),
+    ("issue252_type_infer", ".c",
+     "N=3 SUM=15 C=7\n",
+     ["__typeof__( (3)) n", "__typeof__( &values[0]) p",
+      "__typeof__( (struct Count){7}) c"],
+     ["auto n", "auto p", "auto sum", "auto c"]),
+    ("issue252_consteval_len", ".c",
+     "LEN=4 ALLOC=3\n",
+     ["_Static_assert((4) == 4, \"fixed extent folded\");",
+      "_Static_assert(((sizeof ( int ) * 3) / sizeof(*dyn)) == 3, "
+      "\"allocation extent folded\");"],
+     [".len", "fixed.len", "dyn.len"]),
+    ("issue252_safe_ref_slice", ".cp",
+     "V=2 FIRST=2 AT=6\n",
+     ["static int first(int * p)", "cplus_check_nonnull(p,",
+      "static int at(int * p, size_t n, int i)", "cplus_check_bounds(p,",
+      "int * v = &a[0]"],
+     ["@notnull", "@numelts", "_View", "_Opt", "_Owner"]),
+]
+
+# Additional positive tagged-union fixtures.  They are intentionally placed
+# in feature_regions_safety/cases/ with the pos_tagged* prefix, next to the
+# existing tagged fixtures; this suite drives them so no existing suite file
+# outside this directory has to change.
+ISSUE252_TAGGED_CASES = [
+    ("pos_tagged_multi_variant", "A=2.5 B=z\nA=9\n",
+     ["union Value { int i; double d; char c; };", "cplus_variant_check",
+      "__cplus_tag_0_a", "__cplus_tag_1_b", "\"a.d\"", "\"b.c\"", "\"a.i\""],
+     ["@tagged", "struct Value", "__cplus_hidden"]),
+    ("pos_tagged_branch_dispatch", "CODE=7\n",
+     ["union Msg { int code; double value; };", "cplus_variant_check",
+      "__cplus_tag_0_m", "\"m.code\"", "\"m.value\""],
+     ["@tagged", "struct Msg", "__cplus_hidden"]),
+]
 
 
 def run(argv, timeout=TIMEOUT):
@@ -115,6 +169,42 @@ def build_case(rows, name):
     record(rows, name, ok, "build/run/emit-c validated", steps)
 
 
+def issue252_case(rows, name, ext, expected, required, forbidden,
+                  tagged=False):
+    """Build, run and inspect the emitted C of one additive type-system case."""
+    if tagged:
+        src = os.path.join(ROOT, "tests", "compiler", "feature_regions_safety",
+                           "cases", name + ".cp")
+    else:
+        src = os.path.join(HERE, name + ext)
+    exe = os.path.join(OUT, "issue252_" + name + ".bin")
+    emitted = os.path.join(OUT, "issue252_" + name + ".c")
+    steps = []
+    b = run([BIN, "build", "--strict", "--sanitize=none", src,
+             "--emit-c", emitted, "-o", exe])
+    steps.append(b)
+    ok = (not b["timed_out"] and b["rc"] == 0 and os.path.exists(exe)
+          and os.path.exists(emitted))
+    c_text = ""
+    if os.path.exists(emitted):
+        with open(emitted, "r", errors="replace") as f:
+            c_text = f.read()
+    if ok:
+        r = run([exe])
+        steps.append(r)
+        ok = (not r["timed_out"] and r["rc"] == 0
+              and r["stdout"] == expected)
+    if ok:
+        missing = [s for s in required if s not in c_text]
+        present = [s for s in forbidden if s in c_text]
+        ok = not missing and not present
+        steps.append({"command": ["inspect-emitted-c", emitted],
+                      "rc": 0 if ok else 1, "stdout": "",
+                      "stderr": "missing=%r forbidden=%r" % (missing, present),
+                      "timed_out": False})
+    record(rows, name, ok, "build/run/emit-c validated", steps)
+
+
 def main():
     rows = []
     if not os.path.exists(BIN):
@@ -124,6 +214,11 @@ def main():
         check_case(rows, name, kind, must_reject, fragment)
     for name in BUILD_CASES:
         build_case(rows, name)
+    for name, ext, expected, required, forbidden in ISSUE252_CASES:
+        issue252_case(rows, name, ext, expected, required, forbidden)
+    for name, expected, required, forbidden in ISSUE252_TAGGED_CASES:
+        issue252_case(rows, name, ".cp", expected, required, forbidden,
+                      tagged=True)
     failures = [r["case"] for r in rows if r["status"] == "FAIL"]
     payload = {
         "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -133,8 +228,8 @@ def main():
     with open(os.path.join(OUT, "summary.json"), "w") as f:
         json.dump(payload, f, indent=2)
     with open(os.path.join(OUT, "summary.txt"), "w") as f:
-        f.write("feature_cake (issue #179) regression suite\n%s\n%s\n\n" %
-                (payload["host"], BIN))
+        f.write("feature_cake (#179 + additive issue #252 type-system) "
+                "suite\n%s\n%s\n\n" % (payload["host"], BIN))
         for r in rows:
             f.write("%-24s %s  %s\n" %
                     (r["case"], r["status"], r["detail"]))

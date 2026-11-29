@@ -1,0 +1,5 @@
+# Exported by the STRICT C+ TU (issue252_interop_cplus.cp).
+i252_cp_add
+i252_cp_sum_safe
+i252_cp_layout
+i252_cp_bump

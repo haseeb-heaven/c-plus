@@ -57,6 +57,29 @@ UNSAFE = [
      "int main(void){ pthread_t t; pthread_create(&t,0,w1,0); pthread_join(t,0); "
      "pthread_create(&t,0,w2,0); pthread_join(t,0); return 0; }\n",
      "inconsistent lock order"),
+    # issue #252 safe-concurrency additions (compile-time checks only).
+    ("unsafe_volatile_shared_counter",
+     PTH + "static volatile int counter;\n"
+     "static void *w(void *p){ (void)p; counter++; return 0; }\n"
+     "int main(void){ pthread_t a,b; pthread_create(&a,0,w,0); "
+     "pthread_create(&b,0,w,0); pthread_join(a,0); pthread_join(b,0); "
+     "return counter; }\n",
+     "multiple threads mutate shared global 'counter' without synchronization"),
+    ("unsafe_shared_ownership_double_release",
+     PTH + "#include \"cplus/cplus.h\"\n"
+     "static void *shared_obj;\n"
+     "static void *w(void *p){ (void)p; cplus_release(shared_obj); return 0; }\n"
+     "int main(void){ pthread_t a,b; shared_obj = cplus_alloc(64); "
+     "pthread_create(&a,0,w,0); pthread_create(&b,0,w,0); "
+     "pthread_join(a,0); pthread_join(b,0); return 0; }\n",
+     "double free of shared global 'shared_obj' across multiple threads"),
+    ("unsafe_worker_stack_borrow",
+     PTH + "struct scratch { int top; int data[8]; };\n"
+     "static void *w(void *p){ struct scratch *s = (struct scratch *)p; "
+     "s->data[s->top++] = 1; return 0; }\n"
+     "int main(void){ struct scratch local = {0}; pthread_t t; "
+     "pthread_create(&t,0,w,&local); pthread_join(t,0); return 0; }\n",
+     "stack borrow passed to thread: 'local'"),
 ]
 
 SAFE = [
@@ -95,6 +118,31 @@ SAFE = [
      "return 0; }\n"
      "int main(void){ pthread_t t; pthread_create(&t,0,w,0); pthread_join(t,0); "
      "return 0; }\n"),
+    # issue #252 safe-concurrency additions (compile-time checks only).
+    ("safe_atomic_fetch_add",
+     PTH + "#include <stdatomic.h>\nstatic atomic_int c;\n"
+     "static void *w(void *p){ (void)p; atomic_fetch_add(&c,1); return 0; }\n"
+     "int main(void){ pthread_t a,b; pthread_create(&a,0,w,0); "
+     "pthread_create(&b,0,w,0); pthread_join(a,0); pthread_join(b,0); "
+     "return atomic_load(&c); }\n"),
+    ("safe_concurrent_ownership_distinct",
+     PTH + "#include \"cplus/cplus.h\"\n"
+     "static void *w(void *p){ (void)p; void *q = cplus_alloc(64); "
+     "if(q != 0) cplus_release(q); return 0; }\n"
+     "int main(void){ pthread_t a,b; pthread_create(&a,0,w,0); "
+     "pthread_create(&b,0,w,0); pthread_join(a,0); pthread_join(b,0); "
+     "return 0; }\n"),
+    ("safe_worker_local_scratch",
+     PTH + "#include <stdint.h>\n#include \"cplus/cplus.h\"\n"
+     "struct scratch { int top; int data[8]; };\n"
+     "static void *w(void *p){ struct scratch *s = (struct scratch *)(uintptr_t)p; "
+     "int i; for(i=0;i<8;i++) s->data[s->top++] = i; return 0; }\n"
+     "int main(void){ pthread_t a,b; void *sa=cplus_alloc(sizeof(struct scratch)); "
+     "void *sb=cplus_alloc(sizeof(struct scratch)); "
+     "pthread_create(&a,0,w,(void*)(uintptr_t)sa); "
+     "pthread_create(&b,0,w,(void*)(uintptr_t)sb); "
+     "pthread_join(a,0); pthread_join(b,0); cplus_release(sa); "
+     "cplus_release(sb); return 0; }\n"),
 ]
 
 

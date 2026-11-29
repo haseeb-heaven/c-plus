@@ -10,6 +10,9 @@
       dynamic checks keep the C parameter list `(T *, size_t)` unchanged.
 #185: `region r { ... }` allocates from a stack token and refuses pointers
       that escape the lexical region ([CPLUS-LIFETIME]).
+#252: nested regions keep independent tokens/backing blocks; the inner token
+      is reclaimed at its own close without disturbing live outer allocations,
+      and a live outer allocation keeps a stable address across inner scopes.
 
 Negative cases must be rejected by `c+ check --strict`.  Positive cases must
 build, run with exact stdout, and satisfy an emitted-C inspection.  No case
@@ -103,6 +106,23 @@ NEG = [
         "  printf(\"%f\\n\", v.f);\n"
         "  return 0;\n}\n",
         "[CPLUS-VARIANT] member 'v.f' is not the active variant",
+    ),
+    (
+        # Issue #252: an inner region pointer dies when the inner token's
+        # backing block is reclaimed at the inner close.  Storing it in a
+        # binding that lives in the enclosing region must be rejected.
+        "neg_region_nested_escape_to_outer",
+        PRE + "int main(void) {\n"
+        "  region outer(128) {\n"
+        "    int *saved;\n"
+        "    region inner(64) {\n"
+        "      int *p = (int *)cplus_region_alloc(inner, sizeof(int));\n"
+        "      saved = p;\n"
+        "    }\n"
+        "    (void)saved;\n"
+        "  }\n"
+        "  return 0;\n}\n",
+        "[CPLUS-LIFETIME] pointer 'p' escapes region 'inner'",
     ),
 ]
 
@@ -260,6 +280,111 @@ POS = [
         "7\n2.5\n",
         ["cplus_variant_check", "union U { int i; float f; };", "__cplus_tag"],
         ["@tagged"],
+    ),
+    (
+        # Issue #252: two simultaneously live tokens with runtime-computed
+        # capacities.  Inner values are produced by a loop and read back from
+        # the outer region after the inner token has been reclaimed.
+        "pos_region_nested_dynamic_values",
+        PRE + "int main(void) {\n"
+        "  volatile size_t outer_bytes = 128u;\n"
+        "  volatile size_t inner_bytes = 64u;\n"
+        "  region outer(outer_bytes) {\n"
+        "    int *a = (int *)cplus_region_alloc(outer, 4 * sizeof(int));\n"
+        "    if (!a) return 1;\n"
+        "    for (int i = 0; i < 4; ++i) a[i] = i + 1;\n"
+        "    region inner(inner_bytes) {\n"
+        "      int *b = (int *)cplus_region_alloc(inner, 3 * sizeof(int));\n"
+        "      if (!b) return 2;\n"
+        "      b[0] = a[0] + a[3];\n"
+        "      b[1] = b[0] * 2;\n"
+        "      b[2] = a[2] - a[1];\n"
+        "      printf(\"IN %d %d %d\\n\", b[0], b[1], b[2]);\n"
+        "    }\n"
+        "    printf(\"OUT %d %d %d %d\\n\", a[0], a[1], a[2], a[3]);\n"
+        "  }\n"
+        "  return 0;\n}\n",
+        "IN 5 10 1\nOUT 1 2 3 4\n",
+        ["cplus_region_token outer", "cplus_region_token inner",
+         "cplus_region_init(&outer, outer_bytes)",
+         "cplus_region_init(&inner, inner_bytes)",
+         "cplus_region_take(&outer", "cplus_region_take(&inner",
+         "cplus_region_release(&outer)", "cplus_region_release(&inner)"],
+        ["cplus_region_alloc", "\nregion ", "cplus_scope_push"],
+    ),
+    (
+        # Issue #252: scope reclamation.  The inner token's backing block is
+        # released at the inner close while the outer token stays live; values
+        # in the outer region are intact and a bump take after the inner close
+        # still succeeds.  nested_region_reclaim_ok() checks that each token is
+        # released exactly inside its own block in LIFO order and that the
+        # emitted release helper really reclaims the backing block.
+        "pos_region_nested_reclaim",
+        PRE + "static void nested_reclaim(void) {\n"
+        "  region outer(128) {\n"
+        "    int *a = (int *)cplus_region_alloc(outer, 2 * sizeof(int));\n"
+        "    if (!a) return;\n"
+        "    a[0] = 11; a[1] = 22;\n"
+        "    int carried = 0;\n"
+        "    region inner(64) {\n"
+        "      int *b = (int *)cplus_region_alloc(inner, 2 * sizeof(int));\n"
+        "      if (!b) return;\n"
+        "      b[0] = 33; b[1] = 44;\n"
+        "      int early = a[0] + b[0];\n"
+        "      carried = early;\n"
+        "      printf(\"INNER %d %d\\n\", b[0], b[1]);\n"
+        "    }\n"
+        "    int *c = (int *)cplus_region_alloc(outer, sizeof(int));\n"
+        "    if (!c) return;\n"
+        "    *c = a[0] + a[1];\n"
+        "    int result = *c;\n"
+        "    printf(\"OUTER %d %d %d %d\\n\", a[0], a[1], carried, result);\n"
+        "  }\n"
+        "}\n"
+        "int main(void) { nested_reclaim(); return 0; }\n",
+        "INNER 33 44\nOUTER 11 22 44 33\n",
+        ["cplus_region_token outer", "cplus_region_token inner",
+         "cplus_region_take(&outer", "cplus_region_take(&inner",
+         "cplus_region_release(&outer)", "cplus_region_release(&inner)"],
+        ["cplus_region_alloc", "\nregion ", "cplus_scope_push"],
+    ),
+    (
+        # Issue #252: a live outer-region allocation keeps its address and
+        # contents across two nested scopes (each with its own token and
+        # backing block); a later outer take neither overlaps nor invalidates
+        # it.
+        "pos_region_stable_addresses_nested",
+        PRE + "int main(void) {\n"
+        "  region outer(256) {\n"
+        "    int *live = (int *)cplus_region_alloc(outer, sizeof(int));\n"
+        "    if (!live) return 1;\n"
+        "    *live = 9001;\n"
+        "    int *anchor = live;\n"
+        "    region inner_a(64) {\n"
+        "      int *tmp = (int *)cplus_region_alloc(inner_a, 4 * sizeof(int));\n"
+        "      if (!tmp) return 2;\n"
+        "      tmp[0] = 1; tmp[3] = 4;\n"
+        "    }\n"
+        "    region inner_b(64) {\n"
+        "      int *tmp = (int *)cplus_region_alloc(inner_b, 4 * sizeof(int));\n"
+        "      if (!tmp) return 3;\n"
+        "      tmp[0] = 8;\n"
+        "    }\n"
+        "    int *after = (int *)cplus_region_alloc(outer, sizeof(int));\n"
+        "    if (!after) return 4;\n"
+        "    *after = 1234;\n"
+        "    printf(\"STABLE %d %d %d %d\\n\",\n"
+        "           anchor == live ? 1 : 0,\n"
+        "           *live == 9001 ? 1 : 0,\n"
+        "           *anchor,\n"
+        "           after != live ? 1 : 0);\n"
+        "  }\n"
+        "  return 0;\n}\n",
+        "STABLE 1 1 9001 1\n",
+        ["cplus_region_token outer", "cplus_region_token inner_a",
+         "cplus_region_token inner_b", "cplus_region_take(&outer",
+         "cplus_region_release(&outer)"],
+        ["cplus_region_alloc", "\nregion ", "cplus_scope_push"],
     ),
 ]
 
@@ -461,6 +586,80 @@ def goto_drop_order_ok(c_text):
     return True, "R_drop(&a) emitted at the goto site before the jump"
 
 
+
+def nested_region_reclaim_ok(c_text):
+    """Nested tokens are reclaimed at their own close, never after it.
+
+    For each token: exactly one local declaration, at least one release, and
+    every release inside that token's own block.  The innermost block's final
+    release must precede the outer block's final release (LIFO), and an early
+    exit from the inner block must release inner before outer.  The emitted
+    release helper must clear the magic/used fields and release the backing
+    block, which is the reclamation mechanism being exercised.
+    """
+    masked = _mask_noncode(c_text)
+    spans = {}
+    for name in ("outer", "inner"):
+        pat = "cplus_region_token " + name + ";"
+        decl = masked.find(pat)
+        if decl < 0:
+            return False, "no local cplus_region_token %s declaration" % name
+        if masked.find(pat, decl + 1) >= 0:
+            return False, "duplicate cplus_region_token %s declaration" % name
+        open_brace = masked.rfind("{", 0, decl)
+        if open_brace < 0:
+            return False, "no opening brace for region %s" % name
+        depth, close_brace = 0, -1
+        for k in range(open_brace, len(masked)):
+            if masked[k] == "{":
+                depth += 1
+            elif masked[k] == "}":
+                depth -= 1
+                if depth == 0:
+                    close_brace = k
+                    break
+        if close_brace < 0:
+            return False, "unbalanced block for region %s" % name
+        call = "cplus_region_release(&" + name + ")"
+        releases, start = [], 0
+        while True:
+            idx = masked.find(call, start)
+            if idx < 0:
+                break
+            releases.append(idx)
+            start = idx + 1
+        if not releases:
+            return False, "no cplus_region_release(&%s) emitted" % name
+        outside = [i for i in releases if not (open_brace < i < close_brace)]
+        if outside:
+            return False, "release(s) of %s outside its block at %s" % (
+                name, ", ".join(str(i) for i in outside))
+        spans[name] = (open_brace, close_brace, releases)
+
+    inner_close, outer_close = spans["inner"][1], spans["outer"][1]
+    inner_last, outer_last = spans["inner"][2][-1], spans["outer"][2][-1]
+    if not (spans["inner"][0] < inner_last < inner_close and
+            spans["outer"][0] < outer_last < outer_close):
+        return False, "final release not inside its own region block"
+    if inner_last >= outer_last:
+        return False, ("non-LIFO normal-flow releases: inner=%d outer=%d" %
+                       (inner_last, outer_last))
+    lifo_pair = "cplus_region_release(&inner);; cplus_region_release(&outer);;"
+    if lifo_pair not in masked:
+        return False, "no inner-then-outer release pair on an early exit"
+
+    h = c_text.find("static inline void cplus_region_release(")
+    if h < 0:
+        return False, "no cplus_region_release helper in emitted C"
+    # The backend may wrap the token access in CPLUS_NONNULL(); normalize
+    # that spelling before asserting the actual reclamation statements.
+    body = c_text[h:h + 800].replace("CPLUS_NONNULL(r)->", "r->")
+    for token in ("r->magic = 0", "r->used = 0", "cplus_release(r->base)"):
+        if token not in body:
+            return False, "region release helper missing %r" % token
+    return True, ("inner/outer tokens each released inside their own block in "
+                  "LIFO order; release helper reclaims the backing block")
+
 def main():
     rows, fails = [], []
     for name, src, diag in NEG:
@@ -539,6 +738,12 @@ def main():
                           "rc": 0 if drop_ok else 1, "stdout": "",
                           "stderr": detail, "timed_out": False})
             ok = drop_ok
+        if name == "pos_region_nested_reclaim" and ok:
+            rec_ok, detail = nested_region_reclaim_ok(c_text)
+            steps.append({"command": ["inspect-nested-region-reclaim", emitted],
+                          "rc": 0 if rec_ok else 1, "stdout": "",
+                          "stderr": detail, "timed_out": False})
+            ok = rec_ok
         rows.append({"case": name, "status": "PASS" if ok else "FAIL",
                      "expected": expected, "steps": steps})
         if not ok:
