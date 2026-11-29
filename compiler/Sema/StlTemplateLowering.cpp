@@ -457,3 +457,187 @@ struct CtlSequenceSpec {
   std::string assign;
 };
 
+std::string renderCtlSequence(const std::vector<Token> &tokens, size_t begin,
+                              size_t end, const CtlSequenceSpec &spec,
+                              std::vector<std::string> &generated,
+                              const std::string &filename,
+                              DiagnosticEngine &diags, const Token &site,
+                              const std::string *forcedType = nullptr,
+                              const std::string *forcedPolicy = nullptr) {
+  std::vector<size_t> commas = templateCommas(tokens, begin, end);
+  if (!forcedType && ((spec.fixed >= 0 && commas.size() != 1 && commas.size() != 2) ||
+      (spec.fixed < 0 && commas.size() > 1))) {
+    diags.error("std::" + spec.name + " has invalid template arguments",
+                filename, site.line, site.column);
+    return {};
+  }
+  size_t typeEnd = commas.empty() ? end : commas[0];
+  std::string type = forcedType ? *forcedType :
+                     renderType(tokens, begin, typeEnd, generated, filename, diags, site);
+  size_t policyBegin = spec.fixed >= 0 ? (commas.size() == 2 ? commas[1] + 1 : end)
+                                       : (commas.empty() ? end : commas[0] + 1);
+  std::string policy = forcedPolicy ? *forcedPolicy :
+                       policyName(tokens, forcedType ? begin : policyBegin, end, filename, diags, site);
+  if (type.empty() || policy.empty()) return {};
+  if (type.rfind("__cplus_stl_", 0) == 0) {
+    diags.error("nested owning STL values are not supported in std::" + spec.name,
+                filename, site.line, site.column);
+    return {};
+  }
+  std::string tag = "__cplus_stl_" + spec.name + "_" +
+                    identifier(type + "_" + (spec.fixed >= 0 ? std::to_string(spec.fixed) + "_" : "") + policy);
+  std::string ctl = spec.prefix + tag + "_element";
+  std::string it = ctl + "_it";
+  auto expand = [&ctl](std::string text) {
+    const std::string marker = "%CTL%";
+    size_t pos = 0;
+    while ((pos = text.find(marker, pos)) != std::string::npos) {
+      text.replace(pos, marker.size(), ctl);
+      pos += ctl.size();
+    }
+    return text;
+  };
+  std::string init = expand(spec.init);
+  if (spec.compare && init.empty()) init = tag + "_compare";
+  std::string size = expand(spec.size);
+  std::string capacityCheck;
+  if (spec.name == "bit_vector")
+    capacityCheck = "if (!cplus_stl_ctl_can_alloc(sizeof(" + ctl + "_node))) { cplus_stl_ctl_current = -1; return -1; } ";
+  std::string push = capacityCheck + expand(spec.push);
+  std::string pop = expand(spec.pop);
+  std::string valueAt = expand(spec.valueAt);
+  std::string insert = capacityCheck + expand(spec.insert);
+  std::string erase = expand(spec.erase);
+  std::string access = expand(spec.access);
+  std::string beginExpr = expand(spec.begin);
+  std::string clear = expand(spec.clear.empty() ? "%CTL%_clear(&s->value)" : spec.clear);
+  std::string pushFront = expand(spec.pushFront);
+  std::string popFront = expand(spec.popFront);
+  std::string valueFront = expand(spec.valueFront);
+  std::string before = spec.before + (spec.fixed >= 0 ? "#define N " + std::to_string(spec.fixed) + "\n" : "");
+  std::string after = spec.name == "multiset" || spec.name == "flat_multiset" ? "#undef CTL_SET_MULTI\n" : "";
+  after += spec.fixed >= 0 ? "#undef N\n" : "";
+  if (spec.hash) {
+    before += "static size_t " + tag + "_hash(" + type + " *value) { const unsigned char *bytes = (const unsigned char*)value; size_t out = (size_t)1469598103934665603ull; size_t i; for (i = 0u; i < sizeof(" + type + "); ++i) { out ^= bytes[i]; out *= (size_t)1099511628211ull; } return out; }\n"
+              "static int " + tag + "_equal(" + type + " *a, " + type + " *b) { return *a == *b; }\n"
+              "#define CTL_USET_HASH(value) " + tag + "_hash(value)\n";
+    after += "#undef CTL_USET_HASH\n";
+    init = tag + "_equal";
+  }
+  std::string code = ctlDefine(tag, type, spec.header, before, after);
+  if (spec.compare) {
+    if (spec.compareMode == 2)
+      code += "static int " + tag + "_compare(" + type + " *a, " + type + " *b) { return *a < *b; }\n";
+    else {
+      std::string first = spec.reverseCompare ? "*a < *b" : "*a > *b";
+      std::string second = spec.reverseCompare ? "*a > *b" : "*a < *b";
+      code += "static int " + tag + "_compare(" + type + " *a, " + type + " *b) { if (" + first + ") return 1; if (" + second + ") return -1; return 0; }\n";
+    }
+  }
+  code += "typedef struct " + tag + "_state { " + ctl + " value; cplus_stl_owner owner; int policy; int released; } " + tag + "_state;\n";
+  code += "static " + tag + "_state *" + tag + "_create(void) { error e = error(); cplus_stl_mark mark = {0}; " + tag + "_state *s; mark = cplus_stl_enter(" + policy + ", &e); if (mark.policy < 0) return (" + tag + "_state*)0; s = (" + tag + "_state*)cplus_stl_alloc(" + policy + ", sizeof(" + tag + "_state), (size_t)_Alignof(" + tag + "_state), &e); if (s == (" + tag + "_state*)0) { cplus_stl_leave(" + policy + ", mark, &e); return s; } memset(s, 0, sizeof(*s)); s->policy = " + policy + "; if (cplus_stl_owner_init(&s->owner, " + policy + ", mark, &e) != STDLIB_OK) return (" + tag + "_state*)0; cplus_stl_ctl_current = s->policy; s->value = " + ctl + "_init(" + (spec.compare && !spec.compareInit ? "" : init) + "); " + (spec.compare ? "s->value.compare = " + tag + "_compare; " : "") + "cplus_stl_ctl_current = -1; return s; }\n";
+  code += "static size_t " + tag + "_impl_size(" + tag + "_state *s) { return s == (" + tag + "_state*)0 ? 0u : " + size + "; }\n";
+  if (access.empty()) {
+    code += "static " + type + " " + tag + "_impl_at(" + tag + "_state *s, size_t index) { " + type + " zero = {0}; " + it + " it; size_t i = 0u; if (s == (" + tag + "_state*)0 || index >= " + tag + "_impl_size(s)) return zero; it = " + ctl + "_begin(&s->value); while (i < index) { " + it + "_next(&it); ++i; } return *" + it + "_ref(&it); }\n";
+    code += "static void " + tag + "_impl_set(" + tag + "_state *s, size_t index, " + type + " value) { " + it + " it; size_t i = 0u; if (s == (" + tag + "_state*)0 || index >= " + tag + "_impl_size(s)) return; it = " + ctl + "_begin(&s->value); while (i < index) { " + it + "_next(&it); ++i; } *" + it + "_ref(&it) = value; }\n";
+  } else {
+    code += "static " + type + " " + tag + "_impl_at(" + tag + "_state *s, size_t index) { " + type + " zero = {0}; if (s == (" + tag + "_state*)0 || index >= " + tag + "_impl_size(s)) return zero; return " + access + "; }\n";
+    code += "static void " + tag + "_impl_set(" + tag + "_state *s, size_t index, " + type + " value) { if (s == (" + tag + "_state*)0 || index >= " + tag + "_impl_size(s)) return; " + (spec.assign.empty() ? access + " = value;" : expand(spec.assign) + ";") + " }\n";
+  }
+  if (spec.fixed < 0 || spec.bounded) {
+    code += "static int " + tag + "_impl_push(" + tag + "_state *s, " + type + " value) { if (s == (" + tag + "_state*)0) return -1; if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1; cplus_stl_ctl_current = s->policy; " + push + "; cplus_stl_ctl_current = -1; return 0; }\n";
+    code += "static " + type + " " + tag + "_impl_pop(" + tag + "_state *s) { " + type + " zero = {0}; " + (spec.iteratorPop ? it + " it; " : "") + "if (s == (" + tag + "_state*)0 || " + tag + "_impl_size(s) == 0u) return zero; " + (spec.iteratorPop ? "it = " + ctl + "_begin(&s->value); " : "") + "zero = " + valueAt + "; cplus_stl_ctl_current = s->policy; " + pop + "; cplus_stl_ctl_current = -1; return zero; }\n";
+    if (!spec.adaptor) {
+    if (spec.keyed) {
+      code += "static int " + tag + "_impl_insert(" + tag + "_state *s, " + type + " value) { if (s == (" + tag + "_state*)0) return -1; if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1; cplus_stl_ctl_current = s->policy; " + insert + "; cplus_stl_ctl_current = -1; return 0; }\n";
+      if (spec.multiKey)
+        code += "static int " + tag + "_impl_erase(" + tag + "_state *s, " + type + " value) { if (s == (" + tag + "_state*)0) return 0; cplus_stl_ctl_current = s->policy; int removed = (int)" + erase + "; cplus_stl_ctl_current = -1; return removed; }\n";
+      else if (spec.pointerFind)
+        code += "static int " + tag + "_impl_erase(" + tag + "_state *s, " + type + " value) { if (s == (" + tag + "_state*)0) return 0; cplus_stl_ctl_current = s->policy; if (" + ctl + "_find_value(&s->value, value) == (" + type + "*)0) { cplus_stl_ctl_current = -1; return 0; } " + erase + "; cplus_stl_ctl_current = -1; return 1; }\n";
+      else
+        code += "static int " + tag + "_impl_erase(" + tag + "_state *s, " + type + " value) { " + it + " it; if (s == (" + tag + "_state*)0) return 0; cplus_stl_ctl_current = s->policy; it = " + ctl + "_find(&s->value, value); if (" + it + "_done(&it)) { cplus_stl_ctl_current = -1; return 0; } " + erase + "; cplus_stl_ctl_current = -1; return 1; }\n";
+    } else {
+    code += "static int " + tag + "_impl_insert(" + tag + "_state *s, size_t index, " + type + " value) { " + (spec.indexFind ? "" : it + " it; ") + "size_t i = 0u; if (s == (" + tag + "_state*)0 || index > " + tag + "_impl_size(s)) return -1; if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1; cplus_stl_ctl_current = s->policy; " + insert + "; cplus_stl_ctl_current = -1; return 0; }\n";
+    code += "static int " + tag + "_impl_erase(" + tag + "_state *s, size_t index) { " + (spec.indexFind ? "" : it + " it; ") + "size_t i = 0u; if (s == (" + tag + "_state*)0 || index >= " + tag + "_impl_size(s)) return -1; " + (spec.indexFind ? "" : "it = " + ctl + "_begin(&s->value); while (i < index) { " + it + "_next(&it); ++i; } ") + "cplus_stl_ctl_current = s->policy; " + erase + "; cplus_stl_ctl_current = -1; return 0; }\n";
+    }
+    }
+  }
+  if (spec.indexFind)
+    code += "static long " + tag + "_impl_find(" + tag + "_state *s, " + type + " value) { size_t index; if (s == (" + tag + "_state*)0) return -1; for (index = 0u; index < " + tag + "_impl_size(s); ++index) { if (" + access + " == value) return (long)index; } return -1; }\n";
+  else
+  code += "static long " + tag + "_impl_find(" + tag + "_state *s, " + type + " value) { " + it + " it; size_t index = 0u; if (s == (" + tag + "_state*)0) return -1; it = " + (beginExpr.empty() ? ctl + "_begin(&s->value)" : beginExpr) + "; while (!" + it + "_done(&it)) { if (*" + it + "_ref(&it) == value) return (long)index; " + it + "_next(&it); ++index; } return -1; }\n";
+  code += "static int " + tag + "_impl_contains(" + tag + "_state *s, " + type + " value) { return " + tag + "_impl_find(s, value) >= 0; }\n";
+  if (!spec.adaptor && (spec.fixed < 0 || spec.bounded)) {
+    if (spec.keyed)
+      code += "static int " + tag + "_impl_remove(" + tag + "_state *s, " + type + " value) { return " + tag + "_impl_erase(s, value); }\n";
+    else
+      code += "static int " + tag + "_impl_remove(" + tag + "_state *s, " + type + " value) { long index; int removed = 0; while ((index = " + tag + "_impl_find(s, value)) >= 0) { if (" + tag + "_impl_erase(s, (size_t)index) != 0) break; ++removed; } return removed; }\n";
+  }
+  code += "static void " + tag + "_impl_clear(" + tag + "_state *s) { if (s == (" + tag + "_state*)0) return; cplus_stl_ctl_current = s->policy; " + clear + "; cplus_stl_ctl_current = -1; }\n";
+  code += "static void " + tag + "_impl_release(" + tag + "_state *s) { error e = error(); if (s == (" + tag + "_state*)0 || s->released) return; s->released = 1; cplus_stl_ctl_current = s->policy; " + ctl + "_free(&s->value); cplus_stl_ctl_current = -1; cplus_stl_owner_release(&s->owner, &e); }\n";
+  if (spec.frontPush) {
+    code += "static int " + tag + "_impl_push_front(" + tag + "_state *s, " + type + " value) { if (s == (" + tag + "_state*)0) return -1; if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1; cplus_stl_ctl_current = s->policy; " + pushFront + "; cplus_stl_ctl_current = -1; return 0; }\n";
+    code += "static " + type + " " + tag + "_impl_pop_front(" + tag + "_state *s) { " + type + " zero = {0}; if (s == (" + tag + "_state*)0 || " + tag + "_impl_size(s) == 0u) return zero; zero = " + valueFront + "; cplus_stl_ctl_current = s->policy; " + popFront + "; cplus_stl_ctl_current = -1; return zero; }\n";
+  }
+  code += "class " + tag + " {\n  " + tag + "_state *data;\n"
+          "  " + tag + "() { this->data = " + tag + "_create(); }\n"
+          "  size_t size(void) { return " + tag + "_impl_size(this->data); }\n"
+          "  size_t len(void) { return " + tag + "_impl_size(this->data); }\n"
+          "  int empty(void) { return " + tag + "_impl_size(this->data) == 0u; }\n"
+          "  int is_empty(void) { return " + tag + "_impl_size(this->data) == 0u; }\n"
+          "  int is_full(void) { return " + (spec.fixed >= 0 ? tag + "_impl_size(this->data) >= " + std::to_string(spec.fixed) + "u" : "0") + "; }\n"
+          "  " + type + " at(size_t index) { return " + tag + "_impl_at(this->data, index); }\n"
+          "  " + type + " get(size_t index) { return " + tag + "_impl_at(this->data, index); }\n"
+          "  void set(size_t index, " + type + " value) { " + tag + "_impl_set(this->data, index, value); }\n"
+          "  " + type + " first(void) { return " + tag + "_impl_at(this->data, 0u); }\n"
+          "  " + type + " last(void) { return " + tag + "_impl_at(this->data, " + tag + "_impl_size(this->data) - 1u); }\n"
+          "  " + type + " front(void) { return " + tag + "_impl_at(this->data, 0u); }\n"
+          "  " + type + " back(void) { return " + tag + "_impl_at(this->data, " + tag + "_impl_size(this->data) - 1u); }\n"
+          "  " + type + " peek(void) { return " + tag + "_impl_at(this->data, " + (spec.peek == "last" ? tag + "_impl_size(this->data) - 1u" : "0u") + "); }\n"
+          "  int contains(" + type + " value) { return " + tag + "_impl_contains(this->data, value); }\n"
+          "  long find(" + type + " value) { return " + tag + "_impl_find(this->data, value); }\n"
+          "  void clear(void) { " + tag + "_impl_clear(this->data); }\n"
+          "  void drop(void) { " + tag + "_impl_release(this->data); this->data = (" + tag + "_state*)0; }\n";
+  if (spec.fixed < 0 || spec.bounded) {
+    if (!spec.frontOnly && !spec.keyed)
+    code += "  int push_back(" + type + " value) { return " + tag + "_impl_push(this->data, value); }\n";
+    code += "  int push(" + type + " value) { return " + tag + "_impl_push(this->data, value); }\n"
+            "  int add(" + type + " value) { return " + tag + "_impl_push(this->data, value); }\n";
+    if (!spec.frontOnly && !spec.keyed)
+    code += "  " + type + " pop_back(void) { return " + tag + "_impl_pop(this->data); }\n";
+    code += "  " + type + " pop(void) { return " + tag + "_impl_pop(this->data); }\n";
+    if (!spec.adaptor) {
+      if (spec.keyed)
+        code += "  int insert(" + type + " value) { return " + tag + "_impl_insert(this->data, value); }\n"
+                "  int erase(" + type + " value) { return " + tag + "_impl_erase(this->data, value); }\n";
+      else
+        code += "  int insert(size_t index, " + type + " value) { return " + tag + "_impl_insert(this->data, index, value); }\n"
+                "  int erase(size_t index) { return " + tag + "_impl_erase(this->data, index); }\n";
+      code += "  int remove(" + type + " value) { return " + tag + "_impl_remove(this->data, value); }\n";
+    }
+  } else {
+    code += "  void fill(" + type + " value) { if (this->data != (" + tag + "_state*)0) " + ctl + "_fill(&this->data->value, value); }\n";
+  }
+  if (spec.frontPush) {
+    code += "  int push_front(" + type + " value) { return " + tag + "_impl_push_front(this->data, value); }\n"
+            "  " + type + " pop_front(void) { return " + tag + "_impl_pop_front(this->data); }\n"
+            "  int remove_front(void) { if (" + tag + "_impl_size(this->data) == 0u) return 0; " + tag + "_impl_pop_front(this->data); return 1; }\n";
+    if (!spec.frontOnly)
+      code += "  int remove_back(void) { if (" + tag + "_impl_size(this->data) == 0u) return 0; " + tag + "_impl_pop(this->data); return 1; }\n";
+  }
+  if (spec.keyed)
+    code += "  " + type + " min(void) { return this->first(); }\n"
+            "  " + type + " max(void) { return this->last(); }\n";
+  if (spec.name == "queue")
+    code += "  int enqueue(" + type + " value) { return this->push(value); }\n"
+            "  " + type + " dequeue(void) { return this->pop(); }\n";
+  if (spec.top)
+    code += "  " + type + " top(void) { return " + (spec.name == "stack" ? "this->last()" : tag + "_impl_at(this->data, 0u)") + "; }\n";
+  if (spec.name == "priority_queue")
+    code += "  " + type + " max(void) { return this->top(); }\n";
+  code += "};\n";
+  appendGenerated(generated, std::move(code));
+  return tag;
+}
+
+std::string renderBorrowedView(const std::vector<Token> &tokens, size_t begin,
