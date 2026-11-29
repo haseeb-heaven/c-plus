@@ -183,7 +183,7 @@ static inline I JOIN(I, iter)(A *self, size_t index)
     I iter = zero;
     iter.ref = &self->vector[index];
     iter.container = self;
-    iter.end = &self->vector[N];
+    iter.end = self->vector + N;
     //iter.vtable = { JOIN(I, next), JOIN(I, ref), JOIN(I, done) };
     iter.vtable.next = JOIN(I, next);
     iter.vtable.ref = JOIN(I, ref);
@@ -196,7 +196,7 @@ static inline A JOIN(A, init)(void)
     static A zero;
     A self = zero;
 #if N > CUTOFF
-    self.vector = (T *)calloc(N, sizeof(T));
+    self.vector = (T *)CTL_CALLOC(N, sizeof(T));
 #else
     memset(self.vector, 0, N * sizeof(T));
 #endif
@@ -346,7 +346,7 @@ static inline void JOIN(A, free)(A *self)
         // for security reasons?
         // memset (self->vector, 0, N * sizeof(T));
 #if N > CUTOFF
-    free(self->vector); // heap allocated
+    CTL_FREE(self->vector); // heap allocated
     self->vector = NULL;
 #else
     (void)self;
@@ -447,9 +447,9 @@ static inline A JOIN(A, copy)(A *self)
 
 static inline T *JOIN(A, find)(A *self, T key)
 {
-    foreach (A, self, it)
-        if (JOIN(A, _equal)(self, it.ref, &key))
-            return it.ref;
+    for (size_t i = 0; i < N; i++)
+        if (JOIN(A, _equal)(self, &self->vector[i], &key))
+            return &self->vector[i];
     return NULL;
 }
 
@@ -538,7 +538,7 @@ static inline I JOIN(A, copy_range)(I *it, GI *from)
 // The resulting container is always heap-allocated, not stack.
 static inline I JOIN(A, intersection_range)(I *r1, GI *r2)
 {
-    A *self = (A*) calloc (1, sizeof(A));
+    A *self = (A*) CTL_CALLOC(1, sizeof(A));
     I it;
     void (*next2)(struct I*) = r2->vtable.next;
     T* (*ref2)(struct I*) = r2->vtable.ref;
@@ -576,7 +576,7 @@ static inline I JOIN(A, intersection_range)(I *r1, GI *r2)
 static inline I JOIN(A, difference_range)(I *r1, I *r2)
 {
     // make the resulting container heap-allocated, not stack
-    A *self = (A*) calloc (1, sizeof(A));
+    A *self = (A*) CTL_CALLOC(1, sizeof(A));
     I it;
     void (*next2)(struct I*) = r2->vtable.next;
     T* (*ref2)(struct I*) = r2->vtable.ref;
@@ -616,7 +616,7 @@ static inline I JOIN(A, difference_range)(I *r1, I *r2)
 static inline I JOIN(A, symmetric_difference_range)(I *r1, GI *r2)
 {
     // make the resulting container heap-allocated, not stack
-    A *self = (A*) calloc (1, sizeof(A));
+    A *self = (A*) CTL_CALLOC(1, sizeof(A));
     I it;
     void (*next2)(struct I*) = r2->vtable.next;
     T* (*ref2)(struct I*) = r2->vtable.ref;

@@ -34,6 +34,7 @@ run libc-fuzz             sh tests/libc/run_fuzz_libc.sh
 run alloc-fault-matrix   sh tests/libc/run_alloc_fault_matrix.sh
 run abi-layouts           sh tests/abi/run_abi_layouts.sh
 run integration           sh tests/integration/run_integration.sh
+run cplus-stl             sh tests/cplus_stl/run_all.sh
 run rust-vs-cplus         sh tests/rust_vs_cplus/run_compare.sh
 run cplus-rust-gates      sh tests/conformance/run_conformance.sh
 run sdk-consumer          sh tests/sdk/run_sdk_consumer.sh

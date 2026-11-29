@@ -55,9 +55,15 @@ block; invalid or non-top frees are no-ops, and the scope checkpoint is what
 reclaims the region. The generation counter guards marks against a
 reset/destroy in another translation unit.
 
-This is the mechanism behind the extension's "grow without moving" claim for
-scratch-backed containers: a vector-like container whose storage is the last
-bump can append and grow without relocating its elements.
+This is the mechanism behind stable growth for the typed C+ vector and for a
+CTL string buffer allocated at the top of its private VM-backed stack. C+
+containers that can grow keep live element addresses stable by allocating
+segments, nodes, or blocks separately. In particular, the C+ flat set/map and
+multiset/multimap spellings use CTL trees, SwissMap and HashMap use CTL unordered
+trees, and BitVector stores each boolean in a CTL list node. These C+
+compatibility spellings retain their source API but not the contiguous backing
+storage of their ISO C++ namesakes. Fixed arrays and bounded in-place vectors do
+not grow, and borrowed views do not allocate.
 
 ## 4. Scope reclamation
 
