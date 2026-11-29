@@ -31,13 +31,21 @@ concrete fixture names, reasons and observed exit codes.
 ## Adversarial addition (per-rule mutations / near-misses)
 
 The base suite above is unchanged. A compact, table-driven addition covers a
-representative five-rule subset (`ARITH-OVERFLOW`, `BOUNDS-FIXED`,
-`LIFETIME-UAF`, `LIFETIME-DOUBLE-FREE` / `OWNER-DOUBLE-FREE`, `THREAD-RACE`):
+representative nine-rule subset. The original five rules are
+`ARITH-OVERFLOW`, `BOUNDS-FIXED`, `LIFETIME-UAF`,
+`LIFETIME-DOUBLE-FREE` / `OWNER-DOUBLE-FREE` and `THREAD-RACE`. Issue #252
+safe-concurrency adds four rules: `RACE-PREVENTION` (data-race prevention),
+`THREAD-OWNERSHIP` (thread-safe ownership), `ATOMIC-OPS` (atomic operations)
+and `WORKER-DATASTACK` (worker-local data stacks). The real thread-local
+`goose_stack` build-and-run regression lives in
+`tests/compiler/issue252_datastack/`; these cases are compile-time checks of
+worker-local confinement using existing `cplus_alloc`/`cplus_release` and
+pthread APIs.
 
 - `adversarial.json` — one MUTATION (a cast/alias/equivalent-form bypass that
   must be rejected with an exact diagnostic substring) and one NEAR-MISS (a
   legal boundary form that must be accepted) per rule.
-- `fixtures/mut_*.c`, `fixtures/near_*.c` — the ten extra fixtures.
+- `fixtures/mut_*.c`, `fixtures/near_*.c` — the eighteen extra fixtures.
 - `run_adversarial.py` — reuses the base runner's execution/assertion
   conventions; writes only `results/summary_adversarial.json` and
   `results/summary_adversarial.txt`.
@@ -46,7 +54,7 @@ representative five-rule subset (`ARITH-OVERFLOW`, `BOUNDS-FIXED`,
 CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/strict_rules/run_adversarial.py
 ```
 
-Measured with the existing `build/c+`: 5 rules covered, 10/10 cases PASS
-(5 mutations rc=1, 5 near-misses rc=0), 0 FAIL, 0 timeouts, 0 false positives,
+Measured with the existing `build/c+`: 9 rules covered, 18/18 cases PASS
+(9 mutations rc=1, 9 near-misses rc=0), 0 FAIL, 0 timeouts, 0 false positives,
 0 false negatives. The exact commands, exit codes and counts are recorded in
 `results/summary_adversarial.txt` / `.json`.
