@@ -756,3 +756,193 @@ std::string renderFixedSequence(const std::vector<Token> &tokens, size_t begin,
 }
 
 std::string renderBitVector(const std::vector<Token> &tokens, size_t begin,
+                            size_t end, std::vector<std::string> &generated,
+                            const std::string &filename, DiagnosticEngine &diags,
+                            const Token &site) {
+  CtlSequenceSpec spec;
+  spec.name = "bit_vector";
+  spec.header = "list";
+  spec.prefix = "list_";
+  spec.size = "s->value.size";
+  spec.push = "%CTL%_push_back(&s->value, value)";
+  spec.pop = "%CTL%_pop_back(&s->value)";
+  spec.valueAt = "*%CTL%_back(&s->value)";
+  spec.insert = "if (index == s->value.size) { %CTL%_push_back(&s->value, value); } else { it = %CTL%_begin(&s->value); while (i < index) { %CTL%_it_next(&it); ++i; } %CTL%_insert(&it, value); }";
+  spec.erase = "%CTL%_erase(&it)";
+  std::string type = "bool";
+  std::string policy = policyName(tokens, begin, end, filename, diags, site);
+  if (policy.empty()) return {};
+  return renderCtlSequence(tokens, begin, end, spec, generated, filename, diags,
+                          site, &type, &policy);
+}
+
+std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t end,
+                       std::vector<std::string> &generated,
+                       const std::string &filename, DiagnosticEngine &diags,
+                       const Token &site) {
+  size_t limit = end;
+  begin = next(tokens, begin);
+  end = limit;
+  while (end > begin && trivia(tokens[end - 1])) --end;
+  size_t name = begin;
+  if (tokens[name].kind == TokKind::Identifier && tokens[name].text == "std" &&
+      punct(tokens, next(tokens, name + 1), "::"))
+    name = next(tokens, name + 2);
+  if (name >= end || tokens[name].kind != TokKind::Identifier) return spelling(tokens, begin, end);
+  size_t open = next(tokens, name + 1);
+  if (open >= end || !punct(tokens, open, "<")) return spelling(tokens, begin, end);
+  int depth = 0;
+  size_t close = open;
+  for (; close < end; ++close) {
+    if (punct(tokens, close, "<")) ++depth;
+    else if (punct(tokens, close, ">") && --depth == 0) break;
+  }
+  if (close >= end) return spelling(tokens, begin, end);
+  if (tokens[name].text == "vector")
+    return renderVector(tokens, open + 1, close, generated, filename, diags, site);
+  if (tokens[name].text == "string")
+    return renderString(tokens, open + 1, close, generated, filename, diags, site);
+  if (tokens[name].text == "map" || tokens[name].text == "unordered_map" ||
+      tokens[name].text == "flat_map" || tokens[name].text == "flat_multimap" ||
+      tokens[name].text == "swiss_map" || tokens[name].text == "hash_map")
+    return renderMap(tokens, open + 1, close, generated, filename, diags, site,
+                     tokens[name].text);
+  if (tokens[name].text == "span" || tokens[name].text == "string_view")
+    return renderBorrowedView(tokens, open + 1, close, tokens[name].text,
+                              generated, filename, diags, site);
+  if (tokens[name].text == "bit_vector")
+    return renderBitVector(tokens, open + 1, close, generated, filename, diags, site);
+  if (tokens[name].text == "array")
+    return renderFixedSequence(tokens, open + 1, close, "array", "array", "arr",
+                               generated, filename, diags, site);
+  if (tokens[name].text == "inplace_vector")
+    return renderFixedSequence(tokens, open + 1, close, "inplace_vector",
+                               "inplace_vector", "inplace_vec", generated,
+                               filename, diags, site);
+  if (tokens[name].text == "set" || tokens[name].text == "multiset" ||
+      tokens[name].text == "flat_set" || tokens[name].text == "flat_multiset" ||
+      tokens[name].text == "btree_set" || tokens[name].text == "unordered_set") {
+    CtlSequenceSpec spec;
+    spec.name = tokens[name].text;
+    spec.keyed = true;
+    spec.iteratorPop = true;
+    spec.size = "s->value.size";
+    spec.push = "%CTL%_insert(&s->value, value)";
+    spec.valueAt = "*%CTL%_it_ref(&it)";
+    spec.insert = "%CTL%_insert(&s->value, value)";
+    spec.erase = "%CTL%_erase(&s->value, value)";
+    if (spec.name == "set") {
+      spec.header = "set";
+      spec.prefix = "set_";
+      spec.compare = true;
+      spec.compareMode = 2;
+    } else if (spec.name == "multiset" || spec.name == "flat_multiset") {
+      spec.header = "set";
+      spec.multiKey = true;
+      spec.prefix = "set_";
+      spec.compare = true;
+      spec.compareMode = 2;
+      spec.before = "#define CTL_SET_MULTI\n";
+      spec.push = "%CTL%_insert_multi(&s->value, value)";
+      spec.insert = "%CTL%_insert_multi(&s->value, value)";
+    } else if (spec.name == "flat_set") {
+      spec.header = "set";
+      spec.prefix = "set_";
+      spec.compare = true;
+      spec.compareMode = 2;
+    } else if (spec.name == "btree_set") {
+      spec.header = "btree_set";
+      spec.prefix = "btset_";
+      spec.compare = true;
+      spec.pointerFind = true;
+    } else {
+      spec.header = "unordered_set";
+      spec.prefix = "uset_";
+      spec.hash = true;
+    }
+    spec.pop = spec.multiKey ? "%CTL%_erase_it(&it)" : "%CTL%_erase(&s->value, zero)";
+    if (spec.multiKey) spec.erase = "%CTL%_erase_key(&s->value, value)";
+    return renderCtlSequence(tokens, open + 1, close, spec, generated, filename,
+                             diags, site);
+  }
+  if (tokens[name].text == "deque" || tokens[name].text == "list" ||
+      tokens[name].text == "forward_list" || tokens[name].text == "stack" ||
+      tokens[name].text == "queue" ||
+      tokens[name].text == "priority_queue" || tokens[name].text == "hive") {
+    CtlSequenceSpec spec;
+    spec.name = tokens[name].text;
+    spec.adaptor = spec.name == "stack" || spec.name == "queue" ||
+                   spec.name == "priority_queue";
+    if (spec.name == "forward_list") {
+      spec.frontOnly = true;
+      spec.header = "forward_list";
+      spec.prefix = "slist_";
+      spec.size = "%CTL%_size(&s->value)";
+      spec.push = "%CTL%_push_front(&s->value, value)";
+      spec.pop = "%CTL%_pop_front(&s->value)";
+      spec.valueAt = "*%CTL%_front(&s->value)";
+      spec.insert = "if (index == 0u) { %CTL%_push_front(&s->value, value); } else { it = %CTL%_begin(&s->value); while (i + 1u < index) { %CTL%_it_next(&it); ++i; } %CTL%_insert_after(&it, value); }";
+      spec.erase = "if (index == 0u) { %CTL%_pop_front(&s->value); } else { it = %CTL%_begin(&s->value); while (i + 1u < index) { %CTL%_it_next(&it); ++i; } %CTL%_erase_after(&s->value, it.node); }";
+      spec.frontPush = true;
+      spec.pushFront = "%CTL%_push_front(&s->value, value)";
+      spec.popFront = "%CTL%_pop_front(&s->value)";
+      spec.valueFront = "*%CTL%_front(&s->value)";
+    } else if (spec.name == "deque" || spec.name == "list") {
+      spec.header = spec.name;
+      spec.prefix = spec.name == "deque" ? "deq_" : "list_";
+      spec.size = "s->value.size";
+      spec.push = "%CTL%_push_back(&s->value, value)";
+      spec.pop = "%CTL%_pop_back(&s->value)";
+      spec.valueAt = "*%CTL%_back(&s->value)";
+      spec.insert = "if (index == s->value.size) { %CTL%_push_back(&s->value, value); } else { it = %CTL%_begin(&s->value); while (i < index) { %CTL%_it_next(&it); ++i; } %CTL%_insert(&it, value); }";
+      spec.erase = "%CTL%_erase(&it)";
+      spec.frontPush = true;
+      spec.pushFront = "%CTL%_push_front(&s->value, value)";
+      spec.popFront = "%CTL%_pop_front(&s->value)";
+      spec.valueFront = "*%CTL%_front(&s->value)";
+    } else if (spec.name == "stack" || spec.name == "queue") {
+      spec.header = spec.name;
+      spec.prefix = spec.name + "_";
+      spec.size = "s->value.size";
+      spec.push = "%CTL%_push(&s->value, value)";
+      spec.pop = "%CTL%_pop(&s->value)";
+      spec.valueAt = spec.name == "stack" ? "*%CTL%_top(&s->value)" :
+                                           "*%CTL%_front(&s->value)";
+      spec.access = "*%CTL%___AT(&s->value, index)";
+      spec.begin = "%CTL%___BEGIN(&s->value)";
+      spec.clear = "%CTL%___CLEAR(&s->value)";
+      if (spec.name == "stack") spec.top = true;
+    } else if (spec.name == "priority_queue") {
+      spec.header = "priority_queue";
+      spec.prefix = "pqu_";
+      spec.init = "0";
+      spec.compare = true;
+      spec.reverseCompare = true;
+      spec.size = "s->value.size";
+      spec.push = "%CTL%_push(&s->value, value)";
+      spec.pop = "%CTL%_pop(&s->value)";
+      spec.valueAt = "*%CTL%_top(&s->value)";
+      spec.access = "*%CTL%___AT(&s->value, index)";
+      spec.begin = "%CTL%___BEGIN(&s->value)";
+      spec.clear = "%CTL%___CLEAR(&s->value)";
+      spec.top = true;
+    } else {
+      spec.header = "hive";
+      spec.prefix = "hive_";
+      spec.compare = true;
+      spec.compareInit = false;
+      spec.size = "%CTL%_size(&s->value)";
+      spec.push = "%CTL%_insert(&s->value, value)";
+      spec.pop = "%CTL%_erase_it(&it)";
+      spec.iteratorPop = true;
+      spec.valueAt = "*%CTL%_it_ref(&it)";
+      spec.insert = "%CTL%_insert(&s->value, value)";
+      spec.erase = "%CTL%_erase_it(&it)";
+    }
+    return renderCtlSequence(tokens, open + 1, close, spec, generated, filename,
+                             diags, site);
+  }
+  return spelling(tokens, begin, end);
+}
+
+} // namespace
