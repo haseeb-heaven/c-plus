@@ -1,13 +1,14 @@
 # C+ STL extension status
 
-Status record for the C+ STL extension gates. Every result below is from a
-fresh command run in this worktree on 2026-11-29. A gate is PASS only when its
+Status record for the C+ STL extension gates. PASS results below are from fresh
+commands in this worktree on 2026-11-29. The top-level evidence row records the
+pre-integration run and its clean-base A/B. A gate is PASS only when its
 canonical record reports zero failures and the command exits successfully.
 
 Scope: `/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`, integration branch
 `feature/stl-template-alpha`, base `origin/alpha-version` at
 `2d4e08d51249cf8f7cf2243820e7669a1b9704d9`. The STL implementation is committed
-in 29 atomic commits; this record does not claim a merge or push.
+in 30 atomic commits; this record does not claim a merge or push.
 
 ## Gate status table
 
@@ -24,7 +25,7 @@ in 29 atomic commits; this record does not claim a merge or push.
 | abi_compat | `tests/cplus_stl/run_abi_compat.sh` via aggregate | PASS | `CPLUS_STL_ABI 31 31 0` |
 | no_heap | `tests/cplus_stl/run_no_heap.sh` via aggregate | PASS | `CPLUS_STL_NOHEAP 55 55 0` |
 | **aggregate** | `CPLUS_BIN="$PWD/build/c+" CPLUS_STL_ALL_OUT="$PWD/build/cplus_stl_allgates" sh tests/cplus_stl/run_all.sh` | **PASS** | `CPLUS_STL_ALL 214 214 0`; 10/10 runners found |
-| top-level evidence | `sh tests/run_all_evidence.sh` | FAIL — STL row PASS | `evidence aggregate: 26 passed, 8 failed`; `ok cplus-stl`; 10/10 STL runners found |
+| top-level evidence (pre-integration) | `sh tests/run_all_evidence.sh` | FAIL — STL row PASS | `evidence aggregate: 26 passed, 8 failed`; `ok cplus-stl`; 10/10 STL runners found |
 | native CTL | `sh tests/ctl/run_ctl_tests.sh` | PASS | `ctl tests: 13 passed, 0 failed` |
 | core regression | `sh tests/run_tests.sh` | PASS | `C+ tests: 196 passed, 0 failed, 0 documented gaps (NOT passes)` |
 | STL no-heap audit | `sh tests/cplus_stl/run_no_heap_audit.sh` | PASS | `CPLUS_STL_NOHEAP_AUDIT 24 0 PASS` |
@@ -48,8 +49,8 @@ coverage rather than being replaced or deleted.
 
 ## Top-level evidence and clean-base A/B
 
-The standard evidence entry point completed with 26 passing and 8 failing
-suites. Its `cplus-stl` row passed with all 10 STL runners found and no hard
+The pre-integration standard evidence entry point completed with 26 passing and
+8 failing suites. Its `cplus-stl` row passed with all 10 STL runners found and no hard
 failures. The failing suites were corpora (18/2), scenarios (50/2), hundred
 suites (28/2), deep stdlib (72/84), contract validation, issue 214, issue 215,
 and issues 217–219 (0/3).
