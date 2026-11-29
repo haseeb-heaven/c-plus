@@ -289,3 +289,6 @@ add_test(NAME cplus_tests
 add_test(NAME cplus_demos
   COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
           /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/apps/legacy_demos/run_demos.sh)
+add_test(NAME issue252_datastack
+  COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
+          /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/issue252_datastack/run.sh)
