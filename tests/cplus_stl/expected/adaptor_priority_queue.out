@@ -1,0 +1,5 @@
+PQUEUE size 4 top 40 empty 0 full 0
+PQUEUE peek 40 len 4 first 40 last 10 max 40
+PQUEUE pop 40 dequeue 30 size 2 is_empty 0
+PQUEUE clear empty 1 size 0 top_rc -2
+PQUEUE dropped 1

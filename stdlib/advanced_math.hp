@@ -1,0 +1,222 @@
+/* C+ advanced math and geometry - issue #251 (ABI-safe subset).
+ * Plain inline value types; no heap, no pointers, no allocator.  Real
+ * templates and SIMD intrinsics are NOT_IMPLEMENTED; see the issue doc.
+ */
+#ifndef CPLUS_ADVANCED_MATH_HP
+#define CPLUS_ADVANCED_MATH_HP
+
+#include "cplus/cplus.h"
+#include "stdlib/vec_math.hp"
+
+extern double sqrt(double x);
+
+class Vec2f {
+    float x;
+    float y;
+    Vec2f(float in_x, float in_y) { this->x = in_x; this->y = in_y; }
+    Vec2f add(Vec2f other) { return Vec2f(this->x + other.x, this->y + other.y); }
+    Vec2f scale(float factor) { return Vec2f(this->x * factor, this->y * factor); }
+    float dot(Vec2f other) { return this->x * other.x + this->y * other.y; }
+    float length(void) { return (float)sqrt((double)this->dot(Vec2f(this->x, this->y))); }
+};
+
+class Vec4f {
+    float x;
+    float y;
+    float z;
+    float w;
+    Vec4f(float in_x, float in_y, float in_z, float in_w) {
+        this->x = in_x; this->y = in_y; this->z = in_z; this->w = in_w;
+    }
+    Vec4f add(Vec4f other) {
+        return Vec4f(this->x + other.x, this->y + other.y,
+                     this->z + other.z, this->w + other.w);
+    }
+    float dot(Vec4f other) {
+        return this->x * other.x + this->y * other.y +
+               this->z * other.z + this->w * other.w;
+    }
+};
+
+class Point2 {
+    double x;
+    double y;
+    Point2(double in_x, double in_y) { this->x = in_x; this->y = in_y; }
+    double distance_to(Point2 other) {
+        double dx = this->x - other.x;
+        double dy = this->y - other.y;
+        return sqrt(dx * dx + dy * dy);
+    }
+};
+
+class Point3 {
+    double x;
+    double y;
+    double z;
+    Point3(double in_x, double in_y, double in_z) {
+        this->x = in_x; this->y = in_y; this->z = in_z;
+    }
+    double distance_to(Point3 other) {
+        double dx = this->x - other.x;
+        double dy = this->y - other.y;
+        double dz = this->z - other.z;
+        return sqrt(dx * dx + dy * dy + dz * dz);
+    }
+};
+
+class Rect {
+    double x;
+    double y;
+    double width;
+    double height;
+    Rect(double in_x, double in_y, double in_width, double in_height) {
+        this->x = in_x; this->y = in_y;
+        this->width = in_width; this->height = in_height;
+    }
+    int contains(Point2 point) {
+        return point.x >= this->x && point.x <= this->x + this->width &&
+               point.y >= this->y && point.y <= this->y + this->height ? 1 : 0;
+    }
+};
+
+class AABB {
+    Vec3d minimum;
+    Vec3d maximum;
+    AABB(Vec3d low, Vec3d high) { this->minimum = low; this->maximum = high; }
+    int intersects(AABB other) {
+        return this->minimum.x <= other.maximum.x &&
+               this->maximum.x >= other.minimum.x &&
+               this->minimum.y <= other.maximum.y &&
+               this->maximum.y >= other.minimum.y &&
+               this->minimum.z <= other.maximum.z &&
+               this->maximum.z >= other.minimum.z ? 1 : 0;
+    }
+};
+
+class Sphere {
+    Point3 center;
+    double radius;
+    Sphere(Point3 at, double in_radius) { this->center = at; this->radius = in_radius; }
+    int contains(Point3 point) {
+        return this->center.distance_to(point) <= this->radius ? 1 : 0;
+    }
+};
+
+class Ray {
+    Point3 origin;
+    Vec3d direction;
+    Ray(Point3 at, Vec3d toward) { this->origin = at; this->direction = toward; }
+    Point3 at_distance(double distance) {
+        Vec3d step = this->direction.scale(distance);
+        return Point3(this->origin.x + step.x,
+                      this->origin.y + step.y,
+                      this->origin.z + step.z);
+    }
+};
+
+class Plane {
+    Vec3d normal;
+    double offset;
+    Plane(Vec3d in_normal, double in_offset) {
+        this->normal = in_normal.normalize();
+        this->offset = in_offset;
+    }
+    double distance_to(Point3 point) {
+        return this->normal.x * point.x + this->normal.y * point.y +
+               this->normal.z * point.z + this->offset;
+    }
+};
+
+class Quaternion {
+    double w;
+    double x;
+    double y;
+    double z;
+    Quaternion(double in_w, double in_x, double in_y, double in_z) {
+        this->w = in_w; this->x = in_x; this->y = in_y; this->z = in_z;
+    }
+    Quaternion multiply(Quaternion other) {
+        return Quaternion(
+            this->w * other.w - this->x * other.x - this->y * other.y - this->z * other.z,
+            this->w * other.x + this->x * other.w + this->y * other.z - this->z * other.y,
+            this->w * other.y - this->x * other.z + this->y * other.w + this->z * other.x,
+            this->w * other.z + this->x * other.y - this->y * other.x + this->z * other.w);
+    }
+};
+
+class Complex {
+    double real;
+    double imaginary;
+    Complex(double in_real, double in_imaginary) {
+        this->real = in_real; this->imaginary = in_imaginary;
+    }
+    Complex multiply(Complex other) {
+        return Complex(this->real * other.real - this->imaginary * other.imaginary,
+                       this->real * other.imaginary + this->imaginary * other.real);
+    }
+};
+
+class Fixed {
+    long long raw;
+    int fractional_bits;
+    Fixed(long long in_raw, int in_bits) { this->raw = in_raw; this->fractional_bits = in_bits; }
+    double to_double(void) { return (double)this->raw / (double)(1LL << this->fractional_bits); }
+};
+
+class RGB8 {
+    unsigned char r;
+    unsigned char g;
+    unsigned char b;
+    RGB8(unsigned char in_r, unsigned char in_g, unsigned char in_b) {
+        this->r = in_r; this->g = in_g; this->b = in_b;
+    }
+    double luminance(void) {
+        return 0.2126 * (double)this->r + 0.7152 * (double)this->g + 0.0722 * (double)this->b;
+    }
+};
+
+class RGBA8 {
+    unsigned char r;
+    unsigned char g;
+    unsigned char b;
+    unsigned char a;
+    RGBA8(unsigned char in_r, unsigned char in_g, unsigned char in_b, unsigned char in_a) {
+        this->r = in_r; this->g = in_g; this->b = in_b; this->a = in_a;
+    }
+    RGB8 rgb(void) { return RGB8(this->r, this->g, this->b); }
+};
+
+class ColorF {
+    float r;
+    float g;
+    float b;
+    float a;
+    ColorF(float in_r, float in_g, float in_b, float in_a) {
+        this->r = in_r; this->g = in_g; this->b = in_b; this->a = in_a;
+    }
+    ColorF to_linear(void) {
+        return ColorF(this->r * this->r, this->g * this->g, this->b * this->b, this->a);
+    }
+};
+
+class ColorHSV {
+    double hue;
+    double saturation;
+    double value;
+    ColorHSV(double in_h, double in_s, double in_v) {
+        this->hue = in_h; this->saturation = in_s; this->value = in_v;
+    }
+    double hue_value(void) { return this->hue; }
+};
+
+class ColorHSL {
+    double hue;
+    double saturation;
+    double lightness;
+    ColorHSL(double in_h, double in_s, double in_l) {
+        this->hue = in_h; this->saturation = in_s; this->lightness = in_l;
+    }
+    double lightness_value(void) { return this->lightness; }
+};
+
+#endif /* CPLUS_ADVANCED_MATH_HP */

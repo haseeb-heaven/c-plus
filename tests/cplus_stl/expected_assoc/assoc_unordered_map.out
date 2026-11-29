@@ -1,0 +1,4 @@
+UNORDERED_MAP size 3 len 3 get7 70 has3 1
+UNORDERED_MAP keys 3 3 9 7 values 3 30 90 70
+UNORDERED_MAP after 2 find3 -1 find9 21
+UNORDERED_MAP clear 1

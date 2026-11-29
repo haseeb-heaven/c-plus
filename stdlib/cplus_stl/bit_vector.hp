@@ -1,0 +1,124 @@
+/* C+ STL extension: packed bit vector backed by vendored CTL bvec.
+ * Elements are 0/1 ints; storage is a DataStack-backed word array.
+ */
+#ifndef CPLUS_STL_SEQ_BIT_VECTOR_HP
+#define CPLUS_STL_SEQ_BIT_VECTOR_HP
+
+#include "cplus/cplus.h"
+#include "stdlib/cplus_stl/policy.hp"
+
+extern void *seq_bit_vector_create(void);
+extern void seq_bit_vector_push_back(void *handle, int value);
+extern void seq_bit_vector_pop_back(void *handle);
+extern size_t seq_bit_vector_size(void *handle);
+extern int seq_bit_vector_at(void *handle, size_t index);
+extern void seq_bit_vector_set(void *handle, size_t index, int value);
+extern void seq_bit_vector_clear(void *handle);
+
+class bit_vector {
+    void *handle;
+    size_t saved_mark;
+    int policy;
+    int released;
+
+    bit_vector(size_t capacity, int memory_policy) {
+        this->handle = seq_bit_vector_create();
+        this->policy = cplus_stl_seq_valid_policy(memory_policy)
+                           ? memory_policy : CPLUS_STL_DATA_STACK;
+        this->saved_mark = (this->policy == CPLUS_STL_SCOPE)
+                               ? cplus_stl_seq_mark() : 0u;
+        this->released = 0;
+        (void)capacity;
+    }
+
+    size_t size(void) {
+        return this->handle == (void *)0 ? 0u : seq_bit_vector_size(this->handle);
+    }
+    int empty(void) { return this->size() == 0u; }
+    size_t len(void) { return this->size(); }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return 0; }
+
+    int at(size_t index, int *out) {
+        if (index >= this->size()) return -1;
+        *out = seq_bit_vector_at(this->handle, index);
+        return 0;
+    }
+    int front(int *out) { return this->at(0u, out); }
+    int back(int *out) {
+        if (this->empty()) return -1;
+        return this->at(this->size() - 1u, out);
+    }
+    int first(int *out) { return this->front(out); }
+    int last(int *out) { return this->back(out); }
+    int peek(int *out) { return this->front(out); }
+
+    void set(size_t index, int value) {
+        if (index < this->size()) seq_bit_vector_set(this->handle, index, value);
+    }
+    void push_back(int value) {
+        if (this->handle != (void *)0)
+            seq_bit_vector_push_back(this->handle, value != 0 ? 1 : 0);
+    }
+    int pop_back(void) {
+        if (this->empty()) return 0;
+        int value = 0;
+        this->back(&value);
+        seq_bit_vector_pop_back(this->handle);
+        return value;
+    }
+    int push(int value) { this->push_back(value); return 0; }
+    int add(int value) { return this->push(value); }
+    int pop(int *out) {
+        if (this->empty()) return -1;
+        *out = this->pop_back();
+        return 0;
+    }
+    void clear(void) { seq_bit_vector_clear(this->handle); }
+    void fill(int value) {
+        size_t count = this->size();
+        this->clear();
+        while (count > 0u) {
+            this->push_back(value);
+            count--;
+        }
+    }
+
+    long find(int value) {
+        size_t index = 0u;
+        while (index < this->size()) {
+            int current = 0;
+            if (this->at(index, &current) == 0 && current == value)
+                return (long)index;
+            index++;
+        }
+        return -1;
+    }
+    int contains(int value) { return this->find(value) >= 0; }
+    size_t remove(int value) {
+        size_t read = 0u, write = 0u, removed = 0u;
+        size_t count = this->size();
+        while (read < count) {
+            int bit = 0;
+            this->at(read, &bit);
+            if (bit == value) {
+                removed++;
+            } else {
+                seq_bit_vector_set(this->handle, write, bit);
+                write++;
+            }
+            read++;
+        }
+        while (this->size() > write) seq_bit_vector_pop_back(this->handle);
+        return removed;
+    }
+    int policy_id(void) { return this->policy; }
+    void drop(void) {
+        if (this->released) return;
+        this->released = 1;
+        if (this->policy == CPLUS_STL_SCOPE)
+            cplus_stl_seq_rewind(this->saved_mark);
+    }
+};
+
+#endif /* CPLUS_STL_SEQ_BIT_VECTOR_HP */

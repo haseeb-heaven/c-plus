@@ -1,0 +1,103 @@
+/* C+ STL extension: heap-free storage shim for associative containers.
+ *
+ * All container storage comes from the thread-local DataStack (or from an
+ * arena seeded by a DataStack buffer), never from malloc/free.  No C ABI
+ * layout is changed: everything here is additive .hp + macros.
+ *
+ * Policies (passed as the second/third template-style macro argument):
+ *   stack      - DataStack bump, top-of-stack release on drop()
+ *   data_stack - DataStack bump, reclaimed by an enclosing scope rewind
+ *   arena      - bump from a DataStack-seeded stdlib_arena (no heap spill)
+ *   scope      - DataStack bump inside a saved scratch mark; drop rewinds it
+ */
+#ifndef CPLUS_STL_ASSOC_STORE_HP
+#define CPLUS_STL_ASSOC_STORE_HP
+
+#include <stddef.h>
+#include "cplus/cplus.h"
+#include "stdlib/datastack.hp"
+#include "stdlib/error.hp"
+#include "stdlib/arena.hp"
+
+/* datastack.hp declares this TLS slot as extern (libc defines it in the
+ * legacy build).  Defining it here keeps header-only C+ examples self-contained. */
+__thread stdlib_datastack stdlib_tls_datastack;
+
+#define STL_ASSOC_CAP 32u
+#define STL_ASSOC_BLOCK 8u
+#define STL_ASSOC_ARENA_BYTES (64u * 1024u)
+
+#define STL_ASSOC_P_STACK 0
+#define STL_ASSOC_P_DATA_STACK 1
+#define STL_ASSOC_P_ARENA 2
+#define STL_ASSOC_P_SCOPE 3
+
+#define STL_ASSOC_TOKEN_stack STL_ASSOC_P_STACK
+#define STL_ASSOC_TOKEN_data_stack STL_ASSOC_P_DATA_STACK
+#define STL_ASSOC_TOKEN_arena STL_ASSOC_P_ARENA
+#define STL_ASSOC_TOKEN_scope STL_ASSOC_P_SCOPE
+#define STL_ASSOC_POLICY(P) STL_ASSOC_TOKEN_##P
+
+static inline stdlib_datastack *stl_assoc_stack(void) {
+    error e = error();
+    return stdlib_thread_datastack(&e);
+}
+
+static inline void *stl_assoc_ds_alloc(size_t bytes) {
+    error e = error();
+    stdlib_datastack *ds = stl_assoc_stack();
+    if (ds == (stdlib_datastack *)0) return (void *)0;
+    return stdlib_datastack_alloc(ds, bytes, (size_t)STDLIB_ALIGN_DEFAULT, &e);
+}
+
+static inline void stl_assoc_ds_release(void *p, size_t bytes) {
+    error e = error();
+    stdlib_datastack *ds = stl_assoc_stack();
+    if (ds != (stdlib_datastack *)0)
+        stdlib_datastack_release(ds, p, bytes, &e);
+}
+
+/* One thread-local arena, seeded once from a DataStack buffer.  The buffer is
+ * sized for every container in an example, so the arena never spills to heap. */
+typedef struct stl_assoc_arena_holder {
+    stdlib_arena arena;
+    void *buffer;
+    int ready;
+} stl_assoc_arena_holder;
+static __thread stl_assoc_arena_holder stl_assoc_tls_arena;
+
+static inline void *stl_assoc_arena_take(size_t bytes) {
+    error e = error();
+    stl_assoc_arena_holder *h = &stl_assoc_tls_arena;
+    if (h->ready == 0) {
+        h->buffer = stl_assoc_ds_alloc((size_t)STL_ASSOC_ARENA_BYTES);
+        if (h->buffer == (void *)0) return (void *)0;
+        if (stdlib_arena_from_buffer(&h->arena, h->buffer,
+                                     (size_t)STL_ASSOC_ARENA_BYTES, &e) != STDLIB_OK)
+            return (void *)0;
+        h->ready = 1;
+    }
+    return stdlib_arena_alloc(&h->arena, bytes,
+                              (size_t)STDLIB_ALIGN_DEFAULT, &e);
+}
+
+static inline stdlib_scratch_mark stl_assoc_mark(void) {
+    stdlib_datastack *ds = stl_assoc_stack();
+    return stdlib_scratch_enter(ds);
+}
+static inline void stl_assoc_rewind(stdlib_scratch_mark m) {
+    stdlib_datastack *ds = stl_assoc_stack();
+    if (ds != (stdlib_datastack *)0) stdlib_scratch_leave(ds, m);
+}
+
+static inline void *stl_assoc_alloc_for(int policy, size_t bytes) {
+    if (policy == STL_ASSOC_P_ARENA) return stl_assoc_arena_take(bytes);
+    return stl_assoc_ds_alloc(bytes);
+}
+static inline void stl_assoc_free_for(int policy, void *p, size_t bytes) {
+    if (policy == STL_ASSOC_P_DATA_STACK || policy == STL_ASSOC_P_SCOPE) return;
+    if (policy == STL_ASSOC_P_ARENA) return; /* arena rewinds with its seed scope */
+    stl_assoc_ds_release(p, bytes);
+}
+
+#endif /* CPLUS_STL_ASSOC_STORE_HP */

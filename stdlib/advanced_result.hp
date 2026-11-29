@@ -1,0 +1,116 @@
+/* C+ safety types - issue #251 (non-template, inline-value subset).
+ * Real Result<T,E> / Variant<T...> / Optional<T> templates are NOT_SUPPORTED;
+ * these concrete wrappers keep the same semantics for the supported payloads.
+ * No heap: payloads are stored inline with a presence tag.
+ */
+#ifndef CPLUS_ADVANCED_RESULT_HP
+#define CPLUS_ADVANCED_RESULT_HP
+
+#include <stddef.h>
+#include "cplus/cplus.h"
+#include "stdlib/error.hp"
+
+class result_int {
+    int value;
+    int has_value;
+    result_int(void) { this->value = 0; this->has_value = 0; }
+    int is_ok(void) { return this->has_value; }
+    int get(int *out) {
+        if (out == NULL || !this->has_value) return 0;
+        *out = this->value;
+        return 1;
+    }
+};
+
+static result_int result_int_ok(int payload) {
+    result_int result = result_int();
+    result.value = payload;
+    result.has_value = 1;
+    return result;
+}
+static result_int result_int_fail(void) { return result_int(); }
+
+class result_string_value {
+    char text[128];
+    int has_value;
+    result_string_value(void) {
+        this->text[0] = '\0';
+        this->has_value = 0;
+    }
+    int is_ok(void) { return this->has_value; }
+    const char *get(void) { return this->text; }
+};
+
+static result_string_value result_string_value_ok(const char *payload) {
+    result_string_value result = result_string_value();
+    size_t length = 0;
+    if (payload != NULL) {
+        length = strlen(payload);
+        if (length >= 127) length = 127;
+        memcpy(result.text, payload, length);
+    }
+    result.text[length] = '\0';
+    result.has_value = 1;
+    return result;
+}
+static result_string_value result_string_value_fail(void) { return result_string_value(); }
+
+class variant_int_string {
+    int tag; /* 0 = absent, 1 = int, 2 = text */
+    int integer;
+    char text[128];
+    variant_int_string(void) {
+        this->tag = 0;
+        this->integer = 0;
+        this->text[0] = '\0';
+    }
+    int kind(void) { return this->tag; }
+    int as_int(void) { return this->integer; }
+    const char *as_text(void) { return this->text; }
+};
+
+static variant_int_string variant_int_string_from_int(int value) {
+    variant_int_string result = variant_int_string();
+    result.tag = 1;
+    result.integer = value;
+    return result;
+}
+static variant_int_string variant_int_string_from_text(const char *value) {
+    variant_int_string result = variant_int_string();
+    size_t length = 0;
+    result.tag = 2;
+    if (value != NULL) {
+        length = strlen(value);
+        if (length >= 127) length = 127;
+        memcpy(result.text, value, length);
+    }
+    result.text[length] = '\0';
+    return result;
+}
+
+/* Structure of Arrays: fixed-capacity columns, no heap. */
+#define CPLUS_SOA_CAPACITY 64
+class soa_int {
+    int keys[CPLUS_SOA_CAPACITY];
+    double values[CPLUS_SOA_CAPACITY];
+    size_t used;
+    soa_int(void) { this->used = 0; }
+    int push(int key, double value) {
+        if (this->used >= CPLUS_SOA_CAPACITY) return 0;
+        this->keys[this->used] = key;
+        this->values[this->used] = value;
+        this->used++;
+        return 1;
+    }
+    size_t len(void) { return this->used; }
+    int key_at(size_t index) {
+        if (index >= this->used) return 0;
+        return this->keys[index];
+    }
+    double value_at(size_t index) {
+        if (index >= this->used) return 0.0;
+        return this->values[index];
+    }
+};
+
+#endif /* CPLUS_ADVANCED_RESULT_HP */

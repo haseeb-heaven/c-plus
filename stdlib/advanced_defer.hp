@@ -1,0 +1,69 @@
+/* C+ standard library: additive RAII scope-guard helpers (issue #251).
+ *
+ * This header uses ONLY the existing C+ class/method lowering: a class with a
+ * void drop(void) method is recognised by the resource analyser and its
+ * drop() runs automatically when a local leaves scope.  No lambda, no new
+ * syntax, no new keyword and no compiler change is involved.
+ *
+ * ABI / SAFETY
+ * ------------
+ * - Every helper is a plain C-compatible struct after lowering: int fields
+ *   only, no pointers stored inside a resource, no virtuals, no inheritance.
+ *   sizeof/alignof of existing C types and the C ABI are untouched.
+ * - No heap: no malloc/calloc/realloc/free/cplus_alloc call site appears here.
+ * - A guard is single-shot.  drop() clears its int flag before returning, so
+ *   an explicit disarm() followed by scope exit cannot close twice.
+ * - file_closer operates on a POSIX file descriptor (an int), so the owning
+ *   open()/close() pair stays in ordinary C and no FILE object is owned by
+ *   the guard.  A negative descriptor is treated as nothing to close and
+ *   never passed to close().
+ */
+#ifndef CPLUS_STD_ADVANCED_DEFER_HP
+#define CPLUS_STD_ADVANCED_DEFER_HP
+
+#include <unistd.h> /* close() */
+#include "cplus/cplus.h"
+
+/* Minimal scope guard.  Construction arms it; the lowered scope-exit drop()
+ * clears the flag.  Used for bookkeeping cleanup that has no state beyond an
+ * on/off decision. */
+class scope_exit {
+    int armed;
+    scope_exit(int initial) {
+        this->armed = initial != 0 ? 1 : 0;
+    }
+    int is_armed(void) {
+        return this->armed;
+    }
+    void disarm(void) {
+        this->armed = 0;
+    }
+    void drop(void) {
+        this->armed = 0;
+    }
+};
+
+/* File-descriptor guard.  Holds only ints: the descriptor and an armed flag.
+ * drop() closes the descriptor exactly once unless disarm() was called. */
+class file_closer {
+    int file_descriptor;
+    int armed;
+    file_closer(int descriptor) {
+        this->file_descriptor = descriptor;
+        this->armed = descriptor >= 0 ? 1 : 0;
+    }
+    int is_armed(void) {
+        return this->armed;
+    }
+    void disarm(void) {
+        this->armed = 0;
+    }
+    void drop(void) {
+        if (this->armed != 0) {
+            this->armed = 0;
+            close(this->file_descriptor);
+        }
+    }
+};
+
+#endif /* CPLUS_STD_ADVANCED_DEFER_HP */

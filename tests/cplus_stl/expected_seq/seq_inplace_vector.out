@@ -1,0 +1,5 @@
+IPV size 4 cap 16 len 4 first 10 last 20 peek 10 policy 2
+IPV contains 1 find15 1 is_full 0 empty 0
+IPV popped 20 removed 1 len 2
+IPV filled 16 is_full 1
+IPV cleared 1

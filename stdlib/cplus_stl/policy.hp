@@ -1,0 +1,94 @@
+/* C+ STL extension: local memory-policy shim.
+ *
+ * The extension headers wrap the vendored CTL containers in third_party/ctl/.
+ * CTL allocates with malloc/calloc/realloc.  This shim routes those three
+ * calls to the C+ thread DataStack (VM-reserved, bump-pointer, no per-object
+ * free); CTL frees are intentionally never called -- bytes are reclaimed by
+ * one enclosing scope rewind.  No heap allocator and no cplus_new appear in
+ * the extension layer or in user examples.
+ *
+ * Memory-policy tags (second constructor argument of every sequence class):
+ *   CPLUS_STL_ARENA       - bump region shared across containers
+ *   CPLUS_STL_STACK       - inline storage for fixed-capacity containers
+ *   CPLUS_STL_DATA_STACK  - thread DataStack, survives this container's drop
+ *   CPLUS_STL_SCOPE       - thread DataStack, rewound by this container's drop
+ *
+ * The stl_policies agent has not landed yet, so this is a deliberately small
+ * local shim built only on stdlib/datastack.hp and stdlib/scoped_mem.hp.  It
+ * can be replaced by the shared policy header without changing the sequence
+ * class APIs.
+ */
+#ifndef CPLUS_STL_POLICY_HP
+#define CPLUS_STL_POLICY_HP
+
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+#include "cplus/cplus.h"
+#include "stdlib/error.hp"
+#include "stdlib/datastack.hp"
+#include "stdlib/scoped_mem.hp"
+
+#define CPLUS_STL_ARENA       1
+#define CPLUS_STL_STACK       2
+#define CPLUS_STL_DATA_STACK  3
+#define CPLUS_STL_SCOPE       4
+
+/* Every DataStack bump carries an 16-byte prefix with the requested size, so
+ * a realloc can copy the old payload without a second size table. */
+typedef struct CplusStlSeqHeader { size_t requested; } CplusStlSeqHeader;
+#define CPLUS_STL_SEQ_PREFIX ((size_t)16)
+
+static inline stdlib_datastack *cplus_stl_seq_stack(void) {
+    error allocation_error = error();
+    return stdlib_thread_datastack(&allocation_error);
+}
+
+static inline void *cplus_stl_seq_take(size_t bytes) {
+    CplusStlSeqHeader header;
+    void *raw;
+    error allocation_error = error();
+    raw = stdlib_datastack_alloc(cplus_stl_seq_stack(),
+                                 bytes + CPLUS_STL_SEQ_PREFIX, 16u,
+                                 &allocation_error);
+    if (raw == (void *)0) return (void *)0;
+    header.requested = bytes;
+    memcpy(raw, &header, sizeof(header));
+    return (void *)((unsigned char *)raw + CPLUS_STL_SEQ_PREFIX);
+}
+
+static inline void *cplus_stl_seq_realloc(void *old_pointer, size_t bytes) {
+    CplusStlSeqHeader header;
+    void *fresh;
+    size_t copy_bytes;
+    if (old_pointer == (void *)0) return cplus_stl_seq_take(bytes);
+    memcpy(&header, (const unsigned char *)old_pointer - CPLUS_STL_SEQ_PREFIX,
+           sizeof(header));
+    fresh = cplus_stl_seq_take(bytes);
+    if (fresh == (void *)0) return (void *)0;
+    copy_bytes = header.requested < bytes ? header.requested : bytes;
+    memcpy(fresh, old_pointer, copy_bytes);
+    return fresh;
+}
+
+/* Byte offset from the DataStack base; used as a rewind mark. */
+static inline size_t cplus_stl_seq_mark(void) {
+    stdlib_datastack *stack = cplus_stl_seq_stack();
+    if (stack == (stdlib_datastack *)0) return 0u;
+    return (size_t)((*stack).top - (*stack).base);
+}
+
+static inline void cplus_stl_seq_rewind(size_t mark) {
+    stdlib_datastack *stack = cplus_stl_seq_stack();
+    if (stack == (stdlib_datastack *)0 || (*stack).base == (unsigned char *)0)
+        return;
+    if ((*stack).base + mark <= (*stack).top)
+        (*stack).top = (*stack).base + mark;
+}
+
+static inline int cplus_stl_seq_valid_policy(int policy) {
+    return policy == CPLUS_STL_ARENA || policy == CPLUS_STL_STACK ||
+           policy == CPLUS_STL_DATA_STACK || policy == CPLUS_STL_SCOPE;
+}
+
+#endif /* CPLUS_STL_POLICY_HP */

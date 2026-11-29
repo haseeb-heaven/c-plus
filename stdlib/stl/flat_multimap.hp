@@ -1,0 +1,33 @@
+/* C+ STL extension: flat_multimap (header-only, heap-free DataStack storage).
+ *
+ * int -> int instantiations cover all four memory policies.  C+ has no
+ * operator overloading, so operator[] is provided as get/set.
+ */
+#ifndef CPLUS_STL_FLAT_MULTIMAP_HP
+#define CPLUS_STL_FLAT_MULTIMAP_HP
+#include "stdlib/stl/assoc_core.hp"
+#include "stdlib/stl/assoc_api.hp"
+
+STL_ASSOC_DEF(stl_flat_multimap_int_int_stack, int, int, stack, STL_M_SORTED, 1u)
+STL_ASSOC_DEF(stl_flat_multimap_int_int_data_stack, int, int, data_stack, STL_M_SORTED, 1u)
+STL_ASSOC_DEF(stl_flat_multimap_int_int_arena, int, int, arena, STL_M_SORTED, 1u)
+STL_ASSOC_DEF(stl_flat_multimap_int_int_scope, int, int, scope, STL_M_SORTED, 1u)
+
+#define flat_multimap(T, U, P) assoc_type2(stl_flat_multimap, T, U, P)
+#define flat_multimap_init(T, U, P, s) assoc_init2(stl_flat_multimap, T, U, P, s)
+#define flat_multimap_drop(T, U, P, s) assoc_drop2(stl_flat_multimap, T, U, P, s)
+#define flat_multimap_insert(T, U, P, s, k, v) assoc_map_insert(stl_flat_multimap, T, U, P, s, k, v)
+#define flat_multimap_erase(T, U, P, s, k) assoc_map_erase(stl_flat_multimap, T, U, P, s, k)
+#define flat_multimap_find(T, U, P, s, k) assoc_map_find(stl_flat_multimap, T, U, P, s, k)
+#define flat_multimap_contains(T, U, P, s, k) assoc_map_contains(stl_flat_multimap, T, U, P, s, k)
+#define flat_multimap_get(T, U, P, s, k, out) assoc_map_get(stl_flat_multimap, T, U, P, s, k, out)
+#define flat_multimap_set(T, U, P, s, k, v) assoc_map_set(stl_flat_multimap, T, U, P, s, k, v)
+#define flat_multimap_size(T, U, P, s) assoc_size2(stl_flat_multimap, T, U, P, s)
+#define flat_multimap_len(T, U, P, s) flat_multimap_size(T, U, P, s)
+#define flat_multimap_empty(T, U, P, s) assoc_empty2(stl_flat_multimap, T, U, P, s)
+#define flat_multimap_is_empty(T, U, P, s) flat_multimap_empty(T, U, P, s)
+#define flat_multimap_clear(T, U, P, s) assoc_clear2(stl_flat_multimap, T, U, P, s)
+#define flat_multimap_keys(T, U, P, s, out) assoc_keys2(stl_flat_multimap, T, U, P, s, out)
+#define flat_multimap_values(T, U, P, s, out) assoc_values2(stl_flat_multimap, T, U, P, s, out)
+
+#endif /* CPLUS_STL_FLAT_MULTIMAP_HP */

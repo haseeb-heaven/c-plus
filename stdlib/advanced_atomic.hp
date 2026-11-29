@@ -1,0 +1,74 @@
+/* C+ portable atomic wrappers - issue #251 (ABI-safe inline values).
+ * atomic_int32 / atomic_uint32 wrap a single inline 32-bit value and use the
+ * compiler __atomic builtins for load, store, fetch_add and compare_exchange.
+ * No heap, no allocator, no new syntax; sizeof/alignof match the underlying
+ * fixed-width integers exactly so C ABI layout is unchanged.
+ */
+#ifndef CPLUS_ADVANCED_ATOMIC_HP
+#define CPLUS_ADVANCED_ATOMIC_HP
+
+#include <stddef.h>
+#include <stdint.h>
+#include "cplus/cplus.h"
+
+class atomic_int32 {
+    int32_t value;
+
+    atomic_int32(void) {
+        this->value = 0;
+    }
+
+    void init(int32_t initial) {
+        this->value = initial;
+    }
+
+    int32_t load(void) {
+        return __atomic_load_n(&this->value, __ATOMIC_SEQ_CST);
+    }
+
+    void store(int32_t desired) {
+        __atomic_store_n(&this->value, desired, __ATOMIC_SEQ_CST);
+    }
+
+    int32_t fetch_add(int32_t amount) {
+        return __atomic_fetch_add(&this->value, amount, __ATOMIC_SEQ_CST);
+    }
+
+    int compare_exchange(int32_t *expected, int32_t desired) {
+        if (expected == NULL) return 0;
+        return __atomic_compare_exchange_n(&this->value, expected, desired, 0,
+                                           __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    }
+};
+
+class atomic_uint32 {
+    uint32_t value;
+
+    atomic_uint32(void) {
+        this->value = 0u;
+    }
+
+    void init(uint32_t initial) {
+        this->value = initial;
+    }
+
+    uint32_t load(void) {
+        return __atomic_load_n(&this->value, __ATOMIC_SEQ_CST);
+    }
+
+    void store(uint32_t desired) {
+        __atomic_store_n(&this->value, desired, __ATOMIC_SEQ_CST);
+    }
+
+    uint32_t fetch_add(uint32_t amount) {
+        return __atomic_fetch_add(&this->value, amount, __ATOMIC_SEQ_CST);
+    }
+
+    int compare_exchange(uint32_t *expected, uint32_t desired) {
+        if (expected == NULL) return 0;
+        return __atomic_compare_exchange_n(&this->value, expected, desired, 0,
+                                           __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    }
+};
+
+#endif /* CPLUS_ADVANCED_ATOMIC_HP */

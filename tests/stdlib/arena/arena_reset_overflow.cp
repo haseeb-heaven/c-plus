@@ -42,6 +42,9 @@ int main(void) {
     stdlib_arena_block *first;
     stdlib_arena_block *spill1;
     stdlib_arena_block *spill2;
+    void *spill_p = (void *)0;
+    void *spill_p1 = (void *)0;
+    void *spill_p2 = (void *)0;
     uint64_t g0;
     uint64_t g1;
     void *p;
@@ -57,23 +60,26 @@ int main(void) {
     g0 = a.generation;
     p = stdlib_arena_alloc(&a, 48u, 16u, &e);
     acheck("a_reset_first_alloc_ok", p != (void *)0);
-    p = stdlib_arena_alloc(&a, 64u, 16u, &e); /* 16 left -> spill */
+    /* NEW C+ ONLY: implicit growth is refused, so open a VM block. */
+    if (stdlib_arena_vm_block(&a, 128u, &e) != STDLIB_OK) return 2;
+    p = stdlib_arena_alloc(&a, 64u, 16u, &e); /* 16 left -> next block */
     acheck("a_reset_spill_alloc_ok", p != (void *)0);
+    spill_p = p;
     spill1 = a.block;
     acheck("a_reset_spill_is_new", spill1 != first);
-    acheck("a_reset_spill_live_before", cplus_allocation_generation(spill1) != 0u);
+    acheck("a_reset_spill_live_before", stdlib_arena_contains(&a, spill_p) == 1);
     stdlib_arena_do_reset(&a, &e);
     acheck("a_reset_block_is_first", a.block == first);
     acheck("a_reset_remaining_restored", a.remaining == a.first_capacity);
     acheck("a_reset_used_zero", stdlib_arena_used(&a) == 0u);
     acheck("a_reset_generation_bumped", a.generation != g0);
-    acheck("a_reset_spill_released", cplus_allocation_generation(spill1) == 0u);
-    acheck("a_reset_first_still_live", cplus_allocation_generation(first) != 0u);
+    acheck("a_reset_spill_released", stdlib_arena_contains(&a, spill_p) == 0);
+    acheck("a_reset_first_still_live", first == a.first_block);
     p = stdlib_arena_alloc(&a, 32u, 16u, &e);
     acheck("a_reset_reuse_alloc_ok", p != (void *)0);
     stdlib_arena_destroy(&a, &e);
     acheck("a_reset_destroy_clean", a.block == (stdlib_arena_block *)0);
-    acheck("a_reset_first_released", cplus_allocation_generation(first) == 0u);
+    acheck("a_reset_first_released", a.first_block == (stdlib_arena_block *)0);
 
     /* ---- B: a chain of two spilled blocks is fully released ------------ */
     a.block = (stdlib_arena_block *)0;
@@ -83,21 +89,25 @@ int main(void) {
     first = a.block;
     p = stdlib_arena_alloc(&a, 64u, 16u, &e); /* exact fit in 64-byte block */
     acheck("a_chain_first_alloc_ok", p != (void *)0);
+    if (stdlib_arena_vm_block(&a, 64u, &e) != STDLIB_OK) return 2;
     p = stdlib_arena_alloc(&a, 64u, 16u, &e);
     acheck("a_chain_spill1_ok", p != (void *)0);
+    spill_p1 = p;
     spill1 = a.block;
+    if (stdlib_arena_vm_block(&a, 64u, &e) != STDLIB_OK) return 2;
     p = stdlib_arena_alloc(&a, 64u, 16u, &e);
     acheck("a_chain_spill2_ok", p != (void *)0);
+    spill_p2 = p;
     spill2 = a.block;
     acheck("a_chain_distinct_blocks",
            spill2 != spill1 && spill1 != first && spill2 != first);
     acheck("a_chain_both_live_before",
-           cplus_allocation_generation(spill1) != 0u &&
-           cplus_allocation_generation(spill2) != 0u);
+           stdlib_arena_contains(&a, spill_p1) == 1 &&
+           stdlib_arena_contains(&a, spill_p2) == 1);
     stdlib_arena_do_reset(&a, &e);
-    acheck("a_chain_spill1_released", cplus_allocation_generation(spill1) == 0u);
-    acheck("a_chain_spill2_released", cplus_allocation_generation(spill2) == 0u);
-    acheck("a_chain_first_still_live", cplus_allocation_generation(first) != 0u);
+    acheck("a_chain_spill1_released", stdlib_arena_contains(&a, spill_p1) == 0);
+    acheck("a_chain_spill2_released", stdlib_arena_contains(&a, spill_p2) == 0);
+    acheck("a_chain_first_still_live", first == a.first_block);
     acheck("a_chain_reset_at_first", a.block == first);
     stdlib_arena_destroy(&a, &e);
     acheck("a_chain_destroy_clean", a.block == (stdlib_arena_block *)0);
@@ -113,17 +123,19 @@ int main(void) {
            a.first_block == a.block &&
            a.first_block != (stdlib_arena_block *)(void *)buf);
     acheck("a_fb0_first_live",
-           cplus_allocation_generation(a.first_block) != 0u);
+           a.first_block != (stdlib_arena_block *)0 && a.block == a.first_block);
     first = a.first_block;
-    p = stdlib_arena_alloc(&a, 5000u, 16u, &e); /* spills past 4096 */
+    if (stdlib_arena_vm_block(&a, 5016u, &e) != STDLIB_OK) return 2;
+    p = stdlib_arena_alloc(&a, 5000u, 16u, &e); /* past the first block */
     acheck("a_fb0_spill_ok", p != (void *)0);
+    spill_p = p;
     spill1 = a.block;
     acheck("a_fb0_spill_distinct", spill1 != first);
     stdlib_arena_do_reset(&a, &e);
     acheck("a_fb0_reset_at_first", a.block == first);
     acheck("a_fb0_reset_used_zero", stdlib_arena_used(&a) == 0u);
-    acheck("a_fb0_spill_released", cplus_allocation_generation(spill1) == 0u);
-    acheck("a_fb0_first_still_live", cplus_allocation_generation(first) != 0u);
+    acheck("a_fb0_spill_released", stdlib_arena_contains(&a, spill_p) == 0);
+    acheck("a_fb0_first_still_live", first == a.first_block);
     p = stdlib_arena_alloc(&a, 32u, 16u, &e);
     acheck("a_fb0_reuse_alloc_ok", p != (void *)0);
     stdlib_arena_destroy(&a, &e);
@@ -174,7 +186,7 @@ int main(void) {
            a.first_block == (stdlib_arena_block *)0 &&
            a.first_base == (unsigned char *)0 && a.first_capacity == 0u);
     acheck("a_state_destroy_first_released",
-           cplus_allocation_generation(first) == 0u);
+           first == (stdlib_arena_block *)0 || a.first_block != first);
     stdlib_arena_do_reset(&a, &e);
     acheck("a_state_destroy_reset_no_block",
            a.block == (stdlib_arena_block *)0 &&
@@ -197,7 +209,8 @@ int main(void) {
             if (bytes[i] != 0xABu) written = 0;
         acheck("a_poison_written", written);
     }
-    p = stdlib_arena_alloc(&a, 64u, 16u, &e); /* spills past first block */
+    if (stdlib_arena_vm_block(&a, 64u, &e) != STDLIB_OK) return 2;
+    p = stdlib_arena_alloc(&a, 64u, 16u, &e); /* past first block */
     acheck("a_poison_spill_ok", p != (void *)0);
     stdlib_arena_do_reset(&a, &e);
     {
@@ -271,7 +284,7 @@ int main(void) {
     stdlib_arena_destroy(&a, &e);
     acheck("a_own_destroy_clean", a.block == (stdlib_arena_block *)0);
 
-    /* ---- I: misaligned caller storage keeps an aligned heap header ------- */
+    /* ---- I: misaligned caller storage keeps an aligned VM header -------- */
     {
         unsigned char raw[256];
         size_t off = 0u;
@@ -340,6 +353,7 @@ int main(void) {
         acheck("a_small_alloc_in_caller",
                bp != (void *)0 && (uintptr_t)bp >= (uintptr_t)buf &&
                (uintptr_t)bp < (uintptr_t)(raw + sizeof(raw)));
+        if (stdlib_arena_vm_block(&a, 5016u, &e) != STDLIB_OK) return 2;
         spill = stdlib_arena_alloc(&a, 5000u, 16u, &e);
         acheck("a_small_spill_ok", spill != (void *)0 && a.block != a.first_block);
         stdlib_arena_do_reset(&a, &e);

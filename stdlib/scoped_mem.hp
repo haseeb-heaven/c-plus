@@ -127,6 +127,15 @@ static void *stdlib_datastack_chained_alloc(stdlib_datastack_chained *c,
         if (stdlib_arena_init(&c->spill, cap, err) != STDLIB_OK) return (void *)0;
         c->spill_ready = 1;
     }
+    p = stdlib_arena_alloc(&c->spill, n, align, err);
+    if (p != (void *)0) return p;
+    /* NEW C+ ONLY: implicit arena growth fails closed.  A chained stack must
+     * open the next block explicitly from its VM reservation instead. */
+    {
+        size_t cap = n + align;
+        if (cap < c->stack.capacity) cap = c->stack.capacity;
+        if (stdlib_arena_vm_block(&c->spill, cap, err) != STDLIB_OK) return (void *)0;
+    }
     return stdlib_arena_alloc(&c->spill, n, align, err);
 }
 
