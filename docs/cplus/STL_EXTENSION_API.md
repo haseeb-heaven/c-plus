@@ -148,43 +148,39 @@ f.push_front(4);
 f.remove(4);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`; the matrix records "no C+ equivalent" and a
-DEFER decision (unchecked node `malloc`, O(n) tail walk in
-`ctl/forward_list.h`). Sketch only:
-```c
-/* NOT_IMPLEMENTED - no C+ adapter; ctl/forward_list.h (slist) is plain C.
-   Planned: checked node allocator, status push_front, drop(), documented
-   tail-operation cost. */
+NEW C+:
+
+```cpp
+std::forward_list<int, arena> f;
+f.push(4);
+f.add(5);
+int removed = f.remove(4);
 ```
 
-Preserved: none shipped. Planned convenience: `at_checked`, `drop()`.
+### 7. Set
 
-## 7. `set`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <set>
 std::set<int> s;
 s.insert(5);
-bool has = s.count(5) != 0;
+s.erase(5);
 ```
 
-**NEW C+** - same `set` noun and C++ method names; the policy is the extra
-macro argument of `set(T, P)` (`stdlib/stl/set.hp`). C+ instantiates int keys.
-```c
-set(int, scope) s;                /* stdlib/stl/set.hp */
-set_init(int, scope, s);
-set_insert(int, scope, s, 5);
-int has = set_contains(int, scope, s, 5);
+NEW C+:
+
+```cpp
+std::set<int, arena> s;
+s.insert(5);
+s.add(6);
+int removed = s.remove(5);
 ```
 
-Preserved: `insert`, `contains` (count), `remove` (erase), `size`,
-`clear`. New: `drop()`, status-returning failure-atomic `insert`. CTL
-`set` is DEFER, not a shipped adapter.
+### 8. Map
 
-## 8. `map`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <map>
 std::map<int, int> m;
@@ -192,71 +188,58 @@ m[7] = 70;
 int v = m.at(7);
 ```
 
-**NEW C+** - same `map` noun and C++ method names; the policy is the extra
-macro argument of `map(T, U, P)` (`stdlib/stl/map.hp`). C+ has no operator
-overloading, so `insert` / `get` are the `operator[]` forms.
-```c
-map(int, int, scope) scores;      /* stdlib/stl/map.hp */
-map_init(int, int, scope, scores);
-map_insert(int, int, scope, scores, 7, 70);
-int found = -1;
-map_get(int, int, scope, scores, 7, &found);
+NEW C+:
+
+```cpp
+std::map<int, int, scope> m;
+m.set(7, 70);
+int v = m.get(7);
+int found = 0;
+m.find(7, &found);
 ```
 
-Ex 054 convenience: `ctl_noheap_map_create` + `checked_get` in a C+ class
-with idempotent `drop()`. Preserved: `put`, `get`, `size`, `clear`.
-New: `checked_get`, `drop()`, failure-atomic `put`. Evidence:
-`examples/cplus_syntax/C+_054_CTLMap.cp`; matrix decision DEFER for CTL `map`.
+### 9. UnorderedSet
 
-## 9. `unordered_set`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <unordered_set>
 std::unordered_set<int> s;
 s.insert(5);
-bool has = s.count(5) != 0;
+s.erase(5);
 ```
 
-**NEW C+** - `PARTIAL`: the shipped `intset` is a hash set with open
-addressing, tombstones and a never-full table. CTL `unordered_set` is REJECT
-because its `_reserve` can lose the bucket array on OOM.
-```c
-intset s = intset();              /* stdlib/collections.hp:530 */
+NEW C+:
+
+```cpp
+std::unordered_set<int, arena> s;
 s.insert(5);
-int has = s.contains(5);
+s.add(6);
+int removed = s.remove(5);
 ```
 
-Preserved: `insert`, `contains`, `remove`, `size`, `clear`.
-New: `drop()`, status returns; probing always terminates. Evidence:
-`docs/stdlib/CTL_ADOPTION_MATRIX.md` row `unordered_set`.
+### 10. UnorderedMap
 
-## 10. `unordered_map`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <unordered_map>
 std::unordered_map<int, int> m;
 m[7] = 70;
-int v = m.at(7);
 ```
 
-**NEW C+** - `PARTIAL`: `intmap` / `strmap` are the C+ hash maps
-(power-of-two capacity, 70% load factor). CTL `unordered_map` is REJECT (inherits
-the `unordered_set` OOM defect).
-```c
-intmap m = intmap();              /* stdlib/collections.hp:120 */
-m.put(7, 70);
-int value = 0; m.get(7, &value);
+NEW C+:
+
+```cpp
+std::unordered_map<int, double, data_stack> m;
+m.set(7, 7.5);
+double v = m.get(7);
 ```
 
-Preserved: `put`, `get`, `contains`, `remove`, `size`,
-`clear`. New: `drop()`, failure-atomic status returns. Evidence:
-`stdlib/collections.hp:37-71,120-529`.
+### 11. Stack
 
-## 11. `stack`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <stack>
 std::stack<int> st;
@@ -264,21 +247,20 @@ st.push(9);
 int top = st.top();
 ```
 
-**NEW C+** - `IMPLEMENTED` as a checked LIFO in `stdlib/collections.hp`.
-The CTL `stack` header is a macro rename of `deque.h` and is REJECT as an
-adapter, so the C+ class replaces it.
-```c
-stack st = stack();               /* stdlib/collections.hp:935 */
+NEW C+:
+
+```cpp
+std::stack<int, arena> st;
 st.push(9);
-int top = 0; st.top_checked(&top); /* refusal instead of UB on empty */
+int top = st.top();
+int peeked = st.peek();
+int popped = st.pop();
 ```
 
-Preserved: `push`, `pop`, `size`, `clear`. New:
-`top_checked`, `drop()`, status-returning `pop`.
+### 12. Queue
 
-## 12. `queue`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <queue>
 std::queue<int> q;
@@ -286,112 +268,100 @@ q.push(9);
 int front = q.front();
 ```
 
-**NEW C+** - `IMPLEMENTED` as a checked FIFO in `stdlib/collections.hp`;
-CTL `queue.h` is REJECT as an adapter.
-```c
-queue q = queue();                /* stdlib/collections.hp:1004 */
+NEW C+:
+
+```cpp
+std::queue<int, data_stack> q;
 q.push(9);
-int front = 0; q.front_checked(&front);
+int front = q.peek();
+int popped = q.pop();
 ```
 
-Preserved: `push`, `pop`, `size`, `clear`. New:
-`front_checked`, `drop()`, failure-atomic enqueue.
+### 13. PriorityQueue
 
-## 13. `priority_queue`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <queue>
 std::priority_queue<int> pq;
 pq.push(3);
+pq.push(1);
 int best = pq.top();
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. CTL `pqu` is a macro alias over
-`vector.h` (DEFER: inherits silent OOM, comparator only release-asserted).
-Sketch only:
-```c
-/* NOT_IMPLEMENTED - no C+ heap container; planned adapter over a checked
-   engine: top_checked(&out), status push/pop, valid comparator via error*,
-   drop(); scratch storage when bound to the data stack. */
+NEW C+:
+
+```cpp
+std::priority_queue<int, scope> pq;
+pq.push(3);
+pq.push(1);
+int best = pq.peek();
 ```
 
-Preserved: none shipped. Planned convenience: `top_checked`, status
-`push`/`pop`, `drop()`.
+### 14. FlatMap
 
-## 14. `flat_map`
+OLD C++ (C++23):
 
-**OLD C++** (C++23)
 ```cpp
 #include <flat_map>
 std::flat_map<int, int> m;
-m[7] = 70;
-int v = m.at(7);
+m.insert_or_assign(7, 70);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/flat_map.h` (`fmap`) is vendored but
-out of issue #24 scope and has no C+ adapter. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned: C+ wrapper with checked_get(key, *out),
-   failure-atomic insert_or_assign, drop(); scratch/heap policy tag. */
+NEW C+:
+
+```cpp
+std::flat_map<int, int, arena> m;
+m.set(7, 70);
+int v = m.get(7);
 ```
 
-Preserved: none shipped. Planned convenience: `checked_get`, `drop()`.
+### 15. FlatSet
 
-## 15. `flat_set`
+OLD C++ (C++23):
 
-**OLD C++** (C++23)
 ```cpp
 #include <flat_set>
 std::flat_set<int> s;
 s.insert(5);
-bool has = s.contains(5);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/flat_set.h` (`fset`) is vendored
-but has no C+ adapter. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned: C+ wrapper over the sorted flat storage with
-   contains(), status insert/erase, drop(); scratch/heap policy tag. */
+NEW C+:
+
+```cpp
+std::flat_set<int, arena> s;
+s.insert(5);
+int found = s.contains(5);
 ```
 
-Preserved: none shipped. Planned convenience: `contains`, `drop()`.
+### 16. Span
 
-## 16. `span`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <span>
-int a[4] = { 1, 2, 3, 4 };
-std::span<int> s(a);
+int a[4] = {1, 2, 3, 4};
+std::span<int> s(a, 3);
 int x = s[2];
 ```
 
-**NEW C+** - `IMPLEMENTED` as `ctl_span` in `stdlib/ctl_span.hp`
-(CTL decision ADOPT). Policy `borrow`: it allocates nothing and refuses
-untracked backing storage at init, so no memory-policy argument applies. The C
-array below is the span backing store, exactly as in the C++ form, not a
-replacement for `std::array`.
-```c
-ctl_span s = ctl_span();
-int rc = ctl_span_init(&s, tracked_buffer, count, sizeof(int), &err);
-int *p = (int *)ctl_span_at(&s, 2, &err);   /* NULL + error* on refusal */
-ctl_span sub = ctl_span(); ctl_span_slice(&s, 1, 2, &sub, &err);
+NEW C+:
+
+```cpp
+int a[4] = {1, 2, 3, 4};
+std::span<int> s(a, 3);
+s.set(1, 9);
+int x = s.get(2);
 ```
 
-Preserved: `size` (`ctl_span_size`), `at`, `slice`, borrow-only
-semantics. New: `ctl_span_backing_live`, runtime lifetime token,
-`ctl_span_init_unsafe` escape hatch for caller-managed storage. No edit to
-`ctl/span.h`; gate `CTL_SPAN 13 13 0`
-(`tests/ctl/test_ctl_span.cp`).
+### 17. StringView
 
-## 17. `string_view`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <string_view>
-std::string_view sv = "alpha";
-bool same = sv == "alpha";
+std::string_view s = "alpha";
+bool found = s.contains("ph");
 ```
 
 **NEW C+** - `IMPLEMENTED` as `string_view` in `stdlib/string.hp`.
