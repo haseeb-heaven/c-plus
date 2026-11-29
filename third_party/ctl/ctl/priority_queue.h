@@ -60,7 +60,7 @@ static inline void JOIN(A, up)(A *self, size_t n)
         size_t p = (n - 1) / 2;
         T *x = &self->vector[n];
         T *y = &self->vector[p];
-        if (self->compare(y, x))
+        if (self->compare(y, x) > 0)
         {
             SWAP(T, x, y);
             JOIN(A, up)(self, p);
@@ -78,7 +78,7 @@ static inline void JOIN(A, down)(A *self, size_t n)
     {
         T *a = &self->vector[0];
         T *b = &self->vector[1];
-        if (self->compare(a, b))
+        if (self->compare(a, b) > 0)
             SWAP(T, a, b);
     }
     else
@@ -90,7 +90,7 @@ static inline void JOIN(A, down)(A *self, size_t n)
             size_t index = self->compare(&self->vector[r], &self->vector[l]) ? l : r;
             T *x = &self->vector[index];
             T *y = &self->vector[n];
-            if (self->compare(y, x))
+            if (self->compare(y, x) > 0)
             {
                 SWAP(T, x, y);
                 JOIN(A, down)(self, index);
