@@ -47,7 +47,7 @@ Additional memory options: std::vector<int, stack>; std::vector<int, arena>; std
 Preserve:
 
 ```cpp
-std::string name = "Haseeb"; name.append(" Heaven"); name.push_back('!'); name.size(); name.clear();
+std::string name = "Haseeb"; name.append(" Heaven"); name.push_back('!'); name.size(); name.compare("Haseeb Heaven!"); name.clear();
 ```
 
 Add:
@@ -280,66 +280,33 @@ Final goal: C+ should look and feel like C++, preserve existing C++ and C compat
 
 ## HONEST STATUS (not part of the user-supplied specification)
 
-This section was added by the documenting agent. It is not part of the
-authoritative spec text above. It records what the current C+ compiler and the
-current gate snapshots actually do. Nothing here should be read as a claim that
-the `std::` syntax in sections 1–5 compiles in C+ today.
+The literal C+ template surface is implemented in
+`compiler/Sema/StlTemplateLowering.cpp` and
+`stdlib/cplus_stl/template_runtime.hp`. It preserves ordinary C++ template and
+method-call spelling while lowering to C+ classes and then C. Existing `.cpp`
+files still compile with the host C++ standard library; the C+ types are not
+ISO C++ ABI identities.
 
-### Current compiler limitations
+Implemented C+ families are vector, string, array, deque, list, forward_list,
+set, multiset, map, unordered_set, unordered_map, stack, queue, priority_queue,
+flat_map, flat_set, flat_multiset, flat_multimap, span, string_view,
+inplace_vector, bit_vector, btree_set, hive, swiss_map, and hash_map. Types are
+preserved, including `double`; the default owning policy is `data_stack`.
+Nested owning values are rejected except scalar-or-string map values.
 
-- There is no `std::` namespace in C+. The C+ frontend has no C++ namespace or
-  `::` support, and the C++ standard headers (`<vector>`, `<map>`, `<string>`,
-  …) are neither supplied nor shadowed.
-- Angle-bracket template syntax is not accepted: `vector<int>`,
-  `std::vector<int, arena>` and `std::string<arena>` are reference spellings
-  only. The driver lowers C+ text to C and has no template frontend.
-- There is no `let` binding form and no `&str` reference-string type in C+.
-  Those spellings come from Goose-language examples, not from C+ source.
-- Method-call sugar is resolved from spelled concrete declarations; there is no
-  type inference or overload resolution.
-- The supported equivalents are macro arguments and concrete C+ classes /
-  functions, for example `set(int, arena)` and `array(3, CPLUS_STL_STACK)`,
-  plus the `Stl*` macro-family helpers (`StlVec(int, arena)`, `StlInit`,
-  `Stl_push`, `Stl_len`, `Stl_drop`). Memory policies (`arena`, `stack`,
-  `data_stack`, `scope`) are macro arguments, not language template parameters.
+Stable element addresses are guaranteed for segmented typed vectors, strings,
+node-based containers, deques, hives, and C+ bit vectors. The C+ flat set/map,
+multiset/multimap, SwissMap, and HashMap compatibility spellings use stable
+node-backed CTL storage rather than relocating flat or open-addressed backing
+arrays. Fixed-size arrays and bounded in-place vectors do not grow beyond their
+declared capacity; borrowed views do not own or allocate storage.
 
-### Current gate results (snapshot evidence, host-specific)
+Generic CTL allocation exhaustion fails closed with `CPLUS_EXIT_RESOURCE`.
+Typed vector, string, and bit-vector allocation refusal is checked. `Span` and
+`StringView` are borrowed pointer/length views; their owners must outlive them.
 
-| Gate | Command | Result |
-| --- | --- | --- |
-| Aggregate STL gate | `sh tests/cplus_stl/run_all.sh` | `CPLUS_STL_ALL 201 201 0` |
-| User-facing no-heap audit | `sh tests/cplus_stl/run_no_heap_audit.sh` | `CPLUS_STL_NOHEAP_AUDIT 23 0 PASS` |
-| Shared-primitive no-heap root audit | `sh tests/cplus_stl/run_no_heap_root.sh` | `NO_HEAP_ROOT 2 0 PASS` |
-| Core tests | `./tests/run_tests.sh` | `196 passed, 0 failed` (196/0) |
-
-A passing gate is evidence for this host, inputs and toolchain, not a proof of
-memory safety. The `23 0 PASS` audit reports zero allocator *call* sites in the
-user-facing C+ STL headers after stripping comments, strings and identifiers;
-the `2 0 PASS` root audit covers `stdlib/datastack.hp` and `stdlib/arena.hp`.
-
-### NOT_SUPPORTED (today)
-
-- Literal `std::vector<int, arena>`, `std::vector<int, stack>`,
-  `std::string<arena>`, `std::map<int, int, arena>`,
-  `std::unordered_map<int, int, arena>` or any other `std::…` spelling in
-  compilable C+ source.
-- `namespace`, `::`, angle-bracket templates, `let` bindings, `&str`, and any
-  Goose-language syntax in C+ source. Only the Goose-style memory architecture
-  (compiler-managed data stacks, scoped arenas, one-store release) is adopted.
-- Modifying, vendoring or shadowing the real ISO C++ standard library so that
-  it accepts `arena` as a template argument. Existing C++ headers and the C ABI
-  are untouched.
-- Heap allocation or heap fallback anywhere in the new extension: no `malloc`,
-  `calloc`, `realloc`, `free`, `new`, `delete`, `cplus_alloc` / `cplus_release`,
-  checked-heap allocator calls, or garbage collector.
-- ABI identity between the new C+ containers and `std::vector`, `std::map` or
-  `std::string`: these are new library types with out-of-band metadata and
-  different ownership/layout, not links to ISO C++ containers.
-- Moving live elements during growth for `arena`, `data_stack` and `scope`
-  policies; `stack` is fixed-capacity and refuses growth (`is_full` is
-  authoritative).
-- Claims that the whole process is heap-free: legacy C, precompiled C
-  libraries, C ABI shims and vendored C keep their allocators. "No heap" is an
-  opt-in policy for the new C+ layer only.
-- Claims of production readiness, general memory safety, or live-game success
-  based on a build, an emulator or a green gate alone.
+See [STL_EXTENSION_API.md](STL_EXTENSION_API.md) for old C++ and new C+
+examples, [STL_EXTENSION_STATUS.md](STL_EXTENSION_STATUS.md) for recorded gate
+results, and [STL_EXTENSION_MEMORY.md](STL_EXTENSION_MEMORY.md) for the memory
+model. No Goose syntax, garbage collector, heap fallback, or ISO C++ header
+modification is part of this implementation.
