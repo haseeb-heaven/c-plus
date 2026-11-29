@@ -43,24 +43,52 @@ typedef struct cplus_stl_segment {
     stdlib_arena arena;
 } cplus_stl_segment;
 
+#define CPLUS_STL_MAX_SCOPES 128u
+
+typedef struct cplus_stl_mark {
+    unsigned char *top;
+    cplus_stl_segment *tail;
+    unsigned char *cursor;
+    size_t remaining;
+    uint64_t generation;
+    uint64_t serial;
+    int policy;
+} cplus_stl_mark;
+
 typedef struct cplus_stl_state {
     int opened;
     int policy;
     size_t chunk;
+    size_t depth;
+    uint64_t next_serial;
     cplus_stl_segment *tail;
+    cplus_stl_mark active[CPLUS_STL_MAX_SCOPES];
 } cplus_stl_state;
 
-static __thread stdlib_datastack cplus_stl_backing_ds;
+typedef struct cplus_stl_mark_node {
+    cplus_stl_mark mark;
+    struct cplus_stl_mark_node *prev;
+} cplus_stl_mark_node;
+
+typedef struct cplus_stl_owner {
+    cplus_stl_mark_node *marks;
+    int policy;
+} cplus_stl_owner;
+
+/* Independent cursors keep one policy's rewind from reclaiming another's live allocations. */
+static __thread stdlib_datastack cplus_stl_backing_ds[4];
 static __thread cplus_stl_state cplus_stl_state_table[4];
 
 /* VM-only backing: no heap path is taken, even if reservation refuses. */
-static stdlib_datastack *cplus_stl_ds(error *err) {
-    if (cplus_stl_backing_ds.base == (unsigned char *)0) {
-        if (stdlib_datastack_init_vm(&cplus_stl_backing_ds,
-                                     STDLIB_DATASTACK_RESERVE, err) != STDLIB_OK)
+static stdlib_datastack *cplus_stl_ds(int policy, error *err) {
+    stdlib_datastack *ds;
+    if (policy < arena || policy > scope) return (stdlib_datastack *)0;
+    ds = &cplus_stl_backing_ds[policy];
+    if (ds->base == (unsigned char *)0) {
+        if (stdlib_datastack_init_vm(ds, STDLIB_DATASTACK_RESERVE, err) != STDLIB_OK)
             return (stdlib_datastack *)0;
     }
-    return &cplus_stl_backing_ds;
+    return ds;
 }
 
 static cplus_stl_state *cplus_stl_get_state(int policy, error *err) {
@@ -74,6 +102,8 @@ static cplus_stl_state *cplus_stl_get_state(int policy, error *err) {
         st->opened = 1;
         st->policy = policy;
         st->chunk = (size_t)4096u;
+        st->depth = 0u;
+        st->next_serial = 0u;
         st->tail = (cplus_stl_segment *)0;
     }
     return st;
@@ -85,7 +115,7 @@ static cplus_stl_state *cplus_stl_get_state(int policy, error *err) {
  * so no backing block is obtained from the checked allocator. */
 static cplus_stl_segment *cplus_stl_open_segment(cplus_stl_state *st,
                                                   size_t bytes, error *err) {
-    stdlib_datastack *ds = cplus_stl_ds(err);
+    stdlib_datastack *ds = cplus_stl_ds(st->policy, err);
     size_t payload = bytes > st->chunk ? bytes : st->chunk;
     size_t raw = sizeof(cplus_stl_segment) + sizeof(stdlib_arena_block) +
                  (size_t)STDLIB_ALIGN_DEFAULT * 2u + payload;
@@ -135,7 +165,7 @@ static void *cplus_stl_alloc(int policy, size_t bytes, size_t align, error *err)
         return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                               CPLUS_EXIT_UNSUPPORTED, "stl policy: unknown tag"),
                (void *)0;
-    ds = cplus_stl_ds(err);
+    ds = cplus_stl_ds(st->policy, err);
     if (ds == (stdlib_datastack *)0) return (void *)0;
     if (policy == stack)
         return stdlib_datastack_alloc(ds, bytes, align, err);
@@ -149,10 +179,53 @@ static void *cplus_stl_alloc(int policy, size_t bytes, size_t align, error *err)
     return out;
 }
 
+static int cplus_stl_can_alloc(int policy, size_t bytes, size_t align) {
+    cplus_stl_state *st;
+    stdlib_datastack *ds;
+    cplus_stl_segment *tail;
+    stdlib_arena *arena;
+    error err = error();
+    size_t available, pad, slots, overhead, payload, raw;
+    if (bytes == 0 || align == 0 || (align & (align - 1u)) != 0)
+        return 0;
+    if (align < (size_t)STDLIB_ALIGN_DEFAULT) align = (size_t)STDLIB_ALIGN_DEFAULT;
+    if (bytes > (size_t)-1 - (size_t)STDLIB_ALIGN_DEFAULT)
+        return 0;
+    st = cplus_stl_get_state(policy, &err);
+    ds = st == (cplus_stl_state *)0 ? (stdlib_datastack *)0 :
+         cplus_stl_ds(st->policy, &err);
+    if (ds == (stdlib_datastack *)0) return 0;
+    available = (size_t)(ds->base + ds->capacity - ds->top);
+    pad = (size_t)((align - ((uintptr_t)ds->top & (align - 1u))) & (align - 1u));
+    if (pad > available) return 0;
+    available -= pad;
+    slots = stdlib_datastack_slot(bytes);
+    if (policy == stack)
+        return slots <= available;
+    tail = st->tail;
+    arena = tail == (cplus_stl_segment *)0 ? (stdlib_arena *)0 : &tail->arena;
+    if (arena != (stdlib_arena *)0) {
+        size_t room = arena->remaining;
+        size_t room_pad = (size_t)((align - ((uintptr_t)arena->cursor &
+                                            (align - 1u))) & (align - 1u));
+        if (room_pad <= room && bytes <= room - room_pad)
+            return 1;
+    }
+    overhead = sizeof(cplus_stl_segment) + sizeof(stdlib_arena_block) +
+               (size_t)STDLIB_ALIGN_DEFAULT * 2u;
+    if (align > ((size_t)-1 - overhead) / 2u ||
+        bytes > (size_t)-1 - align)
+        return 0;
+    payload = bytes + align > st->chunk ? bytes + align : st->chunk;
+    raw = overhead + payload;
+    if (raw > (size_t)-1 - (size_t)STDLIB_ALIGN_DEFAULT) return 0;
+    return stdlib_datastack_slot(raw) <= available;
+}
+
 static int cplus_stl_release(int policy, void *ptr, size_t bytes, error *err) {
     error_reset(err);
     if (policy == stack) {
-        stdlib_datastack *ds = cplus_stl_ds(err);
+        stdlib_datastack *ds = cplus_stl_ds(policy, err);
         if (ds != (stdlib_datastack *)0)
             stdlib_datastack_release(ds, ptr, stdlib_datastack_slot(bytes), err);
         return err->ok() ? STDLIB_OK : STDLIB_FAIL;
@@ -167,50 +240,134 @@ static int cplus_stl_release(int policy, void *ptr, size_t bytes, error *err) {
 }
 
 /* Scope marks and RAII guard. */
-typedef struct cplus_stl_mark {
-    unsigned char *top;
-    cplus_stl_segment *tail;
-    uint64_t generation;
-    int policy;
-} cplus_stl_mark;
-
 static cplus_stl_mark cplus_stl_enter(int policy, error *err) {
     cplus_stl_mark m;
     cplus_stl_state *st;
     stdlib_datastack *ds;
     m.top = (unsigned char *)0;
     m.tail = (cplus_stl_segment *)0;
+    m.cursor = (unsigned char *)0;
+    m.remaining = 0u;
     m.generation = 0u;
+    m.serial = 0u;
     m.policy = -1;
     st = cplus_stl_get_state(policy, err);
-    ds = cplus_stl_ds(err);
+    ds = cplus_stl_ds(policy, err);
     if (st == (cplus_stl_state *)0 || ds == (stdlib_datastack *)0) return m;
+    if (st->depth >= CPLUS_STL_MAX_SCOPES) {
+        error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
+                       "stl policy: scope nesting exhausted");
+        return m;
+    }
     m.top = ds->top;
     m.tail = st->tail;
+    if (m.tail != (cplus_stl_segment *)0) {
+        m.cursor = m.tail->arena.cursor;
+        m.remaining = m.tail->arena.remaining;
+    }
     m.generation = ds->generation;
+    m.serial = ++st->next_serial;
     m.policy = policy;
+    st->active[st->depth++] = m;
     return m;
 }
 
-static void cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
+static int cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
     cplus_stl_state *st;
     stdlib_datastack *ds;
+    cplus_stl_segment *seg;
+    unsigned char *cursor;
     error_reset(err);
-    if (m.policy != policy || policy < 0 || policy > 3) return;
+    if (m.policy != policy || policy < arena || policy > scope) return 0;
     st = &cplus_stl_state_table[policy];
-    ds = cplus_stl_ds(err);
-    if (ds == (stdlib_datastack *)0 || m.generation != ds->generation) return;
+    ds = cplus_stl_ds(st->policy, err);
+    if (ds == (stdlib_datastack *)0 || m.generation != ds->generation ||
+        st->depth == 0u || st->active[st->depth - 1u].serial != m.serial)
+        return 0;
+    cursor = st->tail == (cplus_stl_segment *)0 ? (unsigned char *)0 :
+             st->tail->arena.cursor;
+    if (m.tail != (cplus_stl_segment *)0 && st->tail == m.tail &&
+        cursor != (unsigned char *)0) {
+        stdlib_datastack_retire_rewound(m.cursor, cursor);
+        stdlib_datastack_poison(m.cursor, cursor);
+    }
     if (policy == arena) {
-        cplus_stl_segment *seg = st->tail;
-        while (seg != m.tail) {
+        for (seg = st->tail; seg != m.tail; seg = seg->prev)
             stdlib_arena_do_reset(&seg->arena, err);
-            seg = seg->prev;
-        }
     }
     stdlib_datastack_retire_rewound(m.top, ds->top);
     stdlib_datastack_poison(m.top, ds->top);
-    ds->top = m.top;                 /* one-store reclamation */
+    ds->top = m.top;
     st->tail = m.tail;
+    if (m.tail != (cplus_stl_segment *)0) {
+        m.tail->arena.cursor = m.cursor;
+        m.tail->arena.remaining = m.remaining;
+    }
+    --st->depth;
+    return 1;
+}
+
+static int cplus_stl_owner_init(cplus_stl_owner *owner, int policy,
+                                cplus_stl_mark mark, error *err) {
+    cplus_stl_mark_node *node;
+    if (owner == (cplus_stl_owner *)0 || mark.policy != policy)
+        return STDLIB_FAIL;
+    node = (cplus_stl_mark_node *)cplus_stl_alloc(
+        policy, sizeof(*node), (size_t)_Alignof(cplus_stl_mark_node), err);
+    if (node == (cplus_stl_mark_node *)0) {
+        cplus_stl_leave(policy, mark, err);
+        return STDLIB_FAIL;
+    }
+    node->mark = mark;
+    node->prev = (cplus_stl_mark_node *)0;
+    owner->marks = node;
+    owner->policy = policy;
+    return STDLIB_OK;
+}
+
+static int cplus_stl_owner_extend(cplus_stl_owner *owner) {
+    cplus_stl_state *st;
+    stdlib_datastack *ds;
+    cplus_stl_mark mark;
+    cplus_stl_mark_node *node;
+    error e = error();
+    if (owner == (cplus_stl_owner *)0 || owner->marks == (cplus_stl_mark_node *)0)
+        return STDLIB_FAIL;
+    st = &cplus_stl_state_table[owner->policy];
+    ds = cplus_stl_ds(owner->policy, &e);
+    if (ds == (stdlib_datastack *)0 || st->depth == 0u ||
+        owner->marks->mark.generation != ds->generation)
+        return STDLIB_FAIL;
+    if (st->active[st->depth - 1u].serial == owner->marks->mark.serial)
+        return STDLIB_OK;
+    mark = cplus_stl_enter(owner->policy, &e);
+    if (mark.policy < 0) return STDLIB_FAIL;
+    node = (cplus_stl_mark_node *)cplus_stl_alloc(
+        owner->policy, sizeof(*node), (size_t)_Alignof(cplus_stl_mark_node), &e);
+    if (node == (cplus_stl_mark_node *)0) {
+        cplus_stl_leave(owner->policy, mark, &e);
+        return STDLIB_FAIL;
+    }
+    node->mark = mark;
+    node->prev = owner->marks;
+    owner->marks = node;
+    return STDLIB_OK;
+}
+
+static int cplus_stl_owner_release(cplus_stl_owner *owner, error *err) {
+    cplus_stl_mark_node *node;
+    cplus_stl_mark_node *prev;
+    if (owner == (cplus_stl_owner *)0 || owner->marks == (cplus_stl_mark_node *)0)
+        return STDLIB_FAIL;
+    node = owner->marks;
+    while (node->prev != (cplus_stl_mark_node *)0) {
+        prev = node->prev;
+        if (!cplus_stl_leave(owner->policy, node->mark, err))
+            return STDLIB_FAIL;
+        owner->marks = prev;
+        node = prev;
+    }
+    return cplus_stl_leave(owner->policy, node->mark, err) ? STDLIB_OK : STDLIB_FAIL;
 }
 
 class cplus_stl_scope {
