@@ -14,7 +14,7 @@ int main(void) {
             color_channel_percent(coral_reversed.red()), " ",
             color_channel_percent(coral_reversed.blue()));
 
-    ColorHSV coral_hsv = rgb_to_hsv(&coral);
+    HsvColor coral_hsv = rgb_to_hsv(&coral);
     ColorRGB coral_roundtrip = hsv_to_rgb(&coral_hsv);
     println("HSV_CONVERSION ", color_round_degrees(coral_hsv.hue()), " ",
             color_channel_percent(coral_hsv.saturation()), " ",
@@ -24,9 +24,9 @@ int main(void) {
             color_channel_percent(coral_roundtrip.blue()));
 
     ColorRGB steel_blue = ColorRGB(0.25, 0.5, 1.0);
-    ColorHSV blue_hsv = rgb_to_hsv(&steel_blue);
+    HsvColor blue_hsv = rgb_to_hsv(&steel_blue);
     ColorRGB blue_roundtrip = hsv_to_rgb(&blue_hsv);
-    ColorHSL blue_hsl = hsv_to_hsl(&blue_hsv);
+    HslColor blue_hsl = hsv_to_hsl(&blue_hsv);
     println("BLUE_CONVERSION ", color_round_degrees(blue_hsv.hue()), " ",
             color_channel_percent(blue_roundtrip.red()), " ",
             color_channel_percent(blue_roundtrip.green()), " ",
@@ -36,7 +36,7 @@ int main(void) {
             color_channel_percent(blue_hsl.lightness()));
 
     ColorRGB neutral_grey = ColorRGB(0.5, 0.5, 0.5);
-    ColorHSV grey_hsv = rgb_to_hsv(&neutral_grey);
+    HsvColor grey_hsv = rgb_to_hsv(&neutral_grey);
     ColorRGB grey_roundtrip = hsv_to_rgb(&grey_hsv);
     println("GREY_CASE ", color_round_degrees(grey_hsv.hue()), " ",
             color_channel_percent(grey_hsv.saturation()), " ",
@@ -49,9 +49,9 @@ int main(void) {
             color_channel_percent(luminance(&neutral_grey)), " ",
             color_channel_percent(coral.luminance()));
 
-    ColorHSV red_source = ColorHSV(0.0, 1.0, 1.0);
-    ColorHSV green_source = ColorHSV(120.0, 1.0, 1.0);
-    ColorHSV blue_source = ColorHSV(240.0, 1.0, 1.0);
+    HsvColor red_source = HsvColor(0.0, 1.0, 1.0);
+    HsvColor green_source = HsvColor(120.0, 1.0, 1.0);
+    HsvColor blue_source = HsvColor(240.0, 1.0, 1.0);
     ColorRGB pure_red = hsv_to_rgb(&red_source);
     ColorRGB pure_green = hsv_to_rgb(&green_source);
     ColorRGB pure_blue = hsv_to_rgb(&blue_source);
@@ -61,6 +61,6 @@ int main(void) {
             color_channel_percent(pure_green.green()), " ",
             color_channel_percent(pure_blue.blue()));
 
-    println("SIZEOF ", sizeof(ColorRGB), " ", sizeof(ColorHSV), " ", sizeof(ColorHSL));
+    println("SIZEOF ", sizeof(ColorRGB), " ", sizeof(HsvColor), " ", sizeof(HslColor));
     return 0;
 }
