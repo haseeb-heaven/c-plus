@@ -1,0 +1,6 @@
+INITIAL  10   20
+ADD  10   15   20   27
+CAS  1   15   42   0   42
+UCAS  1   27   88   0   88
+STORE  -3   99
+DEFAULT  0   0   4   4   4   4
