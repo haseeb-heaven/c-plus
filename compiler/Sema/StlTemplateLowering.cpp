@@ -641,3 +641,69 @@ std::string renderCtlSequence(const std::vector<Token> &tokens, size_t begin,
 }
 
 std::string renderBorrowedView(const std::vector<Token> &tokens, size_t begin,
+                               size_t end, const std::string &name,
+                               std::vector<std::string> &generated,
+                               const std::string &filename, DiagnosticEngine &diags,
+                               const Token &site) {
+  int depth = 0;
+  for (size_t i = begin; i < end; ++i) {
+    if (punct(tokens, i, "<")) ++depth;
+    else if (punct(tokens, i, ">")) --depth;
+    else if (punct(tokens, i, ",") && depth == 0) {
+      diags.error("std::" + name + " is a borrowed view and takes no memory policy",
+                  filename, site.line, site.column);
+      return {};
+    }
+  }
+  bool stringView = name == "string_view";
+  std::string type = stringView ? "char" :
+      renderType(tokens, begin, end, generated, filename, diags, site);
+  if (type.empty()) return {};
+  if (!stringView && type.rfind("__cplus_stl_", 0) == 0) {
+    diags.error("nested owning STL values are not supported in std::span", filename,
+                site.line, site.column);
+    return {};
+  }
+  std::string tag = "__cplus_stl_" + name + "_" + identifier(type);
+  std::string code = "class " + tag + " {\n  " +
+      (stringView ? "const char *data;\n  size_t length;" : type + " *data;\n  size_t length;") +
+      "\n  " + tag + "(" + (stringView ? "const char *text" : type + " *values, size_t count") +
+      ") { " + (stringView ? "this->data = text; this->length = text == (const char*)0 ? 0u : strlen(text);" :
+                              "this->data = values; this->length = values == (" + type + "*)0 ? 0u : count;") + " }\n"
+      "  size_t size(void) { return this->length; }\n"
+      "  size_t len(void) { return this->length; }\n"
+      "  int empty(void) { return this->length == 0u; }\n"
+      "  int is_empty(void) { return this->length == 0u; }\n"
+      "  int is_full(void) { return 0; }\n";
+  if (stringView) {
+    code += "  char at(size_t index) { cplus_stl_require(index < this->length, \"view index out of bounds\"); return this->data[index]; }\n"
+            "  char get(size_t index) { return this->at(index); }\n"
+            "  char first(void) { return this->at(0u); }\n"
+            "  char last(void) { return this->at(this->length - 1u); }\n"
+            "  char front(void) { return this->at(0u); }\n"
+            "  char back(void) { return this->at(this->length - 1u); }\n"
+            "  char peek(void) { return this->at(0u); }\n"
+            "  long find(const char *text) { size_t i; size_t n; if (text == (const char*)0) return -1; n = strlen(text); if (n > this->length) return -1; for (i = 0u; i + n <= this->length; ++i) { if (memcmp(this->data + i, text, n) == 0) return (long)i; } return -1; }\n"
+            "  int contains(const char *text) { return this->find(text) >= 0; }\n"
+            "  int starts_with(const char *text) { size_t n; if (text == (const char*)0) return 0; n = strlen(text); if (n > this->length) return 0; return memcmp(this->data, text, n) == 0; }\n"
+            "  int ends_with(const char *text) { size_t n; if (text == (const char*)0) return 0; n = strlen(text); if (n > this->length) return 0; return memcmp(this->data + this->length - n, text, n) == 0; }\n"
+            "  const char *c_str(void) { return this->data == (const char*)0 ? \"\" : this->data; }\n";
+  } else {
+    code += "  " + type + " at(size_t index) { cplus_stl_require(index < this->length, \"view index out of bounds\"); return this->data[index]; }\n"
+            "  " + type + " get(size_t index) { return this->at(index); }\n"
+            "  void set(size_t index, " + type + " value) { cplus_stl_require(index < this->length, \"view index out of bounds\"); this->data[index] = value; }\n"
+            "  " + type + " first(void) { return this->at(0u); }\n"
+            "  " + type + " last(void) { return this->at(this->length - 1u); }\n"
+            "  " + type + " front(void) { return this->at(0u); }\n"
+            "  " + type + " back(void) { return this->at(this->length - 1u); }\n"
+            "  " + type + " peek(void) { return this->at(0u); }\n"
+            "  long find(" + type + " value) { size_t i; for (i = 0u; i < this->length; ++i) { if (this->data[i] == value) return (long)i; } return -1; }\n"
+            "  int contains(" + type + " value) { return this->find(value) >= 0; }\n";
+  }
+  code += "  void drop(void) { this->data = (" +
+      (stringView ? "const char*" : type + "*") + ")0; this->length = 0u; }\n};\n";
+  appendGenerated(generated, std::move(code));
+  return tag;
+}
+
+std::string renderFixedSequence(const std::vector<Token> &tokens, size_t begin,
