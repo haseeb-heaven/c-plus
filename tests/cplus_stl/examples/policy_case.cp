@@ -42,6 +42,14 @@ int main(void) {
         grown = (alloc_ok && later != (int *)0 && later != first);
         stable = (grown && first[0] == 111 && first[255] == 222 &&
                   later[0] == 333 && later[2047] == 444);
+        {
+            cplus_stl_scope inner = cplus_stl_scope(POLICY_TAG, &status);
+            later = SLOT_FN(POLICY_TAG, int)(8192u, &status);
+            if (later != (int *)0) { later[0] = 333; later[8191] = 444; }
+            inner.drop();
+            stable = (stable && later != first && first[0] == 111 &&
+                      first[255] == 222);
+        }
         frame.drop();
     }
     again = SLOT_FN(POLICY_TAG, int)(256u, &status);

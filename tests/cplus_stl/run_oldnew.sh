@@ -1,6 +1,7 @@
 #!/bin/sh
-# C+ STL old/new side-by-side gate: build and run each example, compare exact
-# stdout and require empty stderr.  POSIX sh only; no Python.
+# C+ STL old/new side-by-side gate: build and run each literal-template example
+# twice, require deterministic exact stdout and empty stderr, and reject heap
+# allocator symbols. POSIX sh only; no Python.
 # Prints: CPLUS_STL_OLDNEW <cases> <pass> <fail>
 set -u
 
@@ -32,39 +33,8 @@ trap 'rm -rf "$WORK_DIR"' EXIT HUP INT TERM
 
 cd "$ROOT_DIR" || exit 2
 
-# The policy-aware sequence and adaptor classes are backed by the vendored CTL
-# through one-time legacy-C shims.  Build the three object files once, then
-# link only the objects each example needs.  Nothing in user code calls the
-# process heap; storage comes from the thread DataStack.
-build_obj() {
-  name=$1; mode=$2; shift 2
-  if ! "$COMPILER" "$SOURCE_REL/$name.cp" "$mode" --sanitize=none \
-        -I. -Ithird_party/ctl -I"$SOURCE_REL" -c -o "$WORK_DIR/$name.o" \
-        >"$WORK_DIR/$name.build.log" 2>&1; then
-    note "$name shim build failed"
-    tail -6 "$WORK_DIR/$name.build.log" >&2
-    return 1
-  fi
-}
-if ! build_obj seq_ctl_shim --legacy-c ||
-   ! build_obj adaptor_shim --legacy-c ||
-   ! build_obj adaptor_shim_ops --legacy-c ||
-   ! "$COMPILER" stdlib/cplus_stl/seq_runtime.cp --default --sanitize=none \
-        -I. -c -o "$WORK_DIR/seq_runtime.o" \
-        >"$WORK_DIR/seq_runtime.build.log" 2>&1; then
-  echo "CPLUS_STL_OLDNEW 15 0 15"
-  exit 1
-fi
-
-SEQ_OBJS="$WORK_DIR/seq_runtime.o $WORK_DIR/seq_ctl_shim.o"
-ADAPTOR_OBJS="$WORK_DIR/adaptor_shim.o $WORK_DIR/adaptor_shim_ops.o"
-extra_objs() {
-  case "$1" in
-    vector|array|deque|list|forward_list) printf '%s' "$SEQ_OBJS" ;;
-    stack|queue|priority_queue) printf '%s' "$ADAPTOR_OBJS" ;;
-    string|span_string_view) printf '%s' "$WORK_DIR/seq_runtime.o" ;;
-  esac
-}
+# Literal C+ templates are self-contained: the compiler emits their CTL and
+# DataStack runtime support, so this gate links no legacy shim objects.
 
 total=0
 pass=0
@@ -77,7 +47,8 @@ for name in vector string array deque list forward_list set map unordered_set \
   src="$SOURCE_REL/$name.cp"
   exp="$GOLDEN_DIR/$name.out"
   bin="$WORK_DIR/$name.bin"
-  out="$WORK_DIR/$name.out"
+  out="$WORK_DIR/$name.1.out"
+  out2="$WORK_DIR/$name.2.out"
   err="$WORK_DIR/$name.err"
   log="$WORK_DIR/$name.log"
 
@@ -87,20 +58,32 @@ for name in vector string array deque list forward_list set map unordered_set \
     continue
   fi
 
-  objs=$(extra_objs "$name")
-  if ! "$COMPILER" "$src" --default --no-werror --sanitize=none -I. \
-        $objs -o "$bin" >"$log" 2>&1; then
+  if ! "$COMPILER" "$src" --default --sanitize=none -I. -Ithird_party/ctl \
+        -o "$bin" >"$log" 2>&1; then
     note "$name build failed"
     tail -6 "$log" >&2
+    fail=$((fail + 1))
+    continue
+  fi
+  if nm -u "$bin" 2>/dev/null | grep -Eq ' _(malloc|calloc|realloc|free)$'; then
+    note "$name binary references a heap allocator"
     fail=$((fail + 1))
     continue
   fi
 
   "$bin" >"$out" 2>"$err"
   rc=$?
-  if [ "$rc" -ne 0 ] || [ -s "$err" ]; then
-    note "$name run failed rc=$rc"
+  "$bin" >"$out2" 2>"$WORK_DIR/$name.2.err"
+  rc2=$?
+  if [ "$rc" -ne 0 ] || [ "$rc2" -ne 0 ] || \
+        [ -s "$err" ] || [ -s "$WORK_DIR/$name.2.err" ]; then
+    note "$name run failed rc=$rc/$rc2"
     tail -6 "$err" >&2
+    fail=$((fail + 1))
+    continue
+  fi
+  if ! cmp -s "$out" "$out2"; then
+    note "$name nondeterministic output"
     fail=$((fail + 1))
     continue
   fi
