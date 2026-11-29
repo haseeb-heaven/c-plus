@@ -398,6 +398,14 @@ and an intact C ABI. Use it for evaluation and feedback, not production.
 - [Hardened library · Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) · [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17)
 - [Verification and release gate · Issue #23](https://github.com/haseeb-heaven/c-plus/issues/23)
 
+## Advanced types (issue #251)
+
+The ABI-safe subset of fixed-width and arbitrary-width integers, checked arithmetic,
+geometry/color types, result/variant wrappers and SoA is documented in
+`docs/cplus/ISSUE_251_ADVANCED_TYPES.md`, with a runnable example at
+`examples/cplus_samples/35_advanced_types.cp`. Templates, SIMD and reflection remain
+explicitly `NOT_IMPLEMENTED`.
+
 ## Compatibility and memory model
 
 C source and the C ABI are unchanged (`sizeof`/`alignof` of C structs, unions
