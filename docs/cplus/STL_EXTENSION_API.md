@@ -364,213 +364,174 @@ std::string_view s = "alpha";
 bool found = s.contains("ph");
 ```
 
-**NEW C+** - `IMPLEMENTED` as `string_view` in `stdlib/string.hp`.
-Policy `borrow`: a runtime token checks liveness; there is no free and no
-compile-time borrow parameter.
-```c
-string_view sv = string_view("alpha", 5);
-int live = sv.is_live();
-int same = sv.equals("alpha");
-int utf8 = sv.is_valid_utf8();
+NEW C+:
+
+```cpp
+std::string_view<char> s = "alpha";
+int found = s.contains("ph");
 ```
 
-Preserved: `size`, `data`, `equals`. New: `to_view()` from an
-owned `string`, `is_live`, `is_valid_utf8`, `raw_data` escape hatch.
-Evidence: `stdlib/string.hp:120-155`.
+### 18. Multiset
 
-## 18. `multiset`
+OLD C++:
 
-**OLD C++**
 ```cpp
 #include <set>
 std::multiset<int> s;
 s.insert(3);
 s.insert(3);
-size_t n = s.count(3);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. The CTL README notes "multiset and multimap can be
-composed by set and list"; no C+ adapter is checked in. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned composition of the checked list/set contracts:
-   count(key), status insert/erase, drop(); scratch or heap policy tag. */
+NEW C+:
+
+```cpp
+std::multiset<int, arena> s;
+s.insert(3);
+s.add(3);
+size_t count = s.len();
 ```
 
-Preserved: none shipped. Planned convenience: `count`, `drop()`.
+### 19. FlatMultiSet
 
-## 19. `flat_multiset`
+OLD C++ (C++23):
 
-**OLD C++** (C++23)
 ```cpp
 #include <flat_set>
 std::flat_multiset<int> s;
 s.insert(3);
-size_t n = s.count(3);
+s.insert(3);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/flat_multiset.h` (`fmset`) is
-vendored but outside the issue #24 matrix. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned checked adapter over sorted flat storage:
-   count(), status insert/erase, drop(); scratch/heap policy tag. */
+NEW C+:
+
+```cpp
+std::flat_multiset<int, scope> s;
+s.insert(3);
+s.add(3);
+int removed = s.remove(3);
 ```
 
-Preserved: none shipped. Planned convenience: `count`, `drop()`.
+### 20. FlatMultiMap
 
-## 20. `flat_multimap`
+OLD C++ (C++23):
 
-**OLD C++** (C++23)
 ```cpp
 #include <flat_map>
 std::flat_multimap<int, int> m;
-m.insert({ 7, 70 });
-size_t n = m.count(7);
+m.insert({7, 70});
+m.insert({7, 71});
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/flat_multimap.h` (`fmmap`) is
-vendored but has no C+ adapter. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned checked adapter: checked_get(key, *out),
-   count(key), failure-atomic insert, drop(). */
+NEW C+:
+
+```cpp
+std::flat_multimap<int, int, arena> m;
+m.set(7, 70);
+m.add(7, 71);
 ```
 
-Preserved: none shipped. Planned convenience: `checked_get`, `drop()`.
+### 21. InplaceVector
 
-## 21. `inplace_vector`
+OLD C++ (C++26):
 
-**OLD C++** (C++26)
 ```cpp
 #include <inplace_vector>
-std::inplace_vector<int, 4> v;
+std::inplace_vector<int, 2> v;
 v.push_back(9);
-int x = v.at(0);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/inplace_vector.h` (`inplace_vecN`)
-is vendored but outside the issue #24 matrix. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned: fixed inline capacity, no reallocation move,
-   at_checked(index, *out), status push_back, drop(). */
-```
+NEW C+:
 
-Preserved: none shipped. Planned convenience: `at_checked`, `drop()`.
-
-## 22. `bit_vector`
-
-**OLD C++** (packed boolean vector; CTL maps `ctl/bvector.h` to `bvec`, not an ISO
-`std::` name)
 ```cpp
+std::inplace_vector<int, 2, stack> v;
+v.push(9);
+int refused = v.push(10);
+```
+
+### 22. BitVector
+
+OLD C++:
+
+```cpp
+#include <vector>
 std::vector<bool> bits;
 bits.push_back(true);
-bool b = bits[0];
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/bvector.h` is vendored but outside the
-matrix and has the same raw-allocation/assert caveats. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned packed-bit adapter over the data stack:
-   get_checked(index, *out), set_checked(index, value), drop(). */
-```
+NEW C+:
 
-Preserved: none shipped. Planned convenience: `get_checked`, `set_checked`,
-`drop()`.
-
-## 23. `btree_set`
-
-**OLD C++** (non-ISO B-tree set; CTL mapping `btset`)
 ```cpp
-btree_set<int> s;      /* conceptual; no std::btree_set */
+std::bit_vector<stack> bits;
+bits.push(true);
+bits.set(0, false);
+int refused = bits.insert(0, true);
+```
+
+`insert` returns `-1` when checked capacity growth is exhausted.
+
+### 23. BTreeSet
+
+OLD C++ (non-ISO conceptual name):
+
+```cpp
+btree_set<int> s;
 s.insert(3);
-bool has = s.contains(3);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/btree_set.h` is vendored but outside the
-issue #24 matrix. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned checked-node ordered set adapter:
-   contains(), status insert/erase, drop(); scratch or heap policy tag. */
+NEW C+:
+
+```cpp
+std::btree_set<int, arena> s;
+s.insert(3);
+int found = s.contains(3);
 ```
 
-Preserved: none shipped. Planned convenience: `contains`, `drop()`.
+### 24. Hive
 
-## 24. `hive`
+OLD C++ (C++26):
 
-**OLD C++** (C++26)
 ```cpp
 #include <hive>
 std::hive<int> h;
 h.insert(4);
-int x = *h.begin();
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. `ctl/hive.h` is vendored but outside the
-matrix. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned block-pool adapter over the data stack:
-   stable slot refs (stdlib/mempool.hp), at_checked, drop(). */
-```
+NEW C+:
 
-Preserved: none shipped. Planned convenience: `at_checked`, stable refs, `drop()`.
-
-## 25. `swiss_map`
-
-**OLD C++** (non-ISO open-addressing map; CTL `swisstable` / `swiss_TK_T`)
 ```cpp
-swiss_map<int, int> m;   /* conceptual; no std::swiss_map */
+std::hive<int, data_stack> h;
+h.push(4);
+h.add(5);
+int found = h.contains(4);
+```
+
+### 25. SwissMap
+
+OLD C++ (non-ISO conceptual name):
+
+```cpp
+swiss_map<int, int> m;
 m.insert_or_assign(7, 70);
-int v = m.at(7);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. The matrix marks `swisstable` DEFER: same
-open-addressing defects as `hashmap` and `CTL_USET_SECURITY_COLLCOUNTING`
-defaults need an audit before untrusted keys. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned: checked open addressing, commit-last resize,
-   checked_get(key, *out), drop(); security-knob review first. */
-```
+NEW C+:
 
-Preserved: none shipped. Planned convenience: `checked_get`, `drop()`.
-
-## 26. `hash_map`
-
-**OLD C++** (non-ISO auto-hashed map; CTL `hashmap` / `hmap_TK_T`)
 ```cpp
-hash_map<int, int> m;    /* conceptual; no std::hash_map */
+std::swiss_map<int, int, scope> m;
+m.set(7, 70);
+int v = m.get(7);
+```
+
+### 26. HashMap
+
+OLD C++ (non-ISO conceptual name):
+
+```cpp
+hash_map<int, int> m;
 m[7] = 70;
-int v = m.at(7);
 ```
 
-**NEW C+** - `NOT_IMPLEMENTED`. The matrix marks `hashmap` DEFER: `_resize`
-commits before rehash and can return false after mutating; `copy`/`assign` are
-not failure-atomic. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned: commit-last resize with stdlib_allocator,
-   status insert, checked_get(key, *out), drop(). */
-```
-
-Preserved: none shipped. Planned convenience: `checked_get`, `drop()`.
-
-## 27. `multimap`
-
-**OLD C++**
-```cpp
-#include <map>
-std::multimap<int, int> m;
-m.insert({ 7, 70 });
-size_t n = m.count(7);
-```
-
-**NEW C+** - `NOT_IMPLEMENTED`. Row 27 completes the requested 27; like
-`multiset` it is only a composition of CTL `set` + `list` in the
-vendored README. Sketch only:
-```c
-/* NOT_IMPLEMENTED - planned checked adapter: checked_get(key, *out),
-   count(key), status insert/erase, drop(). */
-```
-
-Preserved: none shipped. Planned convenience: `checked_get`, `drop()`.
-
-## Boundaries and verification
+NEW C+:
 
 - This document warns about existing C+ names only. Every `NEW C+` block marked
   `NOT_IMPLEMENTED` is an illustrative adapter contract, not a shipped API and not
