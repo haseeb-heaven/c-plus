@@ -106,6 +106,10 @@ struct VarBinding {
   size_t declIdx = 0;
   size_t from = 0;       ///< first token index where the binding is visible
   size_t to = 0;         ///< last token index of its enclosing scope
+  /// A class parameter written without '*' is a borrowed reference: the
+  /// lowered C declaration is a pointer, so receiver/field syntax must not
+  /// take its address again.
+  bool byRef = false;
 };
 
 struct DeclScope {
@@ -255,7 +259,7 @@ std::string joinTokens(const TokenStream &ts, size_t from, size_t to) {
       continue;
     if (!out.empty())
       out += " ";
-    out += ts[i].text;
+    out += tokenCText(ts[i]);
   }
   return out;
 }
@@ -282,6 +286,7 @@ public:
     collectDefaultArgs();
     collectTypedefNames();
     collectVariableTypes();
+    collectByRefParameters();
     collectFieldTypes();
     collectAutoClasses();
     collectNonClassBindings();
@@ -577,13 +582,14 @@ private:
   }
 
   void recordBinding(const std::string &name, size_t declIdx,
-                     const std::string &cls) {
+                     const std::string &cls, bool byRef = false) {
     DeclScope scope = scopeForDecl(declIdx);
     if (scope.inParens && scope.open == kNPos)
       return; // prototype parameter: never used in a body
     VarBinding b;
     b.name = name;
     b.className = cls;
+    b.byRef = byRef;
     b.declIdx = declIdx;
     if (scope.open == kNPos) {
       b.from = declIdx;
@@ -611,6 +617,17 @@ private:
         best = &b;
     }
     return best ? best->className : std::string();
+  }
+
+  /// True when a name at a use site is a class parameter lowered to a borrowed
+  /// pointer.  Uses the same lexical visibility rule as classOfVar so a
+  /// same-named local in another function cannot turn into a reference.
+  bool isByRefVar(const std::string &name, size_t useIdx) const {
+    for (const VarBinding &b : varBindings_)
+      if (b.name == name && b.byRef && b.declIdx <= useIdx &&
+          useIdx >= b.from && useIdx <= b.to)
+        return true;
+    return false;
   }
 
   static bool isDeclTypeWord(const std::string &s) {
@@ -738,6 +755,88 @@ private:
         varClasses_[ts[n].text] = ts[i].text;
         recordBinding(ts[n].text, n, ts[i].text);
       }
+    }
+  }
+
+  /// A class parameter written without '*' is a borrowed reference in C+.
+  /// Record the signature so the emitted C uses a pointer parameter and each
+  /// caller passes the object's address.  Primitive types keep plain C
+  /// by-value semantics; callers must write '&' explicitly for those.
+  void collectByRefParameters() {
+    static const std::set<std::string> kControl = {
+        "if", "for", "while", "switch", "return", "sizeof", "do", "case",
+        "else", "break", "continue", "goto"};
+    for (size_t i = 0; i + 1 < ts.size(); ++i) {
+      if (ts[i].kind != TokKind::Identifier || kControl.count(ts[i].text))
+        continue;
+      bool inClass = false;
+      for (const auto &c : classes_)
+        if (i >= c.keyword && i <= c.bodyClose)
+          inClass = true;
+      if (inClass)
+        continue;
+      size_t before = ts.prevSig(i);
+      if (before == kNPos || ts[before].kind != TokKind::Identifier)
+        continue;
+      const std::string &ret = ts[before].text;
+      if (!isBuiltinTypeWord(ret) && !classNames_.count(ret) &&
+          !resourceNames_.count(ret) && !externalClassNames_.count(ret) &&
+          !typedefNames_.count(ret) && ret != "static" && ret != "extern" &&
+          ret != "inline")
+        continue;
+      size_t lp = ts.nextSig(i);
+      if (!ts.isPunct(lp, "("))
+        continue;
+      size_t rp = ts.matchParen(lp);
+      if (rp == kNPos)
+        continue;
+      size_t after = ts.nextSig(rp);
+      if (!ts.isPunct(after, "{") && !ts.isPunct(after, ";"))
+        continue;
+
+      auto parts = splitTopLevel(lp + 1, rp);
+      std::vector<bool> flags;
+      bool any = false;
+      for (const auto &part : parts) {
+        size_t type = part.first;
+        while (type < part.second && ts.isTrivia(type))
+          ++type;
+        while (type < part.second && isTypeStarter(ts[type].text))
+          type = ts.nextSig(type);
+        if (type >= part.second || ts[type].kind != TokKind::Identifier ||
+            (!classNames_.count(ts[type].text) &&
+             !resourceNames_.count(ts[type].text) &&
+             !externalClassNames_.count(ts[type].text))) {
+          flags.push_back(false);
+          continue;
+        }
+        bool pointer = false, array = false;
+        size_t eq = part.second;
+        for (size_t k = type + 1; k < part.second; ++k) {
+          if (ts.isPunct(k, "*")) pointer = true;
+          if (ts.isPunct(k, "[")) array = true;
+          if (ts.isPunct(k, "=")) { eq = k; break; }
+        }
+        size_t name = kNPos;
+        for (size_t k = eq; k > type + 1; --k) {
+          size_t j = ts.prevSig(k);
+          if (j <= type || j >= part.second)
+            continue;
+          if (ts[j].kind == TokKind::Identifier) { name = j; break; }
+        }
+        if (pointer || array || name == kNPos) {
+          flags.push_back(false);
+          continue;
+        }
+        flags.push_back(true);
+        byRefStarAt_.insert(name);
+        recordBinding(ts[name].text, name, ts[type].text, true);
+        any = true;
+      }
+      if (!any)
+        continue;
+      byRefFunctions_[ts[i].text] = flags;
+      byRefDeclNames_.insert(i);
     }
   }
 
@@ -1155,6 +1254,98 @@ private:
     return true;
   }
 
+  /// An argument to a borrowed class parameter already has the right type
+  /// when it is an explicit address, or another borrowed class parameter.
+  bool needsAmp(size_t from, size_t to, size_t useIdx) const {
+    size_t first = from;
+    while (first < to && ts.isTrivia(first))
+      ++first;
+    if (first >= to || ts.isPunct(first, "&"))
+      return false;
+    bool identifierOnly = true;
+    for (size_t k = first; k < to; ++k)
+      if (!ts.isTrivia(k) && ts[k].kind != TokKind::Identifier) {
+        identifierOnly = false;
+        break;
+      }
+    if (identifierOnly && ts[first].kind == TokKind::Identifier &&
+        isByRefVar(ts[first].text, useIdx))
+      return false;
+    return true;
+  }
+
+  /// Emit call arguments, taking the address of each borrowed class argument.
+  void emitCallArgs(const std::vector<std::pair<size_t, size_t>> &args,
+                    const std::vector<bool> *flags, size_t useIdx) {
+    for (size_t a = 0; a < args.size(); ++a) {
+      if (a)
+        emit(", ");
+      if (flags && a < flags->size() && (*flags)[a]) {
+        size_t first = args[a].first;
+        while (first < args[a].second && ts.isTrivia(first))
+          ++first;
+        if (first < args[a].second && ts.isIdent(first, "cplus_move")) {
+          diags_.error("ownership cannot be transferred into a borrowed "
+                       "class parameter",
+                       filename_, ts[first].line, ts[first].column);
+          emit("0"); // keep the emitted C parseable after the diagnostic
+          continue;
+        }
+        if (needsAmp(args[a].first, args[a].second, useIdx))
+          emit("&");
+      }
+      emitRange(args[a].first, args[a].second);
+    }
+  }
+
+  /// Call a function whose class parameters are borrowed references.
+  bool tryEmitByRefCall(size_t i) {
+    if (ts[i].kind != TokKind::Identifier || byRefDeclNames_.count(i))
+      return false;
+    auto it = byRefFunctions_.find(ts[i].text);
+    if (it == byRefFunctions_.end() || defaultsByName_.count(ts[i].text))
+      return false;
+    size_t lp = ts.nextSig(i);
+    if (!ts.isPunct(lp, "("))
+      return false;
+    size_t rp = ts.matchParen(lp);
+    if (rp == kNPos)
+      return false;
+    size_t prev = ts.prevSig(i);
+    if (ts.isPunct(prev, ".") || ts.isPunct(prev, "->"))
+      return false;
+    auto args = splitTopLevel(lp + 1, rp);
+    if (args.size() == 1 &&
+        joinTokens(ts, args[0].first, args[0].second).empty())
+      args.clear();
+    emitToken(i);
+    emit("(");
+    emitCallArgs(args, &it->second, i);
+    emit(")");
+    skipTo_ = rp;
+    changed_ = true;
+    return true;
+  }
+
+  /// A field access on a borrowed class parameter uses C arrow syntax.
+  bool tryEmitByRefField(size_t i) {
+    if (ts[i].kind != TokKind::Identifier || !isByRefVar(ts[i].text, i))
+      return false;
+    size_t dot = ts.nextSig(i);
+    if (!ts.isPunct(dot, "."))
+      return false;
+    size_t member = ts.nextSig(dot);
+    if (member >= ts.size() || ts[member].kind != TokKind::Identifier)
+      return false;
+    if (ts.isPunct(ts.nextSig(member), "("))
+      return false; // method call rewriter owns this token
+    emitToken(i);
+    emit("->");
+    skipTo_ = dot;
+    changed_ = true;
+    return true;
+  }
+
   bool tryEmitDefaultCall(size_t i) {
     auto it = defaultsByName_.find(ts[i].text);
     if (it == defaultsByName_.end())
@@ -1175,8 +1366,15 @@ private:
                       : args.size();
     emitToken(i);
     emit("(");
-    if (argc > 0)
+    auto bit = byRefFunctions_.find(ts[i].text);
+    if (bit != byRefFunctions_.end()) {
+      auto callArgs = splitTopLevel(lp + 1, rp);
+      if (argc == 0)
+        callArgs.clear();
+      emitCallArgs(callArgs, &bit->second, i);
+    } else if (argc > 0) {
       emitRange(lp + 1, rp);
+    }
     for (size_t k = argc; k < f.paramCount; ++k) {
       if (f.defaults[k].empty()) {
         diags_.error("no default argument for parameter " + std::to_string(k + 1) +
@@ -1199,6 +1397,10 @@ private:
   void emit(const std::string &s) { out_ += s; }
 
   void emitToken(size_t i) {
+    // A by-value class parameter is a borrowed reference in C+: emit the
+    // pointer in the declaration while keeping the C+ spelling in source.
+    if (byRefStarAt_.count(i))
+      emit("*");
     bool instance = ts.isIdent(i, "self") || ts.isIdent(i, "this");
     if (ctorBody_ && instance) {
       out_ += "_cplus_self";
@@ -1212,7 +1414,10 @@ private:
       out_ += ".";
       return;
     }
-    out_ += ts[i].text;
+    // The C++-style null-pointer keyword is a C+ surface spelling only:
+    // emit the C null pointer constant so lowered C needs no <stddef.h>.
+    // NULL from <stddef.h> is an ordinary identifier and passes through.
+    out_ += tokenCText(ts[i]);
   }
 
   size_t classAt(size_t i) const {
@@ -1232,7 +1437,7 @@ private:
   void emitTranslationUnit() {
     for (size_t i = 0; i < ts.size(); ++i) {
       if (tryEmitRangeFor(i) || tryEmitDefaultDefinition(i) ||
-          tryEmitDefaultCall(i)) {
+          tryEmitDefaultCall(i) || tryEmitByRefCall(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
         continue;
@@ -1272,8 +1477,8 @@ private:
         continue;
       }
       if (tryEmitCountof(i) || tryEmitIfDecl(i) || tryEmitOctal(i) ||
-          tryEmitCtorCall(i) ||
-          tryEmitArrayLen(i) || tryEmitMethodCall(i)) {
+          tryEmitCtorCall(i) || tryEmitArrayLen(i) ||
+          tryEmitMethodCall(i) || tryEmitByRefField(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
         continue;
@@ -1388,7 +1593,8 @@ private:
     bool previousMethod = inMethod_;
     inMethod_ = true;
     for (size_t i = open; i <= close; ++i) {
-      if (tryEmitRangeFor(i) || tryEmitDefaultCall(i)) {
+      if (tryEmitRangeFor(i) || tryEmitDefaultCall(i) ||
+          tryEmitByRefCall(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
         continue;
@@ -1399,8 +1605,8 @@ private:
         continue;
       }
       if (tryEmitCountof(i) || tryEmitIfDecl(i) || tryEmitOctal(i) ||
-          tryEmitCtorCall(i) ||
-          tryEmitArrayLen(i) || tryEmitMethodCall(i, selfClass)) {
+          tryEmitCtorCall(i) || tryEmitArrayLen(i) ||
+          tryEmitMethodCall(i, selfClass) || tryEmitByRefField(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
         continue;
@@ -1651,7 +1857,8 @@ private:
   /// Emit a range of tokens, applying the same C+ rewrites as the top level.
   void emitRange(size_t from, size_t to, const ClassInfo *selfClass = nullptr) {
     for (size_t k = from; k < to; ++k) {
-      if (tryEmitRangeFor(k) || tryEmitDefaultCall(k)) {
+      if (tryEmitRangeFor(k) || tryEmitDefaultCall(k) ||
+          tryEmitByRefCall(k)) {
         k = skipTo_;
         skipTo_ = kNPos;
         continue;
@@ -1663,7 +1870,7 @@ private:
       }
       if (tryEmitCountof(k) || tryEmitIfDecl(k) || tryEmitOctal(k) ||
           tryEmitCtorCall(k) || tryEmitArrayLen(k) ||
-          tryEmitMethodCall(k, selfClass)) {
+          tryEmitMethodCall(k, selfClass) || tryEmitByRefField(k)) {
         k = skipTo_;
         skipTo_ = kNPos;
         continue;
@@ -2167,8 +2374,9 @@ private:
       return false;
 
     emit(className + "_" + ts[methodIdx].text + "(");
-    // `->` passes the pointer receiver directly; `.` passes its address.
-    if (!arrow)
+    // Arrow and borrowed-reference receivers are already pointers; a plain
+    // class local is passed by address.
+    if (!arrow && !isByRefVar(receiverName, i))
       emit("&");
     for (size_t k = i; k <= receiverEnd; ++k)
       emitToken(k);
@@ -2207,6 +2415,10 @@ private:
   std::set<std::string> typedefNames_;
   std::map<std::string, std::string> varClasses_;
   std::vector<VarBinding> varBindings_;
+  // Class parameters written by value are lowered to borrowed pointers.
+  std::map<std::string, std::vector<bool>> byRefFunctions_;
+  std::set<size_t> byRefDeclNames_;
+  std::set<size_t> byRefStarAt_;
   std::map<std::string, FieldType> fieldTypes_;
   std::map<std::string, size_t> arrays_;
   std::vector<ScopedArrayExtent> scopedArrays_;

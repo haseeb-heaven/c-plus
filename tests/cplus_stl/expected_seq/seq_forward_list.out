@@ -1,0 +1,5 @@
+FLIST size 4 len 4 first 30 last 20 policy 3
+FLIST contains 1 find30 0 empty 0 is_full 0
+FLIST popped 30 removed 1 len 2
+FLIST erased 1 front_pop 20
+FLIST cleared 1

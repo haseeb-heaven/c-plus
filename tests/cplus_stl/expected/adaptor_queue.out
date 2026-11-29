@@ -1,0 +1,6 @@
+QUEUE size 3 front 10 back 30 empty 0
+QUEUE peek 10 len 3 first 10 last 30 max 30
+QUEUE pop 10 dequeue 20 size 1
+QUEUE full 1 size 1024 push_rc 0
+QUEUE clear empty 1 size 0 top_rc -2
+QUEUE dropped 1

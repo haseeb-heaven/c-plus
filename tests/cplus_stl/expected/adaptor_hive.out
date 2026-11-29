@@ -1,0 +1,6 @@
+HIVE size 2 first 11 last 22 max 33
+HIVE peek 11 len 2 empty 0 full 0
+HIVE contains 1 erase 0 contains_after 0
+HIVE dequeue 11 pop 33 size 0 is_empty 1
+HIVE clear empty 1 size 0 top_rc -2
+HIVE dropped 1

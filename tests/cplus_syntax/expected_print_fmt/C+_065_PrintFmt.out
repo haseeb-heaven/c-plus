@@ -1,0 +1,9 @@
+Hello value 1 value 2 value 3, data1,data2,data3
+JOIN data1data2data3
+GRADE B READY 1 WEIGHT 12.5
+COUNT 9 LONG 12 LARGE 33
+MUTABLE data4
+BRACES { literal } literal
+literal-only
+SIXTEEN 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+NO NEWLINE 3 END

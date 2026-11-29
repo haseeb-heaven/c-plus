@@ -1,0 +1,118 @@
+/* C+ concrete safety wrappers - issue #251 (non-template subset).
+ * Real Result<T,E> / Optional<T> / Variant<T...> templates are NOT_SUPPORTED;
+ * these non-template wrappers keep the same semantics for inline payloads.
+ * Every wrapper carries a presence tag; payloads live inside the object.
+ * No heap, no allocator, no raw pointers owned by the wrapper.
+ */
+#ifndef CPLUS_ADVANCED_VARIANT_HP
+#define CPLUS_ADVANCED_VARIANT_HP
+
+#include <stddef.h>
+#include <string.h>
+#include "cplus/cplus.h"
+
+#define CPLUS_VARIANT_TEXT_CAPACITY 128
+
+/* --- result_double: a double or an explicit failure ---------------------- */
+class result_double {
+    double value;
+    int has_value;
+    result_double(void) { this->value = 0.0; this->has_value = 0; }
+    int is_ok(void) { return this->has_value; }
+    int get(double *out) {
+        if (out == NULL || !this->has_value) return 0;
+        *out = this->value;
+        return 1;
+    }
+    double value_or(double fallback) {
+        return this->has_value ? this->value : fallback;
+    }
+    void reset(void) { this->value = 0.0; this->has_value = 0; }
+};
+
+static result_double result_double_ok(double payload) {
+    result_double result = result_double();
+    result.value = payload;
+    result.has_value = 1;
+    return result;
+}
+static result_double result_double_fail(void) { return result_double(); }
+
+/* --- optional_double: a present or absent double ------------------------- */
+class optional_double {
+    double value;
+    int present;
+    optional_double(void) { this->value = 0.0; this->present = 0; }
+    int has_value(void) { return this->present; }
+    int get(double *out) {
+        if (out == NULL || !this->present) return 0;
+        *out = this->value;
+        return 1;
+    }
+    double value_or(double fallback) {
+        return this->present ? this->value : fallback;
+    }
+    void reset(void) { this->value = 0.0; this->present = 0; }
+};
+
+static optional_double optional_double_some(double payload) {
+    optional_double result = optional_double();
+    result.value = payload;
+    result.present = 1;
+    return result;
+}
+static optional_double optional_double_none(void) { return optional_double(); }
+
+/* --- variant_string_int: absent, integer, or inline text ----------------- */
+class variant_string_int {
+    int tag; /* 0 = absent, 1 = integer, 2 = text */
+    int integer;
+    char text[CPLUS_VARIANT_TEXT_CAPACITY];
+    variant_string_int(void) {
+        this->tag = 0;
+        this->integer = 0;
+        this->text[0] = '\0';
+    }
+    int kind(void) { return this->tag; }
+    int as_int(void) { return this->integer; }
+    const char *as_text(void) { return this->text; }
+    int get_int(int *out) {
+        if (out == NULL || this->tag != 1) return 0;
+        *out = this->integer;
+        return 1;
+    }
+    const char *value_or_text(const char *fallback) {
+        return this->tag == 2 ? this->text : fallback;
+    }
+    void reset(void) {
+        this->tag = 0;
+        this->integer = 0;
+        this->text[0] = '\0';
+    }
+};
+
+static variant_string_int variant_string_int_from_int(int payload) {
+    variant_string_int result = variant_string_int();
+    result.tag = 1;
+    result.integer = payload;
+    return result;
+}
+static variant_string_int variant_string_int_from_text(const char *payload) {
+    variant_string_int result = variant_string_int();
+    size_t length = 0;
+    result.tag = 2;
+    if (payload != NULL) {
+        length = strlen(payload);
+        if (length >= CPLUS_VARIANT_TEXT_CAPACITY - 1) {
+            length = CPLUS_VARIANT_TEXT_CAPACITY - 2;
+        }
+        memcpy(result.text, payload, length);
+    }
+    result.text[length] = '\0';
+    return result;
+}
+static variant_string_int variant_string_int_none(void) {
+    return variant_string_int();
+}
+
+#endif /* CPLUS_ADVANCED_VARIANT_HP */

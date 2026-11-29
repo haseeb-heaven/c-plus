@@ -1,0 +1,4 @@
+ARR size 8 len 3 first 4 last 7 peek 4 policy 2
+ARR contains 1 find5 1 empty 0 is_full 0
+ARR popped 7 removed 1 len 1
+ARR cleared 1 len 0

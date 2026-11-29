@@ -1,0 +1,7 @@
+INIT 16 0 32 32
+QUERY 1 1 1
+TRIM Hello, world 12
+REPLACE 1 Hello, C+
+PUSH 0 0 Hello, C+! Yes
+REMOVE 1 Hello, C+!
+FINAL 10 H ! 0 0

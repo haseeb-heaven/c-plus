@@ -1,0 +1,10 @@
+NARROW  4   4   3   7
+VEC2F  8   4   0   4
+VEC4F  16   4   12
+GEOM  16   32   16   48   24
+QUAT  32   24   16
+COLOR  3   4   3   16
+UUID  16   1   0
+RESULT  8   4   132   128
+VARIANT  136   0   4   8
+SOA  776   256   768

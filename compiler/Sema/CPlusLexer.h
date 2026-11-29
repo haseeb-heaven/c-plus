@@ -41,6 +41,23 @@ struct Token {
 /// rewriter can preserve them verbatim.
 std::vector<Token> lexCPlus(const std::string &source);
 
+/// C+ accepts the C++ spelling `nullptr` for the null pointer constant.
+/// Like every other C+ keyword it is lexed as an identifier so the lexical
+/// passes can match it by spelling; the rewriter lowers it to plain C.
+inline constexpr const char *kNullPtrKeyword = "nullptr";
+/// Header-free C null pointer constant.  Using the cast instead of `NULL`
+/// means generated C compiles even when the source did not include
+/// <stddef.h>; `NULL` itself is an ordinary identifier and is never changed.
+inline constexpr const char *kNullPtrCSpell = "((void*)0)";
+
+/// True when `t` is the C+ null-pointer keyword.
+bool isNullPtrKeyword(const Token &t);
+
+/// Text to emit for `t` in generated C.  `nullptr` becomes the C null
+/// pointer constant; every other token (including `NULL` from <stddef.h>)
+/// keeps its exact spelling.
+std::string tokenCText(const Token &t);
+
 } // namespace cplus
 
 #endif // CPLUS_CPLUSLEXER_H
