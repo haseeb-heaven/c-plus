@@ -262,3 +262,84 @@ push (easier insertion), pop (easier removal), add (convenient insertion), remov
 
 Two goals: (1) C++ compatibility: existing C++ programs, standard-library syntax and C++ libraries continue to work unchanged. (2) C+ extensions: new memory-policy template arguments and convenience methods are additive features implemented by C+. Standard C++ std::vector does not accept arena as second template argument; C+ must provide its own compatible extension or namespace implementation rather than silently changing the real C++ standard library. Goose-style data stacks must handle nested values, growth, references and destruction without moving live elements or falling back to heap allocation.
 
+# 5. Final instruction for implementation
+
+C+ STL Extension: Preserve C++ Syntax and Add New APIs. Use CTL as the container foundation and Goose only as the internal memory-management reference. IMPORTANT: Do not use Goose language syntax. Do not introduce a new language syntax. C+ must retain familiar C++ template and method-call syntax.
+
+Preserve everything: all existing C+ source, existing C++ compatibility, original C compatibility, C ABI and exported symbols, existing methods such as push_back(), pop_back(), size(), empty(), insert(), erase(). Never replace or break existing APIs.
+
+Add new C++-style memory policies: std::vector<int, arena>, std::vector<int, stack>, std::string<arena>, std::map<int, int, arena>, std::unordered_map<int, int, arena> — new C+ extensions, not modifications to standard C++ library templates.
+
+Add convenience methods: push(), pop(), add(), remove(), contains(), len(), is_empty(), is_full(), first(), last(), find(), peek(), set(), get(). Keep old methods alongside new methods.
+
+Apply the extensions to every CTL container: Vector, Array, Deque, List, ForwardList, String, BitVector, Set, Map, UnorderedSet, UnorderedMap, Stack, Queue, PriorityQueue, BTreeSet, FlatSet, FlatMultiSet, FlatMap, FlatMultiMap, InplaceVector, Hive, Span, StringView, SwissMap, HashMap. Show the old C++ syntax and new C+ syntax for each.
+
+Memory implementation: Use Goose-style compiler-managed data stacks internally; absolutely no heap; no malloc, calloc, realloc or free; no hidden heap fallback; no garbage collector; no general-purpose heap allocator; use compiler-assigned data-stack regions; support growing containers without moving existing live elements; use scope-based reclamation; preserve correct object destruction and reference lifetimes.
+
+Final goal: C+ should look and feel like C++, preserve existing C++ and C compatibility, introduce better STL methods and memory policies, internally use Goose-style heap-free data-stack memory management. Do not introduce Goose syntax. Only adopt its memory architecture. The central design is: C++ syntax stays; existing APIs stay; new APIs and memory-policy template arguments are added; only the underlying memory implementation changes for new C+ containers.
+
+## HONEST STATUS (not part of the user-supplied specification)
+
+This section was added by the documenting agent. It is not part of the
+authoritative spec text above. It records what the current C+ compiler and the
+current gate snapshots actually do. Nothing here should be read as a claim that
+the `std::` syntax in sections 1–5 compiles in C+ today.
+
+### Current compiler limitations
+
+- There is no `std::` namespace in C+. The C+ frontend has no C++ namespace or
+  `::` support, and the C++ standard headers (`<vector>`, `<map>`, `<string>`,
+  …) are neither supplied nor shadowed.
+- Angle-bracket template syntax is not accepted: `vector<int>`,
+  `std::vector<int, arena>` and `std::string<arena>` are reference spellings
+  only. The driver lowers C+ text to C and has no template frontend.
+- There is no `let` binding form and no `&str` reference-string type in C+.
+  Those spellings come from Goose-language examples, not from C+ source.
+- Method-call sugar is resolved from spelled concrete declarations; there is no
+  type inference or overload resolution.
+- The supported equivalents are macro arguments and concrete C+ classes /
+  functions, for example `set(int, arena)` and `array(3, CPLUS_STL_STACK)`,
+  plus the `Stl*` macro-family helpers (`StlVec(int, arena)`, `StlInit`,
+  `Stl_push`, `Stl_len`, `Stl_drop`). Memory policies (`arena`, `stack`,
+  `data_stack`, `scope`) are macro arguments, not language template parameters.
+
+### Current gate results (snapshot evidence, host-specific)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Aggregate STL gate | `sh tests/cplus_stl/run_all.sh` | `CPLUS_STL_ALL 201 201 0` |
+| User-facing no-heap audit | `sh tests/cplus_stl/run_no_heap_audit.sh` | `CPLUS_STL_NOHEAP_AUDIT 23 0 PASS` |
+| Shared-primitive no-heap root audit | `sh tests/cplus_stl/run_no_heap_root.sh` | `NO_HEAP_ROOT 2 0 PASS` |
+| Core tests | `./tests/run_tests.sh` | `196 passed, 0 failed` (196/0) |
+
+A passing gate is evidence for this host, inputs and toolchain, not a proof of
+memory safety. The `23 0 PASS` audit reports zero allocator *call* sites in the
+user-facing C+ STL headers after stripping comments, strings and identifiers;
+the `2 0 PASS` root audit covers `stdlib/datastack.hp` and `stdlib/arena.hp`.
+
+### NOT_SUPPORTED (today)
+
+- Literal `std::vector<int, arena>`, `std::vector<int, stack>`,
+  `std::string<arena>`, `std::map<int, int, arena>`,
+  `std::unordered_map<int, int, arena>` or any other `std::…` spelling in
+  compilable C+ source.
+- `namespace`, `::`, angle-bracket templates, `let` bindings, `&str`, and any
+  Goose-language syntax in C+ source. Only the Goose-style memory architecture
+  (compiler-managed data stacks, scoped arenas, one-store release) is adopted.
+- Modifying, vendoring or shadowing the real ISO C++ standard library so that
+  it accepts `arena` as a template argument. Existing C++ headers and the C ABI
+  are untouched.
+- Heap allocation or heap fallback anywhere in the new extension: no `malloc`,
+  `calloc`, `realloc`, `free`, `new`, `delete`, `cplus_alloc` / `cplus_release`,
+  checked-heap allocator calls, or garbage collector.
+- ABI identity between the new C+ containers and `std::vector`, `std::map` or
+  `std::string`: these are new library types with out-of-band metadata and
+  different ownership/layout, not links to ISO C++ containers.
+- Moving live elements during growth for `arena`, `data_stack` and `scope`
+  policies; `stack` is fixed-capacity and refuses growth (`is_full` is
+  authoritative).
+- Claims that the whole process is heap-free: legacy C, precompiled C
+  libraries, C ABI shims and vendored C keep their allocators. "No heap" is an
+  opt-in policy for the new C+ layer only.
+- Claims of production readiness, general memory safety, or live-game success
+  based on a build, an emulator or a green gate alone.
