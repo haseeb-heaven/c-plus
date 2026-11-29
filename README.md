@@ -410,6 +410,18 @@ Existing C/C++ mode keeps its meaning; the modern layer is opt-in. Full policy,
 mode semantics, exclusions and gate evidence:
 [docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md](docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md).
 
+## C+ STL spec
+
+The authoritative user-supplied specification for the C+ STL extension — the
+C++-shaped API surface, memory policies, convenience methods, compatibility
+requirements and implementation instruction — is recorded verbatim in
+[docs/cplus/STL_EXTENSION_SPEC.md](docs/cplus/STL_EXTENSION_SPEC.md). It also
+carries an explicit HONEST STATUS section: the `std::` spellings are reference
+syntax only, not compilable C+ syntax today. See the
+[Compatibility and memory model](#compatibility-and-memory-model) policy and
+[STL_EXTENSION_DESIGN.md](docs/cplus/STL_EXTENSION_DESIGN.md) for the measured
+syntax probes.
+
 ## 🧪 Verify
 
 ```sh
