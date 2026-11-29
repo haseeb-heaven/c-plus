@@ -1,0 +1,247 @@
+#ifndef CPLUS_STL_TEMPLATE_RUNTIME_HP
+#define CPLUS_STL_TEMPLATE_RUNTIME_HP
+
+#include <ctype.h>
+#include <stddef.h>
+#include <string.h>
+#include "stdlib/stl_policies.hp"
+
+typedef struct cplus_stl_string_region {
+    stdlib_datastack stack;
+    size_t bytes;
+} cplus_stl_string_region;
+
+static __thread cplus_stl_string_region *cplus_stl_string_current;
+
+static void *cplus_stl_string_calloc(size_t count, size_t size) {
+    cplus_stl_string_region *region = cplus_stl_string_current;
+    error e = error();
+    if (region == (cplus_stl_string_region*)0 || size == 0u) return (void*)0;
+    if (count > (size_t)-1 / size) return (void*)0;
+    size_t bytes = count * size;
+    void *out = stdlib_datastack_alloc(&region->stack, bytes,
+                                       (size_t)_Alignof(max_align_t), &e);
+    if (out != (void*)0) region->bytes = bytes;
+    return out;
+}
+
+static void *cplus_stl_string_realloc(void *ptr, size_t bytes) {
+    cplus_stl_string_region *region = cplus_stl_string_current;
+    error e = error();
+    if (region == (cplus_stl_string_region*)0 || region->bytes == 0u)
+        return (void*)0;
+    void *out = stdlib_datastack_realloc(&region->stack, ptr, region->bytes,
+                                         bytes, (size_t)_Alignof(max_align_t), &e);
+    if (out != (void*)0) region->bytes = bytes;
+    return out;
+}
+
+static void cplus_stl_string_dealloc(void *ptr) {
+    cplus_stl_string_region *region = cplus_stl_string_current;
+    error e = error();
+    if (region != (cplus_stl_string_region*)0 && ptr != (void*)0) {
+        stdlib_datastack_release(&region->stack, ptr,
+                                 stdlib_datastack_slot(region->bytes), &e);
+        region->bytes = 0u;
+    }
+}
+
+#define CTL_CALLOC(...) cplus_stl_string_calloc(__VA_ARGS__)
+#define CTL_REALLOC(...) cplus_stl_string_realloc(__VA_ARGS__)
+#define CTL_FREE(...) cplus_stl_string_dealloc(__VA_ARGS__)
+#include <ctl/string.h>
+#undef CTL_CALLOC
+#undef CTL_REALLOC
+#undef CTL_FREE
+#undef CTL_MALLOC
+
+#ifndef CPLUS_STL_STRING_RESERVE
+#define CPLUS_STL_STRING_RESERVE ((size_t)64u * 1024u * 1024u)
+#endif
+
+typedef struct cplus_stl_string_state {
+    str value;
+    cplus_stl_string_region region;
+    cplus_stl_mark mark;
+    int policy;
+    int released;
+    int owns_mark;
+} cplus_stl_string_state;
+
+static void cplus_stl_string_release(cplus_stl_string_state *state);
+
+static cplus_stl_string_state *cplus_stl_string_create(int policy,
+                                                        const char *text) {
+    error e = error();
+    cplus_stl_mark mark = {0};
+    cplus_stl_string_state *state;
+    mark = cplus_stl_enter(policy, &e);
+    if (mark.policy < 0) return (cplus_stl_string_state*)0;
+    state = (cplus_stl_string_state*)cplus_stl_alloc(
+        policy, sizeof(*state), (size_t)_Alignof(cplus_stl_string_state), &e);
+    if (state == (cplus_stl_string_state*)0) {
+        if (mark.policy >= 0) cplus_stl_leave(policy, mark, &e);
+        return state;
+    }
+    memset(state, 0, sizeof(*state));
+    state->policy = policy;
+    state->mark = mark;
+    state->owns_mark = mark.policy >= 0;
+    if (stdlib_datastack_init_vm(&state->region.stack,
+                                 CPLUS_STL_STRING_RESERVE, &e) != STDLIB_OK) {
+        if (state->owns_mark) cplus_stl_leave(policy, mark, &e);
+        else cplus_stl_release(policy, state, sizeof(*state), &e);
+        return (cplus_stl_string_state*)0;
+    }
+    cplus_stl_string_current = &state->region;
+    state->value = str_init(text);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+    if (text != (const char*)0 &&
+        (state->value.vector == (char*)0 ||
+         state->value.size != strlen(text))) {
+        cplus_stl_string_release(state);
+        return (cplus_stl_string_state*)0;
+    }
+    return state;
+}
+
+static void cplus_stl_string_release(cplus_stl_string_state *state) {
+    error e = error();
+    if (state == (cplus_stl_string_state*)0 || state->released) return;
+    state->released = 1;
+    cplus_stl_string_current = &state->region;
+    str_free(&state->value);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+    stdlib_datastack_destroy(&state->region.stack, &e);
+    if (state->owns_mark)
+        cplus_stl_leave(state->policy, state->mark, &e);
+}
+
+static size_t cplus_stl_string_size(cplus_stl_string_state *state) {
+    return state == (cplus_stl_string_state*)0 ? 0u : state->value.size;
+}
+
+static void cplus_stl_string_append(cplus_stl_string_state *state,
+                                    const char *text) {
+    if (state == (cplus_stl_string_state*)0) return;
+    cplus_stl_string_current = &state->region;
+    str_append(&state->value, text);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+}
+
+static void cplus_stl_string_push(cplus_stl_string_state *state, char value) {
+    if (state == (cplus_stl_string_state*)0) return;
+    cplus_stl_string_current = &state->region;
+    str_push_back(&state->value, value);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+}
+
+static char cplus_stl_string_pop(cplus_stl_string_state *state) {
+    if (state == (cplus_stl_string_state*)0 || state->value.size == 0u)
+        return '\0';
+    char value = state->value.vector[state->value.size - 1u];
+    cplus_stl_string_current = &state->region;
+    str_pop_back(&state->value);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+    return value;
+}
+
+static char cplus_stl_string_get(cplus_stl_string_state *state, size_t index) {
+    return state == (cplus_stl_string_state*)0 || index >= state->value.size
+               ? '\0' : state->value.vector[index];
+}
+
+static char cplus_stl_string_last(cplus_stl_string_state *state) {
+    return state == (cplus_stl_string_state*)0 || state->value.size == 0u
+               ? '\0' : state->value.vector[state->value.size - 1u];
+}
+
+static void cplus_stl_string_set(cplus_stl_string_state *state, size_t index,
+                                 char value) {
+    if (state != (cplus_stl_string_state*)0 && index < state->value.size)
+        state->value.vector[index] = value;
+}
+
+static long cplus_stl_string_find(cplus_stl_string_state *state,
+                                  const char *text) {
+    size_t index;
+    if (state == (cplus_stl_string_state*)0) return -1;
+    cplus_stl_string_current = &state->region;
+    index = str_find(&state->value, text);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+    return index == (size_t)-1 ? -1L : (long)index;
+}
+
+static int cplus_stl_string_contains(cplus_stl_string_state *state,
+                                     const char *text) {
+    return cplus_stl_string_find(state, text) >= 0;
+}
+
+static int cplus_stl_string_starts_with(cplus_stl_string_state *state,
+                                        const char *text) {
+    size_t length;
+    if (state == (cplus_stl_string_state*)0 || text == (const char*)0)
+        return 0;
+    length = strlen(text);
+    return length <= state->value.size &&
+           memcmp(state->value.vector, text, length) == 0;
+}
+
+static int cplus_stl_string_ends_with(cplus_stl_string_state *state,
+                                      const char *text) {
+    size_t length;
+    if (state == (cplus_stl_string_state*)0 || text == (const char*)0)
+        return 0;
+    length = strlen(text);
+    return length <= state->value.size &&
+           memcmp(state->value.vector + state->value.size - length, text,
+                  length) == 0;
+}
+
+static void cplus_stl_string_clear(cplus_stl_string_state *state) {
+    if (state == (cplus_stl_string_state*)0) return;
+    cplus_stl_string_current = &state->region;
+    str_clear(&state->value);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+}
+
+static void cplus_stl_string_replace(cplus_stl_string_state *state,
+                                     const char *before, const char *after) {
+    long index = cplus_stl_string_find(state, before);
+    if (index < 0 || state == (cplus_stl_string_state*)0) return;
+    cplus_stl_string_current = &state->region;
+    str_replace(&state->value, (size_t)index, strlen(before), after);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+}
+
+static void cplus_stl_string_remove(cplus_stl_string_state *state,
+                                    size_t index, size_t count) {
+    size_t i;
+    if (state == (cplus_stl_string_state*)0 || index >= state->value.size)
+        return;
+    if (count > state->value.size - index) count = state->value.size - index;
+    cplus_stl_string_current = &state->region;
+    for (i = 0u; i < count; ++i) str_erase_index(&state->value, index);
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+}
+
+static void cplus_stl_string_trim(cplus_stl_string_state *state) {
+    size_t first = 0u, last;
+    if (state == (cplus_stl_string_state*)0) return;
+    last = state->value.size;
+    while (first < last && isspace((unsigned char)state->value.vector[first]))
+        ++first;
+    while (last > first && isspace((unsigned char)state->value.vector[last - 1u]))
+        --last;
+    if (first != 0u)
+        memmove(state->value.vector, state->value.vector + first, last - first);
+    cplus_stl_string_current = &state->region;
+    str_resize(&state->value, last - first, '\0');
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+}
+
+static const char *cplus_stl_string_c_str(cplus_stl_string_state *state) {
+    return state == (cplus_stl_string_state*)0 ? (const char*)0 :
+           state->value.vector;
+}
+
