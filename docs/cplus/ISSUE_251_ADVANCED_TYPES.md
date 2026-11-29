@@ -1,6 +1,8 @@
 # Issue #251 - Advanced Types and Language Features Expansion
 
-Branch: `feature/issue-251-advanced-types` (created from `74eca040`).
+Branch: `feature/issue-251-advanced-types` (created from `74eca040`), merged
+into `alpha-version` via #254. The literal STL follow-up is on
+`feature/stl-template-alpha`.
 Scope: the largest subset that works with the current C+ compiler without
 inventing a new language syntax or changing any existing C/C++ ABI.
 
@@ -30,7 +32,7 @@ Aggregate: `CPLUS_ADVANCED_ALL 11 11 0`.
 
 ## NOT_IMPLEMENTED (honest limits of the current compiler)
 
-- Real `Optional<T>`, `Result<T,E>`, `Variant<T...>`, `Simd<T,N>`, `BitSet<N>`, `Vec<T,N>` templates - no template parser.
+- Real `Optional<T>`, `Result<T,E>`, `Variant<T...>`, `Simd<T,N>`, `BitSet<N>`, `Vec<T,N>` templates - not supported by the current compiler and STL lowering.
 - Arbitrary widths above 64 bits (e.g. `int257`) except the concrete 256-bit types - no generic multi-limb generator.
 - Property-style swizzling (`color.rgba`, `vector.xyz`); accessor methods are provided instead.
 - Compile-time reflection, generic type generation, field introspection, constexpr execution - needs a Clang Sema/AST frontend change.
@@ -47,8 +49,8 @@ Borrowed views remain non-owning.
 
 ## Verification
 
-    CPLUS_BIN=$PWD/build-alpha/c+ sh tests/cplus_advanced/run_all.sh
+    CPLUS_BIN=$PWD/build/c+ sh tests/cplus_advanced/run_all.sh
     # CPLUS_ADVANCED_ALL 11 11 0
 
-    CPLUS_BIN=$PWD/build-alpha/c+ sh tests/cplus_stl/run_all.sh
-    # CPLUS_STL_ALL 207 207 0
+    CPLUS_BIN=$PWD/build/c+ sh tests/cplus_stl/run_all.sh
+    # CPLUS_STL_ALL 214 214 0
