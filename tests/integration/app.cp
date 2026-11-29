@@ -186,11 +186,11 @@ static void run_core(const char *path, long *r) {
      * while smax=8 must return ESNOSPC (406) and leave the destination alone. */
     memset(checked_dst, 0x5A, sizeof checked_dst);
     r[R_CHECKED_MEMCPY_RC] = (long)memcpy_s(checked_dst, 4, big, 8);
-    /* C+ safeclib never clears the destination on a refused write: dmax is
-     * untrusted and a wild clear is itself a memory-safety bug.  The whole
-     * destination must survive unchanged and no source byte (0xA5) may
-     * appear in it. */
-    r[R_CHECKED_MEMCPY_KEEP] = all_bytes_are(checked_dst, 8, 0x5A) ? 1 : 0;
+    /* The C+ memcpy_s security patch leaves the destination intact on a
+     * constraint violation (locked in by the CRT overlap/mem50 regressions):
+     * no source byte may appear and no byte may be zeroed by the refusal. */
+    r[R_CHECKED_MEMCPY_KEEP] =
+        all_bytes_are(checked_dst, sizeof checked_dst, 0x5A) ? 1 : 0;
 
     /* Double-free refusal via the checked free API. */
     df = (unsigned char *)malloc(16);

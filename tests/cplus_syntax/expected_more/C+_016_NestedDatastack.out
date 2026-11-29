@@ -1,0 +1,4 @@
+outer used 16
+inner used 32
+after inner 16
+after outer 0

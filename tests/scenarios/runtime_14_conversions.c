@@ -157,7 +157,7 @@ static void sc_14_strtol_erange(void) {
 /* Unsupported bases (1, 37, INT_MIN, INT_MAX): EINVAL, 0, endptr == input. */
 static void sc_14_strtol_invalid_bases(void) {
     const char *s = "10";
-    char *end;
+    char *end = (char *)s;
     int bad_bases[4];
     int i;
 
@@ -167,6 +167,7 @@ static void sc_14_strtol_invalid_bases(void) {
     bad_bases[3] = INT_MAX;
     for (i = 0; i < 4; ++i) {
         errno = 0;
+        end = (char *)s; /* glibc leaves *endptr untouched for invalid base */
         assert(cplus_strtol(s, &end, bad_bases[i]) == 0L);
         assert(end == s);
         assert(errno == EINVAL);
@@ -199,10 +200,15 @@ static void sc_14_strtoul_conversions(void) {
     assert(cplus_strtoul("999999999999999999999999999999", &end, 10) == ULONG_MAX);
     assert(errno == ERANGE);
 
-    /* Unsupported base follows host contract. */
-    errno = 0;
-    assert(cplus_strtoul("10", &end, 1) == 0UL);
-    assert(end - "10" == 0);
+    /* Unsupported base: glibc leaves *endptr untouched, so seed it with the
+     * very literal passed to the call, and compare pointer identity. */
+    {
+        const char *bad = "10";
+        errno = 0;
+        end = (char *)bad;
+        assert(cplus_strtoul(bad, &end, 1) == 0UL);
+        assert(end == bad);
+    }
     assert(errno == EINVAL);
 }
 
@@ -257,9 +263,14 @@ static void sc_14_strtoull_conversions(void) {
     assert(cplus_strtoull("99999999999999999999999999999999999", &end, 10) == ULLONG_MAX);
     assert(errno == ERANGE);
 
-    errno = 0;
-    assert(cplus_strtoull("10", &end, 37) == 0ULL);
-    assert(end - "10" == 0);
+    /* Invalid base: glibc leaves *endptr untouched; seed the same literal. */
+    {
+        const char *bad = "10";
+        errno = 0;
+        end = (char *)bad;
+        assert(cplus_strtoull(bad, &end, 37) == 0ULL);
+        assert(end == bad);
+    }
     assert(errno == EINVAL);
 }
 

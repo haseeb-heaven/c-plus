@@ -468,8 +468,10 @@ def nm_names(path, defined_only=True, undefined_only=False):
 
 def strip_prefix(sym):
     if SYM_PREFIX and sym.startswith(SYM_PREFIX):
-        return sym[len(SYM_PREFIX):]
-    return sym
+        sym = sym[len(SYM_PREFIX):]
+    # ELF nm prints versioned undefined symbols as printf@GLIBC_2.2.5;
+    # the ABI contract tracks the base C symbol name only.
+    return sym.split("@", 1)[0]
 
 
 def build(src, mode, out, extra=()):
@@ -587,10 +589,10 @@ def check_symbols(case, mode, tag, source_path):
         if ur["rc"] != 0 or ur["timed_out"]:
             res["reasons"].append("nm -u on executable failed (rc=%s)" % ur["rc"])
         else:
+            logical_u = set(strip_prefix(n) for n in unames)
             for n in case.undefined_symbols:
-                if SYM_PREFIX + n not in unames:
-                    res["reasons"].append("undefined symbol %s not found"
-                                          % (SYM_PREFIX + n))
+                if n not in logical_u:
+                    res["reasons"].append("undefined symbol %s not found" % n)
     res["symbols"] = info
     return res
 

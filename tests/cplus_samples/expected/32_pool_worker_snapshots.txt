@@ -1,0 +1,5 @@
+pool parent slot 0 freed, run 0 at 0 retained
+pool worker slot 0, run 1 at 0, first cell 30
+pool worker reused the copied slot and span: 1 1
+pool parent item 10, cell 11 unchanged
+pool parent realloc slot 0, run at 0

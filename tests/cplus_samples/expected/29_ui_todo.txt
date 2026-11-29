@@ -1,0 +1,85 @@
+ui_todo frame 0 event unknown filter all scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | [x] Water the plants            |
+ui_todo | [ ] Read the manual             |
+ui_todo | [ ] Draw a window               |
+ui_todo +------------------------------+
+ui_todo 1 of 3 done
+ui_todo frame 1 event add filter all scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | [x] Water the plants            |
+ui_todo | [ ] Read the manual             |
+ui_todo | [ ] Draw a window               |
+ui_todo | [x] Ship the build              |
+ui_todo +------------------------------+
+ui_todo 2 of 4 done
+ui_todo frame 2 event toggle filter all scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | [ ] Water the plants            |
+ui_todo | [ ] Read the manual             |
+ui_todo | [ ] Draw a window               |
+ui_todo | [x] Ship the build              |
+ui_todo +------------------------------+
+ui_todo 1 of 4 done
+ui_todo frame 3 event filter filter todo scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | [ ] Water the plants            |
+ui_todo | [ ] Read the manual             |
+ui_todo | [ ] Draw a window               |
+ui_todo +------------------------------+
+ui_todo 1 of 4 done
+ui_todo frame 4 event add filter todo scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | [ ] Water the plants            |
+ui_todo | [ ] Read the manual             |
+ui_todo | [ ] Draw a window               |
+ui_todo | [ ] Ship the build              |
+ui_todo +------------------------------+
+ui_todo 1 of 5 done
+ui_todo frame 5 event toggle filter todo scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | [ ] Read the manual             |
+ui_todo | [ ] Draw a window               |
+ui_todo | [ ] Ship the build              |
+ui_todo +------------------------------+
+ui_todo 2 of 5 done
+ui_todo frame 6 event tick-all filter todo scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | (no matching tasks)             |
+ui_todo +------------------------------+
+ui_todo 5 of 5 done
+ui_todo frame 7 event filter filter done scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | [x] Water the plants            |
+ui_todo | [x] Read the manual             |
+ui_todo | [x] Draw a window               |
+ui_todo | [x] Ship the build              |
+ui_todo | [x] Ship the build              |
+ui_todo +------------------------------+
+ui_todo 5 of 5 done
+ui_todo frame 8 event clear-done filter done scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | (no matching tasks)             |
+ui_todo +------------------------------+
+ui_todo 0 of 0 done
+ui_todo frame 9 event remove filter done scale 1.00 bg 46/61/77
+ui_todo +------------------------------+
+ui_todo | (no matching tasks)             |
+ui_todo +------------------------------+
+ui_todo 0 of 0 done
+ui_todo frame 10 event scale filter done scale 1.25 bg 56/56/80
+ui_todo +------------------------------+
+ui_todo | (no matching tasks)             |
+ui_todo +------------------------------+
+ui_todo 0 of 0 done
+ui_todo frame 11 event filter filter all scale 1.25 bg 56/56/80
+ui_todo +------------------------------+
+ui_todo | (no matching tasks)             |
+ui_todo +------------------------------+
+ui_todo 0 of 0 done
+ui_todo frame 12 event add filter all scale 1.25 bg 56/56/80
+ui_todo +------------------------------+
+ui_todo | [ ] Ship the build              |
+ui_todo +------------------------------+
+ui_todo 0 of 1 done
+ui_todo final tasks 1 done 0 filter all scale 1.25 state-fnv1a 50061964

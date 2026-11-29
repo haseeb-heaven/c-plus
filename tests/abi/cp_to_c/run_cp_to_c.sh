@@ -89,8 +89,8 @@ check_symbols() {
         case "$sym" in
             ''|'#'*) continue ;;
         esac
-        log "CHECK[$label:$sym]: grep -Eq '^[0-9A-Fa-f]+ T _${sym}$' $nmfile"
-        if grep -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$nmfile"; then
+        log "CHECK[$label:$sym]: grep -Eq '^[0-9A-Fa-f]+ T _?${sym}$' $nmfile"
+        if grep -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$nmfile"; then
             PASS=$((PASS + 1))
             printf 'PASS %s:%s\n' "$label" "$sym"
         else
@@ -138,8 +138,8 @@ cat "$OUT/nm_cp_to_c.txt" >> "$LOG"
 log "--- end nm ---"
 check_symbols T4_exact_symbols "$OUT/nm_cp_to_c.txt" \
     tests/abi/cp_to_c/expected_symbols.txt
-log "CHECK[T4_no_cxx_mangling]: no ' T __Z' in nm_cp_to_c.txt"
-if grep -Eq ' T __Z' "$OUT/nm_cp_to_c.txt"; then
+log "CHECK[T4_no_cxx_mangling]: no ' T _+Z' in nm_cp_to_c.txt"
+if grep -Eq ' T _+Z' "$OUT/nm_cp_to_c.txt"; then
     FAIL=$((FAIL + 1))
     printf 'FAIL T4_no_cxx_mangling\n'
 else

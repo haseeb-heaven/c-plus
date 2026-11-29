@@ -122,28 +122,6 @@ static slot *tab_find_addr(uintptr_t addr) {
 
 static slot *tab_find(const void *p) { return tab_find_addr((uintptr_t)p); }
 
-/* An interior pointer still lies inside its allocation. The exact-address
- * lookup above is kept for ownership operations, but bounds queries must be
- * able to find the containing block. */
-static slot *tab_find_containing(uintptr_t addr) {
-  size_t i;
-  if (g_cap == 0 || addr == 0)
-    return NULL;
-  for (i = 0; i < g_cap; ++i) {
-    slot *s = &g_tab[i];
-    uintptr_t base, end;
-    if (s->ptr == NULL || s->ptr == TOMB || s->ptr == RECENT_TOMB)
-      continue;
-    base = (uintptr_t)s->ptr;
-    if (s->size > UINTPTR_MAX - base)
-      continue;
-    end = base + s->size;
-    if (addr >= base && addr < end)
-      return s;
-  }
-  return NULL;
-}
-
 /* Make room for one more entry without ever failing afterwards. */
 static int tab_reserve_one(void) {
     size_t ncap, k;
@@ -331,6 +309,7 @@ void *realloc_s(void *ptr, size_t size) {
     size_t req = size == 0 ? 1u : size;
     size_t old_size = 0, old_elem = 1u;
     uintptr_t old_addr;
+    unsigned long long old_gen = 0;
     if (size > RSIZE_MAX_MEM) {
         cplus_safe_log(CPLUS_SAFE_LOG_ERROR, "realloc_s", "size exceeds RSIZE_MAX_MEM; owner preserved");
         cplus_safe_stat_record("realloc_s", 0);
@@ -353,37 +332,41 @@ void *realloc_s(void *ptr, size_t size) {
         }
         old_size = s->size;
         old_elem = s->elem_size ? s->elem_size : 1u;
-        if (inject_fail_locked()) {
-            pthread_mutex_unlock(&g_lock);
-            cplus_safe_log(CPLUS_SAFE_LOG_ERROR, "realloc_s", "injected failure; owner preserved");
-            cplus_safe_stat_record("realloc_s", 0);
-            errno = ENOMEM;
-            return NULL;
-        }
-        /* Reserve under the SAME lock that guards host realloc(). Dropping
-         * g_lock here let a concurrent malloc_s() consume the reserved slot;
-         * tab_insert() then probed a full table forever (issue #97). */
-        if (tab_reserve_one() != 0) {
-            pthread_mutex_unlock(&g_lock);
-            cplus_safe_stat_record("realloc_s", 0);
-            errno = ENOMEM;
-            return NULL;
-        }
-        /* g_lock is deliberately held across host realloc(): the old block
-         * stays owned from the table's point of view, so a concurrent
-         * free_s()/realloc_s() cannot reach host free/realloc on the same
-         * pointer (the lock-gap TOCTOU in issue #97). */
-        p = realloc(ptr, req);
-        if (!p) {
-            pthread_mutex_unlock(&g_lock);
-            cplus_safe_log(CPLUS_SAFE_LOG_ERROR, "realloc_s", "oom/failed; owner preserved");
-            cplus_safe_stat_record("realloc_s", 0);
-            errno = ENOMEM;
-            return NULL;
-        }
-        /* tab_reserve_one() may have rehashed g_tab; re-find the slot. */
-        s = tab_find_addr(old_addr);
-        if (s) {
+        old_gen = s->generation;
+    }
+    if (inject_fail_locked()) {
+        pthread_mutex_unlock(&g_lock);
+        cplus_safe_log(CPLUS_SAFE_LOG_ERROR, "realloc_s", "injected failure; owner preserved");
+        cplus_safe_stat_record("realloc_s", 0);
+        errno = ENOMEM;
+        return NULL;
+    }
+    /* Reserve table room first so nothing can fail after realloc succeeds. */
+    if (tab_reserve_one() != 0) {
+        pthread_mutex_unlock(&g_lock);
+        cplus_safe_stat_record("realloc_s", 0);
+        errno = ENOMEM;
+        return NULL;
+    }
+    /* Keep g_lock held across the host realloc().  Releasing it here let a
+     * concurrent free_s() release `ptr` while this thread was still using it,
+     * and let a recycled address collide with this block's metadata (UAF and
+     * ABA corruption).  No checked allocator entry point is called by host
+     * realloc(), so holding the lock cannot self-deadlock. */
+    p = realloc(ptr, req);
+    if (!p) {
+        pthread_mutex_unlock(&g_lock);
+        cplus_safe_log(CPLUS_SAFE_LOG_ERROR, "realloc_s", "oom/failed; owner preserved");
+        cplus_safe_stat_record("realloc_s", 0);
+        errno = ENOMEM;
+        return NULL;
+    }
+    {
+        slot *s = tab_find_addr(old_addr);
+        /* The generation still guards against a stale alias from before the
+         * lock was taken; with the lock now held throughout, no other checked
+         * thread can retire or reissue this block while we update it. */
+        if (s && s->generation == old_gen && old_gen != 0) {
             if ((uintptr_t)p == old_addr) {
                 g_live_bytes -= old_size;
                 g_live_bytes += req;
@@ -394,8 +377,6 @@ void *realloc_s(void *ptr, size_t size) {
                 tab_insert(p, req, old_elem);
             }
         } else {
-            /* Unreachable while g_lock is held; never leave a host block
-             * untracked if it does happen. */
             tab_insert(p, req, old_elem);
         }
     }
@@ -502,22 +483,22 @@ size_t cplus_safe_remaining_capacity(const void *ptr) {
     slot *s;
     if (!ptr) return (size_t)-1;
     pthread_mutex_lock(&g_lock);
-    /* Exact base matches are the common case for every auto-bound check:
-     * resolve them with the O(1) hash lookup instead of two full O(g_cap)
-     * scans under the global lock (issue #193). */
+    /* Exact base match is overwhelmingly the common case (every auto-bound
+     * check passes a base pointer).  Resolve it with the hash-table lookup
+     * instead of two full O(g_cap) scans under the global lock. */
     s = tab_find(ptr);
     if (s != NULL) {
         size_t cap = s->size;
         pthread_mutex_unlock(&g_lock);
         return cap;
     }
-    /* Interior pointer: scan for the containing block.  Check the addition
-     * before performing it so an oversized/corrupt size cannot wrap past
-     * UINTPTR_MAX and make an unrelated high address look contained. */
+    /* Interior pointer: scan for the containing block.  Check the address
+     * addition before performing it: a corrupt/oversized size that wraps past
+     * UINTPTR_MAX must never be mistaken for a block containing `ptr`. */
     for (k = 0; k < g_cap; ++k) {
         void *base = g_tab[k].ptr;
         uintptr_t b, end;
-        if (base == NULL || base == TOMB || base == RECENT_TOMB) continue;
+        if (base == NULL || base == TOMB) continue;
         b = (uintptr_t)base;
         if (p <= b || g_tab[k].size > UINTPTR_MAX - b) continue;
         end = b + g_tab[k].size;
@@ -579,18 +560,6 @@ size_t cplus_safe_ptr_size(const void *ptr) {
     if (s) n = s->size;
     pthread_mutex_unlock(&g_lock);
     return n;
-}
-
-size_t cplus_safe_ptr_remaining(const void *ptr) {
-  size_t n = 0;
-  slot *s;
-  uintptr_t addr = (uintptr_t)ptr;
-  pthread_mutex_lock(&g_lock);
-  s = tab_find_containing(addr);
-  if (s && addr >= (uintptr_t)s->ptr)
-    n = s->size - (size_t)(addr - (uintptr_t)s->ptr);
-  pthread_mutex_unlock(&g_lock);
-  return n;
 }
 
 size_t cplus_safe_ptr_elem_size(const void *ptr) {

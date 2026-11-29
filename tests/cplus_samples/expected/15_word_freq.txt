@@ -1,0 +1,19 @@
+word_freq embedded: 556 bytes, 112 words, 64 distinct
+word_freq longest: conversations
+word_freq once: 42
+word_freq count word
+word_freq       6  she
+word_freq       6  the
+word_freq       5  and
+word_freq       5  cat
+word_freq       5  it
+word_freq       5  was
+word_freq       4  alice
+word_freq       4  to
+word_freq       3  on
+word_freq       3  said
+word_freq       2  a
+word_freq       2  did
+word_freq       2  ear
+word_freq       2  had
+word_freq       2  her

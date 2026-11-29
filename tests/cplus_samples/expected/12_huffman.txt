@@ -1,0 +1,13 @@
+huffman 24 distinct symbols in 416 bytes
+huffman 47 nodes, 752 bytes of tree
+huffman a x 22: 0100
+huffman e x 47: 011
+huffman i x 27: 1010
+huffman o x 26: 1000
+huffman s x 28: 1011
+huffman t x 34: 1110
+huffman space x 84: 00
+huffman , x 13: 10010
+huffman 1662 bits = 208 bytes; 50% of the original
+huffman round trip ok: 1
+huffman first 40: it was the best of times, it was the wor

@@ -46,7 +46,7 @@ All files live in `tests/crt/fuzz/` and use the `f100_fmt_` / `f100_io_` prefixe
 | F-049 | `f100_fmt_sscanf.c` | `sscanf_s` bounded %63s and numeric conversions on valid/invalid tokens | 1250 | pass |
 | F-050 | `f100_fmt_contract.c` | `%n` refusal, non-literal refusal, NULL format/dest probes | 1057 | pass |
 | F-051 | `f100_io_open_close.c` | `fopen_s`/`fclose_s` churn, double-close refusal, NULL args | 1403 | pass |
-| F-052 | `f100_io_readwrite.c` | `fwrite_s`/`fread_s` bounded round-trip, bmax clamp, invalid args | 3602 | pass |
+| F-052 | `f100_io_readwrite.c` | `fwrite_s`/`fread_s` bounded round-trip, hard-bmax EINVAL refusal, invalid args | 3602 | pass |
 | F-053 | `f100_io_readline.c` | bounded line reader over 6-case stdin fixture (incl. overlong/CRLF/EOF) | 1200 | pass |
 | F-054 | `f100_io_token.c` | `strtok_s` over stdin token fixture, guarded tail bytes | 3000 | pass |
 | F-055 | `f100_io_strtol.c` | `strtol`/`strtoul`, bases 8/10/16, valid+invalid tokens | 2600 | pass |

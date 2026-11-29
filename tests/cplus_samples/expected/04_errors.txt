@@ -1,0 +1,16 @@
+errors '42' -> 42
+errors ' 7 ' -> 7
+errors '-3' is not an age
+errors 'abc' is not an age
+errors '200' is not an age
+errors found linus, age 20
+errors nobody is not a user
+errors ada is now 37
+errors loaded 2 users
+errors   ada 36
+errors   linus 20
+errors error: line 2: expected name,age
+errors error: line 2: empty name
+errors error: line 1: bad age ' x'
+errors error: line 1: name too long
+errors done

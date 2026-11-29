@@ -83,7 +83,7 @@ check_symbols() {
     symfile=$3
     while IFS= read -r sym; do
         [ -n "$sym" ] || continue
-        if grep -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$nmfile"; then
+        if grep -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$nmfile"; then
             PASS=$((PASS + 1))
             printf 'PASS %s:%s\n' "$label" "$sym"
         else
@@ -129,10 +129,20 @@ step T3a_cplus_lib_compile - 180 ./build/c+ build --sanitize=none \
     -- "-I$ROOT/libc/install-include"
 step T3a_cplus_lib_archive - 60 /usr/bin/ar rcs \
     "$OUT/libabi_compat_cplus.a" "$OUT/abi_compat_cplus_lib.o"
+# The C+ runtime and hardened libc both export cplus_realloc.  A native C
+# consumer that calls it would otherwise pull both definitions and fail to
+# link.  Compile the real runtime source with that ONE symbol renamed, so the
+# C+ checked-arithmetic/null helpers come from the genuine implementation while
+# libc remains the sole provider of the public cplus_realloc ABI.
+step T3a_runtime_shim_compile - 180 "$CC" -O1 -std=gnu17 -DCPLUS=1 \
+    -DCPLUS_SAFE=1 -Dcplus_realloc=cplus_abi_runtime_realloc \
+    -I"$ROOT/runtime/include" -c "$ROOT/runtime/cplus_runtime.c" \
+    -o "$OUT/abi_runtime_shim.o"
 step T3a_c_driver_compile - 180 "$CC" -O1 -std=c99 -Wall -Wextra -pedantic \
     -fsanitize=undefined -fno-sanitize-recover=all $INC \
     tests/abi/abi_compat_c_driver.c "$OUT/libabi_compat_cplus.a" \
-    build/libc/libcplus_hardened.a -lm -pthread -o "$OUT/c_driver"
+    build/libc/libcplus_hardened.a "$OUT/abi_runtime_shim.o" \
+    -lm -pthread -o "$OUT/c_driver"
 step T3a_c_driver_run "$OUT/c_driver.out" 60 "$OUT/c_driver"
 check_line T3a_c_driver_summary "$OUT/c_driver.out" "C->C+ boundary checks match"
 
@@ -153,7 +163,7 @@ step T3b_c_part_archive - 60 /usr/bin/ar rcs \
 # The exact warning is preserved in results.log for the record.
 step T3b_direct_link_probe - 180 ./build/c+ build --sanitize=none \
     tests/abi/abi_compat_cplus_caller.cp -o "$OUT/cplus_caller_direct" \
-    -- "$OUT/libabi_compat_cpart.a"
+    -- "$OUT/libabi_compat_cpart.a" -Wno-unused-command-line-argument
 step T3b_cplus_caller_build - 180 ./build/c+ build --sanitize=none \
     tests/abi/abi_compat_cplus_caller.cp -o "$OUT/cplus_caller" \
     -- "$OUT/libabi_compat_cpart.a" -Wno-unused-command-line-argument
@@ -178,8 +188,8 @@ check_symbols T5_compat_symbols "$OUT/nm_compat.txt" \
 
 for nmfile in "$OUT/nm_libc.txt" "$OUT/nm_safecrt.txt" "$OUT/nm_compat.txt"; do
     label="T5_no_cxx_mangling:$(basename "$nmfile")"
-    log "CHECK[$label]: no ' T __Z' in $nmfile"
-    if grep -Eq ' T __Z' "$nmfile"; then
+    log "CHECK[$label]: no ' T _+Z' in $nmfile"
+    if grep -Eq ' T _+Z' "$nmfile"; then
         FAIL=$((FAIL + 1))
         printf 'FAIL %s\n' "$label"
     else

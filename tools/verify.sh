@@ -1,5 +1,10 @@
 #!/bin/sh
 # Full C+ verification: build, automated suites, demos, benchmarks.
+#
+# Freeze directive (2026-11-28): apps/ and GAME_SUITE are frozen. No new app,
+# game, web-server or GUI demo is added; existing runners below stay intact and
+# continue to run. Agent 2 cycles go to stdlib/libc hardening, documented in
+# docs/AGENT2_FOCUS.md. This is a documentation-only change to this script.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
@@ -17,7 +22,7 @@ echo "== perf comparison =="
 ./tests/core/perf_compare.sh >/dev/null
 
 echo "== adversarial fuzz =="
-python3 tests/core/adversarial_fuzz.py
+./tests/core/adversarial_fuzz.sh
 
 echo "== mass fuzz (thousands of cases, multi-seed) =="
 ./tests/core/mass_fuzz_all.sh
@@ -38,7 +43,7 @@ echo "== strict/default modes =="
 ./tests/core/strict_mode.sh
 
 echo "== contracts and SDK smoke =="
-python3 tests/core/validate_contracts.py
+./tests/core/validate_contracts.sh
 ./tests/core/sdk_smoke.sh
 
 echo "== native capabilities =="

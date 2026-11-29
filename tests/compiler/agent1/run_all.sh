@@ -14,7 +14,7 @@ usage() {
 Usage: run_all.sh [options]
   --full              run every category
   --test NAME         run one named test
-  --category NAME     compile_fail|runtime_fail|positive|strict_positive|native|strict40|stress|core|legacy|sanitizer
+  --category NAME     compile_fail|runtime_fail|positive|strict_positive|native|strict40|stress|regression|core|legacy|sanitizer
   --mode strict|default|legacy
   --timeout SECONDS   per-test timeout (default 60)
   --help
@@ -152,7 +152,7 @@ run_source() {
     run_timed "$TIMEOUT" "$OUT/$name.bin" >"$out.run" 2>"$err.run"
     rcode=$?
     rdiag=$(grep -E 'error:|warning:|runtime error' "$err.run" "$out.run" 2>/dev/null | head -1)
-    if [ "$rcode" -eq "$wantcode" ] && { [ -z "$expected" ] || printf '%s' "$rdiag" | grep -q -- "$expected"; }; then
+    if [ "$rcode" -eq "$wantcode" ] && { [ -z "$expected" ] || printf '%s' "$rdiag" | grep -Fq -- "$expected"; }; then
       record "$name" PASS "$cmd && $OUT/$name.bin" "$rdiag" "" "$rcode"
     else
       record "$name" RUNTIME_FAILURE "$cmd && $OUT/$name.bin" "rc=$rcode want=$wantcode diag=$rdiag want_diag=$expected" "" "$rcode"
@@ -161,7 +161,7 @@ run_source() {
   fi
   # rejection tests
   if [ "$code" -ne 0 ]; then
-    if [ -n "$expected" ] && ! printf '%s' "$diag" | grep -q -- "$expected"; then
+    if [ -n "$expected" ] && ! printf '%s' "$diag" | grep -Fq -- "$expected"; then
       record "$name" DIAGNOSTIC_MISMATCH "$cmd" "$diag" "expected=$expected" "$code"
     else
       record "$name" PASS "$cmd" "$diag" "" "$code"
@@ -270,6 +270,23 @@ if want_category strict_positive; then
     fi
   done
 fi
+if want_category regression; then
+  runner="$ROOT/tests/compiler/agent1/regression_issues198_201.sh"
+  if [ -n "$ONE" ] && [ "$ONE" != "regression_issues198_201" ]; then :; else
+    run_timed "$TIMEOUT" env CPLUS_BUILD="${CPLUS_BUILD:-$ROOT/build-local}" \
+      CPLUS_BIN="$CPLUS" sh "$runner" >"$RES/logs/regression198201.stdout" \
+      2>"$RES/logs/regression198201.stderr"
+    code=$?
+    if [ "$code" -eq 0 ]; then
+      record regression_issues198_201 PASS "sh $runner" \
+        "$(tail -1 "$RES/logs/regression198201.stdout")" "" "$code"
+    else
+      record regression_issues198_201 FAIL "sh $runner" \
+        "$(tail -3 "$RES/logs/regression198201.stdout")" \
+        "$(tail -3 "$RES/logs/regression198201.stderr")" "$code"
+    fi
+  fi
+fi
 if want_category core; then
   runner="$ROOT/tests/core/run.sh"
   if [ -n "$ONE" ] && [ "$ONE" != core ]; then :; else
@@ -300,14 +317,21 @@ if want_category sanitizer; then
     src="$ROOT/tests/core/positive/safe_memory.c"
     out="$RES/logs/$name.stdout"; err="$RES/logs/$name.stderr"
     san_env=""
+    san_mode="$MODEFLAG"
     case "$san" in
-      *address*) san_env="CPLUS_CLANG=/opt/homebrew/opt/llvm/bin/clang" ;;
+      # Issue #202: STRICT deliberately ignores the CPLUS_CLANG environment
+      # override, so a backend-specific ASan probe cannot select Homebrew
+      # clang there. Validate ASan support in DEFAULT mode instead; the strict
+      # analysis path is covered by the other categories and run_tests.sh.
+      *address*)
+        san_env="CPLUS_CLANG=/opt/homebrew/opt/llvm/bin/clang"
+        san_mode="--default" ;;
     esac
-    cmd="$san_env $CPLUS --strict --sanitize=$san $src -o $OUT/$name.bin"
+    cmd="$san_env $CPLUS $san_mode --sanitize=$san $src -o $OUT/$name.bin"
     if [ -n "$san_env" ]; then
-      run_timed "$TIMEOUT" env CPLUS_CLANG=/opt/homebrew/opt/llvm/bin/clang $CPLUS --strict --sanitize=$san "$src" -o "$OUT/$name.bin" -- -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk >"$out" 2>"$err"
+      run_timed "$TIMEOUT" env CPLUS_CLANG=/opt/homebrew/opt/llvm/bin/clang $CPLUS $san_mode --sanitize=$san "$src" -o "$OUT/$name.bin" -- -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk >"$out" 2>"$err"
     else
-      run_timed "$TIMEOUT" $CPLUS --strict --sanitize=$san "$src" -o "$OUT/$name.bin" >"$out" 2>"$err"
+      run_timed "$TIMEOUT" $CPLUS $san_mode --sanitize=$san "$src" -o "$OUT/$name.bin" >"$out" 2>"$err"
     fi
     code=$?
     # A host whose selected backend cannot run a sanitizer probe reports

@@ -4,7 +4,7 @@
  * a borrow-only {T *data; size_t size} view with no allocation or destructor.
  * Its `at` uses release-disabled assert (`:38-42`), so this additive wrapper
  * supplies checked access with error* refusal. No CTL source is edited, no
- * ownership is taken, and no other code is copied.
+ * ownership is taken, and no the inspiration language/other code is copied.
  *
  * Issue #45: init now REFUSES backing storage that is not tracked by the
  * checked heap or the shared lifetime registry (stdlib/view_lifetime.hp).

@@ -1,11 +1,14 @@
 /*
- * Adversarial io50 #4: fread_s / fwrite_s count clamping to bmax.
+ * Adversarial io50 #4: oversized fread_s / fwrite_s requests are REFUSED.
  *
- * The adapters clamp `count` to `bmax / size` so a truthful bound can never be
- * overrun, even when the caller asks for far more elements than the buffer
- * holds. This test pins the exact clamped element counts and shows that the
- * bytes past the bound are never written.
+ * bmax is a hard bound, not a truncation target.  When size * count exceeds
+ * bmax the hardened I/O layer refuses the request with errno = EINVAL, returns
+ * the API's failure value (0), and leaves both the stream position and the
+ * caller's buffer untouched (the issue #191 contract).  Multiplication
+ * overflow keeps its distinct EOVERFLOW code; exact-fit requests still
+ * succeed.  See docs/CRT_IO_BOUNDS_CONTRACT.md.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include "safe_io.h"
@@ -22,6 +25,20 @@ static int failures = 0;
         }                                                                      \
     } while (0)
 
+#define REJECT_WRITE(bmax_, size_, count_)                                     \
+    do {                                                                       \
+        errno = 0;                                                             \
+        CHECK(cplus_fwrite_s(payload, (bmax_), (size_), (count_), f) == 0);    \
+        CHECK(errno == EINVAL);                                                \
+    } while (0)
+
+#define REJECT_READ(dst_, bmax_, size_, count_)                                \
+    do {                                                                       \
+        errno = 0;                                                             \
+        CHECK(cplus_fread_s((dst_), (bmax_), (size_), (count_), f) == 0);      \
+        CHECK(errno == EINVAL);                                                \
+    } while (0)
+
 int main(void) {
     cplus_safe_log_set_level(CPLUS_SAFE_LOG_OFF);
     cplus_safe_set_constraint_mode(CPLUS_SAFE_CONSTRAINT_IGNORE);
@@ -33,54 +50,61 @@ int main(void) {
     size_t n;
 
     CHECK(f != NULL);
+    if (!f) return 1;
 
-    /* --- writes: exact clamped element count --- */
-    CHECK(cplus_fwrite_s(payload, 4, 1, 8, f) == 4);   /* 4/1 = 4 elements -> 4 */
-    CHECK(ftell(f) == 4);
-    CHECK(cplus_fwrite_s(payload, 8, 2, 100, f) == 4); /* 8/2 = 4 elements -> 8 */
-    CHECK(ftell(f) == 12);
-    CHECK(cplus_fwrite_s(payload, 5, 2, 9, f) == 2);   /* 5/2 = 2 elements -> 4 */
-    CHECK(ftell(f) == 16);
-    CHECK(cplus_fwrite_s(payload, 0, 1, 3, f) == 0);   /* 0/1 = 0 elements -> 0 */
-    CHECK(ftell(f) == 16);
-    CHECK(cplus_fwrite_s(payload, 3, 3, 10, f) == 1);  /* 3/3 = 1 element  -> 3 */
-    CHECK(ftell(f) == 19);
-    CHECK(cplus_fwrite_s(payload, 16, 1, 16, f) == 16);/* exact fit, no clamp  */
-    CHECK(ftell(f) == 35);
+    /* --- oversized writes are refused; no byte reaches the stream --- */
+    REJECT_WRITE(4, 1, 8);
+    CHECK(ftell(f) == 0L);
+    REJECT_WRITE(8, 2, 100);
+    CHECK(ftell(f) == 0L);
+    REJECT_WRITE(5, 2, 9);
+    CHECK(ftell(f) == 0L);
+    REJECT_WRITE(0, 1, 3);                     /* zero bound holds nothing */
+    CHECK(ftell(f) == 0L);
+    REJECT_WRITE(3, 3, 10);                    /* bound smaller than 1 element */
+    CHECK(ftell(f) == 0L);
 
-    /* --- reads obey the same clamp; guard bytes past the bound survive --- */
+    /* --- exact fit still succeeds --- */
+    CHECK(cplus_fwrite_s(payload, 16, 1, 16, f) == 16);
+    CHECK(ftell(f) == 16L);
+
+    /* --- oversized reads are refused; guard bytes past the bound survive --- */
     rewind(f);
     memset(r, 0x7E, sizeof r);
-    n = cplus_fread_s(r, 4, 1, 8, f);                  /* clamp to 4 */
-    CHECK(n == 4);
-    CHECK(memcmp(r, "ABCD", 4) == 0);
-    CHECK(r[4] == (char)0x7E);                          /* nothing past bound */
+    REJECT_READ(r, 4, 1, 8);
+    CHECK(r[0] == (char)0x7E && r[16] == (char)0x7E);
 
     rewind(f);
     memset(r, 0x7E, sizeof r);
-    n = cplus_fread_s(r, 8, 2, 100, f);                /* clamp to 4 elements */
-    CHECK(n == 4);
-    CHECK(r[8] == (char)0x7E);
+    REJECT_READ(r, 8, 2, 100);
+    CHECK(r[0] == (char)0x7E && r[16] == (char)0x7E);
 
     rewind(f);
     {
         char s[8];
         memset(s, 0x7E, sizeof s);
-        CHECK(cplus_fread_s(s, 5, 2, 9, f) == 2);      /* clamp to 2 elements */
-        CHECK(s[4] == (char)0x7E);
+        REJECT_READ(s, 5, 2, 9);
+        CHECK(s[0] == (char)0x7E && s[7] == (char)0x7E);
     }
 
     rewind(f);
     memset(r, 0x7E, sizeof r);
-    CHECK(cplus_fread_s(r, 0, 1, 3, f) == 0);          /* clamp to 0 */
+    REJECT_READ(r, 0, 1, 3);
     CHECK(r[0] == (char)0x7E);
 
-    /* --- a huge count must not overflow the clamp arithmetic --- */
+    /* --- multiplication overflow keeps its distinct EOVERFLOW code --- */
     rewind(f);
     memset(r, 0x7E, sizeof r);
-    n = cplus_fread_s(r, 16, 8, (size_t)-1, f);        /* clamp to 16/8 = 2  */
-    CHECK(n == 2);
-    CHECK(r[16] == (char)0x7E);
+    errno = 0;
+    n = cplus_fread_s(r, 16, 8, (size_t)-1, f);
+    CHECK(n == 0 && errno == EOVERFLOW);
+    CHECK(r[0] == (char)0x7E && r[16] == (char)0x7E);
+
+    /* --- a truthful exact-fit read still returns the exact bytes --- */
+    rewind(f);
+    memset(r, 0, sizeof r);
+    CHECK(cplus_fread_s(r, sizeof r, 1, 16, f) == 16);
+    CHECK(memcmp(r, payload, 16) == 0);
 
     CHECK(cplus_fclose_s(f) == 0);
 

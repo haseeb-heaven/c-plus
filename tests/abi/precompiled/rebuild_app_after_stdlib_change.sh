@@ -16,6 +16,7 @@ export CPLUS_CLANG=/usr/bin/clang
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 OUT="$ROOT/build/abi-precompiled"
+. "$ROOT/tests/abi/precompiled/precompiled_env.sh" || exit 2
 LOG="$OUT/rebuild.log"
 APP_SCRIPT="$ROOT/tests/abi/precompiled/build_app_against_precompiled.sh"
 
@@ -42,23 +43,22 @@ else
 fi
 printf '%s\n' "$NONCE" > "$NONCE_FILE"
 
-sha256_of() {
-    /usr/bin/shasum -a 256 "$1" | /usr/bin/awk '{print $1}'
-}
 baseline_a=$(/usr/bin/awk '$2=="libprecomp.a"{print $1}' "$OUT/lib.sha256")
-baseline_d=$(/usr/bin/awk '$2=="libprecomp.dylib"{print $1}' "$OUT/lib.sha256")
+baseline_d=$(/usr/bin/awk -v lib="$PRECOMP_SHARED_LIB" \
+    '$2==lib{print $1}' "$OUT/lib.sha256")
 before_a=$(sha256_of "$OUT/libprecomp.a")
-before_d=$(sha256_of "$OUT/libprecomp.dylib")
+before_d=$(sha256_of "$OUT/$PRECOMP_SHARED_LIB")
 
 {
     printf '\n=== rebuild after stdlib source change (nonce=%s) ===\n' "$NONCE"
     printf 'date_utc=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     printf 'SKIPPED (library NOT rebuilt): /usr/bin/clang -O2 -c precomp_lib.c ...\n'
     printf 'SKIPPED (library NOT rebuilt): /usr/bin/ar rcs libprecomp.a ...\n'
-    printf 'SKIPPED (library NOT rebuilt): /usr/bin/clang -dynamiclib ...\n'
+    printf 'SKIPPED (library NOT rebuilt): /usr/bin/clang %s\n' "$PRECOMP_SHARED_CMD_DESC"
     printf 'ONLY build step: sh %s --nonce %s --mode all\n' "$APP_SCRIPT" "$NONCE"
     printf 'sha256 libprecomp.a before=%s (baseline=%s)\n' "$before_a" "$baseline_a"
-    printf 'sha256 libprecomp.dylib before=%s (baseline=%s)\n' "$before_d" "$baseline_d"
+    printf 'sha256 %s before=%s (baseline=%s)\n' \
+        "$PRECOMP_SHARED_LIB" "$before_d" "$baseline_d"
 } >> "$LOG"
 
 PASS=0
@@ -83,9 +83,9 @@ else
 fi
 
 after_a=$(sha256_of "$OUT/libprecomp.a")
-after_d=$(sha256_of "$OUT/libprecomp.dylib")
+after_d=$(sha256_of "$OUT/$PRECOMP_SHARED_LIB")
 printf 'sha256 libprecomp.a after=%s\n' "$after_a" >> "$LOG"
-printf 'sha256 libprecomp.dylib after=%s\n' "$after_d" >> "$LOG"
+printf 'sha256 %s after=%s\n' "$PRECOMP_SHARED_LIB" "$after_d" >> "$LOG"
 if [ "$after_a" = "$baseline_a" ] && [ "$after_d" = "$baseline_d" ] && \
    [ "$after_a" = "$before_a" ] && [ "$after_d" = "$before_d" ]; then
     PASS=$((PASS + 1))

@@ -1,35 +1,43 @@
-# Screenshots of all apps and games (generated from real runner output)
+# Proof screenshots — real GUI/3D vs CLI transcripts
 
-`sh proof/all_apps_games_screenshots/generate.sh` runs each app/game proof
-under a bounded timeout and renders its **actual stdout** into an SVG card.
-Each app also has a per-app `.md` page with an embedded screenshot and a link
-to the raw transcript. The three game SVGs from
-`proof/games_gui_nuklear/screenshots/` are copied here unchanged.
+This folder contains two clearly separated kinds of evidence. Do not treat the
+CLI folder as GUI or 3D proof.
 
-| App / game | Screenshot | Proof runner |
+## Real GUI / 3D framebuffer captures (`real/`)
+
+| App / game | Image | Runner |
 |---|---|---|
-| Web server (curl-verified) | [webserver.svg](screenshots/webserver.svg) | `apps/webserver/run.sh` |
-| SQL-like database app | [sqldb.svg](screenshots/sqldb.svg) | `apps/sqldb/run.sh` |
-| Headless game engine | [gameeng.svg](screenshots/gameeng.svg) | `apps/gameeng/run.sh` |
-| 3D scene app (real, verified) | [games3d.svg](screenshots/games3d.svg) — `SCENE3D 1 4 0 13` | `apps/games3d/run.sh` |
-| GUI app (real, verified) | [gui_app.svg](screenshots/gui_app.svg) — `GUI_APP 30 6 0 24` | `apps/gui_app/run.sh` |
-| Calculator CLI app (real, verified) | [cli_app.svg](screenshots/cli_app.svg) — `CLI_APP_RESULT built=1 pass=17 fail=0 total=17 wincross=ok` | `apps/cli_app/run.sh` |
-| Goose-memory demos | [scoped_memory.svg](screenshots/scoped_memory.svg) | `examples/scoped_memory/run.sh` |
-| CTL + C+ demos | [ctl_demo.svg](screenshots/ctl_demo.svg) | `examples/ctl_demo/run.sh` |
-| Nuklear/Goose games | [nuklear.svg](screenshots/nuklear.svg) | `proof/games_gui_nuklear/run.sh` |
-| Modern-C Goose ports | [modern_c_ports.svg](screenshots/modern_c_ports.svg) | `proof/modern_c_ports/run.sh` |
-| Snake game board | [snake.svg](screenshots/snake.svg) | game-suite |
-| Maze explorer | [maze.svg](screenshots/maze.svg) | game-suite |
-| Nuklear UI frame | [nuklear_ui.svg](screenshots/nuklear_ui.svg) | game-suite |
+| GUI widget app | [gui_widgets.png](real/gui_widgets.png) | `apps/gui_widgets/run.sh` |
+| 3D wireframe scene | [games3d_real.png](real/games3d_real.png) | `apps/games3d_real/run.sh` |
+| Interactive memory lab | [memory_lab.png](real/memory_lab.png) | `apps/memory_lab_gui/run.sh` |
+| Sample games GUI | [sample_games.png](real/sample_games.png) | `apps/sample_games_gui/run.sh` |
+| Nuklear widget frame | [gui_widgets.png](real/gui_widgets.png) | `proof/games_gui_nuklear/run.sh` |
 
-The three moved apps have per-app proof pages:
-[games3d.md](games3d.md), [gui_app.md](gui_app.md) and [cli_app.md](cli_app.md).
-Their canonical sources/runners are in `apps/`; the `examples/` entries are
-compatibility shims.
+These are PNG images captured from an SDL3 renderer framebuffer (real windows,
+widgets and projected geometry). They are not ASCII art and not CLI transcript
+renderings. Headless verification uses `SDL_VIDEODRIVER=dummy`; the renderer and
+framebuffer are still real.
 
-Honest scope: these are deterministic SVG renderings of transcripts and
-headless game state, not pixel captures of native OS windows. This generator
-uses the dummy/hidden SDL driver and does not claim an interactive display.
-Separately, [proof/real_apps_cross_platform](../real_apps_cross_platform/README.md)
-records genuine PE32+ runs under Highball/Wine (`CROSS_PROOF 58 58 0`); that
-evidence is host/engine-specific. No fabricated output.
+## CLI transcript renderings (`cli_transcripts/`, NOT GUI/3D)
+
+The SVG files under `cli_transcripts/` are transcript renderings for `webserver`,
+`sqldb`, `gameeng`, `cli_app`, `ctl_demo`, `scoped_ports`, etc. They prove stdout
+behavior only. They are explicitly **not** GUI screenshots and **not** 3D game
+renders.
+
+Do not cite them as GUI or graphics evidence.
+
+## How the real captures are made
+
+Each PNG is converted from a BMP written by the app itself with
+`SDL_RenderReadPixels(renderer, NULL)` and `SDL_SaveBMP_IO`. No CLI stdout,
+no SVG transcript and no desktop screenshot is used. Captures are made with a
+real SDL3 window/renderer (headless runs use `SDL_VIDEODRIVER=dummy`); the
+framebuffer content is genuine rendered geometry/widgets.
+
+| Image | SHA-256 |
+|---|---|
+| games3d_real.png | `51fcb2d269813185786280171acaa19fbe739f0c84c1e7a64290e04785578985` |
+| gui_widgets.png | `4a5047ae3d500172bf199ff5cbc7db992ae3e74c6531596de9d8aa3ab3ff4299` |
+| memory_lab.png | `61d26a21176f3619a4daceeef8846ddd04dab496a93a162317f096e8e454cecf` |
+| sample_games.png | `a131836e1673d6183a6d6edaee57e834f3e85c322e19c24d955ab47fbe7e0ce0` |

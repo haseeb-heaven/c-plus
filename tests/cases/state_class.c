@@ -16,6 +16,6 @@ int main(void) {
     auto state = (State){0};
     state.add(2);
     state.add(3);
-    print("state=", state.get());
+    println("state=", state.get());
     return 0;
 }

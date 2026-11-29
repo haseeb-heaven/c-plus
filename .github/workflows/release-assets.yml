@@ -1,0 +1,105 @@
+name: release-alpha-assets
+
+# Only targets whose build is verified in this workflow get a binary attached.
+# Windows targets are compile-only NOT_TESTED: windows-2022's forced choco LLVM
+# 20.1.8 install provides clang-cl but no LLVMConfig.cmake, and windows-11-arm's
+# LLVM system libs omit xml2s.lib / zstd.lib / z.lib so lld-link cannot produce
+# c+.exe.  No Windows binary is built, uploaded, or attached here; nothing is
+# fabricated.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing alpha tag to attach compiler binaries to
+        required: true
+        default: v0.2.0-alpha
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build-${{ matrix.target }} (${{ matrix.status }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, runner: macos-15, os: macos, verified: true, status: VERIFIED }
+          - { target: macos-x86_64, runner: macos-15-intel, os: macos, verified: true, status: VERIFIED }
+          - { target: linux-x86_64, runner: ubuntu-24.04, os: linux, verified: true, status: VERIFIED }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, os: linux, verified: true, status: VERIFIED }
+          - { target: windows-x86_64, runner: windows-2022, os: windows, verified: false, status: 'compile-only NOT_TESTED' }
+          - { target: windows-arm64, runner: windows-11-arm, os: windows, verified: false, status: 'compile-only NOT_TESTED' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools (macOS)
+        if: matrix.os == 'macos' && matrix.verified
+        run: brew install llvm cmake ninja
+      - name: Install tools (Linux)
+        if: matrix.os == 'linux' && matrix.verified
+        run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
+      - name: Windows status (compile-only NOT_TESTED)
+        if: matrix.os == 'windows'
+        shell: bash
+        run: |
+          echo "CPLUS_RELEASE_STATUS ${{ matrix.target }}: compile-only NOT_TESTED"
+          echo "No Windows c+.exe is built, uploaded, or attached by this workflow."
+          echo "windows-2022 blocker: forced choco LLVM 20.1.8 installs clang-cl but LLVMConfig.cmake is absent."
+          echo "windows-11-arm blocker: lld-link cannot open xml2s.lib, zstd.lib, z.lib."
+          exit 0
+      - name: Build
+        if: matrix.verified
+        shell: bash
+        run: |
+          set -eu
+          if [ "${{ matrix.os }}" = macos ]; then
+            PREFIX="$(brew --prefix llvm)"
+            cmake -S . -B build -G Ninja \
+              -DLLVM_DIR="$PREFIX/lib/cmake/llvm" \
+              -DClang_DIR="$PREFIX/lib/cmake/clang"
+          elif [ "${{ matrix.os }}" = linux ]; then
+            LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+            cmake -S . -B build -G Ninja \
+              -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+              -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
+          fi
+          cmake --build build --target c+ --parallel
+      - name: Package binary
+        if: matrix.verified
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p stage/bin
+          if [ -f build/c+.exe ]; then cp build/c+.exe stage/bin/; else cp build/c+ stage/bin/; fi
+          cp LICENSE stage/
+          tar -czf "cplus-${{ inputs.tag }}-${{ matrix.target }}.tar.gz" -C stage .
+      - uses: actions/upload-artifact@v4
+        if: matrix.verified
+        with:
+          name: cplus-${{ matrix.target }}
+          path: cplus-${{ inputs.tag }}-${{ matrix.target }}.*
+
+  attach:
+    name: attach
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Verify verified-only asset set
+        run: |
+          set -eu
+          test -d release-assets
+          assets=$(find release-assets -maxdepth 1 -type f -print)
+          test -n "$assets"
+          printf 'Verified assets to attach:\n%s\n' "$assets"
+          echo 'Windows targets are compile-only NOT_TESTED; no Windows binary is attached.'
+      - name: Upload to existing pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" release-assets/* --clobber

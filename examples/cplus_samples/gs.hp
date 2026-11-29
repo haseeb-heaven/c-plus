@@ -1,0 +1,54 @@
+/* Shared helpers for the Goose-inspired C+ sample ports.
+ *
+ * Original code, inspired by the Goose sample suite. No Goose source is
+ * copied. Every helper here is header-only so each sample stays a single
+ * self-contained translation unit with no link-time dependencies beyond
+ * the C+ runtime.
+ */
+#ifndef CPLUS_SAMPLES_GS_HP
+#define CPLUS_SAMPLES_GS_HP
+
+#include "cplus/cplus.h"
+#include <ctype.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define GS_OK 0
+#define GS_FAIL 1
+
+/* Deterministic 32-bit LCG: the same seed always yields the same stream. */
+static inline uint32_t gs_rand(uint32_t *state) {
+    *state = *state * 1664525u + 1013904223u;
+    return *state >> 8;
+}
+
+/* Bounded pseudo-random value in [0, bound). bound must be positive. */
+static inline int gs_rand_below(uint32_t *state, int bound) {
+    uint32_t b = bound > 0 ? (uint32_t)bound : 0u;
+    if (b == 0u) return 0;
+    return (int)(gs_rand(state) % b);
+}
+
+/* Print a slice as [x, y, z]. A macro keeps the caller's array extent visible
+ * to the C+ bounds analysis; a pointer parameter would lose that extent. */
+#define GS_JOIN2_(a, b) a##b
+#define GS_JOIN_(a, b) GS_JOIN2_(a, b)
+#define GS_PRINT_INTS(label, v, n) do {                                      \
+    size_t GS_JOIN_(gs_i_, __LINE__) = 0;                                    \
+    printf("%s [", (label));                                                 \
+    for (; GS_JOIN_(gs_i_, __LINE__) < (size_t)(n);                          \
+          GS_JOIN_(gs_i_, __LINE__)++) {                                     \
+        size_t gs_q_ = GS_JOIN_(gs_i_, __LINE__);                            \
+        printf("%s%d", gs_q_ ? ", " : "", (v)[gs_q_]);                       \
+    }                                                                        \
+    printf("]\n");                                                          \
+} while (0)
+
+static inline int gs_cmp_i32(const void *a, const void *b) {
+    int x = *(const int *)a;
+    int y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+#endif /* CPLUS_SAMPLES_GS_HP */

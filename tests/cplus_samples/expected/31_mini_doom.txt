@@ -1,0 +1,8 @@
+maze seed=12345 walls=94 foes=2 checksum=3321304295
+maze strip t=1 +++++++++++--------E--------------------
+maze state t=1 x=8.50 y=12.50 hp=100 ammo=49 shells=8 kills=0 sum=1208901632
+maze strip t=120 --------------------------------++++++++
+maze state t=120 x=8.00 y=12.13 hp=37 ammo=38 shells=8 kills=2 sum=3654875492
+maze strip t=240 ----+++++++++++++++++++++++++++-------++
+maze state t=240 x=5.61 y=11.89 hp=37 ammo=26 shells=8 kills=2 sum=3654875492
+maze proof ticks=240 kills=2 health=37 sum=3654875492

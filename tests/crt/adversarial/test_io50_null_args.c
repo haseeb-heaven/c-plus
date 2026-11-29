@@ -4,8 +4,9 @@
  * Raw-C traps: fread/fwrite into a NULL buffer, with a NULL stream, or with a
  * zero size/count; and a bound of 0 (or smaller than one element) that must
  * never let an unbounded count overflow the caller's buffer. Every degenerate
- * call is a defined 0 with no I/O performed and the buffer left untouched.
+ * call is a defined 0 with errno = EINVAL, no I/O, and the buffer untouched.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include "safe_io.h"
@@ -54,11 +55,15 @@ int main(void) {
     /* --- none of the rejected calls moved the stream or wrote anything --- */
     CHECK(ftell(f) == 0);
 
-    /* --- bound 0 (or smaller than one element) clamps the count to 0 --- */
-    CHECK(cplus_fwrite_s(buf, 0, 1, 4, f) == 0);              /* bmax == 0   */
-    CHECK(cplus_fread_s(buf, 0, 1, 4, f) == 0);
-    CHECK(cplus_fwrite_s(buf, 1, 4, 2, f) == 0);              /* 1 < 4       */
-    CHECK(cplus_fread_s(buf, 1, 4, 2, f) == 0);
+    /* --- bound 0 (or smaller than one element) refuses with EINVAL --- */
+    errno = 0;
+    CHECK(cplus_fwrite_s(buf, 0, 1, 4, f) == 0 && errno == EINVAL); /* bmax == 0 */
+    errno = 0;
+    CHECK(cplus_fread_s(buf, 0, 1, 4, f) == 0 && errno == EINVAL);
+    errno = 0;
+    CHECK(cplus_fwrite_s(buf, 1, 4, 2, f) == 0 && errno == EINVAL); /* 1 < 4   */
+    errno = 0;
+    CHECK(cplus_fread_s(buf, 1, 4, 2, f) == 0 && errno == EINVAL);
 
     /* --- the buffer was never touched by any rejected read --- */
     CHECK(buf[0] == (char)0x5A);

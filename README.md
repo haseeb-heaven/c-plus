@@ -19,6 +19,24 @@
 
 ---
 
+C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md).
+
+## 🆕 New alpha release - try it out
+
+**C+ 0.2.0-alpha is released.** A prebuilt macOS arm64 binary is attached
+to the [GitHub pre-release](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.2.0-alpha).
+Download, extract, add bin/ to PATH, run c+ --version, and build a .cp file.
+Linux and Windows are source-build / compile-only CI today; see platform
+status in docs/LIMITATIONS.md. Feedback and issue reports are welcome on
+[Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) and
+[PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
+
+```sh
+tar -xzf cplus-alpha-macos-arm64-v020.tar.gz
+cd cplus-alpha-release2 && export PATH=$PWD/bin:$PATH
+c+ --version   # C+ 0.2.0
+```
+
 ## ✨ What is C+?
 
 C+ keeps familiar C syntax and adds compiler-assisted safety checks, deterministic resource cleanup, managed allocation, and a growing standard-library layer.
@@ -87,72 +105,237 @@ The library layer reduces common risks at the point where programs use APIs:
 
 The standard library and hardened libc are **in progress**, not a complete ISO C replacement. Library checks complement compiler analysis; they do not make arbitrary raw pointers safe. See [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
 
+### 4. Two library models — checked vs modern (issue #250)
+
+| Model | What it is | Use when |
+| --- | --- | --- |
+| **CHECKED `_s`** | Plain C wrappers under `stdlib/safe/`; checked heap, capacity proven at each call; exported C ABI and legacy symbols unchanged | Hardening existing C source, public C boundaries or precompiled C libraries you cannot rewrite |
+| **MODERN Goose-style C+** | `.hp` modules with RAII `drop()`, datastack/arena allocation, one-store release and stable handles | Writing new C+ source where you own the call sites and want no per-object malloc on the hot path |
+
+Neither is a complete ISO C replacement: the checked layer covers a catalogued
+subset, and "no heap" is an opt-in policy for C+ source, not a claim about C or
+library internals. Full map in the
+[migration overview](docs/stdlib/MIGRATION_250.md), call-by-call choices in the
+[compatibility matrix](docs/SAFE_S_COMPATIBILITY_MATRIX.md), and verification in
+the [ABI gate](docs/abi/ABI_GATE.md) / `tests/compiler/abi_gate/run.sh`.
+
 ## 🧪 Safety examples
 
 The following examples show the difference between a violation that can be proven before execution and one that is only known at runtime.
 
-**A. Compile-time rejection — known out-of-bounds loop**
+**A. Compile-time rejection - known out-of-bounds loop**
 
 ```c
 static int grid[4][4];
 
 int main(void) {
-    for (int i = 0; i < 20; i++)
-        grid[i / 4][i % 4] = i; /* i == 16 reaches grid[4][0] */
+    for (int cell_index = 0; cell_index < 20; cell_index++) {
+        grid[cell_index / 4][cell_index % 4] = cell_index;
+    }
     return 0;
 }
 ```
 
-The C+ static-bounds check can determine that the loop reaches row 4 in a four-row array and reports an out-of-bounds compile error. The executable is not produced.
+The C+ static-bounds check proves that the loop reaches row 4 in a four-row
+array and reports an out-of-bounds compile error. No executable is produced.
 
 **Compiler output**
 
 ```text
 c+ demo.cp -o demo
 demo.cp:5:13: error: [CPLUS-BOUNDS] out-of-bounds access: index 4 reaches past array 'grid' of length 4
-          grid[i / 4][i % 4] = i; /* i == 16 reaches grid[4][0] */
+          grid[cell_index / 4][cell_index % 4] = cell_index;
               ^
 help: use a bound of grid.len or a smaller index
-haseeb-mir@Haseebs-MacBook-Pro scratch %
 ```
 
-**B. Runtime rejection — index only known during execution**
+**B. Runtime rejection - index only known during execution**
 
 ```c
 #include <stdio.h>
 
-static volatile int index_from_runtime = 7;
+static volatile int runtime_index = 7;
 
 int main(void) {
-    int values[4] = {10, 20, 30, 40};
-    printf("valid: %d\\n", values[2]);
-    printf("invalid: %d\\n", values[index_from_runtime]);
+    int values[4] = { 10, 20, 30, 40 };
+
+    printf("valid: %d\n", values[2]);
+    printf("invalid: %d\n", values[runtime_index]);
     puts("This line must not be reached");
     return 0;
 }
 ```
 
-The `volatile` value prevents the compiler from treating the index as a known constant. The program can compile, but the instrumented runtime detects the invalid index and terminates with a diagnostic. The final line must not execute.
+The `volatile` value prevents the compiler from treating the index as a
+known constant. The program compiles, but the instrumented runtime detects
+the invalid index and terminates with a diagnostic; the final line never
+executes.
 
 **Runtime output**
 
 ```text
-demo.cp:8:30: runtime error: index 7 out of bounds for type 'int[4]'
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior demo.cp:8:30
-valid: 30\\nzsh: abort      ./demo
-haseeb-mir@Haseebs-MacBook-Pro scratch %
+demo.cp:10:30: runtime error: index 7 out of bounds for type 'int[4]'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior demo.cp:10:30
+valid: 30
+Abort trap: 6
 ```
 
-### Safety path at a glance
+## Why C+ is not just strict C
 
-| Stage | Example | Expected result |
-|:--|:--|:--|
-| Compile time | Counted loop provably reaches `grid[4]` | Compilation rejected |
-| Runtime | Volatile index is `7` for a 4-element array | Runtime diagnostic and abort |
-| Library boundary | Checked API receives an invalid size | Rejected where that API implements the check |
+Strict C catches syntax and type errors. C+ adds **compile-time proof**,
+**runtime guards**, and a **no-heap datastack model inspired by GooseLang**:
+scoped arenas with one-store release, so most code never calls malloc.
 
-> [!WARNING]
-> **Experimental software — not a blanket memory-safety guarantee.** General use-after-free detection, complete pointer-arithmetic checking, full borrow checking, and complete ISO C coverage are not implemented. Raw C pointers and legacy C operations can still be unsafe. AddressSanitizer is not enabled in the documented macOS environment because its runtime fails during initialization. See [limitations](docs/LIMITATIONS.md).
+| # | Example | Caught by | Result |
+|---|---|---|---|
+| 1 | `values[20]` on `int values[4]` | compile-time | `[CPLUS-BOUNDS]` error, no binary |
+| 2 | `message[0xFFFFF]` on a string literal | compile-time | bounds error (proven extent) |
+| 3 | `item` used after `cplus_free(item)` | compile + runtime | `[CPLUS-FREE]` refusal, trap 104 |
+| 4 | datastack frame overflow | runtime | chained block, never overflows |
+| 5 | view after arena reset | runtime | stale token fails `stdlib_view_validate` |
+
+**1. Compile-time bounds**
+
+```c
+int values[4] = { 0 };
+const int index = 20;
+
+values[index] = 1;
+/* error: [CPLUS-BOUNDS] index 20 outside bounds of 'values' */
+```
+
+**2. String-literal extent**
+
+```c
+#include <stdio.h>
+
+const char *message = "Heaven";
+const int offset = 0xFFFFF;
+
+printf("%c\n", message[offset]);
+/* error: index outside the proven extent of the string literal */
+```
+
+**3. Use after free**
+
+```c
+#include "cplus/cplus.h"
+
+int *item = cplus_new(int);
+
+cplus_free(item);
+*item = 3;   /* [CPLUS-FREE] pointer already released (exit 104) */
+```
+
+**4. Datastack arena (no heap, GooseLang-style)**
+
+```c
+#include "stdlib/datastack.hp"
+#include "stdlib/scoped_mem.hp"
+
+error status = error();
+stdlib_datastack arena;
+
+stdlib_datastack_init(&arena, 4096u, &status);
+stdlib_scratch_scope scope = stdlib_scratch_scope(&arena);
+
+unsigned char *buffer =
+    (unsigned char *)stdlib_datastack_alloc(&arena, 64u, 16u, &status);
+
+scope.drop();   /* one-store rewind; 0xDD poison in debug */
+```
+
+**5. Stale view after reset**
+
+```c
+#include "stdlib/arena.hp"
+#include "stdlib/view_lifetime.hp"
+
+error status = error();
+stdlib_arena arena;
+unsigned char *view;
+unsigned long long token = 0;
+
+stdlib_arena_init(&arena, 128u, &status);
+view = stdlib_arena_take_checked(&arena, 32u, 16u, &token, &status);
+
+stdlib_arena_destroy(&arena, &status);
+if (stdlib_view_validate(view, token) == 0) {
+    /* false: the reset retired the token */
+}
+```
+
+## Why choose C+
+
+- **Same C source:** `.cp` files stay C-compatible; `LEGACY` keeps your bytes unchanged. Existing C libraries link as-is.
+- **Same C ABI:** `sizeof`/`alignof` of C structs, unions and raw pointers never change. Metadata lives in side tables, so raylib/Nuklear/SDL3 just work.
+- **Compile-time + runtime safety:** proven bounds/lifetime diagnostics before execution, then runtime guards and a live-pointer table after it.
+- **Not Rust-style safety:** borrow checking would need pointer/layout changes and break the C ABI. C+ uses GooseLang-style side tables and scoped arenas instead.
+- **No heap by default:** datastack arenas bump-allocate and rewind with one store; RAII `drop()` is deterministic. No GC, no malloc on the hot path.
+- **Fast where it counts:** measured bump allocation `23-30 ns/op` vs checked heap `206-328 ns/op`. Guards have a cost (`--release --sanitize=none` opts out); see [benchmarks](proof/benchmarks/README.md).
+
+## Comparison: C+ vs C3, Fil-C, Zig
+
+| Aspect | C+ | C3 | Fil-C | Zig |
+|---|---|---|---|---|
+| Runtime safety | guards + live table, no GC | opt-in bounds/checks | invisible capabilities (side tables) + GC | optional safety checks (disablable) |
+| Compile-time | proven diagnostics, STRICT gate | contracts, contracts in types | LLVM-based static checks | comptime, compile-time evaluation |
+| RAII | deterministic `class` + `drop()` | `defer`, scoped | GC-managed | `defer`/`errdefer` (manual) |
+| Speed (this host) | 2.743 ns/iter (heavy, c+ release) | NOT_TESTED | NOT_TESTED | 3.121 ns/iter (heavy) |
+| Safety model | heap-free datastacks + guards | modern C-like, contracts | capability pointers, unchanged `sizeof(T*)` | manual ownership + optional checks |
+| C source preserved | yes (`.cp`, `LEGACY` keeps bytes) | no (new syntax) | yes (compiles C) | no (new syntax) |
+| C ABI preserved | yes (`sizeof`/`alignof` fixed) | C interop only | yes (8-byte pointers) | C interop only |
+| Parameters/generics | `Vec(T)`/`Slice(T)` + C wrappers | generics | C macros | `comptime` generics |
+
+C3/Fil-C binaries are absent here, so speed is `NOT_TESTED` - never fabricated.
+Full data: [benchmarks](proof/benchmarks/README.md).
+
+## 📚 Examples index
+
+- [CLI + web + SQL apps](apps/README.md) and [games/GUI](proof/games_apps/README.md)
+- [raylib 2D + real GPU 3D](examples/raylib_demos/README.md)
+- [Nuklear GUI](examples/nuklear_gui/README.md) and [microui calculator + notes](examples/microui/README.md)
+- [olive.c 2D software renderer](examples/modern_c_ports/olive_demo/README.md)
+- [All proof evidence](proof/README.md) - real SDL3 framebuffer PNGs, not CLI transcripts
+- [Goose-style modern string migration (issue #250)](examples/stdlib_migration/modern_string.cp)
+
+### Goose-style modern string migration (issue #250)
+
+[`examples/stdlib_migration/modern_string.cp`](examples/stdlib_migration/modern_string.cp)
+uses the managed `string` / `string_view` API from `stdlib/string.hp` with the
+thread data stack from `stdlib/datastack.hp` and the one-store RAII scope from
+`stdlib/scoped_mem.hp`. Each round builds text through the scratch allocator,
+hashes the live view, then drops the owner and rewinds the frame; no raw heap
+call appears on the hot path and the gate builds with `-DCPLUS_NO_HEAP`. This
+uses only existing C+ syntax and leaves the C ABI untouched.
+
+```sh
+CPLUS_BIN=build-alpha/c+ sh tests/stdlib_migration/run_modern_string.sh
+# MODERN_STRING rounds=128 checksum=7039638585770518173 failures=0
+# MODERN_STRING_TEST 3 3 0
+```
+
+The checksum is a fixed FNV-1a over generated view bytes, so the gate proves
+deterministic work; it is not a timing or speed claim.
+
+## GUI demos - real libraries, real C ABI
+
+![Nuklear GUI](examples/nuklear_gui/screenshots/nuklear_gui.png)
+
+![microui calculator and notes](examples/microui/screenshots/microui.png)
+
+![Olive UI](examples/modern_c_ports/olive_demo/screenshots/olive_sdl_view.png)
+
+| Demo | C source stays C | Library form | Gate |
+|---|---|---|---|
+| [Nuklear](examples/nuklear_gui/README.md) | `third_party/nuklear/nuklear_impl.c` + C backend | static C objects + dynamic SDL3 | `NUKLEAR_GUI_TEST 7 7 0` |
+| [microui](examples/microui/README.md) | `stdlib/microui/microui.c` + C backend | static C objects + dynamic SDL3 | `MICROUI_TEST 6 6 0` |
+| [Olive](examples/modern_c_ports/olive_demo/README.md) | `olive.c` via `c+ --legacy-c` | static `.a` or dynamic `.dylib` | `OLIVE_SDL_TEST 6 6 0` |
+
+All three keep C `sizeof`/`alignof` unchanged, link prebuilt C libraries
+directly, and capture real framebuffer screenshots - not CLI transcripts.
+The [raylib demos](examples/raylib_demos/README.md) additionally prove both
+`libraylib.a` (static) and `libraylib.6.2.0.dylib` (dynamic) work unchanged.
 
 ## 🚀 Quick start
 
@@ -186,6 +369,29 @@ cmake --build build --target c+ -- -j4
 | Standard / safer libraries | 🟡 Partial; expanding |
 | Strict safe mode | 🚧 Enforcement and coverage in progress |
 
+> **Honest scope.** The standard library and hardened libc are **in progress**,
+> not a complete ISO C replacement. Library checks **complement** compiler
+> analysis; they do **not** make arbitrary raw pointers safe. C+ is an
+> experimental C-compatible language, not a proof of full memory safety.
+> Details and open work: [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22)
+> and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
+
+### Production readiness: NO - alpha, not for production
+
+C+ 0.2.0-alpha is **not stable or production-ready**. Evidence: CI on
+`alpha-version` has red jobs (macOS core-safety trap cases exit 127 instead of
+abort codes; Linux ABI gate fails on a hard-coded `/opt/homebrew/bin/gcc-14`;
+deep-stdlib fails with allocation-registration errors; CRT I/O-clamp tests fail
+3 cases). The `fread_s`/`fwrite_s` contract is contradictory. Windows is
+compile-only. Independent OpenQodex review is incomplete (disk-full + quota).
+ISO C coverage, general use-after-free detection and borrow-style safety are
+not complete - see [limitations](docs/LIMITATIONS.md).
+
+What **is** real: 188/0 core tests, 118/0 libc, ctest 2/2, real
+raylib/Nuklear/microui/Olive framebuffer demos, checksum-verified benchmarks,
+and an intact C ABI. Use it for evaluation and feedback, not production.
+
+
 ### Current work
 
 - [Compiler development · Issue #21](https://github.com/haseeb-heaven/c-plus/issues/21) · [PR #16](https://github.com/haseeb-heaven/c-plus/pull/16)
@@ -204,34 +410,105 @@ Passing tests do not prove general memory safety. Review the [status](docs/STATU
 
 ## 🤖 AI-assisted development
 
-Codex and Gemini assisted with implementation. Heaven created the language design and vision, directed technical decisions, and manually tested the project. AI-assisted code remains subject to review and verification.
+AI assistants were used in the implementation of this project. Heaven created the language design and vision, directed all technical decisions, and personally reviewed and tested the work. AI-assisted code remains subject to the same review, regression tests, and verification gates as hand-written code; no claim of autonomous correctness is made.
 
 ## 🤝 Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE).
 
-## ⚡ Benchmarks and proof — faster + safer standard/safer libs
+## ⚡ Benchmarks and proof (measured, this host, all installed languages)
 
-All figures below are **measured on this host** with bounded runners; they are
-not language-equivalence claims. Full narrative:
-[`docs/stdlib/MODERN_SAFER_EVIDENCE.md`](docs/stdlib/MODERN_SAFER_EVIDENCE.md).
+Five complex workloads, all compiled with **`c+`** and checksum-verified
+(`safe` = default runtime guards, `fast` = `--legacy-c`). Raw binaries and
+logs: [`proof/benchmarks/README.md`](proof/benchmarks/README.md).
 
-| Measurement | Result | Meaning |
-|---|---|---|
-| scoped-memory-style data-stack bump vs checked heap (`sh benchmarks/scoped_bump/run.sh`) | **30 ns/op vs 328 ns/op** in the committed evidence run (~10.9× lower allocation latency) | [binary + raw output + screenshot](proof/benchmarks/README.md). `stdlib/datastack.hp` bump + one-store scope release. Gate `BENCH_SCOPED 4 4 0`. |
-| Modern libs on scratch (`sh benchmarks/scoped_apps/run.sh`) | **23 ns/op bump vs 206 ns/op heap** (~9.0×); full workload 146 ns/op in the [committed evidence](proof/benchmarks/README.md) | Real app-shaped workload, gate `SCOPED_APPS_BENCH 3 3 0`. |
-| Checked-heap tracking ON/OFF | 2.59× median overhead (79.91 vs 30.85 ns/op) | Cost of the live-allocation side table; the reason hot paths use arenas/pools instead. |
-| Rust-vs-C+ runtime outcomes (`sh tests/rust_vs_cplus/run_compare.sh`) | 473 matched, 119 documented differences, 8 both-skip, **0 failures** | Outcome parity on valid inputs is evidence of behavior, **not** a speed or safety proof. |
-| Fil-C-style liveness / SoftBound / GSL / lifetime (`sh tests/stdlib/upstream_reuse/run_memory_safety.sh`) | `MEMSAFE 5 5 0` (26 + 51 + 80 + 25 checks) | Adapted side-table/bounds techniques only; no Fil-C compiler, GC or capability ABI, and no timing comparison. |
-| Adversarial refusals | `EDGE1000 24797 24797 0`, `libc 109/109`, attack 22/22, fuzz 4800 cases | Counts of exercised refusal/boundary cases — not a 100% safety proof. |
+| # | Complex category | `c+` safe | `c+` fast | Winner | Checksum match |
+|---|---|---:|---:|---|---|
+| 1 | Integer compute (100M iterations) | 649 ms | **135 ms** | fast 4.8x | yes |
+| 2 | Pointer chase (1M-node ring) | 388 ms | **73 ms** | fast 5.3x | yes |
+| 3 | Method dispatch (50M calls) | 458 ms | **106 ms** | fast 4.3x | yes |
+| 4 | RAII loop | 454 ms | **73 ms** | fast 6.2x | yes |
+| 5 | Allocation churn | 578 ms | **518 ms** | fast 1.1x | yes |
 
-**Real apps/games, end to end:** `APPS 3 3 0` (web server via curl, SQL-like
-DB, headless game engine), `GAME_SUITE 4 4 0` (snake, maze, Nuklear UI + SVG
-screenshots), `CROSS_PROOF 58 58 0` (Mach-O + PE32+), `PORTS_MODERN_C 16 16 0`.
-Screenshots and per-app proof pages:
-[`proof/all_apps_games_screenshots/README.md`](proof/all_apps_games_screenshots/README.md).
+Every row ran the same binary twice with identical output, so no phase was
+optimised away. The `safe` column is the cost of C+ runtime guards; the
+`fast` column is the same C+ lowering without them.
 
-The core rule is documented in
-[`docs/CORE_PHILOSOPHY.md`](docs/CORE_PHILOSOPHY.md): arena-first, one-store
-release, no moving live data, refuse-don't-trust, opt-in no-heap mode, and
-measurement instead of equivalence claims.
+### Allocation - clear winner: datastack bump
+
+| Method | Time |
+|---|---:|
+| Datastack bump (`benchmarks/scoped_bump`) | **30 ns/op** |
+| Checked heap, same workload | 328 ns/op |
+| Datastack bump (`benchmarks/scoped_apps`) | **23 ns/op** |
+| Checked heap, same workload | 206 ns/op |
+
+### Head-to-head - 2M iterations, checksum `16776346274400` verified on every binary
+
+| Language / toolchain | Compile | Runtime | ns/iter | Score |
+|---|---:|---:|---:|---|
+| Rust `-O` | 0.796 s | **0.00221 s** | **1.104** | **fastest runtime** |
+| Goose native (`goose build`) | **0.220 s** | 0.00249 s | 1.243 | fastest compile |
+| Zig `ReleaseFast` | 6.710 s | 0.00253 s | 1.265 | 3rd runtime |
+| C+ `--release --sanitize=none` | 1.364 s | 0.00360 s | 1.802 | 4th runtime |
+| C+ `--default` (guards on) | 1.017 s | 0.01878 s | 9.390 | guarded mode |
+| C3 | NOT_TESTED | NOT_TESTED | NOT_TESTED | compiler not installed |
+| Fil-C | NOT_TESTED | NOT_TESTED | NOT_TESTED | compiler not installed |
+
+Heavy 200M-iteration loop (checksum `1677765674676096`): C `1.948`,
+Goose `2.061`, C+ release `2.743`, Zig `3.121`, Rust `3.744` ns/iter -
+different workload, different winner. C3/Fil-C binaries absent, so
+`NOT_TESTED` rather than a made-up number.
+
+
+### Long-running complex workload (`benchmarks/complex_workload.c`, scale 100)
+
+Six phases, all checksum-verified, compiled with `c+ --legacy-c`. Total
+**103.0 s** on this host. Two independent scale-5 runs produced identical
+checksums for every phase, so no work was optimised away.
+
+| Phase | Work | Time | Checksum |
+|---|---|---:|---|
+| matrix | 96x96 dense multiply, 12,000 rounds | **100.496 s** | 9182497956244640287 |
+| hash | 70,000 small allocations in bucket chains | 0.041 s | 1462320784612613700 |
+| sort | 32,000-element qsort + order check | 0.006 s | 14626053084213574870 |
+| arena | 1 MiB bump block, 6,000 reset cycles | 1.772 s | 8206083925863864734 |
+| primes | 120,000 candidates, nested O(N sqrt N) division; 11,301 primes | 0.006 s | 1928916027802753781 |
+| bubble | 9,000-element O(N^2) bubble sort | 0.698 s | 3054727528784959324 |
+| **TOTAL** | | **103.019 s** | six checksums above |
+
+### Memory model - winner: datastack (no heap)
+
+| Model | Language | Allocation | Release | Gate |
+|---|---|---:|---|---|
+| datastack bump | C+ | **30 ns/op** | one store | `MEMORY_MODEL_TEST 3 3 0` |
+| dynamic heap | C/Rust/Zig | 328 ns/op | `free`/drop | - |
+| datastack/arena | Goose | 61 ns/op | one store | `GOOSE_ARENA_OK` |
+| dynamic heap | Goose | 163 ns/op | GC/free | - |
+
+C+ has no general heap on the hot path: scoped arenas and one-store
+release replace per-object malloc. Run `sh tests/memory_model/run.sh` for
+the end-to-end datastack proof (C+ scoped memory + Goose arena checksum).
+### Evidence gates (correctness, not speed)
+
+- `crt unit tests: 106 passed, 0 failed`; `deep stdlib tests: 87 passed, 0 failed`.
+- `MEMSAFE 5 5 0`; `EDGE1000 24797 24797 0`; `FUZZ10K json_log 10000 0 0 0`.
+- Real apps: `APPS 3 3 0`, `GAME_SUITE 4 4 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`.
+
+Screenshots: [`proof/all_apps_games_screenshots/README.md`](proof/all_apps_games_screenshots/README.md).
+Philosophy: [`docs/CORE_PHILOSOPHY.md`](docs/CORE_PHILOSOPHY.md).
+## Design provenance
+
+C+ is **mostly inspired by Fil-C, the C3 language and the Goose language**:
+Fil-C for out-of-band pointer validity with an unchanged C pointer ABI, C3 for
+modern C-compatible syntax and diagnostic style, and Goose for safe-systems
+ergonomics and the cross-language benchmark reference. GooseLang lives at <https://github.com/aardappel/goose> (Apache-2.0) and
+supplied the scoped/arena ideas; TrapC and Rust are
+referenced as safety models, not as code sources.
+
+No source from those projects was copied unless vendored with its own license
+(see proof/benchmarks/README.md for cross-language data and
+docs/security/upstream-techniques.md for source-cited Fil-C notes). This is
+not a claim of equivalence to any of them, nor of 100% memory safety. Full
+details: docs/DESIGN_PROVENANCE.md.
+Upstream licenses and vendored-library provenance: [docs/libc/SAFER_UPSTREAM_INTEGRATION.md](docs/libc/SAFER_UPSTREAM_INTEGRATION.md).

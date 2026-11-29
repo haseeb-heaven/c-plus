@@ -17,9 +17,9 @@
  * stream flags, file bytes) is compared byte-for-byte. A mismatch, or any
  * wrong result, prints a `FINDING:` line. The process always exits 0 and ends
  * with `methods_stdio: <N>/<N> checks ok`. All named temporary files are
- * removed before exit. Only guarded NULL arguments are exercised; no genuine
- * UB (double fclose on a raw FILE*, NULL passed to an unguarded API, etc.)
- * is ever performed.
+ * removed before exit. Only guarded NULL arguments and defined EINVAL
+ * refusals are exercised; no genuine UB (double fclose on a raw FILE*, NULL
+ * passed to an unguarded API, etc.) is ever performed.
  */
 
 #include <errno.h>
@@ -1233,10 +1233,18 @@ static void sc_checked_clamp(Res *r)
     path_make(p, sizeof p, "chk_clamp", 1);
     fp = cplus_fopen_s(p, "w+b");
     if (!fp) { r->i[0] = -100; return; }
-    r->z[0] = cplus_fwrite_s(src, 4, 1, 8, fp); /* bmax clamps to 4 */
+    /* bmax is a hard bound: oversized requests refuse with EINVAL and leave
+     * the stream position and destination untouched. */
+    errno = 0;
+    r->z[0] = cplus_fwrite_s(src, 4, 1, 8, fp);
+    r->e[0] = errno;
+    r->l[0] = ftell(fp);
+
     cplus_rewind(fp);
     bzero_local(out, sizeof out);
+    errno = 0;
     r->z[1] = cplus_fread_s(out, 4, 1, 8, fp);
+    r->e[1] = errno;
     res_setb(r, out, r->z[1]);
     r->i[0] = cplus_fclose_s(fp);
 }
@@ -1304,9 +1312,13 @@ static void m_io_20_checked_io(void)
     CHECK(r.i[2] == EOF && r.e[0] == EINVAL,
           "checked_io: double close refused");
 
-    run_scenario("checked_io", "bmax-clamp", sc_checked_clamp, &r);
-    CHECK(r.z[0] == 4 && r.z[1] == 4, "checked_io: bmax clamps count");
-    CHECK(bequal(r.b, "\13\14\15\16", 4), "checked_io: clamped bytes correct");
+    run_scenario("checked_io", "bmax-reject", sc_checked_clamp, &r);
+    CHECK(r.z[0] == 0 && r.e[0] == EINVAL,
+          "checked_io: oversized fwrite_s refused with EINVAL");
+    CHECK(r.l[0] == 0, "checked_io: refused write leaves stream at offset 0");
+    CHECK(r.z[1] == 0 && r.e[1] == EINVAL,
+          "checked_io: oversized fread_s refused with EINVAL");
+    CHECK(r.nb == 0, "checked_io: refused read leaves destination untouched");
 
     run_scenario("checked_io", "short-eof", sc_checked_short_eof, &r);
     CHECK(r.z[0] == 2 && r.nb == 2 && bequal(r.b, "xy", 2),

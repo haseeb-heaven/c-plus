@@ -1,0 +1,4 @@
+examples/cplus_syntax/C+_044_DoubleFree.cp:14:5: error: [CPLUS-OWNER] double free of 'allocated_value'
+      free(allocated_value);
+      ^~~~
+help: suggested correction: release each owner exactly once; use cplus_move() to transfer ownership

@@ -8,10 +8,10 @@ plus the corresponding native C+ implementation already in `stdlib/`.
 
 | # | Mechanism | Exact upstream evidence | C+ native equivalent |
 |---|---|---|---|
-| 1 | One-pointer stack | `src/runtime/goose.h:16-18`: `typedef struct { uint8_t *top; } gs_stack;` | `stdlib/datastack.hp` keeps `base/top/capacity/committed/generation/...` — richer (safety), see tradeoff below |
-| 2 | Bump append with no capacity check | `src/runtime/goose.h:33-38`: `memcpy(b.stk->top, p, n); b.stk->top += n; b.hdr->len += n;` | `stdlib_datastack_alloc()` (`datastack.hp:212`) checks/commit bounds; `stdlib_scratch_op_alloc` is the fast allocator path |
+| 1 | One-pointer stack | `src/runtime/scoped.h:16-18`: `typedef struct { uint8_t *top; } gs_stack;` | `stdlib/datastack.hp` keeps `base/top/capacity/committed/generation/...` — richer (safety), see tradeoff below |
+| 2 | Bump append with no capacity check | `src/runtime/scoped.h:33-38`: `memcpy(b.stk->top, p, n); b.stk->top += n; b.hdr->len += n;` | `stdlib_datastack_alloc()` (`datastack.hp:212`) checks/commit bounds; `stdlib_scratch_op_alloc` is the fast allocator path |
 | 3 | 2 GiB pre-reserved address space | `src/runtime/runtime.h:119`: `#define GS_STACK_RESERVE (2048ull << 20)` | `STDLIB_DATASTACK_RESERVE = 256 MiB` (`datastack.hp:34`), configurable |
-| 4 | Guard pages catch overflow instead of checks | `runtime_impl.h:577-586` mmap + mprotect guard; `docs/goose_spec.md:101` "no capacity checks are emitted" | C+ keeps checked `stdlib_datastack_commit()` (safety first) |
+| 4 | Guard pages catch overflow instead of checks | `runtime_impl.h:577-586` mmap + mprotect guard; `docs/scoped_spec.md:101` "no capacity checks are emitted" | C+ keeps checked `stdlib_datastack_commit()` (safety first) |
 | 5 | Free = one store (scope top restore) | Goose Byte-by-Byte "freeing is one store"; tree benchmark 658 ms vs 2881 ms C++ unique_ptr | `stdlib_scratch_scope::drop()` restores `top` in one store with a generation check |
 | 6 | Stable references; values built where they land | `docs/html/Goose, Byte by Byte.html`: "nothing ever moves"; push 64 M records 162 ms vs 499 ms C++ vector | `stdlib/mempool.hp` slot pool: `stdlib_slot_ref` stays valid; reuse returns a different value of the correct type |
 

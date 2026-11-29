@@ -1,0 +1,4 @@
+examples/cplus_syntax/C+_050_LegacyCContrast.cp:18:5: warning: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] null pointer argument 0 passed to 'store_value'
+      store_value(receiver_cell);
+      ^~~~~~~~~~~
+error: 1 C+ warning(s) treated as errors (default warning policy)

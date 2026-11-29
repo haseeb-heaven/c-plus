@@ -1,0 +1,12 @@
+serialize image 256 bytes = 7 nodes x 36 + 4
+serialize loaded 1, 7 nodes, same size 1
+serialize   alice = 3
+serialize   rabbit = 2
+serialize   down = 2
+serialize   think = 1
+serialize   curiosity = 2
+serialize   missing = 0
+serialize answers match 1, depth 4 = 4
+serialize tampered link 0, nodes 0
+serialize edited count 1, still a tree 1
+serialize truncated 0, extended 0, empty 0 0, no prefix 0

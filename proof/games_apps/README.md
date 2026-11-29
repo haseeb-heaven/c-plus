@@ -7,6 +7,11 @@ to this repository during the modern-stdlib work.
 > Evidence, not a universal safety proof. Results are for the recorded host,
 > toolchain and inputs only. No Windows runtime, live-game or remote-CI claim.
 
+> **FROZEN (2026-11-28).** This folder and the apps it evidences are frozen. Do
+> not add new demos, or delete or modify existing sources, runners or proof
+> images; they stay as recorded baselines. Agent 2 cycles go to stdlib/libc
+> hardening — see [docs/AGENT2_FOCUS.md](../../docs/AGENT2_FOCUS.md).
+
 ## Contents
 
 | Path | What it is |
@@ -52,14 +57,14 @@ Their exact verified verdicts and screenshots:
 
 | App | Runner | Verified verdict | Screenshot |
 | --- | --- | --- | --- |
-| 3D scene app | `apps/games3d/run.sh` | `SCENE3D 1 4 0 13` | [games3d.svg](../all_apps_games_screenshots/screenshots/games3d.svg) |
-| GUI app | `apps/gui_app/run.sh` | `GUI_APP 30 6 0 24` | [gui_app.svg](../all_apps_games_screenshots/screenshots/gui_app.svg) |
-| Calculator CLI | `apps/cli_app/run.sh` | `CLI_APP_RESULT built=1 pass=17 fail=0 total=17 wincross=ok` | [cli_app.svg](../all_apps_games_screenshots/screenshots/cli_app.svg) |
+| 3D scene app | `apps/games3d/run.sh` | `SCENE3D 1 4 0 13` | [games3d.svg](../all_apps_games_screenshots/cli_transcripts/games3d.svg) |
+| GUI app | `apps/gui_app/run.sh` | `GUI_APP 30 6 0 24` | [gui_app.svg](../all_apps_games_screenshots/cli_transcripts/gui_app.svg) |
+| Calculator CLI | `apps/cli_app/run.sh` | `CLI_APP_RESULT built=1 pass=17 fail=0 total=17 wincross=ok` | [cli_app.svg](../all_apps_games_screenshots/cli_transcripts/cli_app.svg) |
 
 Per-app screenshot/transcript pages:
-[games3d](../all_apps_games_screenshots/games3d.md),
-[gui_app](../all_apps_games_screenshots/gui_app.md),
-[cli_app](../all_apps_games_screenshots/cli_app.md).
+[games3d](../all_apps_games_screenshots/real/games3d_real.png),
+[gui_app](../all_apps_games_screenshots/cli_transcripts/gui_app.svg),
+[cli_app](../all_apps_games_screenshots/README.md).
 
 ## Reproduce
 

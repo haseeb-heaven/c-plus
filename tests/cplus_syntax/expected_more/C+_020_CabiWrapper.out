@@ -1,0 +1,2 @@
+WRAPPER sum=14 x=5 y=9 struct_bytes=8
+wrapper drop 14

@@ -135,7 +135,7 @@ on `agent/modern-stdlib` in the recent local commits and working-tree edits:
 ### 3.5 Benchmark proof (from `ce018ca` / `2294cb1`)
 
 - Docs: `benchmarks/safety_compare/{PROOF,RESULTS,MEMORY_USAGE,METHODOLOGY,SAFETY_MATRIX_NOTES,VALIDATOR_NOTES,bench_rust_NOTES,bench_modern_NOTES,legacy_speed_NOTES,ALLOC_COMPARE_NOTES}.md`.
-- Sources: `benchmarks/safety_compare/{modern,loop,nested}.{cp,c,rs,goose}`,
+- Sources: `benchmarks/safety_compare/{modern,loop,nested}.{cp,c,rs,scoped}`,
   `bench_modern.{cp,rs}`, `alloc_bench.{cp,rs}`, `legacy_speed.c`,
   `safety_matrix.{cp,rs}`, `validate_results.cp`, `run_bench.sh`, `run_all.sh`.
 - Artifacts: `benchmarks/safety_compare/results/{table.txt,summary.json,evidence.csv,logs/,runs/}`
