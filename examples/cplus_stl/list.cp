@@ -1,15 +1,13 @@
 /* C+ STL side by side: list
  *
- * OLD C++ (reference only; this compiler rejects std:: and templates):
+ * OLD C++:
  *   std::list<int> items{20, 30};
  *   items.push_front(10);
- *   int middle_value = *std::next(items.begin());
  *   int popped_value = items.back();
  *   items.pop_back();
  *
- * NEW C+: same type noun and C++ method names; the constructor gains only
- * the memory-policy argument (SCOPE-rewound DataStack storage).
- *   list items = list(4, CPLUS_STL_SCOPE);
+ * NEW C+: the literal C+ template adds scope-reclaimed DataStack nodes.
+ *   std::list<int, scope> items;
  *   items.push_back(20);
  *   int popped_value = items.pop_back();
  *
@@ -18,15 +16,14 @@
  *   POPPED 30 REMAIN 2
  */
 #include "cplus/cplus.h"
-#include "stdlib/cplus_stl/list.hp"
+#include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    list items = list(4, CPLUS_STL_SCOPE);
+    std::list<int, scope> items;
     items.push_back(20);
     items.push_back(30);
     items.push_front(10);
-    int middle_value = 0;
-    items.at(1, &middle_value);
+    int middle_value = items.at(1);
     size_t item_count = items.size();
     int popped_value = items.pop_back();
     println("SIZE", item_count, "MIDDLE", middle_value);
