@@ -105,6 +105,7 @@ add_library(cplus_core STATIC
   compiler/Sema/SemaCPlus.cpp
   compiler/Sema/CPlusLexer.cpp
   compiler/Sema/CPlusRewriter.cpp
+  compiler/Sema/StlTemplateLowering.cpp
   compiler/Sema/RaiiLowering.cpp
   compiler/Sema/StaticBoundsCheck.cpp
   compiler/Sema/NonNullCheck.cpp
