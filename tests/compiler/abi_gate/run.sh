@@ -40,9 +40,15 @@ run_suite c_to_cp sh "$ROOT/tests/abi/c_to_cp/run.sh"
 run_suite precompiled sh "$ROOT/tests/abi/precompiled/run_precompiled_lab.sh"
 run_suite hp_boundary python3 "$ROOT/tests/compiler/abi_gate/run_hp_boundary.py"
 run_suite safe_s_catalog python3 "$ROOT/tests/compiler/abi_gate/check_safe_s_catalog.py"
+# Issue #252: additive C/C++/C+ interoperability regressions.  The lab runs
+# first; the second suite verifies its transcript enforces all four properties
+# (struct/calling-convention parity, mixed translation units, exported symbols,
+# safe FFI boundary rejection) with no skipped or failed checks.
+run_suite issue252_interop sh "$ROOT/tests/abi/issue252_interop/run.sh"
+run_suite issue252_interop_gate python3 "$ROOT/tests/compiler/abi_gate/check_issue252_interop.py"
 
 if [ "$status" -ne 0 ]; then
   echo "ABI preservation gate: FAIL"
   exit 1
 fi
-echo "ABI preservation gate: PASS (10 suites)"
+echo "ABI preservation gate: PASS (12 suites)"
