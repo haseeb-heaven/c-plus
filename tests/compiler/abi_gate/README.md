@@ -18,6 +18,15 @@ It runs, with no suppression or skips:
 8. `precompiled` — C library built once, C+ app rebuilt without changing the saved binary.
 9. `hp_boundary` — every `stdlib/*.hp` header discovered, boundary policy checked and parse-tested.
 10. `safe_s_catalog` — shipped `_s` prototypes, ABI tags, fix-its and the three dedicated docs stay in sync.
+11. `issue252_interop` — issue #252 C/C++/C+ interoperability lab: clang C,
+    clang++ C++ and STRICT c+ objects linked into one executable; C struct
+    layout and by-value calling-convention parity, mixed-TU call chain, exact
+    unmangled symbol exports, and FFI boundary rejection (unsafe pointer
+    subscript and non-literal format string must fail; safe variant must pass).
+12. `issue252_interop_gate` — verifies the lab transcript: every property
+    section present with its expected number of checks, no failures, real
+    nonzero exit codes with the exact `[CPLUS-FFI]` diagnostics for the
+    negative cases, and an accepted safe boundary.
 
 The invariant: ordinary C pointers remain ordinary addresses, layouts and
 calling conventions match the host C ABI, and exported application symbols are

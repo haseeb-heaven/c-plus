@@ -1,0 +1,16 @@
+OK   layout: C call
+OK   layout: C++ call
+OK   layout: C+ call
+OK   layout: C matches host sizeof/offsetof
+OK   layout: C++ matches host sizeof/offsetof
+OK   layout: C+ matches host sizeof/offsetof
+OK   layout: C == C++
+OK   layout: C == C+
+OK   layout: C++ == C+
+OK   callconv: C struct by value
+OK   callconv: C+ struct by value
+OK   callconv: C and C+ by-value results are byte-identical
+OK   callconv: caller struct unchanged by by-value calls
+OK   mixedTU: C -> C++ -> C+ -> C chain result
+OK   mixedTU: chain filled C layout view
+issue252_interop: 15/15 checks match
