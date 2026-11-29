@@ -411,7 +411,7 @@ static inline I JOIN(I, iter)(A *self, B *node)
 
 static inline B *JOIN(B, init)(T value)
 {
-    B *n = (B *)malloc(sizeof(B));
+    B *n = (B *)CTL_MALLOC(sizeof(B));
     n->value = value;
     n->next = NULL;
     return n;
@@ -420,7 +420,7 @@ static inline B *JOIN(B, init)(T value)
 #ifdef CTL_USET_CACHED_HASH
 static inline B *JOIN(B, init_cached)(T value, size_t hash)
 {
-    B *n = (B *)malloc(sizeof(B));
+    B *n = (B *)CTL_MALLOC(sizeof(B));
     n->value = value;
     n->cached_hash = hash;
     n->next = NULL;
@@ -505,7 +505,7 @@ static inline void JOIN(A, _free_node)(A *self, B *n)
 #else
     ASSERT(!self->free || !"uset free with POD");
 #endif
-    free(n);
+    CTL_FREE(n);
     self->size--;
 }
 
@@ -536,14 +536,14 @@ static inline void JOIN(A, _reserve)(A *self, const size_t new_size)
     if (self->buckets)
     {
         // LOG("_reserve %zu realloc => %zu\n", self->bucket_count, new_size);
-        self->buckets = (B **)realloc(self->buckets, new_size * sizeof(B *));
+        self->buckets = (B **)CTL_REALLOC(self->buckets, new_size * sizeof(B *));
         if (new_size > bucket_count)
             memset(&self->buckets[bucket_count], 0, (new_size - bucket_count) * sizeof(B *));
     }
     else
     {
         // LOG("_reserve %zu calloc => %zu\n", self->bucket_count, new_size);
-        self->buckets = (B **)calloc(new_size, sizeof(B *));
+        self->buckets = (B **)CTL_CALLOC(new_size, sizeof(B *));
     }
     self->bucket_max = new_size - 1;
     if (self->size > 127)
@@ -645,7 +645,7 @@ static inline void JOIN(A, rehash)(A *self, size_t desired_count)
     rehashed.size = self->size;
     // LOG ("rehash temp. from %lu to %lu, load %f\n", rehashed.size, rehashed.bucket_count,
     //     JOIN(A, load_factor)(self));
-    free(self->buckets);
+    CTL_FREE(self->buckets);
     // LOG ("free old\n");
     *self = rehashed;
 }
@@ -678,7 +678,7 @@ static inline void JOIN(A, _rehash)(A *self, size_t count)
     rehashed.size = self->size;
     //LOG ("_rehash from %lu to %lu, load %f\n", rehashed.size, count,
     //     JOIN(A, load_factor)(self));
-    free(self->buckets);
+    CTL_FREE(self->buckets);
     *self = rehashed;
 }
 
@@ -933,7 +933,7 @@ static inline I JOIN(A, emplace_hint)(I *pos, T *value)
 #if CTL_USET_SECURITY_COLLCOUNTING == 4 || CTL_USET_SECURITY_COLLCOUNTING == 5
     not_found:
 #endif
-        B *node = (B *)calloc(1, sizeof(B));
+        B *node = (B *)CTL_CALLOC(1, sizeof(B));
         memcpy(&node->value, value, sizeof(T));
 #if CTL_USET_SECURITY_COLLCOUNTING == 4
         if (self->is_sorted_vector)
@@ -987,7 +987,7 @@ static inline void JOIN(A, free)(A *self)
 {
     // LOG("free calloc %zu, %zu\n", self->bucket_max, self->size);
     JOIN(A, clear)(self);
-    free(self->buckets);
+    CTL_FREE(self->buckets);
     self->buckets = NULL;
     self->bucket_max = 0;
 }
@@ -1295,7 +1295,7 @@ static inline A JOIN(A, transform)(A *self, T _unop(T *))
 // Drop the uset_T_ prefix for common self-pointer methods via clang's
 // __attribute__((overloadable)), automatically when the compiler supports
 // it. `free` is intentionally not wrapped: it would collide with the
-// standard library free(void*). See docs/overload.md.
+// standard library CTL_FREE(void*). See docs/overload.md.
 #if defined(__has_attribute) && __has_attribute(overloadable)
 static inline __attribute__((overloadable)) size_t size(A *self) { return JOIN(A, size)(self); }
 static inline __attribute__((overloadable)) int empty(A *self) { return JOIN(A, empty)(self); }

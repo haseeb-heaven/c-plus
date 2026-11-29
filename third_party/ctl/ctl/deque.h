@@ -68,10 +68,10 @@ static inline T *JOIN(A, at)(A *self, size_t index)
     {
         ASSERT(index <= self->size || !"invalid deque index");
         self->capacity = 1;
-        self->pages = (B **)calloc(1, sizeof(B *));
+        self->pages = (B **)CTL_CALLOC(1, sizeof(B *));
         if (!self->pages)
             return NULL;
-        self->pages[0] = (B *)calloc(1, sizeof(B));
+        self->pages[0] = (B *)CTL_CALLOC(1, sizeof(B));
         if (!self->pages[0])
             return NULL;
         return &self->pages[0]->value[0];
@@ -254,7 +254,7 @@ static inline I JOIN(B, iter)(A *self, size_t index)
 
 static inline B *JOIN(B, init)(size_t cut)
 {
-    B *self = (B *)malloc(sizeof(B));
+    B *self = (B *)CTL_MALLOC(sizeof(B));
     self->a = self->b = cut;
     return self;
 }
@@ -277,7 +277,7 @@ static inline void JOIN(A, set)(A *self, size_t index, T value)
 static inline void JOIN(A, alloc)(A *self, size_t capacity, size_t shift_from)
 {
     self->capacity = capacity;
-    self->pages = (B **)realloc(self->pages, capacity * sizeof(B *));
+    self->pages = (B **)CTL_REALLOC(self->pages, capacity * sizeof(B *));
     size_t shift = (self->capacity - shift_from) / 2;
     size_t i = self->mark_b;
     while (i != 0)
@@ -343,7 +343,7 @@ static inline void JOIN(A, pop_front)(A *self)
     self->size--;
     if (page->a == page->b)
     {
-        free(page);
+        CTL_FREE(page);
         self->mark_a++;
     }
 }
@@ -388,7 +388,7 @@ static inline void JOIN(A, pop_back)(A *self)
 #endif
     if (page->b == page->a)
     {
-        free(page);
+        CTL_FREE(page);
         self->mark_b--;
     }
 }
@@ -481,7 +481,7 @@ static inline void JOIN(A, clear)(A *self)
 static inline void JOIN(A, free)(A *self)
 {
     JOIN(A, clear)(self);
-    free(self->pages);
+    CTL_FREE(self->pages);
     *self = JOIN(A, init)();
 }
 

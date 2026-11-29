@@ -272,7 +272,7 @@ static inline void JOIN(A, free_node)(A *self, B *node)
 #else
     (void)self;
 #endif
-    free(node);
+    CTL_FREE(node);
 }
 
 static inline int JOIN(B, color)(B *node)
@@ -310,7 +310,9 @@ static inline B *JOIN(B, uncle)(B *node)
 
 static inline B *JOIN(B, init)(T key, int color)
 {
-    B *node = (B *)malloc(sizeof(B));
+    B *node = (B *)CTL_MALLOC(sizeof(B));
+    if (node == NULL)
+        return NULL;
     node->value = key;
     node->color = color;
     node->l = node->r = node->p = NULL;
@@ -320,6 +322,22 @@ static inline B *JOIN(B, init)(T key, int color)
 static inline B *JOIN(A, find_node)(A *self, T key)
 {
     B *node = self->root;
+#ifdef CTL_SET_MULTI
+    B *found = NULL;
+    while (node)
+    {
+        if (self->compare(&key, &node->value))
+            node = node->l;
+        else if (self->compare(&node->value, &key))
+            node = node->r;
+        else
+        {
+            found = node;
+            node = node->l;
+        }
+    }
+    return found;
+#else
     while (node)
     {
         int diff = self->compare(&key, &node->value);
@@ -356,6 +374,7 @@ static inline B *JOIN(A, find_node)(A *self, T key)
             node = node->l; // 2way lower
     }
     return NULL;
+#endif
 }
 
 // interestingly there's no find_range, even if we need one for find_first_of_range
@@ -402,7 +421,11 @@ static inline int JOIN(A, count)(A *self, T key)
 
 static inline int JOIN(A, contains)(A *self, T key)
 {
+#ifdef CTL_SET_MULTI
+    return JOIN(A, find_node)(self, key) != NULL;
+#else
     return JOIN(A, count)(self, key) == 1;
+#endif
 }
 
 static inline void JOIN(B, replace)(A *self, B *a, B *b)
@@ -557,6 +580,10 @@ static inline B *JOIN(A, insert)(A *self, T key)
                 else
                 {
                     insert = JOIN(B, init)(key, 0);
+                    if (insert == NULL) {
+                        if (self->free) self->free(&key);
+                        return NULL;
+                    }
                     node->l = insert;
                     break;
                 }
@@ -568,16 +595,26 @@ static inline B *JOIN(A, insert)(A *self, T key)
                 else
                 {
                     insert = JOIN(B, init)(key, 0);
+                    if (insert == NULL) {
+                        if (self->free) self->free(&key);
+                        return NULL;
+                    }
                     node->r = insert;
                     break;
                 }
             }
         }
+        if (insert == NULL)
+            return NULL;
         insert->p = node;
     }
     else
     {
         insert = JOIN(B, init)(key, 0);
+        if (insert == NULL) {
+            if (self->free) self->free(&key);
+            return NULL;
+        }
         self->root = insert;
     }
     JOIN(A, insert_1)(self, insert);
@@ -587,6 +624,56 @@ static inline B *JOIN(A, insert)(A *self, T key)
 #endif
     return insert;
 }
+
+#ifdef CTL_SET_MULTI
+static void JOIN(A, erase_node)(A *self, B *node);
+
+static inline I JOIN(A, insert_multi)(A *self, T key)
+{
+    B *node = self->root;
+    B *parent = NULL;
+    while (node)
+    {
+        parent = node;
+        if (self->compare(&key, &node->value))
+            node = node->l;
+        else
+            node = node->r;
+    }
+    B *insert = JOIN(B, init)(key, 0);
+    if (insert == NULL)
+    {
+        if (self->free)
+            self->free(&key);
+        return JOIN(I, iter)(self, NULL);
+    }
+    if (parent == NULL)
+        self->root = insert;
+    else if (self->compare(&key, &parent->value))
+        parent->l = insert;
+    else
+        parent->r = insert;
+    insert->p = parent;
+    JOIN(A, insert_1)(self, insert);
+    self->size++;
+    return JOIN(I, iter)(self, insert);
+}
+
+static inline size_t JOIN(A, erase_key)(A *self, T key)
+{
+    size_t removed = 0;
+    B *node = JOIN(A, find_node)(self, key);
+    while (node && self->compare(&node->value, &key) == 0 &&
+           self->compare(&key, &node->value) == 0)
+    {
+        B *next = JOIN(B, next)(node);
+        JOIN(A, erase_node)(self, node);
+        removed++;
+        node = next;
+    }
+    return removed;
+}
+#endif
 
 static inline B *JOIN(A, insert_found)(A *self, T key, int *foundp)
 {
@@ -628,6 +715,10 @@ static inline B *JOIN(A, insert_found)(A *self, T key, int *foundp)
                 else
                 {
                     insert = JOIN(B, init)(key, 0);
+                    if (insert == NULL) {
+                        if (self->free) self->free(&key);
+                        return NULL;
+                    }
                     node->l = insert;
                     break;
                 }
@@ -639,16 +730,26 @@ static inline B *JOIN(A, insert_found)(A *self, T key, int *foundp)
                 else
                 {
                     insert = JOIN(B, init)(key, 0);
+                    if (insert == NULL) {
+                        if (self->free) self->free(&key);
+                        return NULL;
+                    }
                     node->r = insert;
                     break;
                 }
             }
         }
+        if (insert == NULL)
+            return NULL;
         insert->p = node;
     }
     else
     {
         insert = JOIN(B, init)(key, 0);
+        if (insert == NULL) {
+            if (self->free) self->free(&key);
+            return NULL;
+        }
         self->root = insert;
     }
     JOIN(A, insert_1)(self, insert);

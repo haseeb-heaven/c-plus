@@ -26,6 +26,7 @@
 #include "LangFeatures.h"
 #include "Sema/CPlusLexer.h"
 #include "Sema/SemaCPlus.h"
+#include "Sema/StlTemplateLowering.h"
 
 #include <cstdio>
 #include <algorithm>
@@ -1392,6 +1393,106 @@ private:
     return true;
   }
 
+  // --- C++ template spelling -------------------------------------------------
+  //   set<int, arena>       -> set(int, arena)       (existing macro alias)
+  //   map<int, int, arena>  -> map(int, int, arena)  (existing macro alias)
+  //   vector<int, arena> x; -> vector x = vector(4, CPLUS_STL_ARENA);
+  // A missing policy defaults to the thread data stack.  std:: is optional.
+  static const std::set<std::string> &assocTemplateNames() {
+    static const std::set<std::string> names = {
+        "set", "multiset", "map", "unordered_set", "unordered_map",
+        "flat_set", "flat_multiset", "flat_map", "flat_multimap",
+        "btree_set", "swiss_map", "hash_map"};
+    return names;
+  }
+  static const std::set<std::string> &sequenceTemplateNames() {
+    static const std::set<std::string> names = {
+        "vector", "array", "deque", "list", "forward_list",
+        "bit_vector", "inplace_vector"};
+    return names;
+  }
+  static std::string stlPolicyExpr(const std::string &policy) {
+    if (policy == "arena") return "CPLUS_STL_ARENA";
+    if (policy == "stack") return "CPLUS_STL_STACK";
+    if (policy == "data_stack") return "CPLUS_STL_DATA_STACK";
+    if (policy == "scope") return "CPLUS_STL_SCOPE";
+    return "CPLUS_STL_DATA_STACK";
+  }
+
+  bool tryEmitTemplateSpec(size_t i) {
+    if (ts[i].kind != TokKind::Identifier)
+      return false;
+    const std::string name = ts[i].text;
+    bool isAssoc = assocTemplateNames().count(name) != 0;
+    bool isSeq = sequenceTemplateNames().count(name) != 0;
+    if (!isAssoc && !isSeq)
+      return false;
+    size_t lt = ts.nextSig(i);
+    if (!ts.isPunct(lt, "<"))
+      return false;
+    std::vector<std::pair<size_t, size_t>> ranges;
+    size_t argStart = ts.nextSig(lt);
+    int depth = 1;
+    size_t end = kNPos;
+    for (size_t j = argStart; j < ts.size(); j = ts.nextSig(j)) {
+      if (ts.isPunct(j, "<")) {
+        ++depth;
+      } else if (ts.isPunct(j, ">")) {
+        if (--depth == 0) {
+          end = j;
+          break;
+        }
+      } else if (ts.isPunct(j, ",") && depth == 1) {
+        ranges.emplace_back(argStart, j);
+        argStart = ts.nextSig(j);
+      }
+    }
+    if (end == kNPos)
+      return false;
+    ranges.emplace_back(argStart, end);
+    std::vector<std::string> args;
+    for (const auto &range : ranges)
+      args.push_back(joinTokens(ts, range.first, range.second));
+    if (args.empty() || args[0].empty())
+      return false;
+    if (isAssoc) {
+      emit(name + "(");
+      for (size_t a = 0; a < args.size(); ++a) {
+        if (a)
+          emit(", ");
+        emit(args[a]);
+      }
+      emit(")");
+      skipTo_ = end;
+      changed_ = true;
+      return true;
+    }
+    emit(name);
+    std::string policy =
+        args.size() > 1 ? args.back() : std::string("data_stack");
+    bool hasInit = false;
+    for (size_t j = ts.nextSig(end); j < ts.size() && !ts.isPunct(j, ";");
+         j = ts.nextSig(j)) {
+      if (ts.isPunct(j, "=") || ts.isPunct(j, "(")) {
+        hasInit = true;
+        break;
+      }
+    }
+    if (!hasInit)
+      pendingTemplateInit_ =
+          " = " + name + "(4, " + stlPolicyExpr(policy) + ")";
+    skipTo_ = end;
+    changed_ = true;
+    return true;
+  }
+
+  void flushTemplateInit(size_t i) {
+    if (pendingTemplateInit_.empty() || !ts.isPunct(i, ";"))
+      return;
+    emit(pendingTemplateInit_);
+    pendingTemplateInit_.clear();
+  }
+
   // --- emission -------------------------------------------------------------
 
   void emit(const std::string &s) { out_ += s; }
@@ -1476,13 +1577,14 @@ private:
         skipTo_ = kNPos;
         continue;
       }
-      if (tryEmitCountof(i) || tryEmitIfDecl(i) || tryEmitOctal(i) ||
-          tryEmitCtorCall(i) || tryEmitArrayLen(i) ||
+      if (tryEmitTemplateSpec(i) || tryEmitCountof(i) || tryEmitIfDecl(i) ||
+          tryEmitOctal(i) || tryEmitCtorCall(i) || tryEmitArrayLen(i) ||
           tryEmitMethodCall(i) || tryEmitByRefField(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
         continue;
       }
+      flushTemplateInit(i);
       emitToken(i);
       auto extra = extraBraces_.find(i);
       if (extra != extraBraces_.end()) {
@@ -2399,6 +2501,7 @@ private:
   bool inMethod_ = false;
   bool headerMode_ = false;
   size_t skipTo_ = kNPos;
+  std::string pendingTemplateInit_;
 
   std::map<size_t, int> extraBraces_;
   unsigned rangeCounter_ = 0;
@@ -2445,6 +2548,7 @@ RewrittenSource rewriteCPlusSource(const std::string &source,
                                    const std::string &filename,
                                    bool headerMode) {
   std::vector<Token> toks = lexCPlus(source);
+  lowerStlTemplates(toks, diags, filename);
   checkLexicalPointerSafety(toks, diags, filename);
   Lowerer lowerer(toks, diags, filename, headerMode);
   RewrittenSource result = lowerer.run();

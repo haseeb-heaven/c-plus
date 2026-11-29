@@ -1643,6 +1643,8 @@ private:
       return;
 
     const std::string name = toks_[nameIdx].text;
+    // A constructor's return temporary transfers ownership to its caller.
+    if (name == "_cplus_self") return;
     // No "already owned" early return here: a declaration may not be skipped
     // because an *enclosing* scope owns the same name.  registerOwned() still
     // deduplicates the same declaration being discovered twice (type scan and
