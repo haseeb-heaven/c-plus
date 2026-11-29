@@ -43,7 +43,7 @@ static inline T JOIN(A, implicit_copy)(T *self);
 
 static inline B *JOIN(B, init)(T value)
 {
-    B *self = (B *)malloc(sizeof(B));
+    B *self = (B *)CTL_MALLOC(sizeof(B));
     self->next = NULL;
     self->value = value;
     return self;
@@ -281,7 +281,7 @@ static inline B* JOIN(B, erase_node)(A *self, B *node)
     B *next = node->next;
     if (self->free)
         self->free(&node->value);
-    free(node);
+    CTL_FREE(node);
     return next;
 }
 
@@ -429,7 +429,7 @@ JOIN(A, resize)(A* self, size_t size, T value)
                 B *next = node->next;
                 if (self->free)
                     self->free(&node->value);
-                free(node);
+                CTL_FREE(node);
                 node = next->next;
             }
         else
@@ -802,7 +802,7 @@ static inline void JOIN(A, merge)(A *self, A *other)
 static inline void JOIN(B, _merge_sort)(A* self, B** headref)
 {
     B* head = *headref;
-    B *a, *b;
+    B *a = NULL, *b = NULL;
     if (!head || !head->next) // less than 2 elements
         return;
     JOIN(B, split_front_back)(head, &a, &b);

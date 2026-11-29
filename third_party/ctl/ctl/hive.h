@@ -145,13 +145,13 @@ static inline A JOIN(A, init_from)(A *copy)
 
 static inline B *JOIN(B, init)(size_t cap)
 {
-    B *b = (B *)malloc(sizeof(B));
+    B *b = (B *)CTL_MALLOC(sizeof(B));
     b->next = b->prev = NULL;
     b->cap = cap;
     b->used = 0;
     b->count = 0;
-    b->data = (T *)malloc(cap * sizeof(T));
-    b->skip = (unsigned char *)malloc(cap * sizeof(unsigned char));
+    b->data = (T *)CTL_MALLOC(cap * sizeof(T));
+    b->skip = (unsigned char *)CTL_MALLOC(cap * sizeof(unsigned char));
     memset(b->skip, 1, cap * sizeof(unsigned char));
     return b;
 }
@@ -173,7 +173,7 @@ static inline void JOIN(A, _free_push)(A *self, B *block, size_t index)
     if (self->freen == self->freecap)
     {
         self->freecap = self->freecap ? self->freecap * 2 : 8;
-        self->freev = (JOIN(A, slot) *)realloc(self->freev, self->freecap * sizeof(JOIN(A, slot)));
+        self->freev = (JOIN(A, slot) *)CTL_REALLOC(self->freev, self->freecap * sizeof(JOIN(A, slot)));
     }
     self->freev[self->freen].block = block;
     self->freev[self->freen].index = index;
@@ -315,9 +315,9 @@ static inline void JOIN(A, clear)(A *self)
             for (size_t i = 0; i < b->used; i++)
                 if (!b->skip[i])
                     self->free(&b->data[i]);
-        free(b->data);
-        free(b->skip);
-        free(b);
+        CTL_FREE(b->data);
+        CTL_FREE(b->skip);
+        CTL_FREE(b);
         b = nx;
     }
     self->head = self->tail = NULL;
@@ -328,7 +328,7 @@ static inline void JOIN(A, clear)(A *self)
 static inline void JOIN(A, free)(A *self)
 {
     JOIN(A, clear)(self);
-    free(self->freev);
+    CTL_FREE(self->freev);
     JOIN(A, compare_fn) compare = self->compare;
     JOIN(A, compare_fn) equal = self->equal;
     *self = JOIN(A, init)();

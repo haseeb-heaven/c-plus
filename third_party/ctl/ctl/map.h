@@ -19,6 +19,8 @@
 static inline I JOIN(A, insert_or_assign)(A *self, T key)
 {
     B *insert = JOIN(B, init)(key, 0);
+    if (insert == NULL)
+        return JOIN(I, iter)(self, NULL);
     if (self->root)
     {
         B *node = self->root;
@@ -27,8 +29,12 @@ static inline I JOIN(A, insert_or_assign)(A *self, T key)
             int diff = self->compare(&key, &node->value);
             if (diff == 0)
             {
-                JOIN(A, free_node)(self, node);
-                *node = *insert;
+#ifndef POD
+                if (self->free)
+                    self->free(&node->value);
+#endif
+                node->value = insert->value;
+                CTL_FREE(insert);
                 return JOIN(I, iter)(self, node);
             }
             else if (diff < 0)
@@ -67,6 +73,8 @@ static inline I JOIN(A, insert_or_assign)(A *self, T key)
 static inline I JOIN(A, insert_or_assign_found)(A *self, T key, int *foundp)
 {
     B *insert = JOIN(B, init)(key, 0);
+    if (insert == NULL)
+        return JOIN(I, iter)(self, NULL);
     if (self->root)
     {
         B *node = self->root;
@@ -75,8 +83,12 @@ static inline I JOIN(A, insert_or_assign_found)(A *self, T key, int *foundp)
             int diff = self->compare(&key, &node->value);
             if (diff == 0)
             {
-                JOIN(A, free_node)(self, node);
-                *node = *insert;
+#ifndef POD
+                if (self->free)
+                    self->free(&node->value);
+#endif
+                node->value = insert->value;
+                CTL_FREE(insert);
                 *foundp = 1;
                 return JOIN(I, iter)(self, node);
             }

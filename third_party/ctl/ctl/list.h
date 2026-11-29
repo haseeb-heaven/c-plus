@@ -255,7 +255,7 @@ static inline A JOIN(A, init_from)(A *copy)
 
 static inline B *JOIN(B, init)(T value)
 {
-    B *self = (B *)malloc(sizeof(B));
+    B *self = (B *)CTL_MALLOC(sizeof(B));
     self->prev = self->next = NULL;
     self->value = value;
     return self;
@@ -306,7 +306,7 @@ static inline void JOIN(A, erase_node)(A *self, B *node)
         JOIN(A, disconnect)(self, node);
     if (self->free)
         self->free(&node->value);
-    free(node);
+    CTL_FREE(node);
 }
 
 static inline void JOIN(A, erase)(I *it)

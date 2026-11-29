@@ -149,7 +149,7 @@ static inline size_t JOIN(A, _valid_capacity)(size_t want)
 }
 static inline bool JOIN(A, _resize)(A *self, size_t capacity)
 {
-    E *entries = calloc(capacity, sizeof(*entries));
+    E *entries = CTL_CALLOC(capacity, sizeof(*entries));
     if (!entries)
         return false;
     E *old = self->entries;
@@ -171,7 +171,7 @@ static inline bool JOIN(A, _resize)(A *self, size_t capacity)
             self->entries[slot] = old[i];
             self->size++;
         }
-    free(old);
+    CTL_FREE(old);
     return self->size == size;
 }
 static inline A JOIN(A, init_with)(size_t (*hash)(TK *), int (*equal)(TK *, TK *))
@@ -217,8 +217,8 @@ static inline T *JOIN(I, ref)(I *it) { return &it->entry->value; }
 static inline size_t JOIN(A, _stanford_hash)(TK *key) { return stanford_hash((size_t)*key); }
 static inline int JOIN(A, _scalar_equal)(TK *a, TK *b) { return *a == *b; }
 // Default for string keys: wyhash + strcmp.
-static inline size_t JOIN(A, _wystring_hash)(TK *key) { const char *s = (const char *)(size_t)*key; return (size_t)wyhash(s, strlen(s), 0, _wyp); }
-static inline int JOIN(A, _string_equal)(TK *a, TK *b) { return strcmp((const char *)(size_t)*a, (const char *)(size_t)*b) == 0; }
+static inline size_t JOIN(A, _wystring_hash)(TK *key) { const char *s = *(const char *const*)key; return (size_t)wyhash(s, strlen(s), 0, _wyp); }
+static inline int JOIN(A, _string_equal)(TK *a, TK *b) { return strcmp(*(const char *const*)a, *(const char *const*)b) == 0; }
 
 static inline bool JOIN(A, _key_is_string)(void)
 {
@@ -401,19 +401,19 @@ static inline void JOIN(A, swap)(A *self, A *other) { SWAP(A, self, other); }
 static inline A JOIN(A, copy)(A *self)
 {
     A other = *self;
-    other.entries = malloc(self->capacity * sizeof(E));
+    other.entries = CTL_MALLOC(self->capacity * sizeof(E));
     if (other.entries)
         memcpy(other.entries, self->entries, self->capacity * sizeof(E));
     return other;
 }
 static inline void JOIN(A, assign)(A *self, A *other)
 {
-    free(self->entries);
+    CTL_FREE(self->entries);
     *self = JOIN(A, copy)(other);
 }
 static inline void JOIN(A, free)(A *self)
 {
-    free(self->entries);
+    CTL_FREE(self->entries);
     *self = (A){0};
 }
 #undef CTL_HMAP
