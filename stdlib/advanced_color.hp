@@ -39,11 +39,11 @@ class ColorRGB {
     }
 };
 
-class ColorHSV {
+class HsvColor {
     double hue_degrees;
     double saturation_value;
     double brightness_value;
-    ColorHSV(double in_hue, double in_saturation, double in_brightness) {
+    HsvColor(double in_hue, double in_saturation, double in_brightness) {
         this->hue_degrees = in_hue;
         this->saturation_value = in_saturation;
         this->brightness_value = in_brightness;
@@ -51,16 +51,16 @@ class ColorHSV {
     double hue(void) { return this->hue_degrees; }
     double saturation(void) { return this->saturation_value; }
     double value(void) { return this->brightness_value; }
-    ColorHSV hsv(void) {
-        return ColorHSV(this->hue_degrees, this->saturation_value, this->brightness_value);
+    HsvColor hsv(void) {
+        return HsvColor(this->hue_degrees, this->saturation_value, this->brightness_value);
     }
 };
 
-class ColorHSL {
+class HslColor {
     double hue_degrees;
     double saturation_value;
     double lightness_value;
-    ColorHSL(double in_hue, double in_saturation, double in_lightness) {
+    HslColor(double in_hue, double in_saturation, double in_lightness) {
         this->hue_degrees = in_hue;
         this->saturation_value = in_saturation;
         this->lightness_value = in_lightness;
@@ -68,8 +68,8 @@ class ColorHSL {
     double hue(void) { return this->hue_degrees; }
     double saturation(void) { return this->saturation_value; }
     double lightness(void) { return this->lightness_value; }
-    ColorHSL hsl(void) {
-        return ColorHSL(this->hue_degrees, this->saturation_value, this->lightness_value);
+    HslColor hsl(void) {
+        return HslColor(this->hue_degrees, this->saturation_value, this->lightness_value);
     }
 };
 /* Half-up rounding to an integer percentage, used by the demo/gate to
@@ -87,7 +87,7 @@ static int color_round_degrees(double hue) {
 }
 
 /* sRGB -> HSV.  Hue is zero for greys; largest channel drives value. */
-static ColorHSV rgb_to_hsv(ColorRGB *color) {
+static HsvColor rgb_to_hsv(ColorRGB *color) {
     double red = color->red();
     double green = color->green();
     double blue = color->blue();
@@ -112,11 +112,11 @@ static ColorHSV rgb_to_hsv(ColorRGB *color) {
         if (hue < 0.0) hue = hue + 360.0;
         saturation = difference / maximum;
     }
-    return ColorHSV(hue, saturation, maximum);
+    return HsvColor(hue, saturation, maximum);
 }
 
 /* HSV -> sRGB, sector-wise interpolation. */
-static ColorRGB hsv_to_rgb(ColorHSV *color) {
+static ColorRGB hsv_to_rgb(HsvColor *color) {
     double hue = color->hue();
     double saturation = color->saturation();
     double value = color->value();
@@ -144,7 +144,7 @@ static ColorRGB hsv_to_rgb(ColorHSV *color) {
 }
 
 /* HSV -> HSL. */
-static ColorHSL hsv_to_hsl(ColorHSV *color) {
+static HslColor hsv_to_hsl(HsvColor *color) {
     double value = color->value();
     double saturation = color->saturation();
     double lightness = value * (1.0 - saturation / 2.0);
@@ -156,7 +156,7 @@ static ColorHSL hsv_to_hsl(ColorHSV *color) {
             new_saturation = (value - lightness) / (1.0 - lightness);
         }
     }
-    return ColorHSL(color->hue(), new_saturation, lightness);
+    return HslColor(color->hue(), new_saturation, lightness);
 }
 
 /* Rec. 709 relative luminance of an RGB colour. */
