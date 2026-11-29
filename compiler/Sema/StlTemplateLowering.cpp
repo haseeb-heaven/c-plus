@@ -707,3 +707,52 @@ std::string renderBorrowedView(const std::vector<Token> &tokens, size_t begin,
 }
 
 std::string renderFixedSequence(const std::vector<Token> &tokens, size_t begin,
+                                size_t end, const std::string &name,
+                                const std::string &header,
+                                const std::string &prefix,
+                                std::vector<std::string> &generated,
+                                const std::string &filename,
+                                DiagnosticEngine &diags, const Token &site) {
+  std::vector<size_t> commas = templateCommas(tokens, begin, end);
+  if (commas.size() != 1 && commas.size() != 2) {
+    diags.error("std::" + name + " requires an element type and fixed capacity",
+                filename, site.line, site.column);
+    return {};
+  }
+  std::string type = renderType(tokens, begin, commas[0], generated, filename,
+                                diags, site);
+  std::string count = spelling(tokens, commas[0] + 1,
+                               commas.size() == 2 ? commas[1] : end);
+  std::string policy = policyName(tokens, commas.size() == 2 ? commas[1] + 1 : end,
+                                  end, filename, diags, site);
+  if (count.empty() || !std::all_of(count.begin(), count.end(),
+                                    [](unsigned char c) { return std::isdigit(c); }) ||
+      count == "0") {
+    diags.error("std::" + name + " capacity must be a positive integer literal",
+                filename, site.line, site.column);
+    return {};
+  }
+  if (type.rfind("__cplus_stl_", 0) == 0) {
+    diags.error("nested owning STL values are not supported in std::" + name,
+                filename, site.line, site.column);
+    return {};
+  }
+  int fixed = std::stoi(count);
+  CtlSequenceSpec spec;
+  spec.name = name;
+  spec.header = header;
+  spec.prefix = prefix + count + "_";
+  spec.size = "%CTL%_size(&s->value)";
+  spec.fixed = fixed;
+  spec.bounded = name == "inplace_vector";
+  if (spec.bounded) {
+    spec.push = "if (%CTL%_size(&s->value) >= " + std::to_string(fixed) + "u) { cplus_stl_ctl_current = -1; return -1; } %CTL%_push_back(&s->value, value)";
+    spec.pop = "%CTL%_pop_back(&s->value)";
+    spec.valueAt = "*%CTL%_back(&s->value)";
+    spec.insert = "if (index > %CTL%_size(&s->value) || %CTL%_size(&s->value) >= " + std::to_string(fixed) + "u) { cplus_stl_ctl_current = -1; return -1; } %CTL%_insert_index(&s->value, index, value)";
+    spec.erase = "%CTL%_erase_index(&s->value, index)";
+  }
+  return renderCtlSequence(tokens, begin, end, spec, generated, filename, diags, site);
+}
+
+std::string renderBitVector(const std::vector<Token> &tokens, size_t begin,
