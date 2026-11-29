@@ -55,7 +55,7 @@
   scope exit.
 
 ## Verification
-- `tests/stdlib/scoped_memory.cp` → `SCOPED_MEMORY 0` (exit 0): VM reserve/commit
+- `tests/stdlib/goose_memory.cp` → `SCOPED_MEMORY 0` (exit 0): VM reserve/commit
   counts, alignment, in-place top realloc, RAII single-store scope free,
   slot indices, intrusive free list, stale refusal (103), double-free refusal
   (104), slot reuse with fresh generation, handle stability across growth,

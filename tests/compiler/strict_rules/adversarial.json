@@ -1,7 +1,7 @@
 {
   "spec_version": "0.1",
   "kind": "adversarial addition: one mutation (must reject) + one near-miss (must accept) per covered rule",
-  "description": "Table-driven extension of the 20-rule base suite. It does not modify rules.json or run_strict_rules.py. Each mutation attempts a cast/alias/equivalent-form bypass of the named rule and must still be rejected with the exact diagnostic substring; each near-miss is a legal boundary form that must be accepted. Coverage is a representative five-rule subset.",
+  "description": "Table-driven extension of the 20-rule base suite. It does not modify rules.json or run_strict_rules.py. Each mutation attempts a cast/alias/equivalent-form bypass of the named rule and must still be rejected with the exact diagnostic substring; each near-miss is a legal boundary form that must be accepted. Coverage is a representative nine-rule subset: the original five rules plus issue #252 safe-concurrency cases (RACE-PREVENTION, THREAD-OWNERSHIP, ATOMIC-OPS, WORKER-DATASTACK).",
   "cases": [
     {
       "rule_id": "ARITH-OVERFLOW",
@@ -89,6 +89,78 @@
       "role": "near_miss",
       "bypass": "synchronized equivalent: same shared write under pthread_mutex lock/unlock",
       "fixture": "tests/compiler/strict_rules/fixtures/near_thread_race_mutex.c",
+      "mode": "check",
+      "expect": "accept",
+      "forbid": ["error:"]
+    },
+    {
+      "rule_id": "RACE-PREVENTION",
+      "role": "mutation",
+      "bypass": "qualifier: volatile shared counter still races across two workers",
+      "fixture": "tests/compiler/strict_rules/fixtures/mut_shared_volatile_race.c",
+      "mode": "check",
+      "expect": "reject",
+      "require": ["multiple threads mutate shared global 'counter' without synchronization"]
+    },
+    {
+      "rule_id": "RACE-PREVENTION",
+      "role": "near_miss",
+      "bypass": "confinement: two workers with only stack-local counters",
+      "fixture": "tests/compiler/strict_rules/fixtures/near_local_only_workers.c",
+      "mode": "check",
+      "expect": "accept",
+      "forbid": ["error:"]
+    },
+    {
+      "rule_id": "THREAD-OWNERSHIP",
+      "role": "mutation",
+      "bypass": "shared owner: two workers release the same cplus_alloc block",
+      "fixture": "tests/compiler/strict_rules/fixtures/mut_shared_owner_double_release.c",
+      "mode": "check",
+      "expect": "reject",
+      "require": ["double free of shared global 'shared_obj' across multiple threads"]
+    },
+    {
+      "rule_id": "THREAD-OWNERSHIP",
+      "role": "near_miss",
+      "bypass": "linear ownership: each worker allocs and releases its own block",
+      "fixture": "tests/compiler/strict_rules/fixtures/near_distinct_owner_per_worker.c",
+      "mode": "check",
+      "expect": "accept",
+      "forbid": ["error:"]
+    },
+    {
+      "rule_id": "ATOMIC-OPS",
+      "role": "mutation",
+      "bypass": "partial fix: an atomic counter next to an unsynchronised raw global",
+      "fixture": "tests/compiler/strict_rules/fixtures/mut_atomic_plus_raw_global.c",
+      "mode": "check",
+      "expect": "reject",
+      "require": ["multiple threads mutate shared global 'raw' without synchronization"]
+    },
+    {
+      "rule_id": "ATOMIC-OPS",
+      "role": "near_miss",
+      "bypass": "atomic only: the shared counter is an atomic_int with fetch_add",
+      "fixture": "tests/compiler/strict_rules/fixtures/near_atomic_fetch_add.c",
+      "mode": "check",
+      "expect": "accept",
+      "forbid": ["error:"]
+    },
+    {
+      "rule_id": "WORKER-DATASTACK",
+      "role": "mutation",
+      "bypass": "lifetime: hand a stack scratch buffer to a worker via pthread_create",
+      "fixture": "tests/compiler/strict_rules/fixtures/mut_worker_local_stack_borrow.c",
+      "mode": "check",
+      "expect": "reject",
+      "require": ["stack borrow passed to thread: 'local'"]
+    },
+    {
+      "rule_id": "WORKER-DATASTACK",
+      "role": "near_miss",
+      "bypass": "worker-local backing: one cplus_alloc scratch bump stack per worker",
+      "fixture": "tests/compiler/strict_rules/fixtures/near_worker_local_scratch.c",
       "mode": "check",
       "expect": "accept",
       "forbid": ["error:"]

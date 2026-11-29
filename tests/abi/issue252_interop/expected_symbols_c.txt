@@ -1,0 +1,5 @@
+# Exported by the plain-C TU (issue252_interop_c.c), in nm -gU output.
+i252_c_sum
+i252_c_layout
+i252_c_bump
+i252_c_chain

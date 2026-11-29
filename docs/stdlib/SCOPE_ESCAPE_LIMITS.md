@@ -19,7 +19,7 @@ span from a function whose backing object is local.
 
 ## 2. Raw pointers from a scoped bump stack can escape and be hijacked
 
-`stdlib_scoped_mem.hp` (the renamed scoped-memory facade) restores the thread
+`stdlib/scoped_mem.hp` (the renamed scoped-memory facade) restores the thread
 data-stack top with one store when a scope drops. A raw pointer saved past that
 drop is stale: a later scope reuses the same address, and writes through the
 stale alias silently corrupt the new object. No compiler analysis or runtime

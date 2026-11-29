@@ -112,6 +112,91 @@ CLI_CASES = [
     ("200_scanf_still_initializes_ok", False, "",
      "#include <stdio.h>\n"
      "int main(void) { int x; if (scanf(\"%d\", &x) != 1) return 1; return x == 0 ? 0 : 1; }\n"),
+
+    # ---- issue #252 ownership / borrowing acceptance criteria -------------
+    # Each criterion gets a negative case (rejected with its exact diagnostic)
+    # and a positive control (accepted). Sources are intentionally multi-line:
+    # the flow-sensitive Cake pass keys move sites by original source line.
+    ("252_owner_transfer_ok", False, "",
+     "#include \"cplus/cplus.h\"\n"
+     "int main(void) {\n"
+     "  int value = 7;\n"
+     "  int *_Owner p = &value;\n"
+     "  int *a = cplus_move(p);\n"
+     "  return *a == 7 ? 0 : 1;\n"
+     "}\n"),
+    ("252_owner_double_move", True, "[CPLUS-OWN]",
+     "#include \"cplus/cplus.h\"\n"
+     "int main(void) {\n"
+     "  int value = 7;\n"
+     "  int *_Owner p = &value;\n"
+     "  int *a = cplus_move(p);\n"
+     "  int *b = cplus_move(p);\n"
+     "  (void)a; (void)b;\n"
+     "  return 0;\n"
+     "}\n"),
+    ("252_owner_use_after_move", True,
+     "[CPLUS-OWN] use-after-move: dereference of moved 'p'",
+     "#include \"cplus/cplus.h\"\n"
+     "int main(void) {\n"
+     "  int value = 7;\n"
+     "  int *_Owner p = &value;\n"
+     "  int *a = cplus_move(p);\n"
+     "  *p = 9;\n"
+     "  (void)a;\n"
+     "  return value;\n"
+     "}\n"),
+    ("252_mutable_borrow_alias", True,
+     "[CPLUS-BORROW] exclusive mutable borrow violated",
+     "void f(int *a, int *b) { *a = 1; *b = 2; }\n"
+     "int main(void) {\n"
+     "  int x = 0;\n"
+     "  f(&x, &x);\n"
+     "  return x;\n"
+     "}\n"),
+    ("252_immutable_borrows_ok", False, "",
+     "int f(const int *a, const int *b) { return *a + *b; }\n"
+     "int main(void) {\n"
+     "  int x = 1, y = 2;\n"
+     "  return f(&x, &y) == 3 ? 0 : 1;\n"
+     "}\n"),
+    ("252_dangling_return_stack", True, "return-stack-address",
+     "int *bad(void) {\n"
+     "  int local = 1;\n"
+     "  return &local;\n"
+     "}\n"
+     "int main(void) { (void)bad(); return 0; }\n"),
+    ("252_borrow_escape", True,
+     "[CPLUS-BORROW] borrow 'b' of local 'f' cannot escape",
+     "#include <stdio.h>\n"
+     "#include \"cplus/cplus.h\"\n"
+     "resource struct File { FILE *h; };\n"
+     "void File_drop(File *f){ if(f->h){fclose(f->h); f->h=0;} }\n"
+     "FILE *bad(void){\n"
+     "  File f; f.h=fopen(\"/tmp/cplus_borrow_probe.txt\",\"w\");\n"
+     "  FILE *b = f.h;\n"
+     "  return b;\n"
+     "}\n"
+     "int main(void){ (void)bad(); return 0; }\n"),
+    ("252_struct_field_borrow_ok", False, "",
+     "struct S { int x; };\n"
+     "int main(void) {\n"
+     "  struct S s = {0};\n"
+     "  int *a = &s.x;\n"
+     "  *a = 1;\n"
+     "  return s.x == 1 ? 0 : 1;\n"
+     "}\n"),
+    ("252_struct_field_borrow_uaf", True,
+     "use-after-free: dereference of released pointer 'b'",
+     "#include <stdlib.h>\n"
+     "struct S { int *p; };\n"
+     "int main(void) {\n"
+     "  struct S s;\n"
+     "  s.p = (int *)malloc(sizeof(int));\n"
+     "  int *b = s.p;\n"
+     "  free(s.p);\n"
+     "  return *b;\n"
+     "}\n"),
 ]
 
 

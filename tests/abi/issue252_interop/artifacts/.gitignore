@@ -1,0 +1,4 @@
+# Generated build artifacts: ignore binaries/objects, keep text evidence.
+*.o
+i252_app
+step_*.log

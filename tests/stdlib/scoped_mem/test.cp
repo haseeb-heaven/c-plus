@@ -44,8 +44,8 @@ int main(void) {
     else { it->id = 7; it->hp = 9; }
     stdlib_pool_ref_release(&ref, &e);
     {
-        stdlib_slot_pool_scope guard = stdlib_slot_pool_scope(&pool);
-        guard.drop();
+        stdlib_slot_pool_scope pool_scope = stdlib_slot_pool_scope(&pool);
+        pool_scope.drop();
     }
     print("SCOPED_MEM", fails);
     return fails ? 1 : 0;
