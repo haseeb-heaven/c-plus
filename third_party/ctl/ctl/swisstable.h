@@ -120,7 +120,7 @@ static inline size_t JOIN(A, _valid_capacity)(size_t want)
 }
 static inline bool JOIN(A, _resize)(A *self, size_t capacity)
 {
-    E *entries = calloc(capacity, sizeof(*entries));
+    E *entries = CTL_CALLOC(capacity, sizeof(*entries));
     if (!entries) return false;
     E *old = self->entries; size_t old_capacity = self->capacity;
     self->entries = entries; self->capacity = capacity; size_t size = self->size; self->size = 0;
@@ -133,7 +133,7 @@ static inline bool JOIN(A, _resize)(A *self, size_t capacity)
         while (self->entries[slot].used) slot = JOIN(A, _probe)(self, slot);
         self->entries[slot] = old[i]; self->size++;
     }
-    free(old); return self->size == size;
+    CTL_FREE(old); return self->size == size;
 }
 static inline A JOIN(A, init)(size_t (*hash)(TK *), int (*equal)(TK *, TK *))
 {
@@ -287,16 +287,16 @@ static inline void JOIN(A, swap)(A *self, A *other) { SWAP(A, self, other); }
 static inline A JOIN(A, copy)(A *self)
 {
     A other = *self;
-    other.entries = malloc(self->capacity * sizeof(E));
+    other.entries = CTL_MALLOC(self->capacity * sizeof(E));
     if (other.entries) memcpy(other.entries, self->entries, self->capacity * sizeof(E));
     return other;
 }
 static inline void JOIN(A, assign)(A *self, A *other)
 {
-    free(self->entries);
+    CTL_FREE(self->entries);
     *self = JOIN(A, copy)(other);
 }
-static inline void JOIN(A, free)(A *self) { free(self->entries); *self = (A){0}; }
+static inline void JOIN(A, free)(A *self) { CTL_FREE(self->entries); *self = (A){0}; }
 #undef C
 #undef A
 #undef E

@@ -242,7 +242,7 @@ static inline void JOIN(A, fit)(A *self, size_t capacity)
         return;
     if (self->vector)
     {
-        T *fresh = (T *)realloc(self->vector, overall * sizeof(T));
+        T *fresh = (T *)CTL_REALLOC(self->vector, overall * sizeof(T));
         if (!fresh)
             return;
         self->vector = fresh;
@@ -260,7 +260,7 @@ static inline void JOIN(A, fit)(A *self, size_t capacity)
     }
     else
     {
-        T *fresh = (T *)calloc(overall, sizeof(T));
+        T *fresh = (T *)CTL_CALLOC(overall, sizeof(T));
         if (!fresh)
             return;
         self->vector = fresh;
@@ -292,7 +292,7 @@ static inline void JOIN(A, free)(A *self)
     JOIN(A, clear)(self);
     JOIN(A, compare_fn) *compare = &self->compare;
     JOIN(A, compare_fn) *equal = &self->equal;
-    free(self->vector);
+    CTL_FREE(self->vector);
     *self = JOIN(A, init)();
     self->compare = *compare;
     self->equal = *equal;
