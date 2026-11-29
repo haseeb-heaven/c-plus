@@ -23,6 +23,10 @@ Run (after the parent session has configured/built the tree):
 
     CPLUS_BUILD_DIR=$PWD/build python3 tests/compiler/ownership_issue_227/run_suite.py
 
+The issue #252 ownership/borrowing cases are checked end to end with the
+built `build/c+` binary (override with `CPLUS_BIN`); the probe above parses
+pre-lowering C and cannot see `_Owner`/`_View` or `cplus_move`.
+
 End-to-end STRICT CLI checks can then be exercised with a rebuilt ``c+``:
 
     build/c+ check --strict --sanitize=none tests/compiler/ownership_issue_227/cases/ffi_neg_struct_by_value.c
@@ -44,6 +48,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 BUILD_DIR = os.path.abspath(
     os.environ.get("CPLUS_BUILD_DIR", os.path.join(ROOT, "build")))
+BIN = os.environ.get("CPLUS_BIN", os.path.join(BUILD_DIR, "c+"))
 CASES_DIR = os.path.join(HERE, "cases")
 OUT = os.path.join(HERE, "results")
 os.makedirs(CASES_DIR, exist_ok=True)
@@ -52,6 +57,7 @@ os.makedirs(OUT, exist_ok=True)
 COMPILE_TIMEOUT = 120
 LINK_TIMEOUT = 300
 PROBE_TIMEOUT = 90
+CHECK_TIMEOUT = 60
 
 # (fixture, expected unverified, expected headerDeclared,
 #  expected unresolved, expected reserved helpers).  `parsed` must be 1 for
@@ -77,6 +83,25 @@ CASES = [
     ("helper_pos_main_file", [], [], [], ["__cplus_checked_mul_i64"]),
     ("helper_pos_user_helper_in_header", [], [], [], []),
     ("helper_pos_no_helpers", [], [], [], []),
+]
+
+# Issue #252 ownership/borrowing acceptance criteria, exercised end to end.
+# The probe above parses pre-lowering C and therefore cannot see C+ qualifiers
+# (_Owner/_View) or cplus_move; those cases use the STRICT checker on the
+# checked-in fixtures in cases/ instead. (name, must_reject, diagnostic)
+OWNERSHIP_CLI_CASES = [
+    ("252_owner_transfer_ok", False, ""),
+    ("252_owner_use_after_move", True,
+     "[CPLUS-OWN] use-after-move: dereference of moved 'p'"),
+    ("252_mutable_borrow_alias", True,
+     "[CPLUS-BORROW] exclusive mutable borrow violated"),
+    ("252_immutable_borrows_ok", False, ""),
+    ("252_dangling_return_stack", True, "return-stack-address"),
+    ("252_borrow_escape", True,
+     "[CPLUS-BORROW] borrow 'b' of local 'f' cannot escape"),
+    ("252_struct_field_borrow_ok", False, ""),
+    ("252_struct_field_borrow_uaf", True,
+     "use-after-free: dereference of released pointer 'b'"),
 ]
 
 
@@ -192,6 +217,25 @@ def main():
                        "rc=%s %s" % (step["rc"], "; ".join(mismatches)),
                        [step])
 
+    # Issue #252 ownership/borrowing cases run through the STRICT checker.
+    for name, must_reject, fragment in OWNERSHIP_CLI_CASES:
+        fixture = os.path.join(CASES_DIR, name + ".c")
+        if not os.path.exists(BIN) or not os.path.exists(fixture):
+            record(rows, name, False,
+                   "missing c+ binary or fixture (%s, %s)" % (BIN, fixture),
+                   [])
+            continue
+        step = run([BIN, "check", "--strict", "--sanitize=none", fixture],
+                   CHECK_TIMEOUT)
+        output = step["stdout"] + step["stderr"]
+        ok = not step["timed_out"] and (
+            step["rc"] != 0 if must_reject else step["rc"] == 0)
+        if ok and fragment:
+            ok = fragment in output
+        record(rows, name, ok,
+               "rc=%s must_reject=%s fragment=%r" %
+               (step["rc"], must_reject, fragment), [step])
+
     failures = [r["case"] for r in rows if r["status"] == "FAIL"]
     payload = {"generated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                "host": platform.platform(), "build_dir": BUILD_DIR,
@@ -199,7 +243,8 @@ def main():
     with open(os.path.join(OUT, "summary.json"), "w") as f:
         json.dump(payload, f, indent=2)
     with open(os.path.join(OUT, "summary.txt"), "w") as f:
-        f.write("Ownership issue #227 regression suite\n")
+        f.write("Ownership issue #227 regression suite + issue #252 "
+                "ownership/borrowing cases\n")
         for r in rows:
             f.write("%-38s %s  %s\n" % (r["case"], r["status"], r["detail"]))
             for s in r["steps"]:
