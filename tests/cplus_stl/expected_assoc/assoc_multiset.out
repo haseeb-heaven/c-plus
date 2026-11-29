@@ -1,0 +1,4 @@
+MULTISET size 3 len 3 has5 1 min 2 max 9
+MULTISET keys 3 2 5 9
+MULTISET after 1 empty 0 find2 -1 find5 0
+MULTISET clear 1

@@ -1,0 +1,34 @@
+/* C+ STL extension: set (header-only, heap-free DataStack storage).
+ *
+ * Instantiations below cover int keys with each memory policy; add more by
+ * repeating STL_ASSOC_DEF with the same layout and a different key type.
+ */
+#ifndef CPLUS_STL_SET_HP
+#define CPLUS_STL_SET_HP
+#include "stdlib/stl/assoc_core.hp"
+#include "stdlib/stl/assoc_api.hp"
+
+STL_ASSOC_DEF(stl_set_int_stack, int, int, stack, STL_M_SORTED, 0u)
+STL_ASSOC_DEF(stl_set_int_data_stack, int, int, data_stack, STL_M_SORTED, 0u)
+STL_ASSOC_DEF(stl_set_int_arena, int, int, arena, STL_M_SORTED, 0u)
+STL_ASSOC_DEF(stl_set_int_scope, int, int, scope, STL_M_SORTED, 0u)
+
+#define set(T, P) assoc_type1(stl_set, T, P)
+#define set_init(T, P, s) assoc_init1(stl_set, T, P, s)
+#define set_drop(T, P, s) assoc_drop1(stl_set, T, P, s)
+#define set_insert(T, P, s, k) assoc_set_insert(stl_set, T, P, s, k)
+#define set_add(T, P, s, k) set_insert(T, P, s, k)
+#define set_erase(T, P, s, k) assoc_set_erase(stl_set, T, P, s, k)
+#define set_remove(T, P, s, k) set_erase(T, P, s, k)
+#define set_find(T, P, s, k) assoc_set_find(stl_set, T, P, s, k)
+#define set_contains(T, P, s, k) assoc_set_contains(stl_set, T, P, s, k)
+#define set_size(T, P, s) assoc_size1(stl_set, T, P, s)
+#define set_len(T, P, s) set_size(T, P, s)
+#define set_empty(T, P, s) assoc_empty1(stl_set, T, P, s)
+#define set_is_empty(T, P, s) set_empty(T, P, s)
+#define set_min(T, P, s) assoc_set_min(stl_set, T, P, s)
+#define set_max(T, P, s) assoc_set_max(stl_set, T, P, s)
+#define set_clear(T, P, s) assoc_clear1(stl_set, T, P, s)
+#define set_keys(T, P, s, out) assoc_keys1(stl_set, T, P, s, out)
+
+#endif /* CPLUS_STL_SET_HP */

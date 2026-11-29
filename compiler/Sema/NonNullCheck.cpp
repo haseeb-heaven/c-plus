@@ -1,0 +1,291 @@
+//===- NonNullCheck.cpp - C+ obvious-null static check -----------*- C++ -*-===//
+// Safe-mode-only, token-level diagnostic for modern C+ sources.  It rejects
+// only an exact null constant (NULL or integer literal 0) written into a
+// binding this translation unit shows to be a raw pointer.  Syntax check,
+// NOT a type system: no lowered C, no layout change, no legacy-C run.
+//===----------------------------------------------------------------------===//
+#include "Sema/NonNullCheck.h"
+#include "Sema/CPlusLexer.h"
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+namespace cplus {
+namespace {
+constexpr size_t kNPos = static_cast<size_t>(-1);
+bool isMark(const Token &t) {
+  return t.kind == TokKind::Identifier &&
+         (t.text == "CPLUS_NULLABLE" || t.text == "cplus_nullable");
+}
+bool isNullConstant(const Token &t) {
+  if (t.kind == TokKind::Identifier) return t.text == "NULL";
+  if (t.kind != TokKind::Number) return false;
+  std::string s = t.text;
+  while (!s.empty() && (s.back() == 'u' || s.back() == 'U' || s.back() == 'l' || s.back() == 'L')) s.pop_back();
+  if (s.size() > 2 && (s.compare(0, 2, "0x") == 0 ||
+                       s.compare(0, 2, "0X") == 0)) s = s.substr(2);
+  return !s.empty() && s.find_first_not_of('0') == std::string::npos;
+}
+bool isTagWord(const std::string &w) { return w == "struct" || w == "union" || w == "enum"; }
+bool isTypeWord(const std::string &w) {
+  static const std::set<std::string> words = {
+      "void", "char", "short", "int", "long", "float", "double", "signed",
+      "unsigned", "const", "volatile", "restrict", "__restrict",
+      "__restrict__", "struct", "union", "enum", "static", "extern",
+      "register", "inline", "_Atomic", "_Bool", "bool", "_Complex",
+      "typedef", "auto", "resource", "class", "owned", "managed"};
+  return words.count(w) != 0;
+}
+bool isBoundary(const Token &t) {
+  return t.kind == TokKind::Punct &&
+         (t.text == ";" || t.text == "," || t.text == ")" || t.text == "]" || t.text == "}");
+}
+struct ParamInfo {
+  std::string name;
+  bool pointer = false, nullable = false;
+};
+struct FuncInfo {
+  std::string name;
+  bool ptrReturn = false, nullableReturn = false;
+  size_t bodyOpen = kNPos;
+  std::vector<ParamInfo> params;
+};
+struct VarInfo { bool nullable = false; };
+class Checker {
+public:
+  Checker(const std::string &source, DiagnosticEngine &diags,
+          const std::string &filename) : diags_(diags), filename_(filename) {
+    for (const Token &t : lexCPlus(source))
+      if (t.kind != TokKind::Whitespace && t.kind != TokKind::Comment &&
+          t.kind != TokKind::EndOfFile) toks_.push_back(t);
+  }
+  void run() { collectTypedefs(); collectFunctions(); scan(); }
+private:
+  bool isTypeName(const std::string &w) const { return isTypeWord(w) || typedefs_.count(w) != 0; }
+  size_t match(size_t open) const {
+    int depth = 0;
+    for (size_t i = open; i < toks_.size(); ++i)
+      if (toks_[i].text == "(") ++depth;
+      else if (toks_[i].text == ")" && --depth == 0) return i;
+    return kNPos;
+  }
+  void collectTypedefs() {
+    for (size_t i = 0; i < toks_.size(); ++i) {
+      if (toks_[i].text != "typedef") continue;
+      for (size_t j = i + 1; j < toks_.size() && toks_[j].text != ";"; ++j)
+        if (toks_[j].kind == TokKind::Identifier && !isTypeName(toks_[j].text) &&
+            !isMark(toks_[j]) && !(j > 0 && isTagWord(toks_[j - 1].text)))
+          typedefs_.insert(toks_[j].text);
+    }
+  }
+  std::vector<ParamInfo> parseParams(size_t begin, size_t end) const {
+    std::vector<ParamInfo> out;
+    if (end <= begin) return out;
+    if (end == begin + 1 && toks_[begin].text == "void") return out;
+    size_t start = begin;
+    int paren = 0, bracket = 0;
+    for (size_t i = begin; i <= end; ++i) {
+      bool split = i == end;
+      if (!split) {
+        const std::string &s = toks_[i].text;
+        if (s == "(") ++paren;
+        else if (s == ")") --paren;
+        else if (s == "[") ++bracket;
+        else if (s == "]") --bracket;
+        else if (s == "," && paren == 0 && bracket == 0) split = true;
+      }
+      if (!split) continue;
+      ParamInfo p;
+      for (size_t j = start; j < i; ++j) {
+        const Token &t = toks_[j];
+        if (t.text == "*") p.pointer = true;
+        if (isMark(t)) p.nullable = true;
+        if (t.kind == TokKind::Identifier && !isTypeName(t.text) &&
+            !isMark(t) && !(j > start && isTagWord(toks_[j - 1].text)))
+          p.name = t.text;
+      }
+      out.push_back(p);
+      start = i + 1;
+    }
+    return out;
+  }
+  void collectFunctions() {
+    for (size_t lp = 0; lp < toks_.size(); ++lp) {
+      if (toks_[lp].text != "(" || lp == 0 ||
+          toks_[lp - 1].kind != TokKind::Identifier) continue;
+      const std::string &name = toks_[lp - 1].text;
+      if (name == "if" || name == "while" || name == "for" ||
+          name == "switch" || name == "return" || name == "sizeof") continue;
+      size_t s = lp - 1;
+      bool sawType = false, nullable = false;
+      while (s > 0) {
+        const Token &t = toks_[s - 1];
+        if (t.text == "*") { --s; continue; }
+        if (isMark(t)) { nullable = true; --s; continue; }
+        if (t.kind == TokKind::Identifier && isTypeName(t.text)) {
+          sawType = true;
+          if (isTagWord(t.text) && s >= 2 &&
+              toks_[s - 2].kind == TokKind::Identifier) s -= 2;
+          else --s;
+          continue;
+        }
+        if (t.kind == TokKind::Identifier && s >= 2 &&
+            isTagWord(toks_[s - 2].text)) { --s; continue; }
+        break;
+      }
+      if (!sawType) continue;
+      size_t rp = match(lp);
+      if (rp == kNPos) continue;
+      FuncInfo f;
+      f.name = name;
+      f.nullableReturn = nullable;
+      for (size_t q = s; q + 1 < lp; ++q)
+        if (toks_[q].text == "*") f.ptrReturn = true;
+      f.params = parseParams(lp + 1, rp);
+      if (rp + 1 < toks_.size() && toks_[rp + 1].text == "{") f.bodyOpen = rp + 1;
+      funcs_[name] = f;
+    }
+  }
+  // True when nameIdx names a declarator with an explicit `*` and a visible
+  // type word (or declared typedef) in front of it.
+  bool declInfo(size_t nameIdx, bool &nullable) const {
+    size_t k = nameIdx;
+    nullable = false;
+    while (k > 0 && (toks_[k - 1].text == "*" || isMark(toks_[k - 1]))) {
+      if (isMark(toks_[k - 1])) nullable = true;
+      --k;
+    }
+    if (k == nameIdx) return false;
+    size_t s = k;
+    bool sawType = false;
+    while (s > 0) {
+      const Token &u = toks_[s - 1];
+      if (isMark(u)) { nullable = true; --s; continue; }
+      if (u.kind == TokKind::Identifier && isTypeName(u.text)) {
+        sawType = true;
+        if (isTagWord(u.text) && s >= 2 &&
+            toks_[s - 2].kind == TokKind::Identifier) s -= 2;
+        else --s;
+        continue;
+      }
+      if (u.kind == TokKind::Identifier && s >= 2 &&
+          isTagWord(toks_[s - 2].text)) { --s; continue; }
+      break;
+    }
+    return sawType;
+  }
+  void report(size_t idx, const std::string &msg) {
+    diags_.error("[CPLUS-NONNULL] " + msg, filename_, toks_[idx].line,
+                 toks_[idx].column);
+  }
+  void scan() {
+    std::map<size_t, const FuncInfo *> bodies;
+    for (const auto &entry : funcs_)
+      if (entry.second.bodyOpen != kNPos) bodies[entry.second.bodyOpen] = &entry.second;
+    std::vector<std::map<std::string, VarInfo>> scopes(1);
+    std::vector<const FuncInfo *> active;
+    for (size_t i = 0; i < toks_.size(); ++i) {
+      const Token &t = toks_[i];
+      if (t.text == "{") {
+        scopes.emplace_back();
+        auto it = bodies.find(i);
+        if (it != bodies.end()) {
+          active.push_back(it->second);
+          for (const ParamInfo &p : it->second->params)
+            if (p.pointer && !p.name.empty())
+              scopes.back()[p.name] = VarInfo{p.nullable};
+        }
+        continue;
+      }
+      if (t.text == "}") {
+        if (scopes.size() > 1) scopes.pop_back();
+        if (!active.empty() && active.back()->bodyOpen == i) active.pop_back();
+        continue;
+      }
+      if (t.text == ";") {
+        bool nullable = false;
+        if (i > 1 && toks_[i - 1].kind == TokKind::Identifier &&
+            declInfo(i - 1, nullable))
+          scopes.back()[toks_[i - 1].text] = VarInfo{nullable};
+        continue;
+      }
+      if (t.text == "=" && i > 0 && i + 1 < toks_.size() &&
+          toks_[i - 1].kind == TokKind::Identifier &&
+          isNullConstant(toks_[i + 1]) &&
+          (i + 2 == toks_.size() || isBoundary(toks_[i + 2]))) {
+        const std::string &name = toks_[i - 1].text;
+        bool nullable = false;
+        if (declInfo(i - 1, nullable)) {
+          if (!nullable)
+            report(i + 1, "null constant assigned to non-nullable pointer '" +
+                           name + "'");
+          scopes.back()[name] = VarInfo{nullable};
+          continue;
+        }
+        if (!(i >= 2 && (toks_[i - 2].text == "." ||
+                         toks_[i - 2].text == "->"))) {
+          for (auto s = scopes.rbegin(); s != scopes.rend(); ++s) {
+            auto v = s->find(name);
+            if (v == s->end()) continue;
+            if (!v->second.nullable)
+              report(i + 1, "null constant assigned to non-nullable pointer '" +
+                             name + "'");
+            break;
+          }
+        }
+        continue;
+      }
+      if (t.text == "return" && i + 1 < toks_.size() &&
+          isNullConstant(toks_[i + 1]) && !active.empty()) {
+        const FuncInfo *f = active.back();
+        if (f->ptrReturn && !f->nullableReturn)
+          report(i + 1, "null constant returned from non-nullable pointer function '" +
+                         f->name + "'");
+        continue;
+      }
+      if (t.text == "(" && i > 0 && toks_[i - 1].kind == TokKind::Identifier) {
+        auto it = funcs_.find(toks_[i - 1].text);
+        if (it == funcs_.end() || it->second.params.empty()) continue;
+        size_t rp = match(i);
+        if (rp == kNPos) continue;
+        size_t arg = 0, start = i + 1;
+        int paren = 0, bracket = 0;
+        for (size_t j = i + 1; j <= rp; ++j) {
+          bool split = j == rp;
+          if (!split) {
+            const std::string &s = toks_[j].text;
+            if (s == "(") ++paren;
+            else if (s == ")") --paren;
+            else if (s == "[") ++bracket;
+            else if (s == "]") --bracket;
+            else if (s == "," && paren == 0 && bracket == 0) split = true;
+          }
+          if (!split) continue;
+          if (arg < it->second.params.size()) {
+            const ParamInfo &p = it->second.params[arg];
+            if (p.pointer && !p.nullable && j == start + 1 &&
+                isNullConstant(toks_[start]))
+              report(start, "null constant passed to non-nullable pointer parameter" +
+                             (p.name.empty() ? std::string() : " '" + p.name + "'"));
+          }
+          ++arg;
+          start = j + 1;
+        }
+      }
+    }
+  }
+  std::vector<Token> toks_;
+  std::set<std::string> typedefs_;
+  std::map<std::string, FuncInfo> funcs_;
+  DiagnosticEngine &diags_;
+  std::string filename_;
+};
+} // namespace
+void checkNonNullAssignments(const std::string &source,
+                             DiagnosticEngine &diags,
+                             const std::string &filename) {
+  Checker checker(source, diags, filename);
+  checker.run();
+}
+} // namespace cplus

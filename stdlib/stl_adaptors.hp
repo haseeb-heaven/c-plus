@@ -1,0 +1,178 @@
+/* C+ adaptor-container extension: stack, queue, priority_queue and hive.
+ *
+ * Foundation: the vendored CTL deque/vector/priority_queue/hive headers, used
+ * through the opaque-handle C ABI in stl_adaptors_abi.h.  The ABI shim routes
+ * every CTL allocation to the thread-local DataStack, so these classes never
+ * call the process heap and never expose a raw CTL pointer.  No new language
+ * keyword, Goose syntax or cplus_new appears in user code.
+ *
+ * Each class keeps the familiar C++ surface (push/top/pop/front/back/empty/
+ * size) and adds the C+ aliases peek/len/is_empty/is_full/enqueue/dequeue/
+ * max/first/last/clear.  A memory-policy tag is chosen at construction from
+ * CPLUS_STL_POLICY_{DATA_STACK,SCOPE,ARENA,STACK}; capacity is only consulted
+ * by the bounded STACK policy.  drop() releases the handle exactly once.
+ *
+ * Status convention: mutations return 0 on success and -1 when refused
+ * (empty container, out-of-range index, or exhausted fixed block).
+ */
+#ifndef CPLUS_STL_ADAPTORS_HP
+#define CPLUS_STL_ADAPTORS_HP
+
+#include <stddef.h>
+#include "cplus/cplus.h"
+#include "stdlib/stl_adaptors_abi.h"
+
+/* Largest element, found by checking every live slot through the C ABI. */
+static int stl_adaptor_scan_max(void *handle, int *out) {
+    size_t count, position;
+    int best = -1;
+    if (handle == (void *)0 || out == (int *)0) return -1;
+    count = stl_adaptor_size(handle);
+    if (count == 0 || stl_adaptor_at(handle, 0, &best) != 0) return -1;
+    position = 1;
+    while (position < count) {
+        int value = -1;
+        if (stl_adaptor_at(handle, position, &value) != 0) return -1;
+        if (value > best) best = value;
+        position++;
+    }
+    *out = best;
+    return 0;
+}
+
+class stl_stack {
+    void *handle;
+    int released;
+    stl_stack(int policy, size_t capacity) {
+        this->handle = stl_adaptor_stack_create(policy, capacity);
+        this->released = 0;
+    }
+    int push(int value) { return stl_adaptor_push(this->handle, value); }
+    int pop(int *out) { return stl_adaptor_pop(this->handle, out); }
+    int top(int *out) { return stl_adaptor_top(this->handle, out); }
+    int front(int *out) { return stl_adaptor_at(this->handle, 0, out); }
+    int back(int *out) { return this->top(out); }
+    int empty(void) { return stl_adaptor_empty(this->handle); }
+    size_t size(void) { return stl_adaptor_size(this->handle); }
+    int peek(int *out) { return this->top(out); }
+    size_t len(void) { return this->size(); }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return stl_adaptor_is_full(this->handle); }
+    int enqueue(int value) { return this->push(value); }
+    int dequeue(int *out) { return this->pop(out); }
+    int max(int *out) { return stl_adaptor_scan_max(this->handle, out); }
+    int first(int *out) { return stl_adaptor_at(this->handle, 0, out); }
+    int last(int *out) { return this->top(out); }
+    void clear(void) { stl_adaptor_clear(this->handle); }
+    void drop(void) {
+        if (this->released) return;
+        this->released = 1;
+        stl_adaptor_destroy(this->handle);
+    }
+};
+
+class stl_queue {
+    void *handle;
+    int released;
+    stl_queue(int policy, size_t capacity) {
+        this->handle = stl_adaptor_queue_create(policy, capacity);
+        this->released = 0;
+    }
+    int push(int value) { return stl_adaptor_push(this->handle, value); }
+    int pop(int *out) { return stl_adaptor_pop(this->handle, out); }
+    int top(int *out) { return stl_adaptor_front(this->handle, out); }
+    int front(int *out) { return stl_adaptor_front(this->handle, out); }
+    int back(int *out) { return stl_adaptor_back(this->handle, out); }
+    int empty(void) { return stl_adaptor_empty(this->handle); }
+    size_t size(void) { return stl_adaptor_size(this->handle); }
+    int peek(int *out) { return this->front(out); }
+    size_t len(void) { return this->size(); }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return stl_adaptor_is_full(this->handle); }
+    int enqueue(int value) { return this->push(value); }
+    int dequeue(int *out) { return this->pop(out); }
+    int max(int *out) { return stl_adaptor_scan_max(this->handle, out); }
+    int first(int *out) { return this->front(out); }
+    int last(int *out) { return this->back(out); }
+    void clear(void) { stl_adaptor_clear(this->handle); }
+    void drop(void) {
+        if (this->released) return;
+        this->released = 1;
+        stl_adaptor_destroy(this->handle);
+    }
+};
+
+class stl_priority_queue {
+    void *handle;
+    int released;
+    stl_priority_queue(int policy, size_t capacity) {
+        this->handle = stl_adaptor_pqueue_create(policy, capacity);
+        this->released = 0;
+    }
+    int push(int value) { return stl_adaptor_push(this->handle, value); }
+    int pop(int *out) { return stl_adaptor_pop(this->handle, out); }
+    int top(int *out) { return stl_adaptor_top(this->handle, out); }
+    int front(int *out) { return stl_adaptor_at(this->handle, 0, out); }
+    int back(int *out) {
+        return stl_adaptor_at(this->handle,
+                              stl_adaptor_size(this->handle) - 1u, out);
+    }
+    int empty(void) { return stl_adaptor_empty(this->handle); }
+    size_t size(void) { return stl_adaptor_size(this->handle); }
+    int peek(int *out) { return this->top(out); }
+    size_t len(void) { return this->size(); }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return stl_adaptor_is_full(this->handle); }
+    int enqueue(int value) { return this->push(value); }
+    int dequeue(int *out) { return this->pop(out); }
+    int max(int *out) { return this->top(out); }
+    int first(int *out) { return this->top(out); }
+    int last(int *out) { return this->back(out); }
+    void clear(void) { stl_adaptor_clear(this->handle); }
+    void drop(void) {
+        if (this->released) return;
+        this->released = 1;
+        stl_adaptor_destroy(this->handle);
+    }
+};
+
+class stl_hive {
+    void *handle;
+    int released;
+    stl_hive(int policy, size_t capacity) {
+        this->handle = stl_adaptor_hive_create(policy, capacity);
+        this->released = 0;
+    }
+    int push(int value) { return stl_adaptor_hive_insert(this->handle, value); }
+    int insert(int value) { return stl_adaptor_hive_insert(this->handle, value); }
+    int erase(int value) { return stl_adaptor_hive_erase(this->handle, value); }
+    int contains(int value) {
+        return stl_adaptor_hive_contains(this->handle, value);
+    }
+    int pop(int *out) { return stl_adaptor_pop(this->handle, out); }
+    int top(int *out) { return stl_adaptor_top(this->handle, out); }
+    int front(int *out) { return stl_adaptor_at(this->handle, 0, out); }
+    int back(int *out) {
+        return stl_adaptor_at(this->handle,
+                              stl_adaptor_size(this->handle) - 1u, out);
+    }
+    int empty(void) { return stl_adaptor_empty(this->handle); }
+    size_t size(void) { return stl_adaptor_size(this->handle); }
+    int peek(int *out) { return this->top(out); }
+    size_t len(void) { return this->size(); }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return stl_adaptor_is_full(this->handle); }
+    int enqueue(int value) { return this->push(value); }
+    int dequeue(int *out) { return this->pop(out); }
+    int max(int *out) { return stl_adaptor_scan_max(this->handle, out); }
+    int first(int *out) { return stl_adaptor_at(this->handle, 0, out); }
+    int last(int *out) { return this->back(out); }
+    void clear(void) { stl_adaptor_clear(this->handle); }
+    void drop(void) {
+        if (this->released) return;
+        this->released = 1;
+        stl_adaptor_destroy(this->handle);
+    }
+};
+
+#endif

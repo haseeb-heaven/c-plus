@@ -15,7 +15,8 @@ rejected or left for the roadmap.
 | rotation helpers | partial | `cplus_rotl32` / `cplus_rotr32` in `cplus/cplus.h`; no full `<stdbit.h>` |
 | `unreachable()` | rejected | C23/C2y construct with cascading UB |
 | `[[unsequenced]]` / `[[reproducible]]` | rejected | attributes can lie to the optimiser |
-| `nullptr`, `_BitInt` | rejected | no safe lowering in this backend |
+| `nullptr` | supported | lowered to the C null pointer constant `((void*)0)`; `NULL` from <stddef.h> is unchanged |
+| `_BitInt` | rejected | no safe lowering in this backend |
 | delimited escapes `\x{...}` | not implemented | see `tests/known_gaps/c2y/` |
 | labeled `break label;` / `continue label;` | not implemented | see `tests/known_gaps/c2y/` |
 | empty parameter list change | avoided | C+ targets gnu17; explicit `(void)` is recommended |

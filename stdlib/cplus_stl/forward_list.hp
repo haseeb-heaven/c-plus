@@ -1,0 +1,118 @@
+/* C+ STL extension: singly linked list backed by vendored CTL slist_int.
+ * last() is supported by scanning; there is no O(1) tail on a forward list.
+ */
+#ifndef CPLUS_STL_SEQ_FORWARD_LIST_HP
+#define CPLUS_STL_SEQ_FORWARD_LIST_HP
+
+#include "cplus/cplus.h"
+#include "stdlib/cplus_stl/policy.hp"
+
+extern void *seq_forward_list_create(void);
+extern void seq_forward_list_push_front(void *handle, int value);
+extern void seq_forward_list_pop_front(void *handle);
+extern size_t seq_forward_list_size(void *handle);
+extern int seq_forward_list_at(void *handle, size_t index);
+extern void seq_forward_list_insert(void *handle, size_t index, int value);
+extern void seq_forward_list_erase(void *handle, size_t index);
+extern void seq_forward_list_clear(void *handle);
+
+class forward_list {
+    void *handle;
+    size_t saved_mark;
+    int policy;
+    int released;
+
+    forward_list(size_t capacity, int memory_policy) {
+        this->handle = seq_forward_list_create();
+        this->policy = cplus_stl_seq_valid_policy(memory_policy)
+                           ? memory_policy : CPLUS_STL_DATA_STACK;
+        this->saved_mark = (this->policy == CPLUS_STL_SCOPE)
+                               ? cplus_stl_seq_mark() : 0u;
+        this->released = 0;
+        (void)capacity;
+    }
+
+    size_t size(void) {
+        return this->handle == (void *)0 ? 0u
+                                         : seq_forward_list_size(this->handle);
+    }
+    int empty(void) { return this->size() == 0u; }
+    size_t len(void) { return this->size(); }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return 0; }
+
+    int at(size_t index, int *out) {
+        if (index >= this->size()) return -1;
+        *out = seq_forward_list_at(this->handle, index);
+        return 0;
+    }
+    int front(int *out) { return this->at(0u, out); }
+    int back(int *out) {
+        if (this->empty()) return -1;
+        return this->at(this->size() - 1u, out);
+    }
+    int first(int *out) { return this->front(out); }
+    int last(int *out) { return this->back(out); }
+    int peek(int *out) { return this->front(out); }
+
+    void push_front(int value) {
+        if (this->handle != (void *)0)
+            seq_forward_list_push_front(this->handle, value);
+    }
+    int pop_front(void) {
+        if (this->empty()) return 0;
+        int value = 0;
+        this->front(&value);
+        seq_forward_list_pop_front(this->handle);
+        return value;
+    }
+    int push(int value) { this->push_front(value); return 0; }
+    int add(int value) { return this->push(value); }
+    int pop(int *out) {
+        if (this->empty()) return -1;
+        *out = this->pop_front();
+        return 0;
+    }
+    int insert(size_t index, int value) {
+        if (index > this->size()) return -1;
+        seq_forward_list_insert(this->handle, index, value);
+        return 0;
+    }
+    int erase(size_t index) {
+        if (index >= this->size()) return -1;
+        seq_forward_list_erase(this->handle, index);
+        return 0;
+    }
+    void clear(void) { seq_forward_list_clear(this->handle); }
+
+    long find(int value) {
+        size_t index = 0u;
+        while (index < this->size()) {
+            int current = 0;
+            if (this->at(index, &current) == 0 && current == value)
+                return (long)index;
+            index++;
+        }
+        return -1;
+    }
+    int contains(int value) { return this->find(value) >= 0; }
+    size_t remove(int value) {
+        size_t removed = 0u, index = this->size();
+        while (index > 0u) {
+            index--;
+            int current = 0;
+            if (this->at(index, &current) == 0 && current == value)
+                if (this->erase(index) == 0) removed++;
+        }
+        return removed;
+    }
+    int policy_id(void) { return this->policy; }
+    void drop(void) {
+        if (this->released) return;
+        this->released = 1;
+        if (this->policy == CPLUS_STL_SCOPE)
+            cplus_stl_seq_rewind(this->saved_mark);
+    }
+};
+
+#endif /* CPLUS_STL_SEQ_FORWARD_LIST_HP */

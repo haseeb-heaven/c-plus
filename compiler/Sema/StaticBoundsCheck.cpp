@@ -196,8 +196,9 @@ public:
         if (isIdent(i, "_BitInt"))
           errorAt(toks_[i], "_BitInt has no safe C+ lowering; use int64_t or "
                             "cplus_checked arithmetic");
-        if (isIdent(i, "nullptr"))
-          errorAt(toks_[i], "C23 nullptr is not supported; use NULL");
+        // `nullptr` is a supported C+ spelling for the null pointer
+        // constant.  The rewriter lowers it to `((void*)0)`; there is no
+        // diagnostic here.  `NULL` is preserved exactly as written.
         if (isIdent(i, "unsequenced") || isIdent(i, "reproducible"))
           errorAt(toks_[i], "optimizer attributes that can lie about side "
                             "effects are not supported in safe C+");

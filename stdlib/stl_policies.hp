@@ -1,0 +1,246 @@
+/* C+ standard library: no-dynamic-allocator STL-style memory policies.
+ *
+ * Additive, header-only, C ABI untouched.  The four policy tags below are
+ * ordinary enum identifiers, so a C+ generic header may take one as its
+ * second (template-like) argument:  CPLUS_STL_SLOTS(T, arena) and friends.
+ *
+ * Every byte comes from a VM-reserved, compiler-managed data stack.  Growth
+ * appends a chained segment instead of relocating earlier bytes, so a pointer
+ * returned earlier stays valid.  Reclamation is scope based: entering saves
+ * one top pointer, leaving restores it with one store.
+ *
+ * No dynamic allocator is called here and no fallback path is provided: an
+ * exhausted stack returns a checked STDLIB_FAIL and the caller keeps the
+ * error.  All helpers are file-local; the header exports no symbols.
+ */
+#ifndef CPLUS_STL_POLICIES_HP
+#define CPLUS_STL_POLICIES_HP
+
+#include <stddef.h>
+#include <stdint.h>
+#include "cplus/cplus.h"
+#include "stdlib/error.hp"
+#include "stdlib/alloc_iface.hp"
+#include "stdlib/datastack.hp"
+#include "stdlib/scoped_mem.hp"
+#include "stdlib/arena.hp"
+
+/* Policy tags.  Enum constants live in the ordinary identifier namespace, so
+ * they coexist with the field and parameter names of the C ABI headers above
+ * and remain usable both as dispatch values and as paste tokens in generics. */
+typedef enum cplus_stl_policy_tag {
+    arena = 0,
+    stack = 1,
+    data_stack = 2,
+    scope = 3
+} cplus_stl_policy_tag;
+
+/* Out-of-band C+ wrapper around the unchanged stdlib_arena descriptor.  The
+ * descriptor and its embedded block header are carved from the data stack,
+ * never from the checked allocator. */
+typedef struct cplus_stl_segment {
+    struct cplus_stl_segment *prev;
+    stdlib_arena arena;
+} cplus_stl_segment;
+
+typedef struct cplus_stl_state {
+    int opened;
+    int policy;
+    size_t chunk;
+    cplus_stl_segment *tail;
+} cplus_stl_state;
+
+static __thread stdlib_datastack cplus_stl_backing_ds;
+static __thread cplus_stl_state cplus_stl_state_table[4];
+
+/* VM-only backing: no heap path is taken, even if reservation refuses. */
+static stdlib_datastack *cplus_stl_ds(error *err) {
+    if (cplus_stl_backing_ds.base == (unsigned char *)0) {
+        if (stdlib_datastack_init_vm(&cplus_stl_backing_ds,
+                                     STDLIB_DATASTACK_RESERVE, err) != STDLIB_OK)
+            return (stdlib_datastack *)0;
+    }
+    return &cplus_stl_backing_ds;
+}
+
+static cplus_stl_state *cplus_stl_get_state(int policy, error *err) {
+    cplus_stl_state *st;
+    error_reset(err);
+    if (policy != arena && policy != stack &&
+        policy != data_stack && policy != scope)
+        return (cplus_stl_state *)0;
+    st = &cplus_stl_state_table[policy];
+    if (!st->opened) {
+        st->opened = 1;
+        st->policy = policy;
+        st->chunk = (size_t)4096u;
+        st->tail = (cplus_stl_segment *)0;
+    }
+    return st;
+}
+
+/* Open one chained segment from the data stack.  stdlib_arena_from_buffer
+ * embeds the block header in caller storage when the buffer is aligned, which
+ * it is here (both the bump and sizeof(cplus_stl_segment) are 8/16 aligned),
+ * so no backing block is obtained from the checked allocator. */
+static cplus_stl_segment *cplus_stl_open_segment(cplus_stl_state *st,
+                                                  size_t bytes, error *err) {
+    stdlib_datastack *ds = cplus_stl_ds(err);
+    size_t payload = bytes > st->chunk ? bytes : st->chunk;
+    size_t raw = sizeof(cplus_stl_segment) + sizeof(stdlib_arena_block) +
+                 (size_t)STDLIB_ALIGN_DEFAULT * 2u + payload;
+    void *mem = ds == (stdlib_datastack *)0 ? (void *)0 :
+                stdlib_datastack_alloc(ds, raw, (size_t)STDLIB_ALIGN_DEFAULT, err);
+    cplus_stl_segment *seg;
+    if (mem == (void *)0) return (cplus_stl_segment *)0;
+    seg = (cplus_stl_segment *)mem;
+    seg->prev = st->tail;
+    if (stdlib_arena_from_buffer(&seg->arena,
+                                 (unsigned char *)mem + sizeof(cplus_stl_segment),
+                                 sizeof(stdlib_arena_block) + payload +
+                                 (size_t)STDLIB_ALIGN_DEFAULT,
+                                 err) != STDLIB_OK)
+        return (cplus_stl_segment *)0;
+    st->tail = seg;
+    return seg;
+}
+
+/* Bump inside one segment.  Refuse to spill: a new segment is opened by the
+ * caller instead, keeping every earlier pointer in place. */
+static void *cplus_stl_take(cplus_stl_segment *seg, size_t bytes,
+                            size_t align, error *err) {
+    stdlib_arena *a = &seg->arena;
+    uintptr_t p = (uintptr_t)a->cursor;
+    size_t mask = align - 1u;
+    size_t pad = (size_t)((align - (p & mask)) & mask);
+    if (pad > a->remaining || bytes > a->remaining - pad) {
+        error_reset(err);
+        return (void *)0;
+    }
+    return stdlib_arena_alloc(a, bytes, align, err);
+}
+
+/* Public internal helpers.  The policy argument is normally one of the four tags. */
+static void *cplus_stl_alloc(int policy, size_t bytes, size_t align, error *err) {
+    cplus_stl_state *st;
+    stdlib_datastack *ds;
+    void *out;
+    error_reset(err);
+    if (bytes == 0 || align == 0 || (align & (align - 1u)) != 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_UNSUPPORTED, "stl policy: invalid request"),
+               (void *)0;
+    st = cplus_stl_get_state(policy, err);
+    if (st == (cplus_stl_state *)0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_UNSUPPORTED, "stl policy: unknown tag"),
+               (void *)0;
+    ds = cplus_stl_ds(err);
+    if (ds == (stdlib_datastack *)0) return (void *)0;
+    if (policy == stack)
+        return stdlib_datastack_alloc(ds, bytes, align, err);
+    out = st->tail == (cplus_stl_segment *)0 ? (void *)0 :
+          cplus_stl_take(st->tail, bytes, align, err);
+    if (out == (void *)0) {
+        cplus_stl_segment *seg = cplus_stl_open_segment(st, bytes + align, err);
+        if (seg == (cplus_stl_segment *)0) return (void *)0;
+        out = cplus_stl_take(seg, bytes, align, err);
+    }
+    return out;
+}
+
+static int cplus_stl_release(int policy, void *ptr, size_t bytes, error *err) {
+    error_reset(err);
+    if (policy == stack) {
+        stdlib_datastack *ds = cplus_stl_ds(err);
+        if (ds != (stdlib_datastack *)0)
+            stdlib_datastack_release(ds, ptr, stdlib_datastack_slot(bytes), err);
+        return err->ok() ? STDLIB_OK : STDLIB_FAIL;
+    }
+    /* Chained policies reclaim by scope rewind; a single take has no opposite. */
+    (void)ptr; (void)bytes;
+    if (policy != arena && policy != data_stack && policy != scope)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_UNSUPPORTED, "stl policy: unknown tag"),
+               STDLIB_FAIL;
+    return STDLIB_OK;
+}
+
+/* Scope marks and RAII guard. */
+typedef struct cplus_stl_mark {
+    unsigned char *top;
+    cplus_stl_segment *tail;
+    uint64_t generation;
+    int policy;
+} cplus_stl_mark;
+
+static cplus_stl_mark cplus_stl_enter(int policy, error *err) {
+    cplus_stl_mark m;
+    cplus_stl_state *st;
+    stdlib_datastack *ds;
+    m.top = (unsigned char *)0;
+    m.tail = (cplus_stl_segment *)0;
+    m.generation = 0u;
+    m.policy = -1;
+    st = cplus_stl_get_state(policy, err);
+    ds = cplus_stl_ds(err);
+    if (st == (cplus_stl_state *)0 || ds == (stdlib_datastack *)0) return m;
+    m.top = ds->top;
+    m.tail = st->tail;
+    m.generation = ds->generation;
+    m.policy = policy;
+    return m;
+}
+
+static void cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
+    cplus_stl_state *st;
+    stdlib_datastack *ds;
+    error_reset(err);
+    if (m.policy != policy || policy < 0 || policy > 3) return;
+    st = &cplus_stl_state_table[policy];
+    ds = cplus_stl_ds(err);
+    if (ds == (stdlib_datastack *)0 || m.generation != ds->generation) return;
+    if (policy == arena) {
+        cplus_stl_segment *seg = st->tail;
+        while (seg != m.tail) {
+            stdlib_arena_do_reset(&seg->arena, err);
+            seg = seg->prev;
+        }
+    }
+    stdlib_datastack_retire_rewound(m.top, ds->top);
+    stdlib_datastack_poison(m.top, ds->top);
+    ds->top = m.top;                 /* one-store reclamation */
+    st->tail = m.tail;
+}
+
+class cplus_stl_scope {
+    cplus_stl_mark guard_mark;
+    int guard_policy;
+    cplus_stl_scope(int policy, error *err) {
+        this->guard_policy = policy;
+        this->guard_mark = cplus_stl_enter(policy, err);
+    }
+    void drop(void) {
+        error e = error();
+        if (this->guard_policy >= 0) {
+            cplus_stl_leave(this->guard_policy, this->guard_mark, &e);
+            this->guard_policy = -1;
+        }
+    }
+};
+
+/* Generic typed slots: POLICY is the second template-like argument.  The
+ * extra indirection expands -D tags before token pasting. */
+#define CPLUS_STL_SLOTS(T, POLICY) CPLUS_STL_SLOTS_IMPL(T, POLICY)
+#define CPLUS_STL_SLOTS_IMPL(T, POLICY)                                       \
+    static T *cplus_stl_slots_##POLICY##_##T(size_t n, error *err) {           \
+        if (n > (size_t)-1 / sizeof(T)) {                                      \
+            error_fail_cat(err, STDLIB_CATEGORY_RANGE, CPLUS_EXIT_BOUNDS,      \
+                           "stl policy: element count overflow");             \
+            return (T *)0;                                                     \
+        }                                                                      \
+        return (T *)cplus_stl_alloc(POLICY, n * sizeof(T),                     \
+                                    (size_t)_Alignof(T), err);                 \
+    }
+
+#endif /* CPLUS_STL_POLICIES_HP */

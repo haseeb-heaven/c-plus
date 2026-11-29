@@ -1,0 +1,5 @@
+BITS size 3 len 3 first 1 last 1 peek 1 policy 4
+BITS contains 1 find0 -1 find9 -1 empty 0 is_full 0
+BITS popped 1 removed 2 len 0
+BITS filled 2 contains0 1
+BITS cleared 1

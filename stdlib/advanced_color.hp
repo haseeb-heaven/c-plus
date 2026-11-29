@@ -1,0 +1,167 @@
+/* C+ color conversion helpers - issue #251 (ABI-safe subset).
+ * Inline value types with channel accessor methods (swizzles as methods).
+ * Conversions are deterministic scalar arithmetic; no heap, no allocator,
+ * no stored pointers, no new syntax or keywords.
+ */
+#ifndef CPLUS_ADVANCED_COLOR_HP
+#define CPLUS_ADVANCED_COLOR_HP
+
+#include "cplus/cplus.h"
+
+/* libm entry points declared directly; math.h union macros upset the C+
+ * lifetime checker.  The driver links the host C math library. */
+extern double floor(double x);
+extern double fabs(double x);
+
+/* Hue is in degrees in [0,360); other channels are in [0,1]. */
+class ColorRGB {
+    double red_channel;
+    double green_channel;
+    double blue_channel;
+    ColorRGB(double in_red, double in_green, double in_blue) {
+        this->red_channel = in_red;
+        this->green_channel = in_green;
+        this->blue_channel = in_blue;
+    }
+    double red(void) { return this->red_channel; }
+    double green(void) { return this->green_channel; }
+    double blue(void) { return this->blue_channel; }
+    ColorRGB rgb(void) {
+        return ColorRGB(this->red_channel, this->green_channel, this->blue_channel);
+    }
+    ColorRGB bgr(void) {
+        return ColorRGB(this->blue_channel, this->green_channel, this->red_channel);
+    }
+    double luminance(void) {
+        return 0.2126 * this->red_channel +
+               0.7152 * this->green_channel +
+               0.0722 * this->blue_channel;
+    }
+};
+
+class HsvColor {
+    double hue_degrees;
+    double saturation_value;
+    double brightness_value;
+    HsvColor(double in_hue, double in_saturation, double in_brightness) {
+        this->hue_degrees = in_hue;
+        this->saturation_value = in_saturation;
+        this->brightness_value = in_brightness;
+    }
+    double hue(void) { return this->hue_degrees; }
+    double saturation(void) { return this->saturation_value; }
+    double value(void) { return this->brightness_value; }
+    HsvColor hsv(void) {
+        return HsvColor(this->hue_degrees, this->saturation_value, this->brightness_value);
+    }
+};
+
+class HslColor {
+    double hue_degrees;
+    double saturation_value;
+    double lightness_value;
+    HslColor(double in_hue, double in_saturation, double in_lightness) {
+        this->hue_degrees = in_hue;
+        this->saturation_value = in_saturation;
+        this->lightness_value = in_lightness;
+    }
+    double hue(void) { return this->hue_degrees; }
+    double saturation(void) { return this->saturation_value; }
+    double lightness(void) { return this->lightness_value; }
+    HslColor hsl(void) {
+        return HslColor(this->hue_degrees, this->saturation_value, this->lightness_value);
+    }
+};
+/* Half-up rounding to an integer percentage, used by the demo/gate to
+ * print deterministic integer channels.  Deterministic for [0,1] input. */
+static int color_channel_percent(double channel) {
+    double shifted = channel * 100.0;
+    if (shifted < 0.0) return (int)(shifted - 0.5);
+    return (int)(shifted + 0.5);
+}
+
+/* Half-up rounding of a hue in degrees to a whole degree. */
+static int color_round_degrees(double hue) {
+    if (hue < 0.0) return (int)(hue - 0.5);
+    return (int)(hue + 0.5);
+}
+
+/* sRGB -> HSV.  Hue is zero for greys; largest channel drives value. */
+static HsvColor rgb_to_hsv(ColorRGB *color) {
+    double red = color->red();
+    double green = color->green();
+    double blue = color->blue();
+    double maximum = red;
+    double minimum = red;
+    double difference = 0.0;
+    double hue = 0.0;
+    double saturation = 0.0;
+    if (green > maximum) maximum = green;
+    if (blue > maximum) maximum = blue;
+    if (green < minimum) minimum = green;
+    if (blue < minimum) minimum = blue;
+    difference = maximum - minimum;
+    if (difference > 0.0) {
+        if (maximum == red) {
+            hue = 60.0 * ((green - blue) / difference);
+        } else if (maximum == green) {
+            hue = 60.0 * ((blue - red) / difference + 2.0);
+        } else {
+            hue = 60.0 * ((red - green) / difference + 4.0);
+        }
+        if (hue < 0.0) hue = hue + 360.0;
+        saturation = difference / maximum;
+    }
+    return HsvColor(hue, saturation, maximum);
+}
+
+/* HSV -> sRGB, sector-wise interpolation. */
+static ColorRGB hsv_to_rgb(HsvColor *color) {
+    double hue = color->hue();
+    double saturation = color->saturation();
+    double value = color->value();
+    double sector = 0.0;
+    double fractional = 0.0;
+    double low = 0.0;
+    double high = 0.0;
+    if (hue < 0.0) hue = hue + 360.0;
+    if (hue >= 360.0) hue = hue - 360.0;
+    sector = floor(hue / 60.0);
+    fractional = hue / 60.0 - sector;
+    low = value * (1.0 - saturation);
+    high = value;
+    if (sector >= 1.0 && sector < 2.0)
+        return ColorRGB(low + (high - low) * (1.0 - fractional), high, low);
+    if (sector >= 2.0 && sector < 3.0)
+        return ColorRGB(low, high, low + (high - low) * fractional);
+    if (sector >= 3.0 && sector < 4.0)
+        return ColorRGB(low, low + (high - low) * (1.0 - fractional), high);
+    if (sector >= 4.0 && sector < 5.0)
+        return ColorRGB(low + (high - low) * fractional, low, high);
+    if (sector >= 5.0)
+        return ColorRGB(high, low, low + (high - low) * (1.0 - fractional));
+    return ColorRGB(high, low + (high - low) * fractional, low);
+}
+
+/* HSV -> HSL. */
+static HslColor hsv_to_hsl(HsvColor *color) {
+    double value = color->value();
+    double saturation = color->saturation();
+    double lightness = value * (1.0 - saturation / 2.0);
+    double new_saturation = 0.0;
+    if (lightness > 0.0 && lightness < 1.0) {
+        if (lightness < 0.5) {
+            new_saturation = (value - lightness) / lightness;
+        } else {
+            new_saturation = (value - lightness) / (1.0 - lightness);
+        }
+    }
+    return HslColor(color->hue(), new_saturation, lightness);
+}
+
+/* Rec. 709 relative luminance of an RGB colour. */
+static double luminance(ColorRGB *color) {
+    return color->luminance();
+}
+
+#endif /* CPLUS_ADVANCED_COLOR_HP */

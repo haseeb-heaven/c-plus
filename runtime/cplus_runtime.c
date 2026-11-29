@@ -1764,61 +1764,193 @@ void cplus_println_end(void) {
   cplus_print_flush(1);
 }
 
+/* Shared value renderer for print() and print_fmt().  It never inserts a
+ * separator: print() owns that decision, while print_fmt() places the value
+ * at the current `{}` offset. */
+static void cplus_print_append_value(int d, const cplus_fmt_value *entry) {
+    char numbuf[64];
+    switch (entry->kind) {
+    case CPLUS_PRINT_INT:
+        snprintf(numbuf, sizeof(numbuf), "%d", entry->payload.int_value);
+        break;
+    case CPLUS_PRINT_UINT:
+        snprintf(numbuf, sizeof(numbuf), "%u", entry->payload.uint_value);
+        break;
+    case CPLUS_PRINT_LONG:
+        snprintf(numbuf, sizeof(numbuf), "%ld", entry->payload.long_value);
+        break;
+    case CPLUS_PRINT_ULONG:
+        snprintf(numbuf, sizeof(numbuf), "%lu", entry->payload.ulong_value);
+        break;
+    case CPLUS_PRINT_LLONG:
+        snprintf(numbuf, sizeof(numbuf), "%lld", entry->payload.llong_value);
+        break;
+    case CPLUS_PRINT_ULLONG:
+        snprintf(numbuf, sizeof(numbuf), "%llu", entry->payload.ullong_value);
+        break;
+    case CPLUS_PRINT_DOUBLE:
+        snprintf(numbuf, sizeof(numbuf), "%g", entry->payload.double_value);
+        break;
+    case CPLUS_PRINT_LDOUBLE:
+        snprintf(numbuf, sizeof(numbuf), "%Lg", entry->payload.ldouble_value);
+        break;
+    case CPLUS_PRINT_CHAR:
+        snprintf(numbuf, sizeof(numbuf), "%c", (char)entry->payload.int_value);
+        break;
+    case CPLUS_PRINT_BOOL:
+        snprintf(numbuf, sizeof(numbuf), "%s",
+                 entry->payload.int_value ? "true" : "false");
+        break;
+    case CPLUS_PRINT_STR: {
+        const char *text = entry->payload.str_value;
+        /* Strings can be arbitrarily long, unlike the numeric scratch
+         * buffer below, so append them directly. */
+        cplus_print_append(d, text ? text : "(null)",
+                           text ? strlen(text) : 7u);
+        return;
+    }
+    default:
+        snprintf(numbuf, sizeof(numbuf), "%s", "<unprintable>");
+        break;
+    }
+    cplus_print_append(d, numbuf, strlen(numbuf));
+}
+
+/* Read one value of the advertised kind from varargs into a tagged entry.
+ * Shared by print() and the print_fmt() adapter so both decode identically. */
+static void cplus_fmt_value_from_vararg(cplus_print_kind kind, va_list *ap,
+                                        cplus_fmt_value *entry) {
+    entry->kind = kind;
+    memset(&entry->payload, 0, sizeof(entry->payload));
+    switch (kind) {
+    case CPLUS_PRINT_INT:
+    case CPLUS_PRINT_CHAR:
+    case CPLUS_PRINT_BOOL:
+        entry->payload.int_value = va_arg(*ap, int);
+        break;
+    case CPLUS_PRINT_UINT:
+        entry->payload.uint_value = va_arg(*ap, unsigned int);
+        break;
+    case CPLUS_PRINT_LONG:
+        entry->payload.long_value = va_arg(*ap, long);
+        break;
+    case CPLUS_PRINT_ULONG:
+        entry->payload.ulong_value = va_arg(*ap, unsigned long);
+        break;
+    case CPLUS_PRINT_LLONG:
+        entry->payload.llong_value = va_arg(*ap, long long);
+        break;
+    case CPLUS_PRINT_ULLONG:
+        entry->payload.ullong_value = va_arg(*ap, unsigned long long);
+        break;
+    case CPLUS_PRINT_DOUBLE:
+        entry->payload.double_value = va_arg(*ap, double);
+        break;
+    case CPLUS_PRINT_LDOUBLE:
+        entry->payload.ldouble_value = va_arg(*ap, long double);
+        break;
+    case CPLUS_PRINT_STR:
+        entry->payload.str_value = va_arg(*ap, const char *);
+        break;
+    default:
+        break;
+    }
+}
+
 void cplus_print_value(cplus_print_kind kind, ...) {
   cplus_log(CPLUS_LOG_TRACE, "cplus_print_value kind=%d", (int)kind);
   int d = cplus_print_depth > 0 ? cplus_print_depth - 1 : 0;
+  cplus_fmt_value entry;
   va_list ap;
   va_start(ap, kind);
+  cplus_fmt_value_from_vararg(kind, &ap, &entry);
+  va_end(ap);
   if (!cplus_print_first[d])
     cplus_print_append(d, " ", 1);
   cplus_print_first[d] = 0;
-  char numbuf[64];
-  switch (kind) {
-  case CPLUS_PRINT_INT:
-    snprintf(numbuf, sizeof(numbuf), "%d", va_arg(ap, int));
-    break;
-  case CPLUS_PRINT_UINT:
-    snprintf(numbuf, sizeof(numbuf), "%u", va_arg(ap, unsigned int));
-    break;
-  case CPLUS_PRINT_LONG:
-    snprintf(numbuf, sizeof(numbuf), "%ld", va_arg(ap, long));
-    break;
-  case CPLUS_PRINT_ULONG:
-    snprintf(numbuf, sizeof(numbuf), "%lu", va_arg(ap, unsigned long));
-    break;
-  case CPLUS_PRINT_LLONG:
-    snprintf(numbuf, sizeof(numbuf), "%lld", va_arg(ap, long long));
-    break;
-  case CPLUS_PRINT_ULLONG:
-    snprintf(numbuf, sizeof(numbuf), "%llu", va_arg(ap, unsigned long long));
-    break;
-  case CPLUS_PRINT_DOUBLE:
-    snprintf(numbuf, sizeof(numbuf), "%g", va_arg(ap, double));
-    break;
-  case CPLUS_PRINT_LDOUBLE:
-    snprintf(numbuf, sizeof(numbuf), "%Lg", va_arg(ap, long double));
-    break;
-  case CPLUS_PRINT_CHAR:
-    snprintf(numbuf, sizeof(numbuf), "%c", (char)va_arg(ap, int));
-    break;
-  case CPLUS_PRINT_BOOL:
-    snprintf(numbuf, sizeof(numbuf), "%s", va_arg(ap, int) ? "true" : "false");
-    break;
-  case CPLUS_PRINT_STR: {
-    const char *text = va_arg(ap, const char *);
-    /* Append strings directly: they can be arbitrarily long, unlike the
-     * numeric scratch buffer below. */
-    cplus_print_append(d, text ? text : "(null)",
-                       text ? strlen(text) : 7u);
+  cplus_print_append_value(d, &entry);
+}
+
+/* The macros supply one type tag per value plus the values themselves.
+ * Decode them into the tagged array consumed by cplus_print_fmt_run(). */
+void cplus_print_fmt_varargs(const char *format,
+                             const cplus_print_kind *kinds,
+                             size_t value_count, int with_newline, ...) {
+    if (kinds == NULL && value_count != 0u) {
+        cplus_print_fatal(CPLUS_EXIT_NULL_POINTER, "print_fmt value error",
+                          NULL, 0, "kind array is null but count is nonzero");
+    }
+    if (value_count > CPLUS_FMT_MAX_VALUES) {
+        cplus_print_fatal(CPLUS_EXIT_BOUNDS, "print_fmt value count", NULL,
+                          0, "more values than CPLUS_FMT_MAX_VALUES");
+    }
+    cplus_fmt_value values[CPLUS_FMT_MAX_VALUES];
+    va_list ap;
+    va_start(ap, with_newline);
+    for (size_t index = 0u; index < value_count; ++index)
+        cplus_fmt_value_from_vararg(kinds[index], &ap, &values[index]);
     va_end(ap);
-    return;
-  }
-  default:
-    snprintf(numbuf, sizeof(numbuf), "%s", "<unprintable>");
-    break;
-  }
-  va_end(ap);
-  cplus_print_append(d, numbuf, strlen(numbuf));
+    cplus_print_fmt_run(format, values, value_count, with_newline);
+}
+
+/* Count exact `{}` pairs.  A lone `{` or `}` is literal text, not a
+ * placeholder; malformed pairs therefore cannot consume a value. */
+static size_t cplus_fmt_placeholder_count(const char *format) {
+    size_t count = 0u;
+    for (const char *cursor = format; *cursor != '\0'; ++cursor) {
+        if (*cursor == '{' && cursor[1] == '}') {
+            ++count;
+            ++cursor;
+        }
+    }
+    return count;
+}
+
+void cplus_print_fmt_run(const char *format, const cplus_fmt_value *values,
+                         size_t value_count, int with_newline) {
+    if (format == NULL) {
+        cplus_print_fatal(CPLUS_EXIT_NULL_POINTER, "print_fmt format error",
+                          NULL, 0, "format string is null");
+    }
+    if (values == NULL && value_count != 0u) {
+        cplus_print_fatal(CPLUS_EXIT_NULL_POINTER, "print_fmt value error",
+                          NULL, 0, "value array is null but count is nonzero");
+    }
+    size_t placeholder_count = cplus_fmt_placeholder_count(format);
+    if (placeholder_count != value_count) {
+        char detail[160];
+        snprintf(detail, sizeof(detail),
+                 "format has %zu placeholder(s) but %zu value(s) supplied",
+                 placeholder_count, value_count);
+        cplus_print_fatal(CPLUS_EXIT_CONVERSION, "print_fmt mismatch", NULL,
+                          0, detail);
+    }
+    int previous_depth = cplus_print_depth;
+    cplus_print_begin();
+    if (cplus_print_depth == previous_depth) {
+        cplus_print_fatal(CPLUS_EXIT_RESOURCE, "print_fmt nesting limit",
+                          NULL, 0, "print buffer stack is exhausted");
+    }
+    int d = cplus_print_depth - 1;
+    size_t segment_start = 0u;
+    size_t value_index = 0u;
+    size_t format_length = strlen(format);
+    for (size_t index = 0u; index < format_length; ++index) {
+        if (format[index] == '{' && format[index + 1u] == '}') {
+            cplus_print_append(d, format + segment_start,
+                               index - segment_start);
+            cplus_print_append_value(d, &values[value_index]);
+            ++value_index;
+            ++index;
+            segment_start = index + 1u;
+        }
+    }
+    cplus_print_append(d, format + segment_start,
+                       format_length - segment_start);
+    if (with_newline)
+        cplus_println_end();
+    else
+        cplus_print_end();
 }
 
 static const char *cplus_scan_type_name(size_t size, int is_unsigned) {

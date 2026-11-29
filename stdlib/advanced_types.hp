@@ -1,0 +1,128 @@
+/* C+ advanced types - issue #251 (ABI-safe subset).
+ * Fixed-width and arbitrary-width integers, checked arithmetic, endian and
+ * pointer-sized aliases.  All new types are inline values; no heap, no allocator.
+ * Templates/SIMD/reflection are NOT_IMPLEMENTED (see ISSUE_251_ADVANCED_TYPES.md).
+ */
+#ifndef CPLUS_ADVANCED_TYPES_HP
+#define CPLUS_ADVANCED_TYPES_HP
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "cplus/cplus.h"
+
+/* --- fixed-width integers (same sizes as ISO C stdint types) -------------- */
+typedef int8_t   int8;
+typedef uint8_t  uint8;
+typedef int16_t  int16;
+typedef uint16_t uint16;
+typedef int32_t  int32;
+typedef uint32_t uint32;
+typedef int64_t  int64;
+typedef uint64_t uint64;
+
+#ifdef __SIZEOF_INT128__
+typedef __int128   int128;
+typedef unsigned __int128 uint128;
+#else
+typedef int64_t  int128;
+typedef uint64_t uint128;
+#endif
+
+typedef intptr_t  intptr;
+typedef uintptr_t uintptr;
+
+/* --- arbitrary compile-time widths up to 64 bits ------------------------- */
+/* A bit-field value has exactly the requested width.  Accessor functions
+ * avoid passing a bit-field to the varargs print machinery. */
+#define CPLUS_NARROW_SIGNED(name, bits)                                      \
+    typedef struct name##_storage { signed int value : bits; } name;          \
+    static int name##_get(name *self) { return self->value; }                 \
+    static void name##_set(name *self, int value) { self->value = value; }
+
+#define CPLUS_NARROW_UNSIGNED(name, bits)                                    \
+    typedef struct name##_storage { unsigned int value : bits; } name;       \
+    static unsigned name##_get(name *self) { return self->value; }            \
+    static void name##_set(name *self, unsigned value) { self->value = value; }
+
+#define CPLUS_NARROW_SIGNED64(name, bits)                                    \
+    typedef struct name##_storage { signed long long value : bits; } name;   \
+    static long long name##_get(name *self) { return self->value; }           \
+    static void name##_set(name *self, long long value) { self->value = value; }
+
+#define CPLUS_NARROW_UNSIGNED64(name, bits)                                  \
+    typedef struct name##_storage { unsigned long long value : bits; } name; \
+    static unsigned long long name##_get(name *self) { return self->value; }  \
+    static void name##_set(name *self, unsigned long long value) { self->value = value; }
+
+CPLUS_NARROW_SIGNED(int7, 7)
+CPLUS_NARROW_UNSIGNED(uint13, 13)
+CPLUS_NARROW_SIGNED(int24, 24)
+CPLUS_NARROW_SIGNED64(int33, 33)
+CPLUS_NARROW_UNSIGNED64(uint55, 55)
+
+/* Explicitly packed variants for wire formats.  Natural structs above are
+ * unchanged; these are separate types and never alter an existing C struct. */
+typedef struct int24_packed_storage { signed int value : 24; } __attribute__((packed)) int24_packed;
+typedef struct uint55_packed_storage { unsigned long long value : 55; } __attribute__((packed)) uint55_packed;
+
+/* --- checked arithmetic (defined overflow semantics) --------------------- */
+static int int32_add_checked(int32 left, int32 right, int32 *out) {
+    if (out == NULL) return 0;
+    return __builtin_add_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int int32_mul_checked(int32 left, int32 right, int32 *out) {
+    if (out == NULL) return 0;
+    return __builtin_mul_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int uint32_add_checked(uint32 left, uint32 right, uint32 *out) {
+    if (out == NULL) return 0;
+    return __builtin_add_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int int64_add_checked(int64 left, int64 right, int64 *out) {
+    if (out == NULL) return 0;
+    return __builtin_add_overflow(left, right, out) == 0 ? 1 : 0;
+}
+
+/* --- endian-tagged storage and byte order helpers ------------------------ */
+typedef uint16_t uint16_le;
+typedef uint16_t uint16_be;
+typedef uint32_t uint32_le;
+typedef uint32_t uint32_be;
+static uint16_t cplus_bswap16(uint16_t value) {
+    return (uint16_t)((value >> 8) | (value << 8));
+}
+static uint32_t cplus_bswap32(uint32_t value) {
+    return ((value & 0x000000ffu) << 24) | ((value & 0x0000ff00u) << 8) |
+           ((value & 0x00ff0000u) >> 8) | ((value & 0xff000000u) >> 24);
+}
+static uint16_le uint16_to_le(uint16_t value) {
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    return value;
+#else
+    return cplus_bswap16(value);
+#endif
+}
+static uint16_be uint16_to_be(uint16_t value) {
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    return cplus_bswap16(value);
+#else
+    return value;
+#endif
+}
+
+/* --- UUID, byte/word, explicit-layout geometry primitives ---------------- */
+typedef struct CplusUuid { uint8_t bytes[16]; } Uuid;
+static Uuid uuid_zero(void) {
+    Uuid result = {{0}};
+    return result;
+}
+static int uuid_equal(Uuid left, Uuid right) {
+    return memcmp(left.bytes, right.bytes, 16) == 0;
+}
+typedef uint8_t Byte;
+typedef uint16_t Word16;
+typedef uint32_t Word32;
+typedef uint64_t Word64;
+
+#endif /* CPLUS_ADVANCED_TYPES_HP */

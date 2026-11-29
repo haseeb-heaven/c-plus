@@ -1,0 +1,115 @@
+/* C+ dimensional value types - issue #251 (ABI-safe subset).
+ * Meters, Seconds, MetersPerSecond, Kilometers and Milliseconds are plain
+ * inline values carrying one double each.  Construction is explicit, so
+ * incompatible units are never mixed implicitly.  Division is checked and
+ * out-of-band: a zero divisor is rejected without dividing or trapping.
+ * No heap, no pointers retained, no allocator call sites.
+ */
+#ifndef CPLUS_ADVANCED_UNITS_HP
+#define CPLUS_ADVANCED_UNITS_HP
+
+#include "cplus/cplus.h"
+
+class Meters {
+    double amount;
+
+    Meters(double in_amount) { this->amount = in_amount; }
+
+    double value(void) { return this->amount; }
+
+    Meters add(Meters other) {
+        return Meters(this->amount + other.amount);
+    }
+};
+
+class Seconds {
+    double amount;
+
+    Seconds(double in_amount) { this->amount = in_amount; }
+
+    double value(void) { return this->amount; }
+
+    Seconds add(Seconds other) {
+        return Seconds(this->amount + other.amount);
+    }
+};
+
+class MetersPerSecond {
+    double amount;
+
+    MetersPerSecond(double in_amount) { this->amount = in_amount; }
+
+    double value(void) { return this->amount; }
+};
+
+class Kilometers {
+    double amount;
+
+    Kilometers(double in_amount) { this->amount = in_amount; }
+
+    double value(void) { return this->amount; }
+};
+
+class Milliseconds {
+    double amount;
+
+    Milliseconds(double in_amount) { this->amount = in_amount; }
+
+    double value(void) { return this->amount; }
+};
+
+/* Explicit conversions live out-of-band as static functions because C+ class
+ * methods must be defined inline and some conversion targets are declared
+ * after their source type.  Each function returns a fresh value; inputs are
+ * never mutated and no allocation is performed. */
+static Meters kilometers_to_meters(Kilometers self) {
+    return Meters(self.value() * 1000.0);
+}
+
+static Kilometers meters_to_kilometers(Meters self) {
+    return Kilometers(self.value() / 1000.0);
+}
+
+static Seconds milliseconds_to_seconds(Milliseconds self) {
+    return Seconds(self.value() / 1000.0);
+}
+
+static Milliseconds seconds_to_milliseconds(Seconds self) {
+    return Milliseconds(self.value() * 1000.0);
+}
+
+/* Checked division: Meters / Seconds -> MetersPerSecond.  Returns 1 and fills
+ * out on success; returns 0 and leaves out untouched when divisor is zero.
+ * The zero check happens before any division, so no trap or NaN is produced. */
+static int meters_divide_checked(Meters distance, Seconds duration,
+                                 MetersPerSecond *out) {
+    if (out == NULL || duration.value() == 0.0)
+        return 0;
+    *out = MetersPerSecond(distance.value() / duration.value());
+    return 1;
+}
+
+/* Layout guards: every dimensional value stays exactly one double, so the
+ * C ABI (sizeof / alignof) is unchanged and these remain register/passable. */
+_Static_assert(sizeof(Meters) == sizeof(double),
+               "Meters must be exactly one double");
+_Static_assert(sizeof(Seconds) == sizeof(double),
+               "Seconds must be exactly one double");
+_Static_assert(sizeof(MetersPerSecond) == sizeof(double),
+               "MetersPerSecond must be exactly one double");
+_Static_assert(sizeof(Kilometers) == sizeof(double),
+               "Kilometers must be exactly one double");
+_Static_assert(sizeof(Milliseconds) == sizeof(double),
+               "Milliseconds must be exactly one double");
+_Static_assert(_Alignof(Meters) == _Alignof(double),
+               "Meters must keep double alignment");
+_Static_assert(_Alignof(Seconds) == _Alignof(double),
+               "Seconds must keep double alignment");
+_Static_assert(_Alignof(MetersPerSecond) == _Alignof(double),
+               "MetersPerSecond must keep double alignment");
+_Static_assert(_Alignof(Kilometers) == _Alignof(double),
+               "Kilometers must keep double alignment");
+_Static_assert(_Alignof(Milliseconds) == _Alignof(double),
+               "Milliseconds must keep double alignment");
+
+#endif /* CPLUS_ADVANCED_UNITS_HP */

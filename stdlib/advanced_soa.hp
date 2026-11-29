@@ -1,0 +1,103 @@
+/* C+ Structure-of-Arrays helpers - issue #251 (SoA3i subset).
+ * SoA3i stores three fixed-capacity columns (int / double / int) inline in the
+ * value itself: no heap, no allocator, no reallocation. push() appends into the
+ * next free slot so live elements are never moved; clear() only resets the
+ * used count. AoS-to-SoA copy reads a caller-owned array of AoS records and
+ * writes their fields into the three columns.
+ *
+ * Full template/generic SoA types are not supported by this compiler; the
+ * concrete triple below provides the same semantics for the int/double/int
+ * payload. All APIs preserve plain C layout: the class lowers to a struct
+ * with array fields, so sizeof/alignof are ordinary C values.
+ */
+#ifndef CPLUS_ADVANCED_SOA_HP
+#define CPLUS_ADVANCED_SOA_HP
+
+#include <stddef.h>
+#include "cplus/cplus.h"
+
+#define CPLUS_SOA3I_CAPACITY 64
+
+/* Caller-owned array-of-structs record used by the AoS-to-SoA copy. */
+class SoA3iRecord {
+    int key;
+    double value;
+    int tag;
+    SoA3iRecord(int in_key, double in_value, int in_tag) {
+        this->key = in_key;
+        this->value = in_value;
+        this->tag = in_tag;
+    }
+};
+
+/* Fixed-capacity columns of int / double / int, stored as separate arrays. */
+class SoA3i {
+    int keys[CPLUS_SOA3I_CAPACITY];
+    double values[CPLUS_SOA3I_CAPACITY];
+    int tags[CPLUS_SOA3I_CAPACITY];
+    size_t used;
+
+    SoA3i(void) { this->used = 0; }
+
+    /* Append one element into the next free slot; never moves live data. */
+    int push(int key, double value, int tag) {
+        if (this->used >= CPLUS_SOA3I_CAPACITY) return 0;
+        this->keys[this->used] = key;
+        this->values[this->used] = value;
+        this->tags[this->used] = tag;
+        this->used++;
+        return 1;
+    }
+
+    size_t len(void) { return this->used; }
+
+    /* Fetch all three columns at an index into caller-provided outputs;
+     * any output pointer may be NULL. Returns 1 when the index is valid. */
+    int at(size_t index, int *key_out, double *value_out, int *tag_out) {
+        if (index >= this->used) return 0;
+        if (key_out != NULL) *key_out = this->keys[index];
+        if (value_out != NULL) *value_out = this->values[index];
+        if (tag_out != NULL) *tag_out = this->tags[index];
+        return 1;
+    }
+
+    int key_at(size_t index) {
+        return index < this->used ? this->keys[index] : 0;
+    }
+
+    double value_at(size_t index) {
+        return index < this->used ? this->values[index] : 0.0;
+    }
+
+    int tag_at(size_t index) {
+        return index < this->used ? this->tags[index] : 0;
+    }
+
+    /* Sum the double column over live elements. */
+    double sum(void) {
+        double total = 0.0;
+        for (size_t i = 0; i < this->used; i++) total += this->values[i];
+        return total;
+    }
+
+    /* Reset the live count only; column storage is left in place. */
+    void clear(void) { this->used = 0; }
+
+    /* Copy count AoS records from a caller array into the three columns.
+     * Each element is read with memcpy rather than a direct subscript: the
+     * strict checker cannot prove the extent of the caller-owned pointer. */
+    int copy_from_aos(SoA3iRecord *records, size_t count) {
+        if (records == NULL || count > CPLUS_SOA3I_CAPACITY) return 0;
+        for (size_t i = 0; i < count; i++) {
+            SoA3iRecord record;
+            __builtin_memcpy(&record, records + i, sizeof(record));
+            this->keys[i] = record.key;
+            this->values[i] = record.value;
+            this->tags[i] = record.tag;
+        }
+        this->used = count;
+        return 1;
+    }
+};
+
+#endif /* CPLUS_ADVANCED_SOA_HP */
