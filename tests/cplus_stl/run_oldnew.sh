@@ -62,6 +62,7 @@ extra_objs() {
   case "$1" in
     vector|array|deque|list|forward_list) printf '%s' "$SEQ_OBJS" ;;
     stack|queue|priority_queue) printf '%s' "$ADAPTOR_OBJS" ;;
+    string|span_string_view) printf '%s' "$WORK_DIR/seq_runtime.o" ;;
   esac
 }
 
