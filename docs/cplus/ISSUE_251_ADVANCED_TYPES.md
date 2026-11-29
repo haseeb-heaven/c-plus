@@ -9,7 +9,7 @@ inventing a new language syntax or changing any existing C/C++ ABI.
 | Issue area | C+ implementation | Gate |
 | --- | --- | --- |
 | Fixed-width integers | `int8..uint64`, `int128/uint128`, `intptr/uintptr` in `stdlib/advanced_types.hp` | `CPLUS_ADVANCED_TYPES 2 2 0` |
-| Arbitrary widths / packing | `int7`, `uint13", `int24`, `int33`, `uint55` bit-field values; packed variants | above |
+| Arbitrary widths / packing | `int7`, `uint13`, `int24`, `int33`, `uint55` bit-field values; packed variants | above |
 | Defined overflow | `int32_add_checked`, `int32_mul_checked`, `uint32_add_checked`, `int64_add_checked` | above |
 | Endian / UUID / low-level | `uint16_le/be`, `uint32_le/be`, byte swaps, `Uuid`, `Byte`, `Word16/32/64` | above |
 | 256-bit integers | `int256`, `uint256` with 4 inline limbs, add/sub/compare/bit-length/decimal | `WIDEINT 3 3 0` |
