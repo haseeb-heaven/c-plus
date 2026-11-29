@@ -1,0 +1,7 @@
+UNITS  1   5
+ZERO  0   7
+CONVERT  2500   1.5
+ADD  150   25
+ROUNDTRIP  2.5   1500
+SECOND  1   6
+SIZES  8   8   8   8   8

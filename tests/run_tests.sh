@@ -300,6 +300,19 @@ if matches "issue241"; then
   fi
 fi
 
+# --- obvious-null static diagnostics (modern C+ sources) -------------------
+
+if matches "nonnull"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/nonnull/run.sh" \
+      >"$OUT/nonnull.suite.log" 2>&1; then
+    pass "nonnull_static"
+  else
+    cat "$OUT/nonnull.suite.log" >&2
+    fail "nonnull_static" "see tests/out/nonnull.suite.log"
+  fi
+fi
+
 # --- linker inputs must not be lowered as C+ source ------------------------
 
 if matches "link_input_filter"; then
@@ -308,6 +321,18 @@ if matches "link_input_filter"; then
   else
     cat "$OUT/link_input_filter.suite.log" >&2
     fail "link_input_filter" "see tests/out/link_input_filter.suite.log"
+  fi
+fi
+
+# --- nullptr / NULL null-pointer keywords ---------------------------------
+if matches "nullptr"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/nullptr/run.sh" \
+      >"$OUT/nullptr.suite.log" 2>&1; then
+    pass "nullptr_null_keywords"
+  else
+    cat "$OUT/nullptr.suite.log" >&2
+    fail "nullptr_null_keywords" "see tests/out/nullptr.suite.log"
   fi
 fi
 

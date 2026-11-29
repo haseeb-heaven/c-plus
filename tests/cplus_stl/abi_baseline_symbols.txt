@@ -1,0 +1,7 @@
+# Exported symbols of tests/abi/abi_compat_cplus_lib.cp at base a0b44b5e.
+# The C+ STL work must not remove or rename any of these names.
+AbiAdder_apply
+abi_cplus_add
+abi_cplus_meta_write
+abi_cplus_record_by_ptr
+abi_cplus_record_by_value

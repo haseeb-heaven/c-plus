@@ -1,0 +1,30 @@
+/* C+ bool facade: portable boolean include path for modern C+ sources.
+ * C++ style: bool / true / false / nullptr.
+ * C style:   TRUE / FALSE for legacy code (value 1 / 0).
+ * Host <stdbool.h> supplies bool/true/false; no C ABI layout changes. */
+#ifndef CPLUS_STDLIB_BOOL_HP
+#define CPLUS_STDLIB_BOOL_HP
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/* C-style boolean constants (value semantics, same as C). */
+#ifndef TRUE
+#define TRUE 1
+#endif
+#ifndef FALSE
+#define FALSE 0
+#endif
+
+/* C++ `nullptr` IS supported: the C+ front end lowers it to the C null
+ * pointer constant `((void*)0)` in generated C. `NULL` from <stddef.h> is
+ * preserved as-is, and both spellings work in modern C+ and --legacy-C.
+ * No C ABI or struct layout is affected. */
+
+static inline bool cplus_bool_true(void)  { return true; }
+static inline bool cplus_bool_false(void) { return false; }
+static inline bool cplus_bool_not(bool value) { return !value; }
+static inline bool cplus_bool_and(bool left, bool right) { return left && right; }
+static inline bool cplus_bool_or(bool left, bool right)  { return left || right; }
+
+#endif /* CPLUS_STDLIB_BOOL_HP */

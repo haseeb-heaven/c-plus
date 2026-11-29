@@ -1,0 +1,119 @@
+/* C+ STL extension: fixed-capacity array (CTL arr8_int, N = 8).
+ * size() keeps the C++ std::array meaning (8); len() is the logical length
+ * maintained by push/pop.  Ctor argument 2 is a memory-policy tag.
+ */
+#ifndef CPLUS_STL_SEQ_ARRAY_HP
+#define CPLUS_STL_SEQ_ARRAY_HP
+
+#include "cplus/cplus.h"
+#include "stdlib/cplus_stl/policy.hp"
+
+extern void *seq_array_create(void);
+extern int seq_array_at(void *handle, size_t index);
+extern void seq_array_set(void *handle, size_t index, int value);
+extern void seq_array_fill(void *handle, int value);
+extern void seq_array_clear(void *handle);
+
+#define CPLUS_STL_SEQ_ARRAY_N 8u
+
+class array {
+    void *handle;
+    size_t used;
+    int policy;
+
+    array(size_t capacity, int memory_policy) {
+        this->handle = seq_array_create();
+        this->used = 0u;
+        this->policy = cplus_stl_seq_valid_policy(memory_policy)
+                           ? memory_policy : CPLUS_STL_STACK;
+        (void)capacity; /* fixed N, accepted for a uniform ctor shape */
+    }
+
+    size_t size(void) { return CPLUS_STL_SEQ_ARRAY_N; }
+    int empty(void) { return this->used == 0u; }
+    size_t len(void) { return this->used; }
+    int is_empty(void) { return this->empty(); }
+    int is_full(void) { return this->used >= CPLUS_STL_SEQ_ARRAY_N; }
+
+    int at(size_t index, int *out) {
+        if (index >= this->used || this->handle == (void *)0) return -1;
+        *out = seq_array_at(this->handle, index);
+        return 0;
+    }
+    int front(int *out) { return this->at(0u, out); }
+    int back(int *out) {
+        if (this->empty()) return -1;
+        return this->at(this->used - 1u, out);
+    }
+    int first(int *out) { return this->front(out); }
+    int last(int *out) { return this->back(out); }
+    int peek(int *out) { return this->front(out); }
+
+    int push(int value) {
+        if (this->handle == (void *)0 || this->is_full()) return -1;
+        seq_array_set(this->handle, this->used, value);
+        this->used++;
+        return 0;
+    }
+    void push_back(int value) { (void)this->push(value); }
+    int add(int value) { return this->push(value); }
+    int pop(int *out) {
+        if (this->empty()) return -1;
+        this->used--;
+        *out = seq_array_at(this->handle, this->used);
+        seq_array_set(this->handle, this->used, 0);
+        return 0;
+    }
+    int pop_back(void) {
+        int value = 0;
+        return this->pop(&value) == 0 ? value : 0;
+    }
+    void set(size_t index, int value) {
+        if (index < CPLUS_STL_SEQ_ARRAY_N && this->handle != (void *)0) {
+            seq_array_set(this->handle, index, value);
+            if (index >= this->used) this->used = index + 1u;
+        }
+    }
+    void fill(int value) {
+        seq_array_fill(this->handle, value);
+        this->used = CPLUS_STL_SEQ_ARRAY_N;
+    }
+    void clear(void) {
+        seq_array_clear(this->handle);
+        this->used = 0u;
+    }
+
+    long find(int value) {
+        size_t index = 0u;
+        while (index < this->used) {
+            int current = 0;
+            if (this->at(index, &current) == 0 && current == value)
+                return (long)index;
+            index++;
+        }
+        return -1;
+    }
+    int contains(int value) { return this->find(value) >= 0; }
+    size_t remove(int value) {
+        size_t removed = 0u, write = 0u, index = 0u;
+        while (index < this->used) {
+            int current = 0;
+            if (this->at(index, &current) == 0 && current != value) {
+                seq_array_set(this->handle, write, current);
+                write++;
+            } else {
+                removed++;
+            }
+            index++;
+        }
+        while (write < this->used) {
+            seq_array_set(this->handle, write, 0);
+            write++;
+        }
+        this->used -= removed;
+        return removed;
+    }
+    int policy_id(void) { return this->policy; }
+};
+
+#endif /* CPLUS_STL_SEQ_ARRAY_HP */

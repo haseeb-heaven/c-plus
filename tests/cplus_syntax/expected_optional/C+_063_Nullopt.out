@@ -1,0 +1,4 @@
+SENTINEL 0 1 7
+TEMPERATURE 1 21.5 21.5 0
+LABEL 1 sensor sensor unknown
+RESET 1 1

@@ -1,0 +1,5 @@
+STACK size 3 top 30 empty 0 full 0
+STACK peek 30 len 3 first 10 last 30 max 30
+STACK pop 30 dequeue 40 size 2 is_empty 0
+STACK clear empty 1 size 0 top_rc -2
+STACK dropped 1

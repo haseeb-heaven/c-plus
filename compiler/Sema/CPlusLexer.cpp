@@ -155,7 +155,11 @@ std::vector<Token> lexCPlus(const std::string &src) {
       continue;
     }
 
-    // Identifiers / keywords.
+    // Identifiers / keywords.  C+ keywords (including the null-pointer
+    // keyword `nullptr`) are kept as identifiers so the lexical passes can
+    // match them by spelling; `tokenCText()` is the single place that maps
+    // `nullptr` to its C lowering.  `NULL` is an ordinary identifier from
+    // <stddef.h> and is deliberately left untouched.
     if (isIdentStart(c)) {
       size_t start = i;
       while (i < n && isIdentCont(src[i]))
@@ -220,6 +224,14 @@ std::vector<Token> lexCPlus(const std::string &src) {
   eof.column = col;
   toks.push_back(std::move(eof));
   return toks;
+}
+
+bool isNullPtrKeyword(const Token &t) {
+  return t.kind == TokKind::Identifier && t.text == kNullPtrKeyword;
+}
+
+std::string tokenCText(const Token &t) {
+  return isNullPtrKeyword(t) ? kNullPtrCSpell : t.text;
 }
 
 } // namespace cplus

@@ -398,6 +398,38 @@ and an intact C ABI. Use it for evaluation and feedback, not production.
 - [Hardened library · Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) · [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17)
 - [Verification and release gate · Issue #23](https://github.com/haseeb-heaven/c-plus/issues/23)
 
+## Advanced types (issue #251)
+
+The ABI-safe subset of fixed-width and arbitrary-width integers, checked arithmetic,
+geometry/color types, result/variant wrappers and SoA is documented in
+`docs/cplus/ISSUE_251_ADVANCED_TYPES.md`, with a runnable example at
+`examples/cplus_samples/35_advanced_types.cp`. Templates, SIMD and reflection remain
+explicitly `NOT_IMPLEMENTED`.
+
+## Compatibility and memory model
+
+C source and the C ABI are unchanged (`sizeof`/`alignof` of C structs, unions
+and raw pointers stay fixed); existing C++ source and ABI are unchanged too.
+The C++ ABI **may** change only for new C+ modern STL-style libraries
+(`vector<int>`-looking APIs with `push`/`push_forward`) that use no dynamic heap
+and rely on compiler-managed Goose-style datastacks: no
+`malloc`/`calloc`/`realloc`/`free`/`new`/`delete`, and no hidden heap fallback.
+Existing C/C++ mode keeps its meaning; the modern layer is opt-in. Full policy,
+mode semantics, exclusions and gate evidence:
+[docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md](docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md).
+
+## C+ STL spec
+
+The authoritative user-supplied specification for the C+ STL extension — the
+C++-shaped API surface, memory policies, convenience methods, compatibility
+requirements and implementation instruction — is recorded verbatim in
+[docs/cplus/STL_EXTENSION_SPEC.md](docs/cplus/STL_EXTENSION_SPEC.md). It also
+carries an explicit HONEST STATUS section: the `std::` spellings are reference
+syntax only, not compilable C+ syntax today. See the
+[Compatibility and memory model](#compatibility-and-memory-model) policy and
+[STL_EXTENSION_DESIGN.md](docs/cplus/STL_EXTENSION_DESIGN.md) for the measured
+syntax probes.
+
 ## 🧪 Verify
 
 ```sh
@@ -497,6 +529,7 @@ the end-to-end datastack proof (C+ scoped memory + Goose arena checksum).
 
 Screenshots: [`proof/all_apps_games_screenshots/README.md`](proof/all_apps_games_screenshots/README.md).
 Philosophy: [`docs/CORE_PHILOSOPHY.md`](docs/CORE_PHILOSOPHY.md).
+STL extension: [27-container API table](docs/cplus/STL_EXTENSION_API.md) and [Goose-style heap-free memory model](docs/cplus/STL_EXTENSION_MEMORY.md).
 ## Design provenance
 
 C+ is **mostly inspired by Fil-C, the C3 language and the Goose language**:

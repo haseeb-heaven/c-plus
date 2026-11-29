@@ -37,7 +37,7 @@ The tables name every safety-critical check; related checks are grouped by row.
 | `checkStaticBufferCalls`, `checkGetenvInvalidation`, `checkCtypeChar`, `checkUncheckedIo`, `checkMemcpyOverlap`, `checkFflushStdin`, `checkZeroAlloc`, `checkNanCompare`, `checkVlaSizeof` | libc API misuse patterns | S: callee name + argument adjacency | T, F (buffer extent), E |
 | `checkUnsequencedModifications` | `i++ + ++i`, `f(i++,i++)` on original tokens (before lowering hides it) | S: comma/paren/&&/||/?:/; token scan | E (sequence points), D |
 | `checkMacroStatements` | multi-statement `#define` replacement lists | S: raw source lines containing `#define` | E (macro expansion), T (grouped `do{}while`) |
-| `run()` inline identifier checks | reject `alloca`, `unreachable`, `_BitInt`, `nullptr`, `unsequenced`/`reproducible`; warn `setjmp`/`longjmp` | S: single identifier token + directive-line test | T, E (real call vs name), D |
+| `run()` inline identifier checks | reject `alloca`, `unreachable`, `_BitInt`, `unsequenced`/`reproducible`; warn `setjmp`/`longjmp`; `nullptr` is accepted and lowered to `((void*)0)` | S: single identifier token + directive-line test | T, E (real call vs name), D |
 | `checkVla` | no-op by design (Safe mode lowers VLAs) | none | — |
 | `checkPointerLeaks` | defined but **never called** from `run()` — dead code, not a shipped guarantee | — | — |
 

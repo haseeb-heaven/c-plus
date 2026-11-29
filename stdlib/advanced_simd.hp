@@ -1,0 +1,140 @@
+/* C+ fixed-width SIMD values - issue #251 (ABI-safe inline subset).
+ * Simd4i / Simd4f hold exactly four lanes inline; no heap, no pointers,
+ * no allocator.  Every lane access is range-checked and every index is
+ * written out explicitly so the compiler can bound-check it.  Real SIMD
+ * intrinsics are NOT_IMPLEMENTED; these are portable scalar-fallback values.
+ */
+#ifndef CPLUS_ADVANCED_SIMD_HP
+#define CPLUS_ADVANCED_SIMD_HP
+
+#include <stddef.h>
+#include "cplus/cplus.h"
+
+#define CPLUS_SIMD_LANES 4
+
+class Simd4i {
+    int lanes[CPLUS_SIMD_LANES];
+    Simd4i(void) {
+        this->lanes[0] = 0;
+        this->lanes[1] = 0;
+        this->lanes[2] = 0;
+        this->lanes[3] = 0;
+    }
+    void from_lanes(int lane0, int lane1, int lane2, int lane3) {
+        this->lanes[0] = lane0;
+        this->lanes[1] = lane1;
+        this->lanes[2] = lane2;
+        this->lanes[3] = lane3;
+    }
+    int lane(int index) {
+        if (index < 0 || index >= CPLUS_SIMD_LANES) return 0;
+        return this->lanes[index];
+    }
+    Simd4i add(Simd4i other) {
+        Simd4i result = Simd4i();
+        result.lanes[0] = this->lanes[0] + other.lanes[0];
+        result.lanes[1] = this->lanes[1] + other.lanes[1];
+        result.lanes[2] = this->lanes[2] + other.lanes[2];
+        result.lanes[3] = this->lanes[3] + other.lanes[3];
+        return result;
+    }
+    Simd4i subtract(Simd4i other) {
+        Simd4i result = Simd4i();
+        result.lanes[0] = this->lanes[0] - other.lanes[0];
+        result.lanes[1] = this->lanes[1] - other.lanes[1];
+        result.lanes[2] = this->lanes[2] - other.lanes[2];
+        result.lanes[3] = this->lanes[3] - other.lanes[3];
+        return result;
+    }
+    Simd4i multiply(Simd4i other) {
+        Simd4i result = Simd4i();
+        result.lanes[0] = this->lanes[0] * other.lanes[0];
+        result.lanes[1] = this->lanes[1] * other.lanes[1];
+        result.lanes[2] = this->lanes[2] * other.lanes[2];
+        result.lanes[3] = this->lanes[3] * other.lanes[3];
+        return result;
+    }
+    int horizontal_sum(void) {
+        return this->lanes[0] + this->lanes[1] +
+               this->lanes[2] + this->lanes[3];
+    }
+    Simd4i select(Simd4i mask, Simd4i other) {
+        Simd4i result = Simd4i();
+        result.lanes[0] = mask.lanes[0] != 0 ? this->lanes[0] : other.lanes[0];
+        result.lanes[1] = mask.lanes[1] != 0 ? this->lanes[1] : other.lanes[1];
+        result.lanes[2] = mask.lanes[2] != 0 ? this->lanes[2] : other.lanes[2];
+        result.lanes[3] = mask.lanes[3] != 0 ? this->lanes[3] : other.lanes[3];
+        return result;
+    }
+};
+
+class Simd4f {
+    float lanes[CPLUS_SIMD_LANES];
+    Simd4f(void) {
+        this->lanes[0] = 0.0f;
+        this->lanes[1] = 0.0f;
+        this->lanes[2] = 0.0f;
+        this->lanes[3] = 0.0f;
+    }
+    void from_lanes(float lane0, float lane1, float lane2, float lane3) {
+        this->lanes[0] = lane0;
+        this->lanes[1] = lane1;
+        this->lanes[2] = lane2;
+        this->lanes[3] = lane3;
+    }
+    float lane(int index) {
+        if (index < 0 || index >= CPLUS_SIMD_LANES) return 0.0f;
+        return this->lanes[index];
+    }
+    Simd4f add(Simd4f other) {
+        Simd4f result = Simd4f();
+        result.lanes[0] = this->lanes[0] + other.lanes[0];
+        result.lanes[1] = this->lanes[1] + other.lanes[1];
+        result.lanes[2] = this->lanes[2] + other.lanes[2];
+        result.lanes[3] = this->lanes[3] + other.lanes[3];
+        return result;
+    }
+    Simd4f subtract(Simd4f other) {
+        Simd4f result = Simd4f();
+        result.lanes[0] = this->lanes[0] - other.lanes[0];
+        result.lanes[1] = this->lanes[1] - other.lanes[1];
+        result.lanes[2] = this->lanes[2] - other.lanes[2];
+        result.lanes[3] = this->lanes[3] - other.lanes[3];
+        return result;
+    }
+    Simd4f multiply(Simd4f other) {
+        Simd4f result = Simd4f();
+        result.lanes[0] = this->lanes[0] * other.lanes[0];
+        result.lanes[1] = this->lanes[1] * other.lanes[1];
+        result.lanes[2] = this->lanes[2] * other.lanes[2];
+        result.lanes[3] = this->lanes[3] * other.lanes[3];
+        return result;
+    }
+    float horizontal_sum(void) {
+        return this->lanes[0] + this->lanes[1] +
+               this->lanes[2] + this->lanes[3];
+    }
+    Simd4f select(Simd4i mask, Simd4f other) {
+        Simd4f result = Simd4f();
+        result.lanes[0] = mask.lanes[0] != 0 ? this->lanes[0] : other.lanes[0];
+        result.lanes[1] = mask.lanes[1] != 0 ? this->lanes[1] : other.lanes[1];
+        result.lanes[2] = mask.lanes[2] != 0 ? this->lanes[2] : other.lanes[2];
+        result.lanes[3] = mask.lanes[3] != 0 ? this->lanes[3] : other.lanes[3];
+        return result;
+    }
+};
+
+/* Value factories, mirroring the supported result/SoA helper pattern. */
+static Simd4i simd4i_from_lanes(int lane0, int lane1, int lane2, int lane3) {
+    Simd4i value = Simd4i();
+    value.from_lanes(lane0, lane1, lane2, lane3);
+    return value;
+}
+static Simd4f simd4f_from_lanes(float lane0, float lane1,
+                                float lane2, float lane3) {
+    Simd4f value = Simd4f();
+    value.from_lanes(lane0, lane1, lane2, lane3);
+    return value;
+}
+
+#endif /* CPLUS_ADVANCED_SIMD_HP */
