@@ -105,7 +105,7 @@ static inline bool JOIN(A, equivalent)(A *self, T *left, T *right)
 
 static inline B *JOIN(B, init)(bool leaf)
 {
-    B *node = (B *)calloc(1, sizeof(B));
+    B *node = (B *)CTL_CALLOC(1, sizeof(B));
     if (node)
         node->leaf = leaf;
     return node;
@@ -225,7 +225,7 @@ static inline void JOIN(B, free)(A *self, B *node)
         for (size_t i = 0; i < node->count; i++)
             self->free(&node->keys[i]);
 #endif
-    free(node);
+    CTL_FREE(node);
 }
 
 static inline void JOIN(A, clear)(A *self)
