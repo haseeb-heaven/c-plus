@@ -8,7 +8,7 @@
 # Always prints one canonical last stdout line:
 #   CPLUS_STL_ALL <cases> <pass> <fail>
 #
-# Discovery: for each of the nine known gates the first existing runner wins:
+# Discovery: for each of the ten known gates the first existing runner wins:
 #   tests/cplus_stl/run_<gate>.sh
 #   tests/cplus_stl/<gate>/run.sh
 #   tests/cplus_stl/<gate>/run_all.sh
@@ -42,7 +42,7 @@ if [ -n "${CPLUS_BIN:-}" ]; then
     export CPLUS_BIN
 fi
 
-GATES="policies seq assoc views adaptors oldnew cpp_compat abi_compat no_heap"
+GATES="policies templates seq assoc views adaptors oldnew cpp_compat abi_compat no_heap"
 TIMEOUT_SECONDS=${CPLUS_STL_GATE_TIMEOUT:-600}
 KILL_AFTER=${CPLUS_STL_GATE_KILL_AFTER:-10}
 OUT=${CPLUS_STL_ALL_OUT:-$ROOT/build/cplus_stl_allgates}
@@ -92,7 +92,7 @@ gate_marker() {
     printf '%s' "$1" | tr '[:lower:]' '[:upper:]'
 }
 
-printf 'cplus_stl_all: gates=9 timeout=%ss kill-after=%ss PATH=%s\n' \
+printf 'cplus_stl_all: gates=10 timeout=%ss kill-after=%ss PATH=%s\n' \
     "$TIMEOUT_SECONDS" "$KILL_AFTER" "$PATH"
 printf '%-12s %7s %6s %5s %-11s %s\n' gate cases pass fail status runner
 
@@ -192,10 +192,10 @@ if [ "$hard_fail" -ne 0 ] || [ "$not_tested" -ne 0 ]; then
     status=FAIL
 fi
 printf '%-12s %7s %6s %5s %-11s %s\n' \
-    TOTAL "$total_cases" "$total_pass" "$total_fail" "$status" "$found/9 found"
+    TOTAL "$total_cases" "$total_pass" "$total_fail" "$status" "$found/10 found"
 printf '\n'
 emit_canonical "$total_cases" "$total_pass" "$total_fail"
-printf 'cplus_stl_all: found=%s/9 not_tested=%s hard_fail=%s logs=%s/<gate>.log\n' \
+printf 'cplus_stl_all: found=%s/10 not_tested=%s hard_fail=%s logs=%s/<gate>.log\n' \
     "$found" "$not_tested" "$hard_fail" "$OUT"
 
 if [ "$status" = FAIL ]; then

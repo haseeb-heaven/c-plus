@@ -182,7 +182,8 @@ if [ -s "$hdr_list" ]; then
     while IFS= read -r h; do
       printf '#include "%s"\nint main(void) { return 0; }\n' "$h" > "$WORK/hdr_probe.cp"
       if "$CPLUS_BIN" "$WORK/hdr_probe.cp" --default --no-werror --sanitize=none \
-           -I"$SRC_ROOT" -c -o "$WORK/hdr_probe.o" >"$WORK/hdr_probe.log" 2>&1; then
+           -I"$SRC_ROOT" -I"$SRC_ROOT/third_party/ctl" \
+           -c -o "$WORK/hdr_probe.o" >"$WORK/hdr_probe.log" 2>&1; then
         ok "cplus_header:$(basename -- "$h")"
       else
         bad "cplus_header:$(basename -- "$h")" "C+ compile failed"
@@ -205,7 +206,8 @@ if [ -s "$ex_list" ]; then
     while IFS= read -r src; do
       rel=${src#"$SRC_ROOT"/}
       if (cd "$SRC_ROOT" && "$CPLUS_BIN" "$rel" --default --no-werror \
-           --sanitize=none -I. -c -o "$WORK/ex.o") >"$WORK/ex.log" 2>&1; then
+           --sanitize=none -I. -Ithird_party/ctl \
+           -c -o "$WORK/ex.o") >"$WORK/ex.log" 2>&1; then
         ok "cplus_example:$(basename -- "$src")"
       else
         bad "cplus_example:$(basename -- "$src")" "C+ compile failed"
