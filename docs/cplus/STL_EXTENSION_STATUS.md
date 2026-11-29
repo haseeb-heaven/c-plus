@@ -4,10 +4,10 @@ Status record for the C+ STL extension gates. Every result below is from a
 fresh command run in this worktree on 2026-11-29. A gate is PASS only when its
 canonical record reports zero failures and the command exits successfully.
 
-Scope: `/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`, branch
-`feature/issue-251-advanced-types`, base commit
-`c48baf37f33675c21d16c3c6f321eee2a4470f0e`. The STL implementation remains
-uncommitted; this record does not claim a merge, commit, or push.
+Scope: `/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`, integration branch
+`feature/stl-template-alpha`, base `origin/alpha-version` at
+`2d4e08d51249cf8f7cf2243820e7669a1b9704d9`. The STL implementation is committed
+in 29 atomic commits; this record does not claim a merge or push.
 
 ## Gate status table
 
@@ -23,7 +23,7 @@ uncommitted; this record does not claim a merge, commit, or push.
 | cpp_compat | `tests/cplus_stl/run_cpp_compat.sh` via aggregate | PASS | `CPLUS_STL_CPP 57 57 0` |
 | abi_compat | `tests/cplus_stl/run_abi_compat.sh` via aggregate | PASS | `CPLUS_STL_ABI 31 31 0` |
 | no_heap | `tests/cplus_stl/run_no_heap.sh` via aggregate | PASS | `CPLUS_STL_NOHEAP 55 55 0` |
-| **aggregate** | `CPLUS_BIN="$PWD/build-alpha/c+" CPLUS_STL_ALL_OUT="$PWD/build/cplus_stl_allgates" sh tests/cplus_stl/run_all.sh` | **PASS** | `CPLUS_STL_ALL 214 214 0`; 10/10 runners found |
+| **aggregate** | `CPLUS_BIN="$PWD/build/c+" CPLUS_STL_ALL_OUT="$PWD/build/cplus_stl_allgates" sh tests/cplus_stl/run_all.sh` | **PASS** | `CPLUS_STL_ALL 214 214 0`; 10/10 runners found |
 | top-level evidence | `sh tests/run_all_evidence.sh` | FAIL — STL row PASS | `evidence aggregate: 26 passed, 8 failed`; `ok cplus-stl`; 10/10 STL runners found |
 | native CTL | `sh tests/ctl/run_ctl_tests.sh` | PASS | `ctl tests: 13 passed, 0 failed` |
 | core regression | `sh tests/run_tests.sh` | PASS | `C+ tests: 196 passed, 0 failed, 0 documented gaps (NOT passes)` |
@@ -79,7 +79,7 @@ allocate or accept memory policies.
 The compiler was rebuilt before the aggregate and core runs:
 
 ```sh
-cmake --build build-alpha -j4
+cmake --build build -j4
 ```
 
 Refresh the aggregate with an explicit compiler and a log directory whose
