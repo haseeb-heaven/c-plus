@@ -49,6 +49,43 @@ fixed slots or scoped scratch storage, no per-object malloc on the hot path.
 
 ## Evidence index
 
-`docs/stdlib/SCOPED_MEMORY_DESIGN.md`, `docs/stdlib/SCOPED_MEMORY_INSPIRATION.md`,
-`docs/stdlib/MODERN_SAFER_EVIDENCE.md`, `docs/stdlib/NO_HEAP_MODE.md`,
-`docs/stdlib/GAME_GUI_UPSTREAM_ADOPTION.md`, `docs/AGENT2_FINAL_STATUS_2026_11_25.md`.
+`docs/stdlib/SCOPED_MEMORY_DESIGN.md`,
+`docs/stdlib/SCOPED_MEMORY_PROVENANCE.md`,
+`docs/stdlib/SCOPE_ESCAPE_LIMITS.md`, `docs/stdlib/MODERN_SAFER_EVIDENCE.md`,
+`docs/stdlib/NO_HEAP_MODE.md`, `docs/stdlib/GAME_GUI_UPSTREAM_ADOPTION.md`,
+`docs/AGENT2_FINAL_STATUS_2026_11_25.md`.
+
+## Issue #252 roadmap status
+
+**In place and evidenced (library/runtime harnesses):**
+
+- `tests/stdlib/goose_memory.cp` → `SCOPED_MEMORY 0`: VM reserve/commit,
+  in-place top realloc, slot indices/generations, stale-refusal 103 and
+  double-free refusal 104.
+- `tests/stdlib/scoped_mem/run.sh` → `SCOPED_MEM 0`: scoped facade one-store
+  scope release, dynamic arena rewind, stable pool refs.
+- `tests/stdlib/goose_mem/run.sh` → `GOOSE_MEM 0`: legacy Goose-named facade
+  proof (same behaviours, old API names).
+- `tests/compiler/issue252_datastack/run.sh` → `ISSUE252 0`: scope
+  reclamation and handle stability across growth; registered as CTest
+  `issue252_datastack` in `CMakeLists.txt`.
+- `benchmarks/scoped_bump/run.sh` → `BENCH_SCOPED`: bucketed
+  bump-vs-checked-heap verdict only, not an absolute timing or Goose-parity
+  claim.
+- `apps/legacy_examples/scoped_memory/` and `apps/legacy_examples/ctl_demo/`:
+  scoped scratch plus persistent CTL container workloads.
+
+**Explicitly not implemented (compiler/Agent 1 side — the harnesses above
+exercise runtime/library behaviour, not compiler-managed memory):**
+
+- Static data-stack counting and value-to-stack assignment in the AST/CFG.
+- `checkfree`-style compile-time bounds elimination with a single validated
+  index type.
+- Build-in-final-destination lowering for returned growable values.
+- 1/2/4-byte relative links for arena/pool references.
+- Compiler-enforced escape/borrow rejection for raw bump pointers and
+  user-defined views; callers still rely on generation-checked refs and the
+  contracts in `docs/stdlib/SCOPE_ESCAPE_LIMITS.md`.
+
+The compiler items remain a handoff (see `docs/stdlib/SCOPED_MEMORY_DESIGN.md`);
+none of them is claimed done by this status section.
