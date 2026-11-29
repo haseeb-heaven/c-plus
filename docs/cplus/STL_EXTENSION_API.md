@@ -533,17 +533,36 @@ m[7] = 70;
 
 NEW C+:
 
-- This document warns about existing C+ names only. Every `NEW C+` block marked
-  `NOT_IMPLEMENTED` is an illustrative adapter contract, not a shipped API and not
-  new syntax; no source, header or compiler file was changed.
-- No claim is made for CTL containers beyond the ADOPT/DEFER/REJECT decisions in
-  `docs/stdlib/CTL_ADOPTION_MATRIX.md`. Passing CTL C tests prove header
-  compilability and basic function, not C+ memory safety.
-- The built CTL examples are 051-055 only (`CPLUS_SYNTAX_CTL <cases> <pass> <fail>`,
-  `tests/cplus_syntax/run_ctl.sh`). No live-game or production result is claimed.
-- Memory policy tags and one-store reclamation are described in
-  [STL_EXTENSION_MEMORY.md](STL_EXTENSION_MEMORY.md); no Goose syntax and no
-  standard-header edits are part of this extension.
+```cpp
+std::hash_map<int, int, arena> m;
+m.set(7, 70);
+int v = m.get(7);
+```
 
-**Final coverage: 27 of 27 rows** - 26 requested containers plus `multimap`.
-Statuses: 8 `IMPLEMENTED`, 4 `PARTIAL`, 15 `NOT_IMPLEMENTED`.
+## Memory and lifetime contract
+
+- All owning templates use VM-reserved data-stack storage. There is no heap
+  allocator, heap fallback, or garbage collector in this layer.
+- Typed vectors grow by chained segments and preserve existing element
+  addresses. Strings use a private VM-backed data stack and top-block growth.
+  Lists, forward lists, ordered/hash tree nodes, deques, and hives preserve
+  element addresses across growth.
+- C+ flat set/map, multiset/multimap, SwissMap, HashMap, and BitVector use
+  stable node-backed CTL storage while retaining their C+ source names and
+  methods; live element addresses do not move during growth.
+- Generic CTL allocation exhaustion terminates with `CPLUS_EXIT_RESOURCE` so a
+  void-returning CTL operation cannot silently report success or dereference a
+  null allocation. Typed vector/string/bit-vector capacity refusal is checked.
+- `drop()` is explicit and idempotent for generated wrappers. Same-policy
+  objects have independent ownership-mark stacks; out-of-order drops fail
+  closed rather than reclaiming another live object.
+- `Span` and `StringView` store only a pointer and length. Their backing owner
+  must outlive the view; dropping a view does not free its backing storage.
+
+## Verification
+
+The canonical executable gate is `tests/cplus_stl/run_templates.sh`. The
+aggregate `tests/cplus_stl/run_all.sh` also runs policy, sequence, associative,
+view, adaptor, old/new, C++, ABI, and no-heap gates. Results are host-specific;
+see [STL_EXTENSION_STATUS.md](STL_EXTENSION_STATUS.md) for the latest recorded
+run and [STL_EXTENSION_MEMORY.md](STL_EXTENSION_MEMORY.md) for storage details.
