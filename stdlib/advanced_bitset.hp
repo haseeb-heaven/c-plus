@@ -1,0 +1,158 @@
+/* C+ fixed-width bitsets - issue #251 (ABI-safe subset).
+ * BitSet64 and BitSet128 store their bits in inline uint64_t word arrays; the
+ * classes lower to plain C structs with array fields, so sizeof/alignof stay
+ * ordinary C values.  No heap, no allocator, no pointers, no dynamic growth.
+ *
+ * The compiler only accepts shift counts it can fold to a constant, so bit
+ * selection uses a constant 64-entry mask table indexed by the bit position
+ * inside a word rather than a runtime shift.  A fully generic bitset of
+ * arbitrary width is NOT_IMPLEMENTED; these two concrete widths provide the
+ * same semantics for the supported cases.
+ */
+#ifndef CPLUS_ADVANCED_BITSET_HP
+#define CPLUS_ADVANCED_BITSET_HP
+
+#include <stddef.h>
+#include <stdint.h>
+#include "cplus/cplus.h"
+
+/* Bit i of a 64-bit word, for i in [0, 63].  Written as literals so no
+ * runtime shift is ever needed. */
+static const uint64_t CPLUS_BIT_MASK[64] = {
+    0x0000000000000001ULL, 0x0000000000000002ULL,
+    0x0000000000000004ULL, 0x0000000000000008ULL,
+    0x0000000000000010ULL, 0x0000000000000020ULL,
+    0x0000000000000040ULL, 0x0000000000000080ULL,
+    0x0000000000000100ULL, 0x0000000000000200ULL,
+    0x0000000000000400ULL, 0x0000000000000800ULL,
+    0x0000000000001000ULL, 0x0000000000002000ULL,
+    0x0000000000004000ULL, 0x0000000000008000ULL,
+    0x0000000000010000ULL, 0x0000000000020000ULL,
+    0x0000000000040000ULL, 0x0000000000080000ULL,
+    0x0000000000100000ULL, 0x0000000000200000ULL,
+    0x0000000000400000ULL, 0x0000000000800000ULL,
+    0x0000000001000000ULL, 0x0000000002000000ULL,
+    0x0000000004000000ULL, 0x0000000008000000ULL,
+    0x0000000010000000ULL, 0x0000000020000000ULL,
+    0x0000000040000000ULL, 0x0000000080000000ULL,
+    0x0000000100000000ULL, 0x0000000200000000ULL,
+    0x0000000400000000ULL, 0x0000000800000000ULL,
+    0x0000001000000000ULL, 0x0000002000000000ULL,
+    0x0000004000000000ULL, 0x0000008000000000ULL,
+    0x0000010000000000ULL, 0x0000020000000000ULL,
+    0x0000040000000000ULL, 0x0000080000000000ULL,
+    0x0000100000000000ULL, 0x0000200000000000ULL,
+    0x0000400000000000ULL, 0x0000800000000000ULL,
+    0x0001000000000000ULL, 0x0002000000000000ULL,
+    0x0004000000000000ULL, 0x0008000000000000ULL,
+    0x0010000000000000ULL, 0x0020000000000000ULL,
+    0x0040000000000000ULL, 0x0080000000000000ULL,
+    0x0100000000000000ULL, 0x0200000000000000ULL,
+    0x0400000000000000ULL, 0x0800000000000000ULL,
+    0x1000000000000000ULL, 0x2000000000000000ULL,
+    0x4000000000000000ULL, 0x8000000000000000ULL
+};
+
+/* All bits set in one 64-bit word. */
+static const uint64_t CPLUS_BIT_MASK_ALL = 0xffffffffffffffffULL;
+
+/* Brian Kernighan popcount; no runtime shift, only subtract-and-mask. */
+static int cplus_bitset_popcount(uint64_t value) {
+    int total = 0;
+    while (value != 0) {
+        value &= value - 1;
+        total++;
+    }
+    return total;
+}
+
+/* --- 64-bit bitset ------------------------------------------------------- */
+class BitSet64 {
+    uint64_t words[1];
+
+    BitSet64(void) { this->words[0] = 0; }
+
+    int set(unsigned index) {
+        if (index >= 64) return 0;
+        this->words[0] |= CPLUS_BIT_MASK[index];
+        return 1;
+    }
+
+    int clear(unsigned index) {
+        if (index >= 64) return 0;
+        this->words[0] &= ~CPLUS_BIT_MASK[index];
+        return 1;
+    }
+
+    int test(unsigned index) {
+        if (index >= 64) return 0;
+        return (this->words[0] & CPLUS_BIT_MASK[index]) != 0 ? 1 : 0;
+    }
+
+    int toggle(unsigned index) {
+        if (index >= 64) return 0;
+        this->words[0] ^= CPLUS_BIT_MASK[index];
+        return 1;
+    }
+
+    int count(void) { return cplus_bitset_popcount(this->words[0]); }
+
+    int any(void) { return this->words[0] != 0 ? 1 : 0; }
+
+    int all(void) { return this->words[0] == CPLUS_BIT_MASK_ALL ? 1 : 0; }
+
+    int none(void) { return this->words[0] == 0 ? 1 : 0; }
+};
+
+/* --- 128-bit bitset ------------------------------------------------------ */
+class BitSet128 {
+    uint64_t words[2];
+
+    BitSet128(void) {
+        this->words[0] = 0;
+        this->words[1] = 0;
+    }
+
+    int set(unsigned index) {
+        if (index >= 128) return 0;
+        this->words[index / 64] |= CPLUS_BIT_MASK[index % 64];
+        return 1;
+    }
+
+    int clear(unsigned index) {
+        if (index >= 128) return 0;
+        this->words[index / 64] &= ~CPLUS_BIT_MASK[index % 64];
+        return 1;
+    }
+
+    int test(unsigned index) {
+        if (index >= 128) return 0;
+        return (this->words[index / 64] & CPLUS_BIT_MASK[index % 64]) != 0 ? 1 : 0;
+    }
+
+    int toggle(unsigned index) {
+        if (index >= 128) return 0;
+        this->words[index / 64] ^= CPLUS_BIT_MASK[index % 64];
+        return 1;
+    }
+
+    int count(void) {
+        return cplus_bitset_popcount(this->words[0]) +
+               cplus_bitset_popcount(this->words[1]);
+    }
+
+    int any(void) {
+        return (this->words[0] != 0 || this->words[1] != 0) ? 1 : 0;
+    }
+
+    int all(void) {
+        return (this->words[0] == CPLUS_BIT_MASK_ALL &&
+                this->words[1] == CPLUS_BIT_MASK_ALL) ? 1 : 0;
+    }
+
+    int none(void) {
+        return (this->words[0] == 0 && this->words[1] == 0) ? 1 : 0;
+    }
+};
+
+#endif /* CPLUS_ADVANCED_BITSET_HP */
