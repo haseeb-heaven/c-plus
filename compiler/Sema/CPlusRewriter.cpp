@@ -3566,6 +3566,12 @@ static bool isDeclTypeTok(const std::string &s) {
   return kTypes.count(s) != 0;
 }
 
+static bool isKnownDeclType(const Token &t,
+                            const std::set<std::string> &typeNames) {
+  return isDeclTypeTok(t.text) ||
+         (t.kind == TokKind::Identifier && typeNames.count(t.text) != 0);
+}
+
 /// True when an obvious local guard proves `name` non-null before baseSi.
 /// We keep this deliberately narrow (short-circuit RHS and `if(!p) return;`)
 /// and fall back to emitting a check whenever there is any doubt.
@@ -3726,8 +3732,12 @@ static bool isDeclaratorStarRun(const std::vector<Token> &toks,
   if (r == 0)
     return false;
   const Token &before = toks[sig[r - 1]];
-  if (isDeclTypeTok(before.text))
+  if (isKnownDeclType(before, typeNames))
     return true;
+  if (r < si && before.kind == TokKind::Identifier &&
+      si + 2 < sig.size() && toks[sig[si + 2]].kind == TokKind::Punct &&
+      toks[sig[si + 2]].text == "=")
+    return true; // `<TypedefFromHeader> **name = ...` (cannot be `a * *p = ...`)
   if (r >= 2 && before.kind == TokKind::Identifier) {
     const Token &pre = toks[sig[r - 2]];
     if (pre.kind == TokKind::Identifier &&
@@ -3748,12 +3758,8 @@ static bool isDeclaratorStarRun(const std::vector<Token> &toks,
         break;
       --first;
     }
-    if (first > 0) {
-      const Token &head = toks[sig[first]];
-      if (isDeclTypeTok(head.text) ||
-          (head.kind == TokKind::Identifier && typeNames.count(head.text) != 0))
-        return true;
-    }
+    if (first > 0 && isKnownDeclType(toks[sig[first]], typeNames))
+      return true;
   }
   return false;
 }
@@ -3789,7 +3795,7 @@ static bool isArrayDeclaratorBracket(const std::vector<Token> &toks,
         break;
       }
     }
-    if (stmtStart < si && isDeclTypeTok(toks[sig[stmtStart]].text))
+    if (stmtStart < si && isKnownDeclType(toks[sig[stmtStart]], typeNames))
       return true;
   }
   return false;
@@ -4100,7 +4106,7 @@ collectNonnullDerefSites(const std::string &source,
               break;
             }
           }
-          if (stmtStart < si && isDeclTypeTok(toks[sig[stmtStart]].text))
+          if (stmtStart < si && isKnownDeclType(toks[sig[stmtStart]], typeNames))
             continue; // declarator list: `int a[N], b[M];`
         }
       }
