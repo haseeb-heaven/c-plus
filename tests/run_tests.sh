@@ -78,7 +78,7 @@ for src in "$ROOT"/tests/cases/*.c "$ROOT"/tests/cases/*.cp; do
   if [ -f "$stdin_file" ]; then
     "$exe" <"$stdin_file" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"
   else
-    "$exe" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"
+    "$exe" </dev/null >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"
   fi
   rc=$?
   if [ "$rc" -ne 0 ]; then
