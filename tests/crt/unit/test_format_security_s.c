@@ -300,7 +300,13 @@ int main(void) {
         errno = 0;
         assert(cplus_fprintf_s(stderr, "%I'n", &n_sink) == -1 && errno == EINVAL);
         errno = 0;
-        assert(cplus_printf_s("%1$s", "x") == -1 && errno == EINVAL);
+        assert(cplus_printf_s("%1$n", &n_sink) == -1 && errno == EINVAL);
+        errno = 0;
+        assert(cplus_printf_s("%1$2$n", &n_sink) == -1 && errno == EINVAL);
+        errno = 0;
+        assert(cplus_printf_s("%h1$n", &n_sink) == -1 && errno == EINVAL);
+        errno = 0;
+        assert(cplus_printf_s("%999$s", "x") == -1 && errno == EINVAL);
 
         errno = 0;
         assert(sscanf_s("abc", "%S", wbuf) == -1 && errno == EINVAL);
