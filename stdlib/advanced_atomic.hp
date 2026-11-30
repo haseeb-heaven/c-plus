@@ -4,8 +4,11 @@
  * No heap, no allocator, no new syntax; sizeof/alignof match the underlying
  * fixed-width integers exactly so C ABI layout is unchanged.
  */
+#ifndef CPLUS_STD_ADVANCED_ATOMIC_HP
+#define CPLUS_STD_ADVANCED_ATOMIC_HP
 #ifndef CPLUS_ADVANCED_ATOMIC_HP
-#define CPLUS_ADVANCED_ATOMIC_HP
+#define CPLUS_ADVANCED_ATOMIC_HP 1
+#endif
 
 #include <stddef.h>
 #include <stdint.h>

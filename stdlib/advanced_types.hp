@@ -3,8 +3,11 @@
  * pointer-sized aliases.  All new types are inline values; no heap, no allocator.
  * Templates/SIMD/reflection are NOT_IMPLEMENTED (see ISSUE_251_ADVANCED_TYPES.md).
  */
+#ifndef CPLUS_STD_ADVANCED_TYPES_HP
+#define CPLUS_STD_ADVANCED_TYPES_HP
 #ifndef CPLUS_ADVANCED_TYPES_HP
-#define CPLUS_ADVANCED_TYPES_HP
+#define CPLUS_ADVANCED_TYPES_HP 1
+#endif
 
 #include <stddef.h>
 #include <stdint.h>
