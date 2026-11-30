@@ -1,0 +1,11 @@
+INT_ADD  11   22   33   44
+INT_SUB  9   18   27   36
+INT_MUL  10   40   90   160
+INT_SUM  110
+INT_SEL  11   20   33   40
+INT_OOB  0   0
+FLT_ADD  1.5   3.5   5   4.25
+FLT_SUB  0.5   0.5   1   3.75
+FLT_MUL  0.5   3   6   1
+FLT_SUM  14.25
+FLT_SEL  1.5   1.5   5   0.25
