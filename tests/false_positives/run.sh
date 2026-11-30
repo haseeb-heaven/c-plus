@@ -7,13 +7,17 @@
 # are allowed because DEFAULT mode warns when an extent cannot be verified.
 #
 # Usage: tests/false_positives/run.sh
-# The compiler may be overridden with CPLUS (default: build-alpha/c+).
+# The compiler may be overridden with CPLUS / CPLUS_BIN (default: build/c+).
 
 set -u
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 CORPUS="$ROOT/tests/false_positives/producer_a"
-CPLUS=${CPLUS:-"$ROOT/build-alpha/c+"}
+DEFAULT_CPLUS="$ROOT/build/c+"
+if [ ! -x "$DEFAULT_CPLUS" ] && [ -x "$ROOT/build-alpha/c+" ]; then
+    DEFAULT_CPLUS="$ROOT/build-alpha/c+"
+fi
+CPLUS=${CPLUS:-${CPLUS_BIN:-"$DEFAULT_CPLUS"}}
 
 if [ ! -x "$CPLUS" ]; then
     echo "error: C+ compiler not found at $CPLUS" >&2

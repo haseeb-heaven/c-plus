@@ -18,6 +18,7 @@
  * Exit status is 0 only when every check passed.
  */
 #define CPLUS_SAFE_NO_UNPREFIXED_MACROS 1
+#include "cplus/cplus.h"
 #include "stdlib/safe/safe_error.h"
 #include "stdlib/safe/safe_memory.h"
 #include "stdlib/safe/safe_string.h"
@@ -65,13 +66,13 @@ int main(void) {
     int checked_scanned = -1;
     int checked_key = 5;
     int checked_values[4] = {1, 3, 5, 7};
-    int *checked_hit = NULL;
+    CPLUS_NULLABLE int *checked_hit = NULL;
     char checked_tokens[16] = "a,b";
     rsize_t checked_dmax = sizeof(checked_tokens);
-    char *checked_ctx = NULL;
-    char *checked_t1 = NULL;
-    char *checked_t2 = NULL;
-    void *checked_found = NULL;
+    CPLUS_NULLABLE char *checked_ctx = NULL;
+    CPLUS_NULLABLE char *checked_t1 = NULL;
+    CPLUS_NULLABLE char *checked_t2 = NULL;
+    CPLUS_NULLABLE void *checked_found = NULL;
     errno_t checked_rc = CPLUS_SAFE_OK;
     FILE *checked_stream = NULL;
     size_t checked_written = 0;

@@ -221,8 +221,8 @@ printf("%c\n", message[offset]);
 
 int *item = cplus_new(int);
 
-cplus_free(item);
-*item = 3;   /* [CPLUS-FREE] pointer already released (exit 104) */
+cplus_release(item);
+*item = 3;   /* [CPLUS-LIFETIME] use-after-free refused */
 ```
 
 **4. Datastack arena (no heap, GooseLang-style)**
