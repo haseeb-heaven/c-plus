@@ -3,6 +3,9 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$ROOT"
 sh tests/libc/build_libc.sh >/dev/null
+if [ ! -f build/safe/libcplus_safecrt.a ]; then
+  sh scripts/build_safecrt.sh >/dev/null
+fi
 CC=${CPLUS_CLANG:-clang}
 OUT=build/libc
 LIB=$OUT/libcplus_hardened.a
