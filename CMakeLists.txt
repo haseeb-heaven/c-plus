@@ -280,6 +280,13 @@ install(TARGETS c+ cplus_runtime
   ARCHIVE DESTINATION lib)
 install(FILES runtime/include/cplus/cplus.h DESTINATION include/cplus)
 install(FILES compiler/Analysis/libc_contracts.json DESTINATION share/cplus)
+install(DIRECTORY stdlib DESTINATION .
+  FILES_MATCHING PATTERN "*.h" PATTERN "*.hp" PATTERN "*.cp" PATTERN "*.c" PATTERN "*.md")
+install(DIRECTORY third_party/ctl/ctl DESTINATION third_party/ctl
+  FILES_MATCHING PATTERN "*.h")
+install(DIRECTORY libc/install-include/ DESTINATION include
+  FILES_MATCHING PATTERN "*.h")
+install(FILES SDK_README.md LICENSE DESTINATION .)
 
 # ---------------------------------------------------------------------------
 # CTest wrappers around the executable test and demo suites
