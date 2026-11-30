@@ -109,8 +109,10 @@ std::vector<Token> lexCPlus(const std::string &src) {
 
     // String literals (including prefixes) and char literals.
     if (c == '"' || c == '\'' ||
-        ((c == 'u' || c == 'u8' || c == 'U' || c == 'L') && i + 1 < n &&
-         (src[i + 1] == '"' || src[i + 1] == '\''))) {
+        ((c == 'u' || c == 'U' || c == 'L') && i + 1 < n &&
+         (src[i + 1] == '"' || src[i + 1] == '\'')) ||
+        (c == 'u' && i + 2 < n && src[i + 1] == '8' &&
+         (src[i + 2] == '"' || src[i + 2] == '\''))) {
       size_t start = i;
       char quote;
       if (c == '"' || c == '\'') {
