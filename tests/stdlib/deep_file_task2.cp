@@ -42,7 +42,7 @@ static void t2_check(const char *tag, int cond) {
     g_t2_checks++;
     if (!cond)
         g_t2_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 /* Returns 1 when no file exists at `path` (the expected post-cleanup state). */
@@ -275,6 +275,6 @@ int main(void) {
         t2_check("cleanup-no-leftovers", t2_leftover == 0);
     }
 
-    print("FILE_TASK2", g_t2_checks, g_t2_failures);
+    println("FILE_TASK2", g_t2_checks, g_t2_failures);
     return g_t2_failures == 0 ? 0 : 1;
 }
