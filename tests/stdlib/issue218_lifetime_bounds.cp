@@ -41,9 +41,10 @@ int main(void) {
     check(stdlib_view_is_live(p1) == 0);
     check(a.checked_outstanding == 0u);
 
-    /* 2. reset retires tokens in both the first block and a spilled block. */
+    /* 2. reset retires tokens in both the first block and an explicitly chained block. */
     check(stdlib_arena_init(&a, 64u, &e) == STDLIB_OK);
     p1 = stdlib_arena_take_checked(&a, 32u, 16u, &t1, &e);
+    (void)stdlib_arena_vm_block(&a, 64u, &e);
     p2 = stdlib_arena_take_checked(&a, 64u, 16u, &t2, &e);
     check(p1 != (void *)0 && p2 != (void *)0 && p2 != p1);
     check(t1 != 0u && t2 != 0u && t1 != t2);
@@ -92,6 +93,6 @@ int main(void) {
     check(ds.top == (unsigned char *)p2);
     stdlib_datastack_destroy(&ds, &e);
 
-    print("LIFETIMEBOUNDS", checks, failures);
+    println("LIFETIMEBOUNDS", checks, failures);
     return failures == 0 ? 0 : 1;
 }

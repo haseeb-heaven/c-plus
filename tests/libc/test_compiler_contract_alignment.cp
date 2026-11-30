@@ -226,8 +226,8 @@ static void sort_names(const char **arr, int n) {
 /* ---- typed getters via stdlib/json.hp ---------------------------------- */
 
 /* Read a JSON string through json_view::get_string (borrowed pointer). */
-static const char *jstr(yyjson_val *v) {
-    const char *s = NULL;
+static CPLUS_NULLABLE const char *jstr(yyjson_val *v) {
+    CPLUS_NULLABLE const char *s = NULL;
     json_view view;
     if (v == NULL || !yyjson_is_str(v))
         return NULL;

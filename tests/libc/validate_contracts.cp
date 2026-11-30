@@ -117,7 +117,7 @@ static void need_keys(json_view obj, const char **required, int count,
 }
 
 static int is_nonempty_string(json_view v) {
-    const char *s = NULL;
+    CPLUS_NULLABLE const char *s = NULL;
     error e = error();
     if (v.get_string(&s, &e) != STDLIB_OK)
         return 0;
@@ -128,7 +128,7 @@ static int is_nonempty_string(json_view v) {
 
 /* Equivalent of isinstance(v, str) and bool(v.strip()). */
 static int is_nonempty_trimmed(json_view v) {
-    const char *s = NULL;
+    CPLUS_NULLABLE const char *s = NULL;
     size_t len;
     error e = error();
     if (v.get_string(&s, &e) != STDLIB_OK)
@@ -344,8 +344,10 @@ static void validate_ownership(json_view root) {
     if (!functions.is_array() || functions.size() == 0)
         fail("ownership_contracts.json: functions must be a non-empty list");
     n = functions.size();
-    for (i = 0; i < n; i++)
-        need_keys(functions.at(i), req, 4, "ownership_contracts.json function");
+    for (i = 0; i < n; i++) {
+        json_view fn_item = functions.at(i);
+        need_keys(fn_item, req, 4, "ownership_contracts.json function");
+    }
 }
 
 static void validate_libc_contracts(json_view root) {
@@ -395,8 +397,8 @@ static void validate_symbol_map(json_view root) {
     for (i = 0; i < n; i++) {
         json_view entry = mappings.at(i);
         json_view sym;
-        const char *cls = NULL;
-        const char *symstr = NULL;
+        CPLUS_NULLABLE const char *cls = NULL;
+        CPLUS_NULLABLE const char *symstr = NULL;
         char where[96];
         int k, valid = 0;
         error e = error();
@@ -466,9 +468,9 @@ static int validate_c17(json_view data) {
         json_view name_view;
         json_view cls_view;
         json_view path_view;
-        const char *name = NULL;
-        const char *cls = NULL;
-        const char *path = NULL;
+        CPLUS_NULLABLE const char *name = NULL;
+        CPLUS_NULLABLE const char *cls = NULL;
+        CPLUS_NULLABLE const char *path = NULL;
         char where[96];
         int valid = 0, k;
 
@@ -507,7 +509,8 @@ static int validate_c17(json_view data) {
         }
 
         for (j = 0; j < 4; j++) {
-            if (!is_nonempty_trimmed(fn.member(str_fields[j])))
+            json_view sv = fn.member(str_fields[j]);
+            if (!is_nonempty_trimmed(sv))
                 failf("%s: '%s' must be a non-empty string", where, str_fields[j]);
         }
         for (j = 0; j < 2; j++) {
@@ -520,19 +523,25 @@ static int validate_c17(json_view data) {
                       shown);
             }
         }
-        if (!is_nonempty_array(fn.member("contracts")))
-            failf("%s: contracts must be a non-empty list", where);
-        if (!is_nonempty_array(fn.member("safety_limitations")))
-            failf("%s: safety_limitations must be a non-empty list", where);
+        {
+            json_view cv = fn.member("contracts");
+            json_view lv = fn.member("safety_limitations");
+            if (!is_nonempty_array(cv))
+                failf("%s: contracts must be a non-empty list", where);
+            if (!is_nonempty_array(lv))
+                failf("%s: safety_limitations must be a non-empty list", where);
+        }
 
         logging = fn.member("logging");
         {
             char lwhere[128];
+            json_view rv = logging.member("records");
+            json_view tv = logging.member("tests");
             snprintf(lwhere, sizeof(lwhere), "%s.logging", where);
             need_keys(logging, req_log, 3, lwhere);
-            if (!is_nonempty_array(logging.member("records")))
+            if (!is_nonempty_array(rv))
                 failf("%s: records must be a non-empty list", lwhere);
-            if (!is_nonempty_array(logging.member("tests")))
+            if (!is_nonempty_array(tv))
                 failf("%s: tests must be a non-empty list", lwhere);
         }
         if (!declared_as_function(header_text, name))
@@ -590,16 +599,21 @@ int main(void) {
     if (!read_text("libc/install-include/cplus_libc.h", header_text, TEXT_CAP, &err))
         failf("cannot read libc/install-include/cplus_libc.h");
 
-    check_version(d0.root(), 1, "contracts.json");
-    check_version(d1.root(), 1, "ownership_contracts.json");
-    check_version(d2.root(), 2, "libc_contracts.json");
-    check_version(d3.root(), 1, "symbol_map.json");
+    json_view r0 = d0.root();
+    json_view r1 = d1.root();
+    json_view r2 = d2.root();
+    json_view r3 = d3.root();
+    json_view r4 = d4.root();
+    check_version(r0, 1, "contracts.json");
+    check_version(r1, 1, "ownership_contracts.json");
+    check_version(r2, 2, "libc_contracts.json");
+    check_version(r3, 1, "symbol_map.json");
 
-    validate_contracts_json(d0.root());
-    validate_ownership(d1.root());
-    validate_libc_contracts(d2.root());
-    validate_symbol_map(d3.root());
-    c17_count = validate_c17(d4.root());
+    validate_contracts_json(r0);
+    validate_ownership(r1);
+    validate_libc_contracts(r2);
+    validate_symbol_map(r3);
+    c17_count = validate_c17(r4);
 
     printf("contract validation: ok (%d files validated, %d C17 APIs)\n", 5,
            c17_count);
