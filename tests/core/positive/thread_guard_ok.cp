@@ -9,7 +9,7 @@ void Guard_drop(Guard *g) {
   if (g->owner) { cplus_mutex_unlock(g->owner->h); g->owner = NULL; }
 }
 Guard Guard_lock(Mutex *m) { Guard g; g.owner = m; cplus_mutex_lock(m->h); return g; }
-static void *worker(void *arg) {
+static CPLUS_NULLABLE void *worker(void *arg) {
   Mutex *m = (Mutex *)arg;
   for (int i = 0; i < 100; i++) {
     Guard g = Guard_lock(m);
