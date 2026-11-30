@@ -210,6 +210,19 @@ std::string defaultOutputName(const std::string &input) {
   return result;
 }
 
+std::string findCPlusSdkRoot() {
+  std::string probe = findByLayout("stdlib/vector.hp", !g_strictSafePaths);
+  if (probe.empty())
+    return std::string();
+  llvm::SmallString<256> resolved(probe);
+  if (!llvm::sys::fs::real_path(probe, resolved)) {
+    llvm::StringRef dir = llvm::sys::path::parent_path(resolved); // .../stdlib
+    return llvm::sys::path::parent_path(dir).str();
+  }
+  llvm::StringRef dir = llvm::sys::path::parent_path(probe);
+  return llvm::sys::path::parent_path(dir).str();
+}
+
 std::vector<std::string> cplusIncludeArgs() {
   std::vector<std::string> args;
   std::string inc = findCPlusIncludeDir();
@@ -217,6 +230,13 @@ std::vector<std::string> cplusIncludeArgs() {
     // Add the include directory only.  Auto-including cplus.h would inject a
     // `print` macro into unrelated C code and collide with user functions.
     args.push_back("-I" + inc);
+  }
+  std::string sdkRoot = findCPlusSdkRoot();
+  if (!sdkRoot.empty()) {
+    args.push_back("-I" + sdkRoot);
+    std::string ctlDir = joinPath(sdkRoot, "third_party/ctl");
+    if (llvm::sys::fs::exists(joinPath(ctlDir, "ctl/vector.h")))
+      args.push_back("-I" + ctlDir);
   }
   return args;
 }
@@ -317,10 +337,13 @@ std::string findCPlusIncludeDir() {
   if (!env.empty() && llvm::sys::fs::exists(joinPath(env, "cplus/cplus.h")))
     return env;
   // In STRICT, neither CPLUS_ROOT nor CPLUS_INCLUDE may redirect the shipped
-  // runtime headers.
-  std::string found = findByLayout("runtime/include", !g_strictSafePaths);
-  if (!found.empty() && llvm::sys::fs::exists(joinPath(found, "cplus/cplus.h")))
-    return found;
+  // runtime headers. Check both repository (`runtime/include`) and installed
+  // SDK (`include`) layouts.
+  for (const char *rel : {"runtime/include", "include"}) {
+    std::string found = findByLayout(rel, !g_strictSafePaths);
+    if (!found.empty() && llvm::sys::fs::exists(joinPath(found, "cplus/cplus.h")))
+      return found;
+  }
   return std::string();
 }
 
@@ -510,6 +533,9 @@ std::string resolveInclude(const std::string &name,
   std::string autoInc = findCPlusIncludeDir();
   if (!autoInc.empty())
     dirs.push_back(autoInc);
+  std::string sdkRoot = findCPlusSdkRoot();
+  if (!sdkRoot.empty())
+    dirs.push_back(sdkRoot);
   std::string root = g_strictSafePaths ? std::string() : findSourceRoot();
   if (!root.empty()) {
     dirs.push_back(root);
