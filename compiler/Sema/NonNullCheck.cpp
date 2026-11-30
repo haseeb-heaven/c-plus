@@ -224,7 +224,8 @@ private:
           continue;
         }
         if (!(i >= 2 && (toks_[i - 2].text == "." ||
-                         toks_[i - 2].text == "->"))) {
+                         toks_[i - 2].text == "->" ||
+                         toks_[i - 2].text == "*"))) {
           for (auto s = scopes.rbegin(); s != scopes.rend(); ++s) {
             auto v = s->find(name);
             if (v == s->end()) continue;
