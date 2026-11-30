@@ -31,22 +31,33 @@ jobs:
         run: brew install llvm cmake ninja
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build
+        run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
       - name: Configure and build
         shell: bash
         run: |
           set -eu
-          cmake -S . -B build -G Ninja
-          cmake --build build --parallel
+          if [ "${{ runner.os }}" = macOS ]; then
+            PREFIX="$(brew --prefix llvm)"
+            cmake -S . -B build -G Ninja \
+              -DLLVM_DIR="$PREFIX/lib/cmake/llvm" \
+              -DClang_DIR="$PREFIX/lib/cmake/clang"
+          else
+            LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+            cmake -S . -B build -G Ninja \
+              -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+              -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
+          fi
+          cmake --build build --target c+ cplus_runtime --parallel
+          CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
+          CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
       - name: Package
         shell: bash
         run: |
           set -eu
-          mkdir -p stage/bin stage/include stage/lib
-          cp build/c+ stage/bin/
-          cp -R runtime/include/cplus stage/include/
-          cp -R libc/install-include/. stage/include/
-          cp LICENSE stage/
+          rm -rf stage
+          cmake --install build --prefix stage
+          cp build/libc/libcplus_hardened.a stage/lib/
+          cp build/safe/libcplus_safecrt.a stage/lib/
           tar -czf "cplus-${GITHUB_REF_NAME}-${{ matrix.target }}.tar.gz" -C stage .
       - uses: actions/upload-artifact@v4
         with:

@@ -65,15 +65,18 @@ jobs:
               -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
               -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
           fi
-          cmake --build build --target c+ --parallel
+          cmake --build build --target c+ cplus_runtime --parallel
+          CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
+          CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
       - name: Package binary
         if: matrix.verified
         shell: bash
         run: |
           set -eu
-          mkdir -p stage/bin
-          if [ -f build/c+.exe ]; then cp build/c+.exe stage/bin/; else cp build/c+ stage/bin/; fi
-          cp LICENSE stage/
+          rm -rf stage
+          cmake --install build --prefix stage
+          cp build/libc/libcplus_hardened.a stage/lib/
+          cp build/safe/libcplus_safecrt.a stage/lib/
           tar -czf "cplus-${{ inputs.tag }}-${{ matrix.target }}.tar.gz" -C stage .
       - uses: actions/upload-artifact@v4
         if: matrix.verified
