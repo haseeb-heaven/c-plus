@@ -30,7 +30,7 @@ static void check(const char *label, int cond) {
     g_checks++;
     if (!cond)
         g_failed++;
-    print(label, cond ? 1 : 0);
+    println(label, cond ? 1 : 0);
 }
 
 /* Parse one-object document, read member "n" with get_int, drop, return rc.
@@ -70,13 +70,13 @@ int main(void) {
     error err = error();
     int iv = 0;
     double dv = 0;
-    const char *sv = 0; /* out-param: initialise to satisfy strict lifetime analysis */
+    CPLUS_NULLABLE const char *sv = 0; /* out-param: initialise to satisfy strict lifetime analysis */
     int bv = 0;
     int rc = 0;
     size_t len_a = 0;   /* out-param: initialise to satisfy strict lifetime analysis */
     size_t len_b = 0;
-    char *out_a = 0;
-    char *out_b = 0;
+    CPLUS_NULLABLE char *out_a = 0;
+    CPLUS_NULLABLE char *out_b = 0;
     json doc;
     json_view root;
     json_view v;
@@ -377,6 +377,6 @@ int main(void) {
                              err.code() == CPLUS_EXIT_IO);
     doc.drop();
 
-    print("RESULT", g_checks, g_failed);
+    println("RESULT", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
