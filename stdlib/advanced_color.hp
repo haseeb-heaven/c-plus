@@ -3,8 +3,11 @@
  * Conversions are deterministic scalar arithmetic; no heap, no allocator,
  * no stored pointers, no new syntax or keywords.
  */
+#ifndef CPLUS_STD_ADVANCED_COLOR_HP
+#define CPLUS_STD_ADVANCED_COLOR_HP
 #ifndef CPLUS_ADVANCED_COLOR_HP
-#define CPLUS_ADVANCED_COLOR_HP
+#define CPLUS_ADVANCED_COLOR_HP 1
+#endif
 
 #include "cplus/cplus.h"
 
