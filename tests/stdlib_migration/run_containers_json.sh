@@ -10,7 +10,11 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
 unset CPLUS_CLANG
 
-CPLUS=${CPLUS_BIN:-$ROOT/build-alpha/c+}
+DEFAULT_CPLUS=$ROOT/build/c+
+if [ ! -x "$DEFAULT_CPLUS" ] && [ -x "$ROOT/build-alpha/c+" ]; then
+    DEFAULT_CPLUS=$ROOT/build-alpha/c+
+fi
+CPLUS=${CPLUS_BIN:-$DEFAULT_CPLUS}
 OUT=$ROOT/build/stdlib_migration
 SRC=$ROOT/examples/stdlib_migration/containers_json.cp
 YYJSON_INC=$ROOT/third_party/yyjson
