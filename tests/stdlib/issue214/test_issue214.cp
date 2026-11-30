@@ -17,7 +17,7 @@
 static int failures = 0;
 
 static void check(const char *label, int ok) {
-    print("issue214", label, ok ? "PASS" : "FAIL");
+    println("issue214", label, ok ? "PASS" : "FAIL");
     if (!ok)
         failures++;
 }
@@ -74,6 +74,6 @@ int main(void) {
     check_row(&reloaded, 3, "abc", 22);
     check_row(&reloaded, 4, "A", 23);
 
-    print("issue214-summary", failures == 0 ? "PASS" : "FAIL", failures);
+    println("issue214-summary", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
 }

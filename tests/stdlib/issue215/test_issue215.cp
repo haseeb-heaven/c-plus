@@ -41,7 +41,7 @@ static CURLcode issue215_header_setopt(CURL *h, void *list) {
 static int failures = 0;
 
 static void check(const char *label, int ok) {
-    print("issue215", label, ok ? "PASS" : "FAIL");
+    println("issue215", label, ok ? "PASS" : "FAIL");
     if (!ok)
         failures++;
 }
@@ -205,6 +205,6 @@ int main(void) {
     old_headers.drop();
     new_headers.drop();
     global.drop();
-    print("issue215-summary", failures == 0 ? "PASS" : "FAIL", failures);
+    println("issue215-summary", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
 }
