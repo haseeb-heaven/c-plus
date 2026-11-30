@@ -14,7 +14,7 @@ int main(void) {
     scores.push_back(10);
     scores.push_back(20);
 
-    print("language", name.c_str(), "scores", scores.size(), scores.at(1));
+    println("language", name.c_str(), "scores", scores.size(), scores.at(1));
 
     mutex lock = mutex();
     {
