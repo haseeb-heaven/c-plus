@@ -13,7 +13,7 @@ on:
       tag:
         description: Existing alpha tag to attach compiler binaries to
         required: true
-        default: v0.2.0-alpha
+        default: v0.3.0-alpha
 
 permissions:
   contents: write
@@ -71,13 +71,16 @@ jobs:
       - name: Package binary
         if: matrix.verified
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TARGET: ${{ matrix.target }}
         run: |
           set -eu
           rm -rf stage
           cmake --install build --prefix stage
           cp build/libc/libcplus_hardened.a stage/lib/
           cp build/safe/libcplus_safecrt.a stage/lib/
-          tar -czf "cplus-${{ inputs.tag }}-${{ matrix.target }}.tar.gz" -C stage .
+          tar -czf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" -C stage .
       - uses: actions/upload-artifact@v4
         if: matrix.verified
         with:
