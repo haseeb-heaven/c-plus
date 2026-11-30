@@ -17,7 +17,13 @@
 #define CPLUS_DOUBLE_COMPLEX _Complex double
 #define CPLUS_LDOUBLE_COMPLEX _Complex long double
 #else
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
 #define CPLUS_RESTRICT restrict
+#elif defined(__clang__) || defined(__GNUC__)
+#define CPLUS_RESTRICT __restrict
+#else
+#define CPLUS_RESTRICT
+#endif
 #define CPLUS_FLOAT_COMPLEX float complex
 #define CPLUS_DOUBLE_COMPLEX double complex
 #define CPLUS_LDOUBLE_COMPLEX long double complex
