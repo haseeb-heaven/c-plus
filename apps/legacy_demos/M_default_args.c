@@ -16,6 +16,6 @@ int sum(int a, int b = 2, int c = 3) {
 
 int main(void) {
     int *values = get_data();
-    print("first", values[0], "default", sum(1), "partial", sum(1, 5));
+    println("first", values[0], "default", sum(1), "partial", sum(1, 5));
     return 0;
 }

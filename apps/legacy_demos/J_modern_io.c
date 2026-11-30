@@ -10,9 +10,9 @@ int main(void) {
     char label[32];
     int values[] = {10, 30, 50};
 
-    print("enter count ratio label:");
+    println("enter count ratio label:");
     scan(count, ratio, label);
-    print("count=", count, "ratio=", ratio, "label=", label,
+    println("count=", count, "ratio=", ratio, "label=", label,
           "values.len=", values.len);
     return 0;
 }

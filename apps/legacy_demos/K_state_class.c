@@ -23,6 +23,6 @@ int main(void) {
     state.add(4);
     state.add(8);
     state.add(12);
-    print("count=", state.count, "average=", state.average());
+    println("count=", state.count, "average=", state.average());
     return 0;
 }
