@@ -5112,7 +5112,11 @@ public:
   }
 
   bool VisitReturnStmt(ReturnStmt *s) {
-    if (report_ && !heldLocks_.empty())
+    // An RAII lock guard factory (returning a struct/resource that owns the
+    // acquired mutex handle) transfers lock responsibility to the caller.
+    bool returnsGuardRecord =
+        currentFnDecl_ && currentFnDecl_->getReturnType()->isRecordType();
+    if (report_ && !heldLocks_.empty() && !returnsGuardRecord)
       for (const auto &held : heldLocks_)
         warnAt(s->getBeginLoc(), "mutex '" + held.first +
                                      "' is still held on this return path; "
@@ -7069,11 +7073,18 @@ public:
           ++heldLocks_[mutex];
         } else if (isMutexUnlockCall(rawName)) {
           auto it = heldLocks_.find(mutex);
-          if (it == heldLocks_.end())
+          auto endsWith = [](const std::string &s, const char *suffix) {
+            size_t len = std::strlen(suffix);
+            return s.size() >= len &&
+                   s.compare(s.size() - len, len, suffix) == 0;
+          };
+          bool isRaiiUnlockMethod = endsWith(currentFunction_, "_drop") ||
+                                    endsWith(currentFunction_, "_unlock");
+          if (it == heldLocks_.end() && !isRaiiUnlockMethod)
             warnAt(call->getBeginLoc(),
                    "mutex '" + mutex + "' is unlocked without a matching "
                                         "lock in this function");
-          else if (--it->second == 0)
+          else if (it != heldLocks_.end() && --it->second == 0)
             heldLocks_.erase(it);
         }
       }
