@@ -15,8 +15,11 @@
  * Status convention: mutations return 0 on success and -1 when refused
  * (empty container, out-of-range index, or exhausted fixed block).
  */
+#ifndef CPLUS_STD_STL_ADAPTORS_HP
+#define CPLUS_STD_STL_ADAPTORS_HP
 #ifndef CPLUS_STL_ADAPTORS_HP
-#define CPLUS_STL_ADAPTORS_HP
+#define CPLUS_STL_ADAPTORS_HP 1
+#endif
 
 #include <stddef.h>
 #include "cplus/cplus.h"

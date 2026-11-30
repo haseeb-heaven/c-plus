@@ -4,8 +4,11 @@
  * Every wrapper carries a presence tag; payloads live inside the object.
  * No heap, no allocator, no raw pointers owned by the wrapper.
  */
+#ifndef CPLUS_STD_ADVANCED_VARIANT_HP
+#define CPLUS_STD_ADVANCED_VARIANT_HP
 #ifndef CPLUS_ADVANCED_VARIANT_HP
-#define CPLUS_ADVANCED_VARIANT_HP
+#define CPLUS_ADVANCED_VARIANT_HP 1
+#endif
 
 #include <stddef.h>
 #include <string.h>

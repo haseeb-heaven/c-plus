@@ -13,8 +13,11 @@
  * exhausted stack returns a checked STDLIB_FAIL and the caller keeps the
  * error.  All helpers are file-local; the header exports no symbols.
  */
+#ifndef CPLUS_STD_STL_POLICIES_HP
+#define CPLUS_STD_STL_POLICIES_HP
 #ifndef CPLUS_STL_POLICIES_HP
-#define CPLUS_STL_POLICIES_HP
+#define CPLUS_STL_POLICIES_HP 1
+#endif
 
 #include <stddef.h>
 #include <stdint.h>
