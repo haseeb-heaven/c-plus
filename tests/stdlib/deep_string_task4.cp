@@ -46,7 +46,7 @@ static void t4_ck(int cond, const char *tag) {
     t4_checks++;
     if (!cond)
         t4_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 /* ------------------------------------------------ 1. + 2. ctor failure/invalid */
@@ -409,6 +409,6 @@ int main(void) {
     t4_overflow();
     t4_substr_field();
     t4_view();
-    print("STRING_TASK4", t4_checks, t4_failures);
+    println("STRING_TASK4", t4_checks, t4_failures);
     return t4_failures == 0 ? 0 : 1;
 }

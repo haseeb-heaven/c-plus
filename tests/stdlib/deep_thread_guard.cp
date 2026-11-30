@@ -22,10 +22,10 @@
 static int failures = 0;
 
 static void check(const char *label, int got, int want) {
-    print(label, got);
+    println(label, got);
     if (got != want) {
         failures++;
-        print("MISMATCH", label, got, want);
+        println("MISMATCH", label, got, want);
     }
 }
 
@@ -127,9 +127,9 @@ int main(void) {
 
     m.drop();
     if (failures == 0)
-        print("SELF_CHECK_OK");
+        println("SELF_CHECK_OK");
     else {
-        print("SELF_CHECK_FAIL", failures);
+        println("SELF_CHECK_FAIL", failures);
         return 1;
     }
     return 0;
