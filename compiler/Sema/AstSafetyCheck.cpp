@@ -1500,6 +1500,17 @@ public:
                             const ArraySubscriptExpr *sub) const {
     if (argvIndexGuarded(sub, pvd))
       return true;
+    // C99 array parameters may carry a minimum extent: argv[static N]
+    // promises at least N elements regardless of the caller.  A constant
+    // subscript below N is therefore proven in bounds.
+    if (const auto *cat = ctx_.getAsConstantArrayType(pvd->getOriginalType())) {
+      if (cat->getSizeModifier() == ArraySizeModifier::Static) {
+        long long k = -1;
+        if (evalIndexValue(sub->getIdx(), k) && k >= 0 &&
+            static_cast<unsigned long long>(k) < cat->getSize().getZExtValue())
+          return true;
+      }
+    }
     const ArgSlotKey key{currentFunction_, pvd->getFunctionScopeIndex()};
     auto cit = countPairedParams_.find(key);
     if (cit != countPairedParams_.end()) {
@@ -4905,7 +4916,14 @@ public:
     // C+ diagnostic. Keep the filter local to this check: warnAt() still
     // reports the same cast when the user writes it in their own source.
     SourceLocation loc = cast->getBeginLoc();
-    if (loc.isValid() && ctx_.getSourceManager().isInSystemHeader(loc))
+    SourceManager &sm = ctx_.getSourceManager();
+    if (loc.isValid() && sm.isInSystemHeader(loc))
+      return true;
+    // System macros such as SIG_IGN/SIG_DFL expand to integral pointer
+    // sentinels in the system header but are spelled at the user call site.
+    // The cast body is not user code; only its expansion is.
+    SourceLocation spelling = sm.getSpellingLoc(loc);
+    if (spelling.isValid() && sm.isInSystemHeader(spelling))
       return true;
     warnAt(loc,
            "pointer created from integer value has unverifiable provenance");
@@ -6873,6 +6891,24 @@ public:
     if (elemSize == 0)
       elemSize = 1;
     unsigned long long cap = at->getSize().getZExtValue() * elemSize;
+    // A row of a multi-dimensional array (m[1]) still has every following
+    // row available: the source extent is (rows - index) * row_bytes, not one
+    // row.  Without this, memmove of a whole history ring trips a false
+    // positive on the first row only.
+    if (const auto *ase = dyn_cast<ArraySubscriptExpr>(src)) {
+      long long row = 0;
+      const Expr *base = ase->getBase()->IgnoreParenImpCasts();
+      const auto *outer = ctx_.getAsConstantArrayType(base->getType());
+      if (outer && evalIndexValue(ase->getIdx(), row) && row >= 0 &&
+          static_cast<unsigned long long>(row) < outer->getSize().getZExtValue()) {
+        QualType rowType = outer->getElementType();
+        unsigned long long rowBytes = ctx_.getTypeSize(rowType) / 8u;
+        if (rowBytes == 0)
+          rowBytes = 1;
+        cap = (outer->getSize().getZExtValue() -
+               static_cast<unsigned long long>(row)) * rowBytes;
+      }
+    }
     if (static_cast<unsigned long long>(bytes) > cap)
       report(call->getBeginLoc(), "copy of " + std::to_string(bytes) +
                                       " bytes exceeds source of length " +
