@@ -3406,10 +3406,10 @@ public:
       for (const auto &kv : provenanceSource_)
         if (kv.second == cur)
           work.insert(kv.first);
-      auto fit = fieldAliases_.find(cur);
-      if (fit != fieldAliases_.end())
+      auto fit = releaseFieldAliases_.find(cur);
+      if (fit != releaseFieldAliases_.end())
         work.insert(fit->second.begin(), fit->second.end());
-      for (const auto &kv : fieldAliases_)
+      for (const auto &kv : releaseFieldAliases_)
         if (kv.second.count(cur))
           work.insert(kv.first);
     }
@@ -3551,8 +3551,8 @@ public:
                           releasedFields_.count(key) != 0)))
       return true;
     // A field alias of an already-released field is also dangling.
-    auto it = fieldAliases_.find(key);
-    if (it != fieldAliases_.end())
+    auto it = releaseFieldAliases_.find(key);
+    if (it != releaseFieldAliases_.end())
       for (const auto &alias : it->second)
         if (releasedFields_.count(alias) || releasedVars_.count(alias))
           return true;
@@ -4543,6 +4543,7 @@ public:
       nullVars_.clear();
       releasedVars_.clear();
       releasedFields_.clear();
+      releaseFieldAliases_.clear();
       aliasGroups_.clear();
       borrowOwner_.clear();
       writeBorrows_.clear();
@@ -5636,6 +5637,10 @@ public:
         // in releasedFields_, and isReleased(d) must see it here.
         fieldAliases_[fkey].insert(vd->getNameAsString());
         fieldAliases_[vd->getNameAsString()].insert(fkey);
+        if (report_) {
+          releaseFieldAliases_[fkey].insert(vd->getNameAsString());
+          releaseFieldAliases_[vd->getNameAsString()].insert(fkey);
+        }
         if (releasedFields_.count(fkey) || releasedVars_.count(fkey))
           releasedVars_.insert(vd->getNameAsString());
       }
@@ -6479,6 +6484,35 @@ public:
           releasedFields_.erase(lhsKey);
         }
         releasedFields_.erase(lhsVarName);
+      }
+      if ((isa<MemberExpr>(lhsExpr) || isa<ArraySubscriptExpr>(lhsExpr))) {
+        std::string lk = lvalueKey(lhsExpr);
+        if (!lk.empty()) {
+          // Break prior alias edges for the overwritten slot so future rebinds
+          // never inherit or taint pre-reassignment aliases.
+          auto oldIt = releaseFieldAliases_.find(lk);
+          if (oldIt != releaseFieldAliases_.end()) {
+            for (const auto &oldAlias : oldIt->second) {
+              auto revIt = releaseFieldAliases_.find(oldAlias);
+              if (revIt != releaseFieldAliases_.end())
+                revIt->second.erase(lk);
+            }
+            releaseFieldAliases_.erase(oldIt);
+          }
+          if (const auto *bo = dyn_cast<BinaryOperator>(rhsExpr))
+            if (bo->isAssignmentOp()) {
+              std::string rk = lvalueKey(bo->getLHS());
+              if (!rk.empty() && rk != lk) {
+                releaseFieldAliases_[lk].insert(rk);
+                releaseFieldAliases_[rk].insert(lk);
+              }
+            }
+          std::string rn = castedVarName(rhsExpr);
+          if (!rn.empty()) {
+            releaseFieldAliases_[lk].insert(rn);
+            releaseFieldAliases_[rn].insert(lk);
+          }
+        }
       }
       if (handlers_.count(currentFunction_))
         reportGlobalWrite(op->getLHS(), op->getBeginLoc());
@@ -8984,6 +9018,7 @@ public:
   std::set<std::string> releasedVars_;
   std::set<std::string> releasedFields_;
   std::map<std::string, std::set<std::string>> fieldAliases_;
+  std::map<std::string, std::set<std::string>> releaseFieldAliases_;
   // Identity-keyed allocation/extent facts for member lvalues, conditional
   // aliases and integer round-trips. Names are deliberately never used here.
   std::map<std::string, HeapAllocState> identityAllocs_;
