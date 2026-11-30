@@ -4740,8 +4740,25 @@ static void collectAliasBoundsSites(
       size_t rp = ts.matchParen(lp);
       if (rp == kNPos || rp >= rend)
         continue;
-      if (ts.isIdent(i, "calloc")) { countArg = 0; hasSizeof = true; }
-      else if (ts.isIdent(i, "realloc")) { countArg = 1; }
+      if (ts.isIdent(i, "calloc")) {
+        auto ar0 = callArgRange(ts, lp, rp, 0);
+        auto ar1 = callArgRange(ts, lp, rp, 1);
+        if (ar0.first == kNPos)
+          break;
+        const std::string a0 =
+            trimAlias(sliceAlias(src, toks, ar0.first, ar0.second));
+        const std::string a1 =
+            ar1.first == kNPos
+                ? std::string()
+                : trimAlias(sliceAlias(src, toks, ar1.first, ar1.second));
+        const std::string bytesExpr =
+            a1.empty() ? a0 : ("((size_t)(" + a0 + ") * (size_t)(" + a1 + "))");
+        const std::string c = allocCount(bytesExpr, name, false);
+        if (!c.empty())
+          facts[name] = AliasExtent{c, name};
+        break;
+      }
+      if (ts.isIdent(i, "realloc")) { countArg = 1; }
       else if (ts.isIdent(i, "cplus_alloc_array")) {
         countArg = 0;
         hasSizeof = true; // first argument is already an element count
