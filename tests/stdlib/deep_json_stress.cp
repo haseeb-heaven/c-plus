@@ -34,7 +34,7 @@ static void check(const char *label, int cond) {
     g_checks++;
     if (!cond)
         g_failed++;
-    print(label, cond ? 1 : 0);
+    println(label, cond ? 1 : 0);
 }
 
 /* Walk array children with an explicit depth budget. json.hp has no generic
@@ -103,7 +103,7 @@ static void process_line(const char *text, int line_no) {
                err.category() != STDLIB_CATEGORY_INVALID) {
         check("line_err_shape", 0);
     }
-    print("line", line_no, parsed, values, maxdepth, roundtrip);
+    println("line", line_no, parsed, values, maxdepth, roundtrip);
     if (parsed)
         check("line_roundtrip", roundtrip == 1);
     else
@@ -239,6 +239,6 @@ int main(void) {
                                     err.category() == STDLIB_CATEGORY_INVALID);
     doc.drop();
 
-    print("RESULT", g_checks, g_failed);
+    println("RESULT", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

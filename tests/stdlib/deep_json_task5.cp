@@ -34,13 +34,13 @@ static void t5_check(const char *tag, int cond) {
     t5_checks++;
     if (!cond)
         t5_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 static void t5_skip(const char *tag, const char *reason) {
     t5_checks++;
-    print(tag, 1);
-    print("SKIP_REASON", tag, reason);
+    println(tag, 1);
+    println("SKIP_REASON", tag, reason);
 }
 
 /* Assert a document rejected the text with a well-formed INVALID error. */
@@ -264,6 +264,6 @@ int main(void) {
             "allocations, so no honest OOM test can be fabricated here "
             "(see DEEP_JSON_CONTRACT.md section 3).");
 
-    print("JSON_TASK5", t5_checks, t5_failures);
+    println("JSON_TASK5", t5_checks, t5_failures);
     return t5_failures == 0 ? 0 : 1;
 }

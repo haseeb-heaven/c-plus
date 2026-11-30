@@ -29,7 +29,7 @@ static void mb_check(const char *tag, int cond) {
     mb_checks++;
     if (!cond)
         mb_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 /* Verify an error record matches the expected failed/category/code triple. */
@@ -498,6 +498,6 @@ int main(void) {
     mb_cleanup();
     mb_parity();
 
-    print("MEMORY_BOUNDS", mb_checks, mb_failures);
+    println("MEMORY_BOUNDS", mb_checks, mb_failures);
     return mb_failures == 0 ? 0 : 1;
 }

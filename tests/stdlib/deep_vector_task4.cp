@@ -42,7 +42,7 @@ static void t4(const char *tag, int ok) {
     task4_checks++;
     if (!ok)
         task4_failures++;
-    print(tag, ok ? 1 : 0);
+    println(tag, ok ? 1 : 0);
 }
 
 int main(void) {
@@ -598,6 +598,6 @@ int main(void) {
         }
     }
 
-    print("VECTOR_TASK4", task4_checks, task4_failures);
+    println("VECTOR_TASK4", task4_checks, task4_failures);
     return task4_failures == 0 ? 0 : 1;
 }
