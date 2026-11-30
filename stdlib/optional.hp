@@ -37,8 +37,11 @@
  *
  * No new keywords, no Goose syntax, no C ABI layout changes.
  */
+#ifndef CPLUS_STD_OPTIONAL_HP
+#define CPLUS_STD_OPTIONAL_HP
 #ifndef CPLUS_STDLIB_OPTIONAL_HP
-#define CPLUS_STDLIB_OPTIONAL_HP
+#define CPLUS_STDLIB_OPTIONAL_HP 1
+#endif
 
 #include <stddef.h>
 #include "cplus/cplus.h"

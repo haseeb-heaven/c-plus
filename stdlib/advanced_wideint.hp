@@ -4,8 +4,11 @@
  * and deterministic.  Real arbitrary-precision / template bignums are NOT
  * IMPLEMENTED; these are fixed 256-bit values only.
  */
+#ifndef CPLUS_STD_ADVANCED_WIDEINT_HP
+#define CPLUS_STD_ADVANCED_WIDEINT_HP
 #ifndef CPLUS_ADVANCED_WIDEINT_HP
-#define CPLUS_ADVANCED_WIDEINT_HP
+#define CPLUS_ADVANCED_WIDEINT_HP 1
+#endif
 
 #include <stddef.h>
 #include <stdint.h>
