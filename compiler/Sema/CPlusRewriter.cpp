@@ -648,6 +648,7 @@ private:
       return kNPos;
     while (ts.isPunct(p, "*") || ts.isPunct(p, ",")) {
       if (ts.isPunct(p, ",")) {
+        size_t oldP = p;
         size_t q = p;
         while (q > 0) {
           q = ts.prevSig(q);
@@ -658,7 +659,10 @@ private:
         if (q == kNPos)
           return kNPos;
         p = ts.nextSig(q);
-        if (p == kNPos)
+        // If nothing separates the boundary from ',' (e.g. `{...}, arg`), this
+        // is not a comma-separated declarator list; fail fast rather than
+        // revisiting the same comma forever.
+        if (p == kNPos || p >= oldP)
           return kNPos;
         continue;
       }
