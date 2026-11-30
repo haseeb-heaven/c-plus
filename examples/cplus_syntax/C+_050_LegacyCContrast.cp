@@ -14,7 +14,7 @@ static void store_value(int *target_cell) {
 }
 
 int main(void) {
-    int *receiver_cell = NULL;
+    CPLUS_NULLABLE int *receiver_cell = NULL;
     store_value(receiver_cell);
     return 0;
 }
