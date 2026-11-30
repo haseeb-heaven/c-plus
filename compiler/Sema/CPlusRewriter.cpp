@@ -1512,8 +1512,11 @@ private:
       return;
     }
     if (ctorBody_ && ts.isPunct(i, "->")) {
-      out_ += ".";
-      return;
+      size_t prev = ts.prevSig(i);
+      if (prev != kNPos && (ts.isIdent(prev, kw::kSelf) || ts.isIdent(prev, "this"))) {
+        out_ += ".";
+        return;
+      }
     }
     // The C++-style null-pointer keyword is a C+ surface spelling only:
     // emit the C null pointer constant so lowered C needs no <stddef.h>.
@@ -1623,6 +1626,38 @@ private:
     changed_ = true;
   }
 
+  static std::string trimmedParamList(const TokenStream &ts, size_t lparen,
+                                      size_t rparen) {
+    std::string params = joinTokens(ts, lparen + 1, rparen);
+    size_t first = params.find_first_not_of(' ');
+    if (first == std::string::npos)
+      return "";
+    params.erase(0, first);
+    while (!params.empty() && params.back() == ' ')
+      params.pop_back();
+    return params;
+  }
+
+  void emitMethodSignature(const ClassInfo &c, const MethodInfo &m,
+                           const std::string &ret) {
+    emitMemberLinkage();
+    if (m.name == c.name) {
+      emit(c.name + " " + c.name + "_ctor(");
+      std::string params = trimmedParamList(ts, m.lparen, m.rparen);
+      if (!params.empty() && params != "void")
+        emit(params);
+      emit(")");
+      return;
+    }
+    emit(ret + " " + c.name + "_" + m.name + "(" + c.name + " *self");
+    std::string params = trimmedParamList(ts, m.lparen, m.rparen);
+    if (!params.empty() && params != "void") {
+      emit(", ");
+      emit(params);
+    }
+    emit(")");
+  }
+
   void emitClass(const ClassInfo &c) {
     changed_ = true;
     emit("struct ");
@@ -1641,19 +1676,24 @@ private:
       emitMemberLinkage();
       emit("void " + c.name + "_drop(" + c.name + " *self);\n");
     }
+    // Forward-declare methods so constructors and methods can call members
+    // declared later in the class body without implicit-declaration errors.
+    for (const auto &m : c.methods) {
+      if (c.hasDrop && m.name == "drop")
+        continue;
+      if (m.name != c.name && joinTokens(ts, m.itemStart, m.nameIdx).empty())
+        continue;
+      std::string ret =
+          (m.name == c.name) ? "" : joinTokens(ts, m.itemStart, m.nameIdx);
+      emitMethodSignature(c, m, ret);
+      emit(";\n");
+    }
 
     for (const auto &m : c.methods) {
       emit(lineDirective(filename_, ts[m.itemStart].line));
       if (m.name == c.name) {
-        emitMemberLinkage();
-        emit(c.name + " " + c.name + "_ctor(");
-        std::string params = joinTokens(ts, m.lparen + 1, m.rparen);
-        params.erase(0, params.find_first_not_of(' '));
-        while (!params.empty() && params.back() == ' ')
-          params.pop_back();
-        if (!params.empty() && params != "void")
-          emit(params);
-        emit(") {\n" + c.name + " _cplus_self = {0};\n");
+        emitMethodSignature(c, m, "");
+        emit(" {\n" + c.name + " _cplus_self = {0};\n");
         emit(lineDirective(filename_, ts[m.bodyOpen].line));
         bool previousCtor = ctorBody_;
         ctorBody_ = true;
@@ -1666,23 +1706,10 @@ private:
       if (ret.empty()) {
         diags_.error("method '" + m.name + "' is missing a return type",
                      filename_, ts[m.nameIdx].line, ts[m.nameIdx].column);
-        emitMemberLinkage();
-        emit("void ");
-      } else {
-        emitMemberLinkage();
-        emit(ret);
-        emit(" ");
+        ret = "void";
       }
-      emit(c.name + "_" + m.name + "(" + c.name + " *self");
-      std::string params = joinTokens(ts, m.lparen + 1, m.rparen);
-      params.erase(0, params.find_first_not_of(' '));
-      while (!params.empty() && params.back() == ' ')
-        params.pop_back();
-      if (!params.empty() && params != "void") {
-        emit(", ");
-        emit(params);
-      }
-      emit(")\n");
+      emitMethodSignature(c, m, ret);
+      emit("\n");
       // Restore diagnostics to the method's own source lines before emitting
       // the body, because the synthesised signature may have added lines.
       emit(lineDirective(filename_, ts[m.bodyOpen].line));
@@ -2476,9 +2503,13 @@ private:
       return false;
 
     emit(className + "_" + ts[methodIdx].text + "(");
-    // Arrow and borrowed-reference receivers are already pointers; a plain
-    // class local is passed by address.
-    if (!arrow && !isByRefVar(receiverName, i))
+    // Inside a constructor body, `this` / `self` names the value `_cplus_self`
+    // rather than a `Class *self` parameter, so `this->method()` needs `&`.
+    // Otherwise arrow and borrowed-reference receivers are already pointers.
+    bool ctorSelfReceiver =
+        ctorBody_ && i == receiverEnd &&
+        (ts[i].text == kw::kSelf || ts[i].text == "this");
+    if (ctorSelfReceiver || (!arrow && !isByRefVar(receiverName, i)))
       emit("&");
     for (size_t k = i; k <= receiverEnd; ++k)
       emitToken(k);
