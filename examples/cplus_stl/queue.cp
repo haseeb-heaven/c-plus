@@ -1,13 +1,13 @@
 /* C+ STL side by side: queue
  *
- * OLD C++:
- *   std::queue<int> pending;
+ * C++:
+ *   queue<int> pending;
  *   pending.push(10);
  *   int front_value = pending.front();
  *   pending.pop();
  *
- * NEW C+: the literal C+ template adds DataStack-backed CTL storage.
- *   std::queue<int, data_stack> pending;
+ * C+: the literal C+ template adds DataStack-backed CTL storage.
+ *   queue<int, data_stack> pending;
  *   pending.push(10);
  *   int popped_value = pending.pop();
  *
@@ -19,7 +19,7 @@
 #include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    std::queue<int, data_stack> pending;
+    queue<int, data_stack> pending;
     pending.push(10);
     pending.push(20);
     pending.push(30);

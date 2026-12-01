@@ -1,9 +1,8 @@
 /* C+ STL 062: modern methods on a DataStack-backed owning string.
  *
  * Exercises push, trim, replace, len, contains, starts_with, ends_with,
- * remove, first, last and is_empty.  No internal allocation primitive, no
- * manual buffer, no separate string engine: every method is additive on
- * stdlib/string.hp.
+ * remove, first, last and is_empty.  No manual buffer, no
+ * separate string engine: every method is additive on stdlib/string.hp.
  *
  * Expected stdout (exact):
  *   INIT 16 0 32 32

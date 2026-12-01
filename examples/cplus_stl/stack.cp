@@ -1,13 +1,13 @@
 /* C+ STL side by side: stack
  *
- * OLD C++:
- *   std::stack<int> pending;
+ * C++:
+ *   stack<int> pending;
  *   pending.push(10);
  *   int top_value = pending.top();
  *   pending.pop();
  *
- * NEW C+: the literal C+ template adds DataStack-backed CTL storage.
- *   std::stack<int, data_stack> pending;
+ * C+: the literal C+ template adds DataStack-backed CTL storage.
+ *   stack<int, data_stack> pending;
  *   pending.push(10);
  *   int popped_value = pending.pop();
  *
@@ -19,7 +19,7 @@
 #include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    std::stack<int, data_stack> pending;
+    stack<int, data_stack> pending;
     pending.push(10);
     pending.push(20);
     pending.push(30);

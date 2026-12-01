@@ -32,10 +32,11 @@
  * they coexist with the field and parameter names of the C ABI headers above
  * and remain usable both as dispatch values and as paste tokens in generics. */
 typedef enum cplus_stl_policy_tag {
-    arena = 0,
-    stack = 1,
-    data_stack = 2,
-    scope = 3
+    arena = 0,      /* chained arena segments, stable addresses           */
+    stack = 1,      /* pure bump on the thread data stack                 */
+    data_stack = 2, /* chained segments, the default                       */
+    scope = 3,      /* data_stack with a scope mark                        */
+    pool = 4        /* fixed-size slots recycled through an available-slot chain        */
 } cplus_stl_policy_tag;
 
 /* Out-of-band C+ wrapper around the unchanged stdlib_arena descriptor.  The
@@ -79,13 +80,15 @@ typedef struct cplus_stl_owner {
 } cplus_stl_owner;
 
 /* Independent cursors keep one policy's rewind from reclaiming another's live allocations. */
-static __thread stdlib_datastack cplus_stl_backing_ds[4];
-static __thread cplus_stl_state cplus_stl_state_table[4];
+#define CPLUS_STL_POLICY_COUNT 5
+static __thread stdlib_datastack cplus_stl_backing_ds[CPLUS_STL_POLICY_COUNT];
+static __thread cplus_stl_state cplus_stl_state_table[CPLUS_STL_POLICY_COUNT];
 
 /* VM-only backing: no heap path is taken, even if reservation refuses. */
 static stdlib_datastack *cplus_stl_ds(int policy, error *err) {
     stdlib_datastack *ds;
-    if (policy < arena || policy > scope) return (stdlib_datastack *)0;
+    if (policy < arena || policy >= CPLUS_STL_POLICY_COUNT)
+        return (stdlib_datastack *)0;
     ds = &cplus_stl_backing_ds[policy];
     if (ds->base == (unsigned char *)0) {
         if (stdlib_datastack_init_vm(ds, STDLIB_DATASTACK_RESERVE, err) != STDLIB_OK)
@@ -97,8 +100,7 @@ static stdlib_datastack *cplus_stl_ds(int policy, error *err) {
 static cplus_stl_state *cplus_stl_get_state(int policy, error *err) {
     cplus_stl_state *st;
     error_reset(err);
-    if (policy != arena && policy != stack &&
-        policy != data_stack && policy != scope)
+    if (policy < arena || policy >= CPLUS_STL_POLICY_COUNT)
         return (cplus_stl_state *)0;
     st = &cplus_stl_state_table[policy];
     if (!st->opened) {
@@ -153,7 +155,54 @@ static void *cplus_stl_take(cplus_stl_segment *seg, size_t bytes,
     return stdlib_arena_alloc(a, bytes, align, err);
 }
 
-/* Public internal helpers.  The policy argument is normally one of the four tags. */
+/* --- pool: fixed-size slots recycled through an available-slot chain ---------------- */
+/* A pool request is rounded up to CPLUS_STL_POOL_SLOT bytes.  Released slots
+ * are pushed onto a thread-local available-slot chain and handed back on the next
+ * request, so steady-state churn stops bumping.  Storage is still the thread
+ * data stack: nothing here calls the heap. */
+#define CPLUS_STL_POOL_SLOT 64u
+#define CPLUS_STL_POOL_MAX  4096u
+
+typedef struct cplus_stl_pool_slot {
+    struct cplus_stl_pool_slot *next;
+} cplus_stl_pool_slot;
+
+static __thread cplus_stl_pool_slot *cplus_stl_pool_free;
+static __thread size_t cplus_stl_pool_live;
+
+static void *cplus_stl_pool_take(size_t bytes, size_t align, error *err) {
+    stdlib_datastack *ds = cplus_stl_ds(pool, err);
+    size_t slots = (bytes + CPLUS_STL_POOL_SLOT - 1u) / CPLUS_STL_POOL_SLOT;
+    size_t want;
+    cplus_stl_pool_slot *slot;
+    if (ds == (stdlib_datastack *)0) return (void *)0;
+    /* A slot larger than the class is served from the bridge below. */
+    if (slots != 1u) return (void *)0;
+    if (cplus_stl_pool_free != (cplus_stl_pool_slot *)0) {
+        slot = cplus_stl_pool_free;
+        cplus_stl_pool_free = slot->next;
+        return slot;
+    }
+    if (cplus_stl_pool_live >= CPLUS_STL_POOL_MAX)
+        return error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
+                              CPLUS_EXIT_RESOURCE,
+                              "stl pool: slot limit reached"),
+               (void *)0;
+    want = CPLUS_STL_POOL_SLOT > align ? CPLUS_STL_POOL_SLOT : align;
+    slot = (cplus_stl_pool_slot *)stdlib_datastack_alloc(ds, want, want, err);
+    if (slot != (cplus_stl_pool_slot *)0) ++cplus_stl_pool_live;
+    return slot;
+}
+
+static int cplus_stl_pool_put(void *ptr) {
+    cplus_stl_pool_slot *slot = (cplus_stl_pool_slot *)ptr;
+    if (slot == (cplus_stl_pool_slot *)0) return 0;
+    slot->next = cplus_stl_pool_free;
+    cplus_stl_pool_free = slot;
+    return 1;
+}
+
+/* Public internal helpers.  The policy argument is one of the five tags. */
 static void *cplus_stl_alloc(int policy, size_t bytes, size_t align, error *err) {
     cplus_stl_state *st;
     stdlib_datastack *ds;
@@ -172,6 +221,12 @@ static void *cplus_stl_alloc(int policy, size_t bytes, size_t align, error *err)
     if (ds == (stdlib_datastack *)0) return (void *)0;
     if (policy == stack)
         return stdlib_datastack_alloc(ds, bytes, align, err);
+    if (policy == pool) {
+        out = cplus_stl_pool_take(bytes, align, err);
+        if (out != (void *)0) return out;
+        /* Oversized or exhausted class: keep the pool's scope semantics. */
+        error_reset(err);
+    }
     out = st->tail == (cplus_stl_segment *)0 ? (void *)0 :
           cplus_stl_take(st->tail, bytes, align, err);
     if (out == (void *)0) {
@@ -205,6 +260,9 @@ static int cplus_stl_can_alloc(int policy, size_t bytes, size_t align) {
     slots = stdlib_datastack_slot(bytes);
     if (policy == stack)
         return slots <= available;
+    if (policy == pool)
+        return cplus_stl_pool_free != (cplus_stl_pool_slot *)0 ||
+               (cplus_stl_pool_live < CPLUS_STL_POOL_MAX && slots <= available);
     tail = st->tail;
     arena = tail == (cplus_stl_segment *)0 ? (stdlib_arena *)0 : &tail->arena;
     if (arena != (stdlib_arena *)0) {
@@ -233,9 +291,13 @@ static int cplus_stl_release(int policy, void *ptr, size_t bytes, error *err) {
             stdlib_datastack_release(ds, ptr, stdlib_datastack_slot(bytes), err);
         return err->ok() ? STDLIB_OK : STDLIB_FAIL;
     }
+    if (policy == pool) {
+        if (cplus_stl_pool_put(ptr)) return STDLIB_OK;
+        return STDLIB_OK; /* oversized request came from the chained path */
+    }
     /* Chained policies reclaim by scope rewind; a single take has no opposite. */
     (void)ptr; (void)bytes;
-    if (policy != arena && policy != data_stack && policy != scope)
+    if (policy < arena || policy >= CPLUS_STL_POLICY_COUNT)
         return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                               CPLUS_EXIT_UNSUPPORTED, "stl policy: unknown tag"),
                STDLIB_FAIL;
@@ -281,7 +343,8 @@ static int cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
     cplus_stl_segment *seg;
     unsigned char *cursor;
     error_reset(err);
-    if (m.policy != policy || policy < arena || policy > scope) return 0;
+    if (m.policy != policy || policy < arena || policy >= CPLUS_STL_POLICY_COUNT)
+        return 0;
     st = &cplus_stl_state_table[policy];
     ds = cplus_stl_ds(st->policy, err);
     if (ds == (stdlib_datastack *)0 || m.generation != ds->generation ||

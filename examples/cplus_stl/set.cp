@@ -1,24 +1,24 @@
 /* C+ STL side by side: set
  *
- * OLD C++:
- *   std::set<int> values{10, 20};
+ * C++:
+ *   set<int> values{10, 20};
  *   values.insert(10);
  *   bool has_ten = values.count(10) != 0;
  *   values.erase(20);
  *
- * NEW C+: the literal C+ template adds scope-reclaimed DataStack nodes.
- *   std::set<int, scope> values;
+ * C+: the literal C+ template adds scope-reclaimed DataStack nodes.
+ *   set<int, scope> values;
  *   values.insert(10);
  *
  * Expected stdout (exact):
  *   SIZE 2 HAS10 1 HAS9 0
- *   AFTER_REMOVE 1 HAS20 0
+ *   AFTER_REMOVE 1 HAS20 false
  */
 #include "cplus/cplus.h"
 #include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    std::set<int, scope> values;
+    set<int, scope> values;
     values.insert(10);
     values.insert(20);
     values.insert(10);

@@ -2,7 +2,7 @@
 #include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    std::bit_vector<arena> bits;
+    bit_vector<arena> bits;
     bits.push(true);
     bits.push(false);
     bits.push(true);

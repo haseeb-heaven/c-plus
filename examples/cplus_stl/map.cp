@@ -1,14 +1,14 @@
 /* C+ STL side by side: map
  *
- * OLD C++:
- *   std::map<int, int> scores;
+ * C++:
+ *   map<int, int> scores;
  *   scores[1] = 100;
  *   int first_score = scores.at(1);
  *   scores.erase(1);
  *
- * NEW C+: the literal C+ template preserves both key and value types and adds
+ * C+: the literal C+ template preserves both key and value types and adds
  * scope-reclaimed DataStack nodes. find() is the nonfatal checked lookup.
- *   std::map<int, int, scope> scores;
+ *   map<int, int, scope> scores;
  *   scores.set(1, 100);
  *
  * Expected stdout (exact):
@@ -19,7 +19,7 @@
 #include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    std::map<int, int, scope> scores;
+    map<int, int, scope> scores;
     scores.set(1, 100);
     scores.set(2, 200);
     int first_score = scores.get(1);
