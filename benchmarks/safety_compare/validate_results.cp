@@ -765,12 +765,12 @@ int main(int argc, char **argv) {
         printf("usage: %s <evidence.csv|evidence.json> [more ...]\n", prog);
         add_check("arguments_present", 0);
         printf("BENCH_BLOCKED %d\n", g_blocked);
-        print("BENCH_VALID", g_checks, g_failures);
+        println("BENCH_VALID", g_checks, g_failures);
         return 1;
     }
     for (f = 1; f < argc; f++)
         validate_file(arg_at(argv, (size_t)f));
     printf("BENCH_BLOCKED %d\n", g_blocked);
-    print("BENCH_VALID", g_checks, g_failures);
+    println("BENCH_VALID", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
