@@ -61,21 +61,22 @@
 #include <time.h>
 
 /*
- * Capability detection. glibc 2.38 is the first release that declares the
- * C23 functions memset_explicit() and timespec_getres(); on those hosts the
- * wrappers below simply delegate to the host symbol (the single source of
- * truth) and log entry per the C+ convention. The CPLUS_C23_HOST_HAS_*
- * overrides are OPT-IN build flags for other libc implementations whose
- * headers declare the symbol but expose no usable version macro; enabling
- * one on a host without the declaration fails the build loudly rather than
- * silently substituting an implementation.
+ * Capability detection for the C23 functions memset_explicit() and
+ * timespec_getres().
+ *
+ * A glibc version macro alone is NOT evidence that the call is usable.
+ * Ubuntu 24.04 ships glibc 2.39, so __GLIBC_PREREQ(2, 38) is true and
+ * <string.h>/<time.h> declare both functions, yet neither symbol is exported
+ * by that C library: delegating to them failed to link with
+ * "undefined reference to `memset_explicit'".
+ *
+ * The build therefore probes the symbol and passes the answer in as
+ * CPLUS_C23_HOST_HAS_MEMSET_EXPLICIT / ..._TIMESPEC_GETRES (see
+ * tests/libc/build_libc.sh). Those flags remain opt-in: a host that declares
+ * the prototype but does not export it keeps the API BLOCKED instead of
+ * substituting an implementation, which is what test_c23_small_gaps.c
+ * reports as SKIP.
  */
-#if defined(__GLIBC__) && defined(__GLIBC_PREREQ)
-#  if __GLIBC_PREREQ(2, 38)
-#    define CPLUS_C23_HAVE_MEMSET_EXPLICIT 1
-#    define CPLUS_C23_HAVE_TIMESPEC_GETRES 1
-#  endif
-#endif
 #if defined(CPLUS_C23_HOST_HAS_MEMSET_EXPLICIT)
 #  define CPLUS_C23_HAVE_MEMSET_EXPLICIT 1
 #endif
