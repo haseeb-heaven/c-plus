@@ -10,9 +10,12 @@
 
 #include "cplus/cplus.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -34,6 +37,16 @@ static void call_tls_free(void) { cplus_tls_free((void *)(uintptr_t)0x1); }
 static void expect_fatal(void (*fn)(void), const char *name) {
   char path[192];
   snprintf(path, sizeof(path), "build/runtime/no_backend_%s.err", name);
+
+  /* The capture directory is owned by the runner, but a direct invocation
+   * should not silently pass: without the directory open() failed, the child
+   * kept the inherited stderr, and this check reported a missing diagnostic
+   * for a runtime that had actually printed it. */
+  if (mkdir("build/runtime", 0755) != 0 && errno != EEXIST) {
+    fprintf(stderr, "  FAIL %s: cannot create build/runtime\n", name);
+    ++failures;
+    return;
+  }
 
   fflush(stdout);
   pid_t pid = fork();
