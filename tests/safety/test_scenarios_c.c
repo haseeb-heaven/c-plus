@@ -149,7 +149,7 @@ int main(void) {
         const char *path = "/tmp/cplus_scen_c.tmp";
         FILE *f = cplus_fopen_s(path, "wb+");
         assert(f != NULL);
-        assert(cplus_fwrite_s("hello", 4, 1, 5, f) == 4);
+        assert(cplus_fwrite_s("hello", 5, 1, 5, f) == 5);
         assert(cplus_fclose_s(f) == 0);
         assert(cplus_fclose_s(f) == EOF); /* double close blocked */
         unlink(path);
