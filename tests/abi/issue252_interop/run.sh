@@ -21,6 +21,18 @@ if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/
 CXX=/usr/bin/clang++
 if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
 if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
+
+# run_tmo <seconds> <command...>: bound a command when a timeout tool exists.
+# macOS ships none, and the callers' commands terminate on their own.
+run_tmo() {
+    _secs=$1
+    shift
+    if [ -n "${TIMEOUT:-}" ] && command -v "$TIMEOUT" >/dev/null 2>&1; then
+        "$TIMEOUT" "$_secs" "$@"
+    else
+        "$@"
+    fi
+}
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 LAB=tests/abi/issue252_interop
 OUT=$ROOT/$LAB/artifacts
@@ -28,7 +40,9 @@ CASES=$ROOT/$LAB
 CPLUS=${CPLUS_BIN:-$ROOT/build/c+}
 RUNTIME=$ROOT/build/libcplus_runtime.a
 
-for tool in "$CC" "$CXX" "$NM" "$TIMEOUT"; do
+# $TIMEOUT is optional: macOS ships no timeout, and the helper below runs
+# the command unbounded when it is absent.
+for tool in "$CC" "$CXX" "$NM"; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         printf 'PREREQUISITE MISSING: %s\n' "$tool"
         exit 2
@@ -94,9 +108,9 @@ step() {
     shift 4
     log "CMD[$label] timeout=${tmo}s: $*"
     if [ "$out" = "-" ]; then
-        $TIMEOUT "$tmo" "$@" >> "$LOG" 2>&1
+        run_tmo "$tmo" "$@" >> "$LOG" 2>&1
     else
-        $TIMEOUT "$tmo" "$@" > "$out" 2> "$err"
+        run_tmo "$tmo" "$@" > "$out" 2> "$err"
     fi
     LAST_RC=$?
     log "RC[$label]=$LAST_RC"
@@ -192,7 +206,7 @@ reject_step() {
     shift 2
     cap="$OUT/step_$label.log"
     log "CMD[$label] (must be REJECTED with '$needle') timeout=120s: $*"
-    $TIMEOUT 120 "$@" > "$cap" 2>&1
+    run_tmo 120 "$@" > "$cap" 2>&1
     LAST_RC=$?
     log "RC[$label]=$LAST_RC"
     if [ "$LAST_RC" -eq 0 ]; then
@@ -212,7 +226,7 @@ accept_step() {
     shift
     cap="$OUT/step_$label.log"
     log "CMD[$label] (must be ACCEPTED) timeout=120s: $*"
-    $TIMEOUT 120 "$@" > "$cap" 2>&1
+    run_tmo 120 "$@" > "$cap" 2>&1
     LAST_RC=$?
     log "RC[$label]=$LAST_RC"
     if [ "$LAST_RC" -eq 0 ]; then

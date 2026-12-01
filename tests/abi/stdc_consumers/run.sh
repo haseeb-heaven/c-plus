@@ -16,6 +16,18 @@ export LC_ALL=C
 CC=${CPLUS_CLANG:-/usr/bin/clang}
 CXX=${CPLUS_CXX:-/usr/bin/clang++}
 if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
+
+# run_tmo <seconds> <command...>: bound a command when a timeout tool exists.
+# macOS ships none, and the callers' commands terminate on their own.
+run_tmo() {
+    _secs=$1
+    shift
+    if [ -n "${TIMEOUT:-}" ] && command -v "$TIMEOUT" >/dev/null 2>&1; then
+        "$TIMEOUT" "$_secs" "$@"
+    else
+        "$@"
+    fi
+}
 TMO=30
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
@@ -64,11 +76,11 @@ run_one() {
 
     log "CMD[$id.$lang] timeout=${TMO}s: $cmd"
     if [ "$lang" = c ]; then
-        $TIMEOUT "$TMO" "$CC" -std=c99 -Wall -Wextra -pedantic \
+        run_tmo "$TMO" "$CC" -std=c99 -Wall -Wextra -pedantic \
             -I"$ROOT" -I"$ROOT/libc/install-include" \
             -c "$SRC/$file" -o "$obj" > "$clog" 2>&1
     else
-        $TIMEOUT "$TMO" "$CXX" -std=c++17 -Wall -Wextra -pedantic \
+        run_tmo "$TMO" "$CXX" -std=c++17 -Wall -Wextra -pedantic \
             -I"$ROOT" -I"$ROOT/libc/install-include" \
             -c "$SRC/$file" -o "$obj" > "$clog" 2>&1
     fi
@@ -117,7 +129,7 @@ run_probe() {
 
     cmd="$CXX -std=c++17 -Wall -Wextra -pedantic $extra -c $SRC/$file -o $obj"
     log "CMD[probe:$id] timeout=${TMO}s: $cmd"
-    $TIMEOUT "$TMO" "$CXX" -std=c++17 -Wall -Wextra -pedantic $extra \
+    run_tmo "$TMO" "$CXX" -std=c++17 -Wall -Wextra -pedantic $extra \
         -c "$SRC/$file" -o "$obj" > "$clog" 2>&1
     rc=$?
     log "RC[probe:$id]=$rc (expected=$expect)"

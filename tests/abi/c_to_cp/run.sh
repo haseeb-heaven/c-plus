@@ -61,18 +61,18 @@ step() {
     tmo=$4
     shift 4
     log "CMD[$label] timeout=${tmo}s: $*"
-    # Announce the reason on stdout too: the full transcript goes to
-    # $LOG, which a CI job log does not include, so an rc=127 (tool not
-    # found) used to surface only as "symbol absent/renamed".
-    if [ ! -x "$TIMEOUT" ] && ! command -v "$TIMEOUT" >/dev/null 2>&1; then
-        log "ERROR[$label]: timeout tool not found: $TIMEOUT"
-        printf 'NOTE %s: timeout tool not found (%s); command was: %s\n' \
-            "$label" "$TIMEOUT" "$*"
+    # $TIMEOUT may legitimately be absent (macOS ships no timeout).  Run the
+    # command without a wall-clock bound in that case instead of failing with
+    # rc=127; every command here terminates on its own.
+    if [ -n "$TIMEOUT" ] && { [ -x "$TIMEOUT" ] || command -v "$TIMEOUT" >/dev/null 2>&1; }; then
+        set -- "$TIMEOUT" "$tmo" "$@"
+    else
+        log "NOTE[$label]: no timeout tool; running unbounded"
     fi
     if [ "$out" = "-" ]; then
-        $TIMEOUT "$tmo" "$@" >> "$LOG" 2>&1
+        "$@" >> "$LOG" 2>&1
     else
-        $TIMEOUT "$tmo" "$@" > "$out" 2> "$err"
+        "$@" > "$out" 2> "$err"
     fi
     LAST_RC=$?
     log "RC[$label]=$LAST_RC"
