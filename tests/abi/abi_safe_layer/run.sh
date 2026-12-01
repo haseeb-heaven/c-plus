@@ -23,6 +23,18 @@ if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null 
 DIFF=/usr/bin/diff
 SHA=/usr/bin/shasum
 if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
+
+# run_tmo <seconds> <command...>: bound a command when a timeout tool exists.
+# macOS ships none, and the callers' commands terminate on their own.
+run_tmo() {
+    _secs=$1
+    shift
+    if [ -n "${TIMEOUT:-}" ] && command -v "$TIMEOUT" >/dev/null 2>&1; then
+        "$TIMEOUT" "$_secs" "$@"
+    else
+        "$@"
+    fi
+}
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$ROOT" || exit 1
 HERE=tests/abi/abi_safe_layer
@@ -114,7 +126,7 @@ step_cmd compile_disable "$CC" $CFLAGS -DCPLUS_SAFE_C_DISABLE \
 run_prog() {
     label=$1; bin=$2; outfile=$3
     log "CMD[$label] cwd=$ROOT: $TIMEOUT 30 $bin $OUT/io_roundtrip.bin > $outfile"
-    "$TIMEOUT" 30 "$bin" "$OUT/io_roundtrip.bin" > "$outfile" 2> "$OUT/${label}.stderr"
+    run_tmo 30 "$bin" "$OUT/io_roundtrip.bin" > "$outfile" 2> "$OUT/${label}.stderr"
     rc=$?
     log "RC[$label]=$rc"
     [ "$rc" -eq 0 ] && pass "$label" || fail "$label (rc=$rc)"

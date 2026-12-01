@@ -1,7 +1,7 @@
 === C-to-C+ interoperability lab ===
-date_utc=2026-12-01T02:22:27Z
+date_utc=2026-12-01T03:20:02Z
 arch=arm64 os=Darwin
-PATH=/usr/bin:/bin CPLUS_CLANG=/usr/bin/clang
+PATH=/usr/bin:/bin:/usr/bin CPLUS_CLANG=/usr/bin/clang
 --- clang --version ---
 Apple clang version 16.0.0 (clang-1600.0.26.6)
 Target: arm64-apple-darwin27.2.0
