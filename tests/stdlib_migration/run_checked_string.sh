@@ -8,7 +8,11 @@ set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 2
 ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd) || exit 2
 BUILD_ROOT=${CPLUS_BUILD_ROOT:-$ROOT}
-DRIVER=${CPLUS_DRIVER:-$BUILD_ROOT/build-alpha/c+}
+DEFAULT_DRIVER=$BUILD_ROOT/build/c+
+if [ ! -x "$DEFAULT_DRIVER" ] && [ -x "$BUILD_ROOT/build-alpha/c+" ]; then
+    DEFAULT_DRIVER=$BUILD_ROOT/build-alpha/c+
+fi
+DRIVER=${CPLUS_DRIVER:-$DEFAULT_DRIVER}
 SAFE_LIB=${CPLUS_SAFE_LIB:-$BUILD_ROOT/build/safe/libcplus_safecrt.a}
 HARDENED_LIB=${CPLUS_HARDENED_LIB:-$BUILD_ROOT/build/libc/libcplus_hardened.a}
 SRC="$ROOT/examples/stdlib_migration/checked_string.cp"

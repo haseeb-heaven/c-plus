@@ -2,8 +2,11 @@
  * Plain inline value types; no heap, no pointers, no allocator.  Real
  * templates and SIMD intrinsics are NOT_IMPLEMENTED; see the issue doc.
  */
+#ifndef CPLUS_STD_ADVANCED_MATH_HP
+#define CPLUS_STD_ADVANCED_MATH_HP
 #ifndef CPLUS_ADVANCED_MATH_HP
-#define CPLUS_ADVANCED_MATH_HP
+#define CPLUS_ADVANCED_MATH_HP 1
+#endif
 
 #include "cplus/cplus.h"
 #include "stdlib/vec_math.hp"

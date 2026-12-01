@@ -5,8 +5,11 @@
  * out-of-band: a zero divisor is rejected without dividing or trapping.
  * No heap, no pointers retained, no allocator call sites.
  */
+#ifndef CPLUS_STD_ADVANCED_UNITS_HP
+#define CPLUS_STD_ADVANCED_UNITS_HP
 #ifndef CPLUS_ADVANCED_UNITS_HP
-#define CPLUS_ADVANCED_UNITS_HP
+#define CPLUS_ADVANCED_UNITS_HP 1
+#endif
 
 #include "cplus/cplus.h"
 

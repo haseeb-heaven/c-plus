@@ -2,7 +2,7 @@
  * no '&'. print() writes its arguments without a trailing newline;
  * println() writes them and ends the line. scan() needs no '&' or placeholder.
  * Expected output (stdin: "demo"):
- *   label= demo n= 42 ratio= 2.5 flag 1 char A
+ *   label= demo n= 42 ratio= 2.5 flag true char A
  */
 #include "cplus/cplus.h"
 int main(void) {

@@ -17,6 +17,8 @@ if [ -n "${CPLUS_BIN:-}" ]; then
   COMPILER=$CPLUS_BIN
 elif [ -n "${CPLUS_BUILD_ROOT:-}" ]; then
   COMPILER=$CPLUS_BUILD_ROOT/build-alpha/c+
+elif [ -x "$ROOT_DIR/build/c+" ]; then
+  COMPILER=$ROOT_DIR/build/c+
 else
   COMPILER=$ROOT_DIR/build-alpha/c+
 fi

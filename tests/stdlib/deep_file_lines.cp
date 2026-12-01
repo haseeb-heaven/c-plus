@@ -33,35 +33,35 @@ int main(void) {
     st = in.read_line(buf, sizeof(buf), &err);
     if (st != STDLIB_OK || strcmp(buf, "alpha") != 0 || !err.ok()) {
         failures++;
-        print("FAIL normal-line", st, buf, err.code());
+        println("FAIL normal-line", st, buf, err.code());
     } else {
-        print("ok normal-line", st, buf);
+        println("ok normal-line", st, buf);
     }
 
     st = in.read_line(buf, sizeof(buf), &err);
     if (st != STDLIB_FAIL || err.category() != STDLIB_CATEGORY_BOUNDS ||
         buf[0] != '\0') {
         failures++;
-        print("FAIL overlong", st, err.category(), buf, err.code());
+        println("FAIL overlong", st, err.category(), buf, err.code());
     } else {
-        print("ok overlong", st, err.category(), buf);
+        println("ok overlong", st, err.category(), buf);
     }
 
     /* proves the remainder of the long line was drained, not left behind */
     st = in.read_line(buf, sizeof(buf), &err);
     if (st != STDLIB_OK || strcmp(buf, "beta") != 0) {
         failures++;
-        print("FAIL aligned", st, buf);
+        println("FAIL aligned", st, buf);
     } else {
-        print("ok aligned", st, buf);
+        println("ok aligned", st, buf);
     }
 
     st = in.read_line(buf, sizeof(buf), &err);
     if (st != STDLIB_EOF || err.failed_now()) {
         failures++;
-        print("FAIL eof", st, err.failed_now());
+        println("FAIL eof", st, err.failed_now());
     } else {
-        print("ok eof", st);
+        println("ok eof", st);
     }
 
     /* ---- RECOVERABLE: one-byte buffer must consume input ---------------- */
@@ -87,21 +87,21 @@ int main(void) {
             }
             if (calls != 2 || bounds != 2 || st != STDLIB_EOF) {
                 failures++;
-                print("FAIL one-byte-progress", calls, bounds, st);
+                println("FAIL one-byte-progress", calls, bounds, st);
             } else {
-                print("ok one-byte-progress", calls, bounds, st);
+                println("ok one-byte-progress", calls, bounds, st);
             }
             /* a borrowed stream is never closed by the wrapper */
             tiny.drop();
             if (fclose(raw) != 0) {
                 failures++;
-                print("FAIL borrowed-close", 1);
+                println("FAIL borrowed-close", 1);
             } else {
-                print("ok borrowed-close", 1);
+                println("ok borrowed-close", 1);
             }
         } else {
             failures++;
-            print("FAIL tmpfile-unavailable", 1);
+            println("FAIL tmpfile-unavailable", 1);
         }
     }
 
@@ -117,21 +117,21 @@ int main(void) {
             if (st != STDLIB_FAIL ||
                 err.category() != STDLIB_CATEGORY_BOUNDS || b2[0] != '\0') {
                 failures++;
-                print("FAIL overlong-eof", st, err.category(), b2);
+                println("FAIL overlong-eof", st, err.category(), b2);
             } else {
-                print("ok overlong-eof", st, err.category(), b2);
+                println("ok overlong-eof", st, err.category(), b2);
             }
             st = f2.read_line(b2, sizeof(b2), &err);
             if (st != STDLIB_EOF) {
                 failures++;
-                print("FAIL after-overlong-eof", st);
+                println("FAIL after-overlong-eof", st);
             } else {
-                print("ok after-overlong-eof", st);
+                println("ok after-overlong-eof", st);
             }
             fclose(r2);
         } else {
             failures++;
-            print("FAIL tmpfile2-unavailable", 1);
+            println("FAIL tmpfile2-unavailable", 1);
         }
     }
 
@@ -146,14 +146,14 @@ int main(void) {
             st = f3.read_line(b3, sizeof(b3), &err);
             if (st != STDLIB_OK || strcmp(b3, "123456") != 0) {
                 failures++;
-                print("FAIL exact-fit", st, b3);
+                println("FAIL exact-fit", st, b3);
             } else {
-                print("ok exact-fit", st, b3);
+                println("ok exact-fit", st, b3);
             }
             fclose(r3);
         } else {
             failures++;
-            print("FAIL tmpfile3-unavailable", 1);
+            println("FAIL tmpfile3-unavailable", 1);
         }
     }
 
@@ -168,14 +168,14 @@ int main(void) {
             st = f4.read_line(b4, sizeof(b4), &err);
             if (st != STDLIB_OK || strcmp(b4, "crlf") != 0) {
                 failures++;
-                print("FAIL crlf", st, b4);
+                println("FAIL crlf", st, b4);
             } else {
-                print("ok crlf", st, b4);
+                println("ok crlf", st, b4);
             }
             fclose(r4);
         } else {
             failures++;
-            print("FAIL tmpfile4-unavailable", 1);
+            println("FAIL tmpfile4-unavailable", 1);
         }
     }
 
@@ -187,37 +187,37 @@ int main(void) {
         st = dead.read_line(b5, sizeof(b5), &err);
         if (st != STDLIB_FAIL || err.category() != STDLIB_CATEGORY_IO) {
             failures++;
-            print("FAIL null-handle", st, err.category());
+            println("FAIL null-handle", st, err.category());
         } else {
-            print("ok null-handle", st, err.category());
+            println("ok null-handle", st, err.category());
         }
 
         st = dead.read_line(NULL, 4, &err);
         if (st != STDLIB_FAIL || err.code() != CPLUS_EXIT_UNSUPPORTED) {
             failures++;
-            print("FAIL null-buffer", st, err.code());
+            println("FAIL null-buffer", st, err.code());
         } else {
-            print("ok null-buffer", st, err.code());
+            println("ok null-buffer", st, err.code());
         }
 
         st = dead.read_line(b5, 0, &err);
         if (st != STDLIB_FAIL) {
             failures++;
-            print("FAIL zero-length", st);
+            println("FAIL zero-length", st);
         } else {
-            print("ok zero-length", st);
+            println("ok zero-length", st);
         }
 
         /* length above INT_MAX cannot be passed to fgets: BOUNDS */
         st = dead.read_line(b5, ((size_t)1 << 31), &err);
         if (st != STDLIB_FAIL || err.category() != STDLIB_CATEGORY_BOUNDS) {
             failures++;
-            print("FAIL oversized-length", st, err.category());
+            println("FAIL oversized-length", st, err.category());
         } else {
-            print("ok oversized-length", st, err.category());
+            println("ok oversized-length", st, err.category());
         }
     }
 
-    print("deep-file-lines", failures == 0 ? "PASS" : "FAIL", failures);
+    println("deep-file-lines", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
 }

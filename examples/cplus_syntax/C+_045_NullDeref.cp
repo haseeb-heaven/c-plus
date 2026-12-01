@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include "cplus/cplus.h"
 
-static void write_cell(int *target_cell) {
+static void write_cell(CPLUS_NULLABLE int *target_cell) {
     *target_cell = 1;
 }
 

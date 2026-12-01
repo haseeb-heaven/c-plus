@@ -66,7 +66,7 @@ static void f5(const char *tag, int cond) {
     f5_checks++;
     if (!cond)
         f5_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 /* ---- small libc-only file fixtures --------------------------------------- */
@@ -451,6 +451,6 @@ int main(void) {
     /* ==================================================== final no leftovers */
     f5("FS5_NO_LEFTOVERS", f5_count_tmp(prefix) == tmp0);
 
-    print("FS_TASK5", f5_checks, f5_failures);
+    println("FS_TASK5", f5_checks, f5_failures);
     return f5_failures == 0 ? 0 : 1;
 }

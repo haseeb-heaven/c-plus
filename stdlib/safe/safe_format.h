@@ -20,8 +20,9 @@ extern "C" {
  *     enforcement is performed by the C+ compiler pass.
  *   - Forbidden specifiers (C11 Annex K K.3.5.3.1): `%n` (including length-
  *     modified forms such as `%hhn`, `%lln`, `%zn`, glibc `%In` and C23
- *     `%w32n` / `%wf64n`) and positional `$` conversions are refused in all
- *     format and scan functions.
+ *     `%w32n` / `%wf64n`) and malformed or out-of-range positional `$` conversions
+ *     (outside valid 1..32 POSIX indices) are refused in all format and scan
+ *     functions.
  *   - Scanf width enforcement (CWE-120): `scanf_s`, `fscanf_s`, `sscanf_s`
  *     refuse unbounded `%s`, `%ls`, `%S` and `%[...]` conversions unless an
  *     explicit field width (e.g. `%63s`) or assignment suppression (`%*s`) is

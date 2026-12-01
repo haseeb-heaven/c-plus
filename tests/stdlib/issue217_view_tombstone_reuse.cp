@@ -80,6 +80,6 @@ int main(void) {
     check(stdlib_view_register(&storage[2], 8u) == 0u);
     check(stdlib_view_registry_state.next_token == 0xFFFFFFFFFFFFFFFFULL);
 
-    print("VIEWREUSE", checks, failures);
+    println("VIEWREUSE", checks, failures);
     return failures == 0 ? 0 : 1;
 }

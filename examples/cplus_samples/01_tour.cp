@@ -102,6 +102,6 @@ int main(void) {
         for (auto i2 = 0; i2 < fixed.len; i2++) acc += i2;
         printf("tour acc=%lld\n", acc);
     }
-    print("tour print", fixed[0], grow[0], p.name);
+    println("tour print", fixed[0], grow[0], p.name);
     return 0;
 }

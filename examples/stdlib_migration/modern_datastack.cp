@@ -24,9 +24,9 @@ static int failures = 0;
 
 static void verdict(const char *label, int ok) {
     if (ok) {
-        print("MODERN_DS", label, "yes");
+        println("MODERN_DS", label, "yes");
     } else {
-        print("MODERN_DS", label, "no");
+        println("MODERN_DS", label, "no");
         failures++;
     }
 }
@@ -40,7 +40,7 @@ int main(void) {
     /* Intentional refusals are recorded in `error`; keep stderr deterministic. */
     stdlib_set_error_callback((stdlib_error_callback)0);
     if (ds == (goose_stack *)0 || ds->base == (unsigned char *)0) {
-        print("MODERN_DS", "thread_stack", "no");
+        println("MODERN_DS", "thread_stack", "no");
         return 1;
     }
     verdict("thread_stack", e.ok() == 1);
@@ -176,9 +176,9 @@ int main(void) {
     }
 
     if (failures == 0) {
-        print("MODERN_DS_OK");
+        println("MODERN_DS_OK");
         return 0;
     }
-    print("MODERN_DS_FAIL", failures);
+    println("MODERN_DS_FAIL", failures);
     return 1;
 }

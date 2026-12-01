@@ -51,14 +51,14 @@ static void t5_check(const char *tag, int cond) {
     t5_checks++;
     if (!cond)
         t5_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
     (void)!fflush(stdout);
 }
 
 static void t5_skip(const char *tag, const char *reason) {
     t5_checks++;
-    print(tag, 1);
-    print("SKIP_REASON", tag, reason);
+    println(tag, 1);
+    println("SKIP_REASON", tag, reason);
     (void)!fflush(stdout);
 }
 
@@ -574,6 +574,6 @@ int main(void) {
     }
 
     (void)!alarm(0);
-    print("NET_TASK5", t5_checks, t5_failures);
+    println("NET_TASK5", t5_checks, t5_failures);
     return t5_failures == 0 ? 0 : 1;
 }

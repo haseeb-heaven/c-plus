@@ -3,8 +3,17 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$ROOT"
 sh tests/libc/build_libc.sh >/dev/null
+if [ ! -f build/safe/libcplus_safecrt.a ]; then
+  sh scripts/build_safecrt.sh >/dev/null
+fi
 CC=${CPLUS_CLANG:-clang}
 OUT=build/libc
+# Reuse the exact host-C23 capability answer the archive was built with, so a
+# test never references a wrapper that build_libc.sh compiled out.
+C23_HOST_FLAGS=""
+if [ -f "$OUT/c23_host_flags.txt" ]; then
+  C23_HOST_FLAGS=$(cat "$OUT/c23_host_flags.txt")
+fi
 LIB=$OUT/libcplus_hardened.a
 # Linux portability (#32): glibc hides strnlen/TIME_UTC/memccpy under strict
 # c99; atomic wrappers need libatomic; static archives must be link-ordered so
@@ -48,7 +57,7 @@ for t in tests/libc/test_*.c; do
   # CI step with rc=70 and no case name.  Always capture status inside an if
   # condition, where errexit does not apply.
   if "$CC" -O2 -Wall -Wextra -pedantic -std=c99 $PLATFORM_CFLAGS \
-        -Ilibc -Ilibc/include -Ilibc/install-include $EXTRA_INC "$t" \
+        -Ilibc -Ilibc/include -Ilibc/install-include $C23_HOST_FLAGS $EXTRA_INC "$t" \
         $EXTRA_LIB "$LIB" -lm -pthread $PLATFORM_LIBS -o "$b" \
         >/tmp/libc_build.out 2>&1; then
     brc=0

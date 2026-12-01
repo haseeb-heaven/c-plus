@@ -1500,6 +1500,17 @@ public:
                             const ArraySubscriptExpr *sub) const {
     if (argvIndexGuarded(sub, pvd))
       return true;
+    // C99 array parameters may carry a minimum extent: argv[static N]
+    // promises at least N elements regardless of the caller.  A constant
+    // subscript below N is therefore proven in bounds.
+    if (const auto *cat = ctx_.getAsConstantArrayType(pvd->getOriginalType())) {
+      if (cat->getSizeModifier() == ArraySizeModifier::Static) {
+        long long k = -1;
+        if (evalIndexValue(sub->getIdx(), k) && k >= 0 &&
+            static_cast<unsigned long long>(k) < cat->getSize().getZExtValue())
+          return true;
+      }
+    }
     const ArgSlotKey key{currentFunction_, pvd->getFunctionScopeIndex()};
     auto cit = countPairedParams_.find(key);
     if (cit != countPairedParams_.end()) {
@@ -3395,10 +3406,10 @@ public:
       for (const auto &kv : provenanceSource_)
         if (kv.second == cur)
           work.insert(kv.first);
-      auto fit = fieldAliases_.find(cur);
-      if (fit != fieldAliases_.end())
+      auto fit = releaseFieldAliases_.find(cur);
+      if (fit != releaseFieldAliases_.end())
         work.insert(fit->second.begin(), fit->second.end());
-      for (const auto &kv : fieldAliases_)
+      for (const auto &kv : releaseFieldAliases_)
         if (kv.second.count(cur))
           work.insert(kv.first);
     }
@@ -3540,8 +3551,8 @@ public:
                           releasedFields_.count(key) != 0)))
       return true;
     // A field alias of an already-released field is also dangling.
-    auto it = fieldAliases_.find(key);
-    if (it != fieldAliases_.end())
+    auto it = releaseFieldAliases_.find(key);
+    if (it != releaseFieldAliases_.end())
       for (const auto &alias : it->second)
         if (releasedFields_.count(alias) || releasedVars_.count(alias))
           return true;
@@ -4532,6 +4543,7 @@ public:
       nullVars_.clear();
       releasedVars_.clear();
       releasedFields_.clear();
+      releaseFieldAliases_.clear();
       aliasGroups_.clear();
       borrowOwner_.clear();
       writeBorrows_.clear();
@@ -4905,7 +4917,14 @@ public:
     // C+ diagnostic. Keep the filter local to this check: warnAt() still
     // reports the same cast when the user writes it in their own source.
     SourceLocation loc = cast->getBeginLoc();
-    if (loc.isValid() && ctx_.getSourceManager().isInSystemHeader(loc))
+    SourceManager &sm = ctx_.getSourceManager();
+    if (loc.isValid() && sm.isInSystemHeader(loc))
+      return true;
+    // System macros such as SIG_IGN/SIG_DFL expand to integral pointer
+    // sentinels in the system header but are spelled at the user call site.
+    // The cast body is not user code; only its expansion is.
+    SourceLocation spelling = sm.getSpellingLoc(loc);
+    if (spelling.isValid() && sm.isInSystemHeader(spelling))
       return true;
     warnAt(loc,
            "pointer created from integer value has unverifiable provenance");
@@ -5094,7 +5113,11 @@ public:
   }
 
   bool VisitReturnStmt(ReturnStmt *s) {
-    if (report_ && !heldLocks_.empty())
+    // An RAII lock guard factory (returning a struct/resource that owns the
+    // acquired mutex handle) transfers lock responsibility to the caller.
+    bool returnsGuardRecord =
+        currentFnDecl_ && currentFnDecl_->getReturnType()->isRecordType();
+    if (report_ && !heldLocks_.empty() && !returnsGuardRecord)
       for (const auto &held : heldLocks_)
         warnAt(s->getBeginLoc(), "mutex '" + held.first +
                                      "' is still held on this return path; "
@@ -5614,6 +5637,10 @@ public:
         // in releasedFields_, and isReleased(d) must see it here.
         fieldAliases_[fkey].insert(vd->getNameAsString());
         fieldAliases_[vd->getNameAsString()].insert(fkey);
+        if (report_) {
+          releaseFieldAliases_[fkey].insert(vd->getNameAsString());
+          releaseFieldAliases_[vd->getNameAsString()].insert(fkey);
+        }
         if (releasedFields_.count(fkey) || releasedVars_.count(fkey))
           releasedVars_.insert(vd->getNameAsString());
       }
@@ -6458,6 +6485,35 @@ public:
         }
         releasedFields_.erase(lhsVarName);
       }
+      if ((isa<MemberExpr>(lhsExpr) || isa<ArraySubscriptExpr>(lhsExpr))) {
+        std::string lk = lvalueKey(lhsExpr);
+        if (!lk.empty()) {
+          // Break prior alias edges for the overwritten slot so future rebinds
+          // never inherit or taint pre-reassignment aliases.
+          auto oldIt = releaseFieldAliases_.find(lk);
+          if (oldIt != releaseFieldAliases_.end()) {
+            for (const auto &oldAlias : oldIt->second) {
+              auto revIt = releaseFieldAliases_.find(oldAlias);
+              if (revIt != releaseFieldAliases_.end())
+                revIt->second.erase(lk);
+            }
+            releaseFieldAliases_.erase(oldIt);
+          }
+          if (const auto *bo = dyn_cast<BinaryOperator>(rhsExpr))
+            if (bo->isAssignmentOp()) {
+              std::string rk = lvalueKey(bo->getLHS());
+              if (!rk.empty() && rk != lk) {
+                releaseFieldAliases_[lk].insert(rk);
+                releaseFieldAliases_[rk].insert(lk);
+              }
+            }
+          std::string rn = castedVarName(rhsExpr);
+          if (!rn.empty()) {
+            releaseFieldAliases_[lk].insert(rn);
+            releaseFieldAliases_[rn].insert(lk);
+          }
+        }
+      }
       if (handlers_.count(currentFunction_))
         reportGlobalWrite(op->getLHS(), op->getBeginLoc());
 
@@ -6873,6 +6929,24 @@ public:
     if (elemSize == 0)
       elemSize = 1;
     unsigned long long cap = at->getSize().getZExtValue() * elemSize;
+    // A row of a multi-dimensional array (m[1]) still has every following
+    // row available: the source extent is (rows - index) * row_bytes, not one
+    // row.  Without this, memmove of a whole history ring trips a false
+    // positive on the first row only.
+    if (const auto *ase = dyn_cast<ArraySubscriptExpr>(src)) {
+      long long row = 0;
+      const Expr *base = ase->getBase()->IgnoreParenImpCasts();
+      const auto *outer = ctx_.getAsConstantArrayType(base->getType());
+      if (outer && evalIndexValue(ase->getIdx(), row) && row >= 0 &&
+          static_cast<unsigned long long>(row) < outer->getSize().getZExtValue()) {
+        QualType rowType = outer->getElementType();
+        unsigned long long rowBytes = ctx_.getTypeSize(rowType) / 8u;
+        if (rowBytes == 0)
+          rowBytes = 1;
+        cap = (outer->getSize().getZExtValue() -
+               static_cast<unsigned long long>(row)) * rowBytes;
+      }
+    }
     if (static_cast<unsigned long long>(bytes) > cap)
       report(call->getBeginLoc(), "copy of " + std::to_string(bytes) +
                                       " bytes exceeds source of length " +
@@ -7033,11 +7107,18 @@ public:
           ++heldLocks_[mutex];
         } else if (isMutexUnlockCall(rawName)) {
           auto it = heldLocks_.find(mutex);
-          if (it == heldLocks_.end())
+          auto endsWith = [](const std::string &s, const char *suffix) {
+            size_t len = std::strlen(suffix);
+            return s.size() >= len &&
+                   s.compare(s.size() - len, len, suffix) == 0;
+          };
+          bool isRaiiUnlockMethod = endsWith(currentFunction_, "_drop") ||
+                                    endsWith(currentFunction_, "_unlock");
+          if (it == heldLocks_.end() && !isRaiiUnlockMethod)
             warnAt(call->getBeginLoc(),
                    "mutex '" + mutex + "' is unlocked without a matching "
                                         "lock in this function");
-          else if (--it->second == 0)
+          else if (it != heldLocks_.end() && --it->second == 0)
             heldLocks_.erase(it);
         }
       }
@@ -8937,6 +9018,7 @@ public:
   std::set<std::string> releasedVars_;
   std::set<std::string> releasedFields_;
   std::map<std::string, std::set<std::string>> fieldAliases_;
+  std::map<std::string, std::set<std::string>> releaseFieldAliases_;
   // Identity-keyed allocation/extent facts for member lvalues, conditional
   // aliases and integer round-trips. Names are deliberately never used here.
   std::map<std::string, HeapAllocState> identityAllocs_;

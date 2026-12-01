@@ -9,7 +9,11 @@ cd "$ROOT" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
 unset CPLUS_CLANG
-CPLUS_BIN=${CPLUS_BIN:-./build-alpha/c+}
+DEFAULT_BIN=./build/c+
+if [ ! -x "$DEFAULT_BIN" ] && [ -x ./build-alpha/c+ ]; then
+    DEFAULT_BIN=./build-alpha/c+
+fi
+CPLUS_BIN=${CPLUS_BIN:-$DEFAULT_BIN}
 CPLUS_LIB=${CPLUS_LIB:-build/libc/libcplus_hardened.a}
 SRC=examples/stdlib_migration/modern_string.cp
 OUT=tests/stdlib_migration/out

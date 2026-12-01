@@ -45,7 +45,11 @@ if "$CC" -std=gnu17 -O0 -g -I"$ROOT/runtime/include" \
   pass=$((pass+1)); echo "ok checked_arithmetic_helpers"
 else
   fail=$((fail+1)); echo "FAIL checked_arithmetic_helpers"
-  tail -20 /tmp/rt4.log /tmp/rt4.out /tmp/rt4.err 2>/dev/null || true
+  # Print the compiler log explicitly; `tail file1 file2 file3` prints its own
+  # "==> file <==" banners to stdout, which a test runner may drop.
+  echo "--- rt4.log (build) ---"; cat /tmp/rt4.log 2>/dev/null || true
+  echo "--- rt4.out (run) ---";   cat /tmp/rt4.out 2>/dev/null || true
+  echo "--- rt4.err (stderr) ---"; cat /tmp/rt4.err 2>/dev/null || true
 fi
 
 # 5) Runtime safety regressions (#72/#73/#75/#76): concurrent print(), print
@@ -76,7 +80,9 @@ if "$CC" -std=gnu17 -O0 -g -DCPLUS_FORCE_NO_THREAD_BACKEND \
   pass=$((pass+1)); echo "ok no_thread_backend_fails_loudly"
 else
   fail=$((fail+1)); echo "FAIL no_thread_backend_fails_loudly"
-  tail -30 /tmp/rt6.log /tmp/rt6.out /tmp/rt6.err 2>/dev/null || true
+  echo "--- rt6.log (build) ---"; cat /tmp/rt6.log 2>/dev/null || true
+  echo "--- rt6.out (run) ---";   cat /tmp/rt6.out 2>/dev/null || true
+  echo "--- rt6.err (stderr) ---"; cat /tmp/rt6.err 2>/dev/null || true
 fi
 
 # 7) scan() destination-size regressions (#111): undersized float/double/char/

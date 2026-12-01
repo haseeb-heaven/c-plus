@@ -14,7 +14,7 @@ build_run() {
   if ! "$CPLUS" build --no-werror "$src" -o "$OUT/$name" >"$OUT/$name.log" 2>&1; then
     bad "$name" "build failed"; return
   fi
-  if ! "$OUT/$name" >"$OUT/$name.stdout" 2>>"$OUT/$name.log"; then
+  if ! "$OUT/$name" </dev/null >"$OUT/$name.stdout" 2>>"$OUT/$name.log"; then
     bad "$name" "runtime failed"; return
   fi
   ok "$name"
@@ -47,7 +47,7 @@ build_run_no_leak() {
     bad "$name" "NULL allocation-failure path diagnosed as a leak"
     return
   fi
-  if ! "$OUT/$name" >"$OUT/$name.stdout" 2>>"$OUT/$name.log"; then
+  if ! "$OUT/$name" </dev/null >"$OUT/$name.stdout" 2>>"$OUT/$name.log"; then
     bad "$name" "runtime failed"
     return
   fi

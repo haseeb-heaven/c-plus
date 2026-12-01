@@ -49,7 +49,7 @@ VARIANTS = {
               "-include", "cplus/cplus.h", str(SOURCE), "-lpthread", "-lm"],
 }
 
-PHASES = ("matrix", "hash", "sort", "arena")
+PHASES = ("matrix", "hash", "sort", "arena", "primes", "bubble")
 
 
 def run(cmd: list[str], label: str,
@@ -77,10 +77,11 @@ def parse(output: str) -> dict:
             continue
         if fields[0] == "PHASE" and len(fields) == 5:
             phases[fields[1]] = {"ns": int(fields[3]), "checksum": int(fields[4])}
-        elif fields[0] == "TOTAL" and len(fields) == 7:
+        elif fields[0] == "TOTAL" and len(fields) == 9:
             total = {"ns": int(fields[2]), "matrix": int(fields[3]),
                      "hash": int(fields[4]), "sort": int(fields[5]),
-                     "arena": int(fields[6])}
+                     "arena": int(fields[6]), "primes": int(fields[7]),
+                     "bubble": int(fields[8])}
     if set(phases) != set(PHASES) or not total:
         raise ValueError("benchmark output missing phases or TOTAL line")
     return {"phases": phases, "total": total}

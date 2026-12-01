@@ -160,7 +160,7 @@ mkdir -p "$OBJ_DIR"
 set -- --target="$TRIPLE" --sysroot="$SYSROOT" -std=c++20 -fno-rtti \
   -isystem "$LLVM_INCLUDE_DIR" \
   -I"$ROOT/compiler" -I"$ROOT/runtime/include" \
-  '-DCLANG_CPLUS_LANG_STRING="C+"' '-DCPLUS_VERSION_STRING="0.2.0"'
+  '-DCLANG_CPLUS_LANG_STRING="C+"' '-DCPLUS_VERSION_STRING="0.3.0"'
 
 if [ "$HAVE_SYSROOT" -eq 0 ]; then
   not_tested "compiler source compilation (no usable sysroot for $TRIPLE)"

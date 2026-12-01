@@ -77,7 +77,7 @@ static void *print_worker(void *arg) {
   payload[PAYLOAD_LEN] = '\0';
   /* Long payloads force repeated realloc of the per-thread buffer. */
   for (int i = 0; i < LINES_PER_THREAD; ++i)
-    print(tag, id, i, payload);
+    println(tag, id, i, payload);
   return NULL;
 }
 
@@ -162,9 +162,9 @@ static void test_print_unwind(void) {
   } else {
     /* Must append to the still-open outer print, not a leaked slot. */
     cplus_print_value(CPLUS_PRINT_STR, "after");
-    cplus_print_end();
+    cplus_println_end();
   }
-  print("recovered");
+  println("recovered");
   capture_stop(&cap);
 
   char line[256];

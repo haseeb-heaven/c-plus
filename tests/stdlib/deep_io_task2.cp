@@ -42,7 +42,7 @@
         t2_checks++;           \
         if (!t2_ok)            \
             t2_failures++;     \
-        print(tag, t2_ok);     \
+        println(tag, t2_ok);     \
     } while (0)
 
 int main(void) {
@@ -232,6 +232,6 @@ int main(void) {
                  t2_error.category() == STDLIB_CATEGORY_OK &&
                  memcmp(&t2_d_val, &t2_d_snap, sizeof(t2_d_val)) == 0);
 
-    print("IO_TASK2", t2_checks, t2_failures);
+    println("IO_TASK2", t2_checks, t2_failures);
     return t2_failures ? 1 : 0;
 }

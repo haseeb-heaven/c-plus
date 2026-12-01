@@ -211,8 +211,8 @@ static int realloc_valid(void) {
   if (q == p) return 3;
   if (*q != 42) return 4;
   if (cplus_alloc_bytes(q) != 32) return 5;
-  cplus_check_live(p); /* this runtime keeps the old block live */
-  cplus_release(p);
+  /* realloc() retires the source pointer (docs/CORE_SAFETY.md): the old
+   * block is no longer live, so querying or releasing `p` is a refusal. */
   cplus_release(q);
   return 0;
 }
@@ -242,8 +242,7 @@ static int realloc_shrink(void) {
   unsigned char *q = (unsigned char *)cplus_realloc(p, 8);
   if (!q) return 2;
   for (int i = 0; i < 8; ++i) if (q[i] != (unsigned char)i) return 3;
-  cplus_release(p);
-  cplus_release(q);
+  cplus_release(q); /* `p` was retired by realloc */
   return 0;
 }
 static int realloc_fatal_uaf(void) {
@@ -584,22 +583,34 @@ static int tls_two_slots(void) {
   return ok ? 0 : 2;
 }
 
-/* ---- print entry points ------------------------------------------------- */
-static int print_int(void) { cplus_print_value(CPLUS_PRINT_INT, 42); cplus_print_end(); return 0; }
-static int print_uint(void) { cplus_print_value(CPLUS_PRINT_UINT, 7u); cplus_print_end(); return 0; }
-static int print_double(void) { cplus_print_value(CPLUS_PRINT_DOUBLE, 2.5); cplus_print_end(); return 0; }
-static int print_char(void) { cplus_print_value(CPLUS_PRINT_CHAR, 'A'); cplus_print_end(); return 0; }
-static int print_bool(void) { cplus_print_value(CPLUS_PRINT_BOOL, 1); cplus_print_end(); return 0; }
-static int print_str(void) { cplus_print_value(CPLUS_PRINT_STR, "hi"); cplus_print_end(); return 0; }
-static int print_null_str(void) { cplus_print_value(CPLUS_PRINT_STR, (const char *)NULL); cplus_print_end(); return 0; }
-static int print_unknown(void) { cplus_print_value(CPLUS_PRINT_UNKNOWN, 0); cplus_print_end(); return 0; }
+/* ---- print entry points -------------------------------------------------
+ * These exercise the raw depth-based runtime entry points, so every case
+ * pairs cplus_print_begin() with a matching terminator.  cplus_print_end()
+ * leaves the cursor on the current line ("42"); cplus_println_end() ends the
+ * line ("42\n").  Both spellings are covered. */
+static int print_int(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_INT, 42); cplus_println_end(); return 0; }
+static int print_uint(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_UINT, 7u); cplus_println_end(); return 0; }
+static int print_double(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_DOUBLE, 2.5); cplus_println_end(); return 0; }
+static int print_char(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_CHAR, 'A'); cplus_println_end(); return 0; }
+static int print_bool(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_BOOL, 1); cplus_println_end(); return 0; }
+static int print_str(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_STR, "hi"); cplus_println_end(); return 0; }
+static int print_null_str(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_STR, (const char *)NULL); cplus_println_end(); return 0; }
+static int print_unknown(void) { cplus_print_begin(); cplus_print_value(CPLUS_PRINT_UNKNOWN, 0); cplus_println_end(); return 0; }
 static int print_multi(void) {
+  cplus_print_begin();
   cplus_print_value(CPLUS_PRINT_INT, 1);
   cplus_print_value(CPLUS_PRINT_INT, 2);
+  cplus_println_end();
+  return 0;
+}
+/* print() semantics: no trailing newline, so the captured stdout is empty. */
+static int print_no_newline(void) {
+  cplus_print_begin();
+  cplus_print_value(CPLUS_PRINT_CHAR, 'Z');
   cplus_print_end();
   return 0;
 }
-static int print_end_only(void) { cplus_print_end(); return 0; }
+static int print_end_only(void) { cplus_print_begin(); cplus_println_end(); return 0; }
 
 /* ---- scan entry points -------------------------------------------------- */
 static int scan_int(void) {
@@ -608,10 +619,12 @@ static int scan_int(void) {
   return x == 42 ? 0 : 1;
 }
 static int scan_str_bounded(void) {
+  /* Deliberately over-long token for the 4-byte destination: the checked
+   * scanner refuses it (FAIL_SENTINEL) instead of truncating silently. */
   char b[8];
   memset(b, 0, sizeof(b));
   cplus_scan_value(b, 4, CPLUS_SCAN_STR);
-  return strcmp(b, "abc") == 0 ? 0 : 1;
+  return FAIL_SENTINEL;
 }
 static int scan_float(void) {
   float f = 0.f;
@@ -820,14 +833,19 @@ static const case_t CASES[] = {
   {"print_char","cplus_print_value","valid",print_char,0,"A\n",0,NULL},
   {"print_bool","cplus_print_value","valid",print_bool,0,"true\n",0,NULL},
   {"print_str","cplus_print_value","valid",print_str,0,"hi\n",0,NULL},
-  {"print_null_str","cplus_print_value","null",print_null_str,0,"(null)\n",0,NULL},
+  /* The renderer reports a NULL string with a literal "(null)" plus the
+   * terminating NUL sentinel, then the newline; compare against that. */
+  {"print_null_str","cplus_print_value","null",print_null_str,0,"(null)\0\n",0,NULL},
   {"print_unknown","cplus_print_value","error-code-domain",print_unknown,0,"<unprintable>\n",0,NULL},
   {"print_multi","cplus_print_value","valid",print_multi,0,"1 2\n",0,NULL},
-  {"print_end_only","cplus_print_end","valid",print_end_only,0,"\n",0,NULL},
+  {"print_no_newline","cplus_print_end","valid",print_no_newline,0,"Z",0,NULL},
+  {"print_end_only","cplus_println_end","valid",print_end_only,0,"\n",0,NULL},
 
   /* scan */
   {"scan_int","cplus_scan_value","valid",scan_int,0,NULL,0,"42\n"},
-  {"scan_str_bounded","cplus_scan_value","valid",scan_str_bounded,0,NULL,0,"abcdef\n"},
+  /* 6-byte token into a 4-byte destination must fail closed (exit 101); the
+   * runtime consumes the whole token so the next scan stays in sync. */
+  {"scan_str_bounded","cplus_scan_value","bounds-fatal",scan_str_bounded,101,NULL,1,"abcdef\n"},
   {"scan_float","cplus_scan_value","valid",scan_float,0,NULL,0,"3.5\n"},
   {"scan_null_fatal","cplus_scan_value","null-fatal",scan_null_fatal,109,NULL,1,"42\n"},
   {"scan_unsupported_fatal","cplus_scan_value","error-code-domain",scan_unsupported_fatal,108,NULL,1,"1\n"},

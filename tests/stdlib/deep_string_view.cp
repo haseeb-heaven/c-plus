@@ -33,7 +33,7 @@ static void ck(int cond, const char *label) {
     checks++;
     if (!cond) {
         failures++;
-        print("FAIL", label);
+        println("FAIL", label);
     }
 }
 
@@ -230,10 +230,10 @@ int main(void) {
     success();
     recoverable();
     fatal();
-    print("view-success", 1);
-    print("view-recoverable", 1);
-    print("view-fatal", 1);
-    print("view-checks", checks);
-    print("view-failures", failures);
+    println("view-success", 1);
+    println("view-recoverable", 1);
+    println("view-fatal", 1);
+    println("view-checks", checks);
+    println("view-failures", failures);
     return failures == 0 ? 0 : 1;
 }

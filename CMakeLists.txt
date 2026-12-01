@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(cplus
-  VERSION 0.2.0
+  VERSION 0.3.0
   DESCRIPTION "C+ : C with modern memory safety, deterministic RAII, and lightweight classes"
   LANGUAGES C CXX)
 
@@ -280,6 +280,13 @@ install(TARGETS c+ cplus_runtime
   ARCHIVE DESTINATION lib)
 install(FILES runtime/include/cplus/cplus.h DESTINATION include/cplus)
 install(FILES compiler/Analysis/libc_contracts.json DESTINATION share/cplus)
+install(DIRECTORY stdlib DESTINATION .
+  FILES_MATCHING PATTERN "*.h" PATTERN "*.hp" PATTERN "*.cp" PATTERN "*.c" PATTERN "*.md")
+install(DIRECTORY third_party/ctl/ctl DESTINATION third_party/ctl
+  FILES_MATCHING PATTERN "*.h")
+install(DIRECTORY libc/install-include/ DESTINATION include
+  FILES_MATCHING PATTERN "*.h")
+install(FILES SDK_README.md LICENSE DESTINATION .)
 
 # ---------------------------------------------------------------------------
 # CTest wrappers around the executable test and demo suites
@@ -294,3 +301,11 @@ add_test(NAME cplus_demos
 add_test(NAME issue252_datastack
   COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
           /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/issue252_datastack/run.sh)
+
+# The #252 data-stack test binds the thread data stack to _stdlib_tls_datastack
+# from the hardened libc archive.  That archive is not a CMake target (it is
+# built by tests/libc/build_libc.sh), and the run.sh builds it on demand, so
+# make the need explicit here too: serialize with any other test that may be
+# producing the same archive rather than letting two of them race.
+set_tests_properties(cplus_tests issue252_datastack PROPERTIES
+  RESOURCE_LOCK cplus_hardened_libc)

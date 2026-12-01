@@ -150,6 +150,8 @@ static int fmt_parse_spec(const unsigned char **pp, fmt_spec_t *s) {
     if (*p == '$') return -1;
     s->conv_at = p;
     s->conv = *p;
+    if ((s->conv >= '0' && s->conv <= '9') || s->conv == '$')
+        return -1; /* unconsumed digit/positional marker after modifiers (e.g. %h1$n) */
     s->end = p;
     if (*p == '\0') { *pp = p; return 1; } /* dangling '%': no conversion */
     ++p;
@@ -174,12 +176,9 @@ static int cplus_fmt_has_percent_n(const char *fmt) {
     fmt_spec_t s;
     int r;
     if (!p) return 0;
-    /* C+ SECURITY PATCH: every '$' positional marker is refused. libc accepts
-     * '$' in many positions (even after modifiers), and one missed placement
-     * can turn a later 'n' into a real write. The checked APIs also refuse
-     * literal '$' text, which is acceptable for these boundaries. */
-    for (const unsigned char *q = p; *q; ++q)
-        if (*q == '$') return 1;
+    /* fmt_parse_spec accepts well-formed POSIX N$ positional indices (1..32),
+     * rejects malformed/repeated/post-modifier '$' markers (-1), leaves
+     * literal '$' outside conversions intact, and flags '%n' (s.conv == 'n'). */
     while (*p) {
         r = fmt_parse_spec(&p, &s);
         if (r < 0) return 1;

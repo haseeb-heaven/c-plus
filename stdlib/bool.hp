@@ -2,8 +2,11 @@
  * C++ style: bool / true / false / nullptr.
  * C style:   TRUE / FALSE for legacy code (value 1 / 0).
  * Host <stdbool.h> supplies bool/true/false; no C ABI layout changes. */
+#ifndef CPLUS_STD_BOOL_HP
+#define CPLUS_STD_BOOL_HP
 #ifndef CPLUS_STDLIB_BOOL_HP
-#define CPLUS_STDLIB_BOOL_HP
+#define CPLUS_STDLIB_BOOL_HP 1
+#endif
 
 #include <stdbool.h>
 #include <stddef.h>

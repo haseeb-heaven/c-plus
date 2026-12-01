@@ -42,7 +42,7 @@ static void t5_check(const char *tag, int cond) {
     t5_checks++;
     if (!cond)
         t5_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 static int t5_path_absent(const char *path) {
@@ -138,7 +138,7 @@ static struct t5_call_outcome t5_invoke(log_sink *sink, int kind,
     return out;
 }
 
-static int t5_parse_failure(const char *text, error *err) {
+static int t5_parse_failure(CPLUS_NULLABLE const char *text, error *err) {
     int got = log_level_parse(text, err);
     return got == -1 && err->failed_now() &&
            err->category() == STDLIB_CATEGORY_INVALID &&
@@ -392,6 +392,6 @@ int main(void) {
     unlink(t5_path);
     t5_check("t5_cleanup_no_leftovers", t5_path_absent(t5_path));
 
-    print("LOG_TASK5", t5_checks, t5_failures);
+    println("LOG_TASK5", t5_checks, t5_failures);
     return t5_failures == 0 ? 0 : 1;
 }

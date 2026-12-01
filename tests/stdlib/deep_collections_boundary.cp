@@ -43,7 +43,7 @@ static void bd_check(const char *label, int cond) {
     bd_checks++;
     if (!cond)
         bd_failed++;
-    print(label, cond ? 1 : 0);
+    println(label, cond ? 1 : 0);
 }
 
 /* Fixed-seed LCG: fully reproducible on every host and sanitizer mode. */
@@ -881,8 +881,8 @@ int main(void) {
     }
 
     bd_check("bd_no_fatal", 1);
-    print("BOUNDARY", bd_checks, bd_failed);
-    print("DIGEST", (unsigned int)(bd_digest >> 32),
+    println("BOUNDARY", bd_checks, bd_failed);
+    println("DIGEST", (unsigned int)(bd_digest >> 32),
           (unsigned int)(bd_digest & 0xffffffffULL));
     return bd_failed ? 1 : 0;
 }

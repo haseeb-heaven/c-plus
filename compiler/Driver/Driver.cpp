@@ -210,6 +210,19 @@ std::string defaultOutputName(const std::string &input) {
   return result;
 }
 
+std::string findCPlusSdkRoot() {
+  std::string probe = findByLayout("stdlib/vector.hp", !g_strictSafePaths);
+  if (probe.empty())
+    return std::string();
+  llvm::SmallString<256> resolved(probe);
+  if (!llvm::sys::fs::real_path(probe, resolved)) {
+    llvm::StringRef dir = llvm::sys::path::parent_path(resolved); // .../stdlib
+    return llvm::sys::path::parent_path(dir).str();
+  }
+  llvm::StringRef dir = llvm::sys::path::parent_path(probe);
+  return llvm::sys::path::parent_path(dir).str();
+}
+
 std::vector<std::string> cplusIncludeArgs() {
   std::vector<std::string> args;
   std::string inc = findCPlusIncludeDir();
@@ -217,6 +230,13 @@ std::vector<std::string> cplusIncludeArgs() {
     // Add the include directory only.  Auto-including cplus.h would inject a
     // `print` macro into unrelated C code and collide with user functions.
     args.push_back("-I" + inc);
+  }
+  std::string sdkRoot = findCPlusSdkRoot();
+  if (!sdkRoot.empty()) {
+    args.push_back("-I" + sdkRoot);
+    std::string ctlDir = joinPath(sdkRoot, "third_party/ctl");
+    if (llvm::sys::fs::exists(joinPath(ctlDir, "ctl/vector.h")))
+      args.push_back("-I" + ctlDir);
   }
   return args;
 }
@@ -317,10 +337,13 @@ std::string findCPlusIncludeDir() {
   if (!env.empty() && llvm::sys::fs::exists(joinPath(env, "cplus/cplus.h")))
     return env;
   // In STRICT, neither CPLUS_ROOT nor CPLUS_INCLUDE may redirect the shipped
-  // runtime headers.
-  std::string found = findByLayout("runtime/include", !g_strictSafePaths);
-  if (!found.empty() && llvm::sys::fs::exists(joinPath(found, "cplus/cplus.h")))
-    return found;
+  // runtime headers. Check both repository (`runtime/include`) and installed
+  // SDK (`include`) layouts.
+  for (const char *rel : {"runtime/include", "include"}) {
+    std::string found = findByLayout(rel, !g_strictSafePaths);
+    if (!found.empty() && llvm::sys::fs::exists(joinPath(found, "cplus/cplus.h")))
+      return found;
+  }
   return std::string();
 }
 
@@ -510,6 +533,9 @@ std::string resolveInclude(const std::string &name,
   std::string autoInc = findCPlusIncludeDir();
   if (!autoInc.empty())
     dirs.push_back(autoInc);
+  std::string sdkRoot = findCPlusSdkRoot();
+  if (!sdkRoot.empty())
+    dirs.push_back(sdkRoot);
   std::string root = g_strictSafePaths ? std::string() : findSourceRoot();
   if (!root.empty()) {
     dirs.push_back(root);
@@ -2089,13 +2115,19 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   std::vector<std::string> linkArgs = base;
   for (const auto &obj : objects)
     linkArgs.push_back(obj);
+  // Link the C+ runtime AFTER the user's inputs.  A static linker resolves
+  // left to right, so an archive that is listed before the archive that
+  // defines its symbols never picks them up: `c+ build main.c libuser.a`
+  // failed with "undefined reference to __cplus_checked_mul_i64" for any
+  // instrumented arithmetic inside libuser.a, even though libcplus_runtime.a
+  // defines it.
+  for (const auto &a : opts.extraArgs)
+    linkArgs.push_back(a);
   if (!instrumentedRuntime) {
     std::string runtime = runtimeLibArg(!strictSafe);
     if (!runtime.empty())
       linkArgs.push_back(runtime);
   }
-  for (const auto &a : opts.extraArgs)
-    linkArgs.push_back(a);
   appendSafetyTail(linkArgs);
   linkArgs.push_back("-o");
   linkArgs.push_back(output);

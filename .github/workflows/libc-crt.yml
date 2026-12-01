@@ -144,10 +144,11 @@ jobs:
       CPLUS_CLANG: clang
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: agent/core-safety
-          path: .cplus-core-compiler
+      # Build the compiler from THIS branch.  Checking out a separate branch
+      # (previously agent/core-safety) tested an older driver that reports a
+      # different version and does not support the print/println/deviation
+      # surface these stdlib suites use, so the job failed for a reason that
+      # had nothing to do with the change under test.
       - name: Install deps
         run: |
           sudo apt-get update
@@ -157,13 +158,12 @@ jobs:
       - name: Build C+ compiler for stdlib integration
         run: |
           LLVM_VER="$(llvm-config --version | cut -d. -f1)"
-          cmake -S .cplus-core-compiler -B .cplus-core-compiler/build -G Ninja \
-            -DCMAKE_CXX_FLAGS="-include cstring" \
+          cmake -S . -B build-core -G Ninja \
             -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
             -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
-          cmake --build .cplus-core-compiler/build --target c+ --parallel
+          cmake --build build-core --target c+ --parallel
           mkdir -p build
-          printf '#!/bin/sh\nexec "%s/.cplus-core-compiler/build/c+" "$@"\n' "$PWD" > build/c+
+          printf '#!/bin/sh\nexec "%s/build-core/c+" "$@"\n' "$PWD" > build/c+
           chmod +x build/c+
       - name: Deep stdlib tests
         run: sh tests/stdlib/run_deep_tests.sh

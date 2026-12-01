@@ -9,9 +9,8 @@ set -u
 # Restricted, auditable tool PATH.  The C+ driver is always invoked by absolute
 # path via $ROOT/build/c+; its backend resolves /usr/bin/clang from this PATH.
 export PATH=/usr/bin:/bin
-export CPLUS_CLANG=/usr/bin/clang
-CC=/usr/bin/clang
-
+if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CPLUS_CLANG=$(command -v clang || command -v cc); fi
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$ROOT"
 OUT=tests/redblue20/blue_abi/out/abi_compat_fixed

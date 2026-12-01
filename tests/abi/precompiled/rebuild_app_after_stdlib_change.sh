@@ -12,7 +12,7 @@
 set -u
 
 export PATH=/usr/bin:/bin
-export CPLUS_CLANG=/usr/bin/clang
+if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CPLUS_CLANG=$(command -v clang || command -v cc); fi
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 OUT="$ROOT/build/abi-precompiled"

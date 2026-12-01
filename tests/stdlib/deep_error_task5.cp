@@ -28,13 +28,13 @@ static void t5_check(const char *tag, int cond) {
     t5_checks++;
     if (!cond)
         t5_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 static void t5_skip(const char *tag, const char *reason) {
     t5_checks++;
-    print(tag, 1);
-    print("SKIP_REASON", tag, reason);
+    println(tag, 1);
+    println("SKIP_REASON", tag, reason);
 }
 
 /* A callback that re-enters the error API. stdlib_note() has a per-thread
@@ -234,6 +234,6 @@ int main(void) {
                 "by err_unknown_name and by DEEP_ERROR_VECTOR_CONTRACT.md E4.");
     }
 
-    print("ERROR_TASK5", t5_checks, t5_failures);
+    println("ERROR_TASK5", t5_checks, t5_failures);
     return t5_failures == 0 ? 0 : 1;
 }

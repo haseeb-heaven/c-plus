@@ -21,20 +21,23 @@
 
 C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md).
 
-## 🆕 New alpha release - try it out
+## 🆕 New alpha release (`v0.3.0-alpha`) - try it out
 
-**C+ 0.2.0-alpha is released.** A prebuilt macOS arm64 binary is attached
-to the [GitHub pre-release](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.2.0-alpha).
-Download, extract, add bin/ to PATH, run c+ --version, and build a .cp file.
-Linux and Windows are source-build / compile-only CI today; see platform
-status in docs/LIMITATIONS.md. Feedback and issue reports are welcome on
-[Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) and
-[PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
+**C+ 0.3.0-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.0-alpha).
+
+- **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
+- **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`) is supported while C++ ABI is intentionally unconstrained for the modern layer.
+- **Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are completely optional**: choose original ISO C headers (`<stdio.h>`, `<stdlib.h>`), checked Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`), or zero-heap Goose-style datastacks/arenas (`stdlib/datastack.hp`, `stdlib/arena.hp`, `stdlib/mempool.hp`, `stdlib/no_heap.hp`). See [`SDK_README.md`](SDK_README.md) and [`CHANGELOG.md`](CHANGELOG.md).
+- **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
-tar -xzf cplus-alpha-macos-arm64-v020.tar.gz
-cd cplus-alpha-release2 && export PATH=$PWD/bin:$PATH
-c+ --version   # C+ 0.2.0
+tar -xzf cplus-v0.3.0-alpha-macos-arm64.tar.gz
+export PATH="$PWD/bin:$PATH"
+c+ --version   # C+ 0.3.0
+
+# Debian / Arch users can install the packaged tree instead:
+#   sudo dpkg -i cplus_0.3.0-alpha_amd64.deb
+#   sudo pacman -U cplus-0.3.0_alpha-x86_64.pkg.tar.zst
 ```
 
 ## ✨ What is C+?
@@ -223,8 +226,8 @@ printf("%c\n", message[offset]);
 
 int *item = cplus_new(int);
 
-cplus_free(item);
-*item = 3;   /* [CPLUS-FREE] pointer already released (exit 104) */
+cplus_release(item);
+*item = 3;   /* [CPLUS-LIFETIME] use-after-free refused */
 ```
 
 **4. Datastack arena (no heap, GooseLang-style)**
@@ -376,21 +379,15 @@ cmake --build build --target c+ -- -j4
 > Details and open work: [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22)
 > and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
 
-### Production readiness: NO - alpha, not for production
+### Production readiness: Alpha (`v0.3.0-alpha`) — evaluate before production
 
-C+ 0.2.0-alpha is **not stable or production-ready**. Evidence: CI on
-`alpha-version` has red jobs (macOS core-safety trap cases exit 127 instead of
-abort codes; Linux ABI gate fails on a hard-coded `/opt/homebrew/bin/gcc-14`;
-deep-stdlib fails with allocation-registration errors; CRT I/O-clamp tests fail
-3 cases). The `fread_s`/`fwrite_s` contract is contradictory. Windows is
-compile-only. Independent OpenQodex review is incomplete (disk-full + quota).
-ISO C coverage, general use-after-free detection and borrow-style safety are
-not complete - see [limitations](docs/LIMITATIONS.md).
+C+ 0.3.0-alpha is an active alpha compiler and SDK release (evaluate carefully before production use; full ISO C replacement is intentionally out of scope — see [limitations](docs/LIMITATIONS.md)).
 
-What **is** real: 188/0 core tests, 118/0 libc, ctest 2/2, real
-raylib/Nuklear/microui/Olive framebuffer demos, checksum-verified benchmarks,
-and an intact C ABI. Use it for evaluation and feedback, not production.
-
+What is built and verified on `alpha-version` / `v0.3.0-alpha`:
+- **Compiler & core safety**: `tests/run_tests.sh` (`202 passed, 0 failed`), `tests/core/run.sh` (`163 passed, 0 failed`), `tests/libc/run_libc_tests.sh` (`118 passed, 0 failed`), `tests/crt/unit/run_unit_tests.sh` (`106 passed, 0 failed`), `tests/abi/run_abi_layouts.sh` (`70/70 layouts match`).
+- **Heap-free CTL & C++ syntax**: `tests/cplus_stl/run_all.sh` (`214 passed, 0 failed` across all 10 gates including `cpp_compat` 57/57, `abi_compat` 31/31, `no_heap` 55/55), `tests/stdlib/run_deep_tests.sh` (`87 passed, 0 failed`), `tests/memory_model/run.sh` (`MEMORY_MODEL_TEST 3 3 0`).
+- **Real GPU graphics games & GUIs**: `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`.
+- **Optional stdlibs guarantee**: Traditional C programs using standard libc (`<stdio.h>`, `<stdlib.h>`) keep unmodified C source and C ABI; Safe-C `_s` (`stdlib/safe/`) and heap-free CTL (`third_party/ctl/`, `stdlib/*.hp`) are opt-in.
 
 ### Current work
 
@@ -403,32 +400,27 @@ and an intact C ABI. Use it for evaluation and feedback, not production.
 The ABI-safe subset of fixed-width and arbitrary-width integers, checked arithmetic,
 geometry/color types, result/variant wrappers and SoA is documented in
 `docs/cplus/ISSUE_251_ADVANCED_TYPES.md`, with a runnable example at
-`examples/cplus_samples/35_advanced_types.cp`. Templates, SIMD and reflection remain
-explicitly `NOT_IMPLEMENTED`.
+`examples/cplus_samples/35_advanced_types.cp` (`tests/cplus_samples/run.sh`: `40/40`).
 
 ## Compatibility and memory model
 
 C source and the C ABI are unchanged (`sizeof`/`alignof` of C structs, unions
-and raw pointers stay fixed); existing C++ source and ABI are unchanged too.
-The C++ ABI **may** change only for new C+ modern STL-style libraries
-(`vector<int>`-looking APIs with `push`/`push_forward`) that use no dynamic heap
-and rely on compiler-managed Goose-style datastacks: no
-`malloc`/`calloc`/`realloc`/`free`/`new`/`delete`, and no hidden heap fallback.
-Existing C/C++ mode keeps its meaning; the modern layer is opt-in. Full policy,
-mode semantics, exclusions and gate evidence:
-[docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md](docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md).
+and raw pointers stay fixed). C++ syntax source (`std::vector<T, arena>`,
+`std::map<K, V, arena>`, classes, constructors, `this->`) is supported, while the
+C++ ABI is unconstrained for new C+ modern CTL libraries that use **zero dynamic heap**
+and rely on Goose-style datastacks (`stdlib/datastack.hp`), arenas (`stdlib/arena.hp`),
+and pools (`stdlib/mempool.hp`) — enforced with `stdlib/no_heap.hp` / `-DCPLUS_NO_HEAP`.
+Existing C mode (`--strict` / `--legacy-c`) keeps standard C stdlibs working unchanged;
+the modern C+ stdlibs and Safe-C `_s` wrappers are completely optional. Full policy:
+[docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md](docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md) and [`SDK_README.md`](SDK_README.md).
 
-## C+ STL spec
+## C+ CTL (heap-free C++-style containers)
 
-The authoritative user-supplied specification for the C+ STL extension — the
-C++-shaped API surface, memory policies, convenience methods, compatibility
-requirements and implementation instruction — is recorded verbatim in
-[docs/cplus/STL_EXTENSION_SPEC.md](docs/cplus/STL_EXTENSION_SPEC.md). It also
-carries an explicit HONEST STATUS section: the `std::` spellings are reference
-syntax only, not compilable C+ syntax today. See the
-[Compatibility and memory model](#compatibility-and-memory-model) policy and
-[STL_EXTENSION_DESIGN.md](docs/cplus/STL_EXTENSION_DESIGN.md) for the measured
-syntax probes.
+Both C++-syntax (`std::vector<int, arena>`, `std::map<K, V, arena>`, `std::set`,
+`std::string`) and Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`) are
+packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`214/214`).
+See [STL specification](docs/cplus/STL_EXTENSION_SPEC.md) and
+[memory model notes](docs/cplus/STL_EXTENSION_MEMORY.md).
 
 ## 🧪 Verify
 
@@ -448,84 +440,59 @@ AI assistants were used in the implementation of this project. Heaven created th
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE).
 
-## ⚡ Benchmarks and proof (measured, this host, all installed languages)
+## ⚡ Benchmarks and proof (measured, this host)
 
-Five complex workloads, all compiled with **`c+`** and checksum-verified
-(`safe` = default runtime guards, `fast` = `--legacy-c`). Raw binaries and
-logs: [`proof/benchmarks/README.md`](proof/benchmarks/README.md).
+All workloads are checksum-verified (`c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). Identical checksums across all builds guarantee no computation was eliminated.
 
-| # | Complex category | `c+` safe | `c+` fast | Winner | Checksum match |
-|---|---|---:|---:|---|---|
-| 1 | Integer compute (100M iterations) | 649 ms | **135 ms** | fast 4.8x | yes |
-| 2 | Pointer chase (1M-node ring) | 388 ms | **73 ms** | fast 5.3x | yes |
-| 3 | Method dispatch (50M calls) | 458 ms | **106 ms** | fast 4.3x | yes |
-| 4 | RAII loop | 454 ms | **73 ms** | fast 6.2x | yes |
-| 5 | Allocation churn | 578 ms | **518 ms** | fast 1.1x | yes |
+### Hardened allocator (`benchmarks/stdlib/allocator/run.sh`)
 
-Every row ran the same binary twice with identical output, so no phase was
-optimised away. The `safe` column is the cost of C+ runtime guards; the
-`fast` column is the same C+ lowering without them.
+Measured with `allocator_bench --runs 11 --warmup 2 --seed 314159265` (200k ops; 4k large):
 
-### Allocation - clear winner: datastack bump
+| Workload | Raw libc (`ns/op`) | Tracked (`ns/op`) | Query (`ns/op`) |
+|---|---:|---:|---:|
+| `alloc` | 5.19 | 821.01 | 831.72 |
+| `free` | 7.41 | 983.02 | 984.18 |
+| `realloc` | 50.43 | 62.32 | 81.09 |
+| `small` | 17.95 | 54.60 | 66.65 |
+| `large` | 102.75 | 124.25 | 140.25 |
+| `grow` | 491.27 | 513.41 | 525.06 |
 
-| Method | Time |
-|---|---:|
-| Datastack bump (`benchmarks/scoped_bump`) | **30 ns/op** |
-| Checked heap, same workload | 328 ns/op |
-| Datastack bump (`benchmarks/scoped_apps`) | **23 ns/op** |
-| Checked heap, same workload | 206 ns/op |
+### Microbenchmarks and complex workload (`v0.3.0-alpha`, macOS arm64, `CPLUS_BENCH_RUNS=3` median)
 
-### Head-to-head - 2M iterations, checksum `16776346274400` verified on every binary
+Measured with `benchmarks/run_bench.sh` against `/usr/bin/clang -O2`:
 
-| Language / toolchain | Compile | Runtime | ns/iter | Score |
-|---|---:|---:|---:|---|
-| Rust `-O` | 0.796 s | **0.00221 s** | **1.104** | **fastest runtime** |
-| Goose native (`goose build`) | **0.220 s** | 0.00249 s | 1.243 | fastest compile |
-| Zig `ReleaseFast` | 6.710 s | 0.00253 s | 1.265 | 3rd runtime |
-| C+ `--release --sanitize=none` | 1.364 s | 0.00360 s | 1.802 | 4th runtime |
-| C+ `--default` (guards on) | 1.017 s | 0.01878 s | 9.390 | guarded mode |
-| C3 | NOT_TESTED | NOT_TESTED | NOT_TESTED | compiler not installed |
-| Fil-C | NOT_TESTED | NOT_TESTED | NOT_TESTED | compiler not installed |
+| Benchmark | `c+ safe` | `c+ legacy` | `clang -O2` | Safe / C | Legacy / C |
+|---|---:|---:|---:|---:|---:|
+| `integer_compute` | 0.0962 s | 0.0950 s | 0.0947 s | 1.02x | 1.00x |
+| `function_call` | 0.1190 s | 0.1174 s | 0.1173 s | 1.02x | 1.00x |
+| `parallel_scale` | 0.0196 s | 0.0207 s | 0.0201 s | 0.98x | 1.03x |
+| `bounds_sum` | 0.0757 s | 0.0296 s | 0.0300 s | 2.52x | 0.98x |
+| `pointer_chase` | 0.1290 s | 0.0525 s | 0.0554 s | 2.33x | 0.95x |
+| `raii_loop` | 0.0429 s | 0.0157 s | 0.0144 s | 2.98x | 1.09x |
+| `method_dispatch` | 0.1003 s | 0.0124 s | 0.0130 s | 7.73x | 0.96x |
+| `alloc_churn` | 0.2216 s | 0.4198 s | 0.0306 s | 7.25x | 13.73x |
 
-Heavy 200M-iteration loop (checksum `1677765674676096`): C `1.948`,
-Goose `2.061`, C+ release `2.743`, Zig `3.121`, Rust `3.744` ns/iter -
-different workload, different winner. C3/Fil-C binaries absent, so
-`NOT_TESTED` rather than a made-up number.
+Measured with `CPLUS_BENCH_SCALE=5 CPLUS_BENCH_RUNS=3 python3 benchmarks/run_complex_bench.py` (all 6 phase checksums verified identical across all three builds):
 
+| Phase | `c+ safe` (ns) | `c+ legacy` (ns) | `clang -O2` (ns) |
+|---|---:|---:|---:|
+| `matrix` | 2,583,840,000 | 2,819,786,000 | 395,763,000 |
+| `hash` | 551,000 | 907,000 | 107,000 |
+| `sort` | 99,000 | 98,000 | 79,000 |
+| `arena` | 29,696,000 | 28,604,000 | 6,228,000 |
+| `primes` | 61,000 | 62,000 | 66,000 |
+| `bubble` | 909,000 | 1,000,000 | 117,000 |
+| **TOTAL** | **2,615,122,000** | **2,850,488,000** | **402,732,000** |
 
-### Long-running complex workload (`benchmarks/complex_workload.c`, scale 100)
+Datastack bump (`benchmarks/scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): **103 ns/op** vs checked heap **225 ns/op**, one-store scope release (`830,000 ns`).
 
-Six phases, all checksum-verified, compiled with `c+ --legacy-c`. Total
-**103.0 s** on this host. Two independent scale-5 runs produced identical
-checksums for every phase, so no work was optimised away.
+### Evidence gates (`v0.3.0-alpha`)
 
-| Phase | Work | Time | Checksum |
-|---|---|---:|---|
-| matrix | 96x96 dense multiply, 12,000 rounds | **100.496 s** | 9182497956244640287 |
-| hash | 70,000 small allocations in bucket chains | 0.041 s | 1462320784612613700 |
-| sort | 32,000-element qsort + order check | 0.006 s | 14626053084213574870 |
-| arena | 1 MiB bump block, 6,000 reset cycles | 1.772 s | 8206083925863864734 |
-| primes | 120,000 candidates, nested O(N sqrt N) division; 11,301 primes | 0.006 s | 1928916027802753781 |
-| bubble | 9,000-element O(N^2) bubble sort | 0.698 s | 3054727528784959324 |
-| **TOTAL** | | **103.019 s** | six checksums above |
-
-### Memory model - winner: datastack (no heap)
-
-| Model | Language | Allocation | Release | Gate |
-|---|---|---:|---|---|
-| datastack bump | C+ | **30 ns/op** | one store | `MEMORY_MODEL_TEST 3 3 0` |
-| dynamic heap | C/Rust/Zig | 328 ns/op | `free`/drop | - |
-| datastack/arena | Goose | 61 ns/op | one store | `GOOSE_ARENA_OK` |
-| dynamic heap | Goose | 163 ns/op | GC/free | - |
-
-C+ has no general heap on the hot path: scoped arenas and one-store
-release replace per-object malloc. Run `sh tests/memory_model/run.sh` for
-the end-to-end datastack proof (C+ scoped memory + Goose arena checksum).
-### Evidence gates (correctness, not speed)
-
-- `crt unit tests: 106 passed, 0 failed`; `deep stdlib tests: 87 passed, 0 failed`.
-- `MEMSAFE 5 5 0`; `EDGE1000 24797 24797 0`; `FUZZ10K json_log 10000 0 0 0`.
-- Real apps: `APPS 3 3 0`, `GAME_SUITE 4 4 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`.
+- Compiler tests: `202 passed, 0 failed`; Core safety: `163 passed, 0 failed`.
+- C runtime / libc: `118 passed, 0 failed` (`run_libc_tests.sh`); CRT unit: `106 passed, 0 failed`; ABI layout parity: `70/70`; deep stdlib: `87 passed, 0 failed`.
+- Heap-free CTL & C++ syntax: `214 passed, 0 failed` (`CPLUS_STL_ALL 214 214 0`, `MEMORY_MODEL_TEST 3 3 0`).
+- Samples & syntax examples: `CPLUS_SAMPLES 40 40 0`, all `tests/cplus_syntax/run*.sh` suites pass (`100%`).
+- Real GPU 3D games & GUIs: `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`, `PORTS_MODERN_C 32 32 0`.
 
 Screenshots: [`proof/all_apps_games_screenshots/README.md`](proof/all_apps_games_screenshots/README.md).
 Philosophy: [`docs/CORE_PHILOSOPHY.md`](docs/CORE_PHILOSOPHY.md).

@@ -16,7 +16,15 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 SRC="$ROOT/examples/cplus_samples"
 EXP="$ROOT/tests/cplus_samples/expected"
 OUT="$ROOT/tests/cplus_samples/out"
-CPLUS=${CPLUS:-"$ROOT/build-alpha/c+"}
+if [ -n "${CPLUS:-}" ]; then
+    :
+elif [ -n "${CPLUS_BIN:-}" ]; then
+    CPLUS=$CPLUS_BIN
+elif [ -x "$ROOT/build/c+" ]; then
+    CPLUS="$ROOT/build/c+"
+else
+    CPLUS="$ROOT/build-alpha/c+"
+fi
 
 if [ ! -x "$CPLUS" ]; then
     echo "CPLUS_SAMPLES compiler missing: $CPLUS"

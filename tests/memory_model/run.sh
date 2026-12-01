@@ -18,11 +18,17 @@ OUT=build/memory_model
 mkdir -p "$OUT"
 cases=0; pass=0; fail=0
 
+CPLUS_BIN_DEFAULT=build/c+
+if [ ! -x "$CPLUS_BIN_DEFAULT" ] && [ -x build-alpha/c+ ]; then
+    CPLUS_BIN_DEFAULT=build-alpha/c+
+fi
+CPLUS=${CPLUS_BIN:-$CPLUS_BIN_DEFAULT}
+
 # 1. C+ scoped-memory facade. Require its own SCOPED_MEM_TEST summary to report
 #    zero failures (the runner also exits nonzero when any case fails).
 cases=$((cases + 1))
 LOG=$OUT/scoped_mem.log
-if CPLUS_BIN=build-alpha/c+ timeout 900 sh tests/stdlib/scoped_mem/run.sh >"$LOG" 2>&1 \
+if CPLUS_BIN="$CPLUS" timeout 900 sh tests/stdlib/scoped_mem/run.sh >"$LOG" 2>&1 \
    && grep -Eq '^SCOPED_MEM_TEST [0-9]+ [0-9]+ 0$' "$LOG"; then
     pass=$((pass + 1))
     printf 'SCOPED_MEM_OK %s\n' "$(grep -m1 '^SCOPED_MEM_TEST ' "$LOG")"

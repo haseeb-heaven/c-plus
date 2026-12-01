@@ -509,13 +509,21 @@ void cplus_scan_value(void *dest, size_t size, cplus_scan_kind kind);
 void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                          const char *expr, const char *file, int line);
 
+/* Dispatch on the controlling expression's own type.  `(x) + 0` would apply
+ * integer promotion, but that is runtime arithmetic inside a macro expansion:
+ * STRICT cannot instrument it and fails closed.  The small integer types are
+ * therefore enumerated here explicitly instead of relying on promotion. */
 #define cplus_print_arg(x)                                                    \
   cplus_print_value(                                                          \
       (__builtin_types_compatible_p(__typeof__(x), char)                      \
            ? CPLUS_PRINT_CHAR                                                 \
-           : _Generic((x) + 0,                                                \
+           : _Generic((x),                                                    \
                       char *: CPLUS_PRINT_STR,                                \
                       const char *: CPLUS_PRINT_STR,                          \
+                      signed char: CPLUS_PRINT_INT,                           \
+                      unsigned char: CPLUS_PRINT_UINT,                        \
+                      short: CPLUS_PRINT_INT,                                 \
+                      unsigned short: CPLUS_PRINT_UINT,                       \
                       int: CPLUS_PRINT_INT,                                   \
                       unsigned int: CPLUS_PRINT_UINT,                         \
                       long: CPLUS_PRINT_LONG,                                 \
@@ -552,18 +560,20 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
 #define CPLUS_SCAN_IS_CONST_PTR(x)                                            \
   __builtin_types_compatible_p(__typeof__(x), const char *)
 
-/* `(x) + 0` applies integer promotions, so unsigned char/short would reach
- * _Generic as `int` and be scanned with signed bounds.  Match those two types
- * explicitly before the promoted _Generic dispatch. */
+/* Dispatch on the controlling expression's own type.  `(x) + 0` would apply
+ * integer promotions, but that is runtime arithmetic inside a macro expansion:
+ * STRICT cannot instrument it and fails closed.  The integer types are
+ * therefore enumerated explicitly instead of relying on promotion. */
 #define CPLUS_SCAN_KIND(x)                                                    \
   (__builtin_types_compatible_p(__typeof__(x), char)                          \
        ? CPLUS_SCAN_CHAR                                                      \
-       : (__builtin_types_compatible_p(__typeof__(x), unsigned char) ||        \
-          __builtin_types_compatible_p(__typeof__(x), unsigned short))         \
-             ? CPLUS_SCAN_UINT                                                \
-             : _Generic((x) + 0,                                              \
+       : _Generic((x),                                                        \
                   char *: CPLUS_SCAN_STR,                                     \
                   const char *: CPLUS_SCAN_STR,                               \
+                  signed char: CPLUS_SCAN_INT,                                \
+                  unsigned char: CPLUS_SCAN_UINT,                             \
+                  short: CPLUS_SCAN_INT,                                      \
+                  unsigned short: CPLUS_SCAN_UINT,                            \
                   int: CPLUS_SCAN_INT,                                        \
                   unsigned int: CPLUS_SCAN_UINT,                              \
                   long: CPLUS_SCAN_LONG,                                      \
@@ -613,12 +623,18 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
  * cplus_print_arg() uses, then passes the values themselves as varargs.  A
  * runtime adapter fills the tagged array; this avoids duplicating the type
  * dispatch and keeps every unselected branch well-typed. */
+/* Dispatch on the controlling expression's own type; see cplus_print_arg().
+ * `(x) + 0` is macro-expanded runtime arithmetic, which STRICT refuses. */
 #define CPLUS_FMT_KIND(x)                                                      \
     (__builtin_types_compatible_p(__typeof__(x), char)                         \
          ? CPLUS_PRINT_CHAR                                                    \
-         : _Generic((x) + 0,                                                    \
+         : _Generic((x),                                                       \
                     char *: CPLUS_PRINT_STR,                                    \
                     const char *: CPLUS_PRINT_STR,                              \
+                    signed char: CPLUS_PRINT_INT,                               \
+                    unsigned char: CPLUS_PRINT_UINT,                            \
+                    short: CPLUS_PRINT_INT,                                     \
+                    unsigned short: CPLUS_PRINT_UINT,                           \
                     int: CPLUS_PRINT_INT,                                       \
                     unsigned int: CPLUS_PRINT_UINT,                             \
                     long: CPLUS_PRINT_LONG,                                     \

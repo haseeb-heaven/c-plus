@@ -10,10 +10,9 @@ set -u
 
 # Restricted, auditable tool PATH.  (No C+ driver is used in this script.)
 export PATH=/usr/bin:/bin
-export CPLUS_CLANG=/usr/bin/clang
-CC=/usr/bin/clang
-AR=/usr/bin/ar
-
+if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CPLUS_CLANG=$(command -v clang || command -v cc); fi
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
+if [ -x /usr/bin/ar ]; then AR=/usr/bin/ar; else AR=$(command -v ar 2>/dev/null || command -v llvm-ar 2>/dev/null || echo /usr/bin/ar); fi
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 OUT="$ROOT/build/abi-precompiled"
 mkdir -p "$OUT"

@@ -30,7 +30,7 @@ static void check(const char *label, int cond) {
     g_checks++;
     if (!cond)
         g_failed++;
-    print(label, cond ? 1 : 0);
+    println(label, cond ? 1 : 0);
 }
 
 int main(void) {
@@ -225,6 +225,6 @@ int main(void) {
     /* Reaching here with no fatal exit also classifies as "no fatal". */
     check("g_no_fatal", 1);
 
-    print("RESULT", g_checks, g_failed);
+    println("RESULT", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

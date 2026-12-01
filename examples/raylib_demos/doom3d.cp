@@ -40,8 +40,12 @@ typedef struct Enemy {
     int hp;
     int alive;
     float phase;
+    float cooldown;
+    float hitFlash;
     Color color;
 } Enemy;
+
+static void initEnemies(Enemy *enemies);
 
 static int wallAt(float x, float z) {
     int cx = (int)(x / CELL);
@@ -50,12 +54,26 @@ static int wallAt(float x, float z) {
     return MAZE[cz][cx] == '1';
 }
 
+static int lineBlocked(float ax, float az, float bx, float bz) {
+    float dx = bx - ax;
+    float dz = bz - az;
+    float distance = sqrtf(dx * dx + dz * dz);
+    int steps = (int)(distance / 0.2f) + 1;
+    for (int i = 1; i < steps; i++) {
+        float t = (float)i / (float)steps;
+        if (wallAt(ax + dx * t, az + dz * t)) return 1;
+    }
+    return 0;
+}
+
 /* GPU resources owned by one C+ class with a deterministic drop(). */
 class Assets {
     Mesh floorMesh;
     Mesh ceilMesh;
+    Mesh wallMesh;
     Material floorMat;
     Material ceilMat;
+    Material wallMat;
     int ready;
 
     Assets(void) {
@@ -64,16 +82,23 @@ class Assets {
             (Color){52, 58, 72, 255}, (Color){78, 86, 104, 255});
         Image ceilImg = GenImageChecked(128, 128, 16, 16,
             (Color){26, 30, 42, 255}, (Color){40, 46, 62, 255});
+        Image wallImg = GenImageChecked(64, 64, 8, 8,
+            (Color){74, 76, 88, 255}, (Color){112, 106, 98, 255});
         Texture2D floorTex = LoadTextureFromImage(floorImg);
         Texture2D ceilTex = LoadTextureFromImage(ceilImg);
+        Texture2D wallTex = LoadTextureFromImage(wallImg);
         UnloadImage(floorImg);
         UnloadImage(ceilImg);
+        UnloadImage(wallImg);
         this->floorMesh = GenMeshPlane(11 * CELL, 11 * CELL, 1, 1);
         this->ceilMesh = GenMeshPlane(11 * CELL, 11 * CELL, 1, 1);
+        this->wallMesh = GenMeshCube(1.0f, 1.0f, 1.0f);
         this->floorMat = LoadMaterialDefault();
         this->ceilMat = LoadMaterialDefault();
+        this->wallMat = LoadMaterialDefault();
         SetMaterialTexture(&this->floorMat, MATERIAL_MAP_DIFFUSE, floorTex);
         SetMaterialTexture(&this->ceilMat, MATERIAL_MAP_DIFFUSE, ceilTex);
+        SetMaterialTexture(&this->wallMat, MATERIAL_MAP_DIFFUSE, wallTex);
         this->ready = 1;
     }
 
@@ -85,13 +110,25 @@ class Assets {
         DrawMesh(this->ceilMesh, this->ceilMat, onCeil);
     }
 
+    void drawWall(float x, float z, int shade) {
+        Matrix at = {
+            CELL,0,0,x, 0,WALL_H,0,WALL_H / 2, 0,0,CELL,z, 0,0,0,1
+        };
+        Color seam = shade ? (Color){15, 15, 18, 190}
+                           : (Color){25, 24, 28, 150};
+        DrawMesh(this->wallMesh, this->wallMat, at);
+        DrawCubeWires((Vector3){x, WALL_H / 2, z}, CELL, WALL_H, CELL, seam);
+    }
+
     void drop(void) {
         if (!this->ready) return;
         UnloadMesh(this->floorMesh);
         UnloadMesh(this->ceilMesh);
+        UnloadMesh(this->wallMesh);
         /* UnloadMaterial also releases the bound diffuse textures. */
         UnloadMaterial(this->floorMat);
         UnloadMaterial(this->ceilMat);
+        UnloadMaterial(this->wallMat);
         this->ready = 0;
     }
 };
@@ -106,6 +143,8 @@ class Game {
     int kills;
     int frames;
     float flash;
+    float hurt;
+    int over;
 
     void sync(void) {
         float cp = cosf(this->pitch * D2R);
@@ -118,20 +157,35 @@ class Game {
         this->camera.up = (Vector3){0, 1, 0};
     }
 
-    Game(void) {
-        this->pos = (Vector3){6.0f, EYE_H, 6.0f};
+    void reset(Enemy *enemies) {
+        this->pos = (Vector3){6.0f, EYE_H, 22.0f};
         this->yaw = 90.0f;
         this->pitch = -2.0f;
         this->hp = 100;
-        this->ammo = 12;
+        this->ammo = 36;
         this->kills = 0;
         this->frames = 0;
         this->flash = 0.0f;
-        this->camera.position = this->pos;
-        this->camera.target = (Vector3){0, 0, 0};
+        this->hurt = 0.0f;
+        this->over = 0;
+        if (enemies != (Enemy *)0) initEnemies(enemies);
+        this->sync();
+    }
+
+    Game(void) {
         this->camera.up = (Vector3){0, 1, 0};
         this->camera.fovy = 70.0f;
         this->camera.projection = CAMERA_PERSPECTIVE;
+        this->pos = (Vector3){6.0f, EYE_H, 22.0f};
+        this->yaw = 90.0f;
+        this->pitch = -2.0f;
+        this->hp = 100;
+        this->ammo = 36;
+        this->kills = 0;
+        this->frames = 0;
+        this->flash = 0.0f;
+        this->hurt = 0.0f;
+        this->over = 0;
         float cp = cosf(this->pitch * D2R);
         this->camera.position = this->pos;
         this->camera.target = (Vector3){
@@ -139,8 +193,6 @@ class Game {
             this->pos.y + sinf(this->pitch * D2R),
             this->pos.z + cosf(this->yaw * D2R) * cp
         };
-        this->camera.up = (Vector3){0, 1, 0};
-
     }
 
     void turn(float dyaw, float dpitch) {
