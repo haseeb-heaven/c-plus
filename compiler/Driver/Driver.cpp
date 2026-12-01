@@ -2115,13 +2115,19 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   std::vector<std::string> linkArgs = base;
   for (const auto &obj : objects)
     linkArgs.push_back(obj);
+  // Link the C+ runtime AFTER the user's inputs.  A static linker resolves
+  // left to right, so an archive that is listed before the archive that
+  // defines its symbols never picks them up: `c+ build main.c libuser.a`
+  // failed with "undefined reference to __cplus_checked_mul_i64" for any
+  // instrumented arithmetic inside libuser.a, even though libcplus_runtime.a
+  // defines it.
+  for (const auto &a : opts.extraArgs)
+    linkArgs.push_back(a);
   if (!instrumentedRuntime) {
     std::string runtime = runtimeLibArg(!strictSafe);
     if (!runtime.empty())
       linkArgs.push_back(runtime);
   }
-  for (const auto &a : opts.extraArgs)
-    linkArgs.push_back(a);
   appendSafetyTail(linkArgs);
   linkArgs.push_back("-o");
   linkArgs.push_back(output);
