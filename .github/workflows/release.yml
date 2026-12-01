@@ -28,7 +28,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
-        run: brew install llvm cmake ninja
+        # zstd writes the Arch .pkg.tar.zst; the packaging step skips that
+        # artifact (and says so) rather than fabricating one when it is absent.
+        run: |
+          brew install llvm cmake ninja
+          brew install zstd || echo "zstd unavailable; Arch package will be skipped"
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
@@ -60,27 +64,36 @@ jobs:
           cp build/safe/libcplus_safecrt.a stage/lib/
           tar -czf "cplus-${GITHUB_REF_NAME}-${{ matrix.target }}.tar.gz" -C stage .
 
-      # Distribution packages built from the same installed stage, so a user
-      # on Debian, Arch or Windows gets the identical tree + SDK sources.
-      - name: Distribution packages (deb / Arch / zip)
+      # Distribution packages built from the same installed stage.  The Debian
+      # and Arch packages are Linux distribution formats, so they are produced
+      # on the Linux runners only; macOS publishes the tarball and a .zip, and
+      # Windows publishes the SDK .zip.  Every artifact carries the identical
+      # compiler + SDK tree.
+      - name: Distribution packages (deb / Arch)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -eu
           mkdir -p dist
           case "${{ matrix.target }}" in
-            linux-x86_64) DEB_ARCH=amd64 ;;
-            linux-arm64)  DEB_ARCH=arm64 ;;
-            macos-arm64)  DEB_ARCH=arm64 ;;
-            macos-x86_64) DEB_ARCH=amd64 ;;
-            *)            DEB_ARCH=amd64 ;;
+            linux-x86_64) DEB_ARCH=amd64; PACMAN_ARCH=x86_64 ;;
+            linux-arm64)  DEB_ARCH=arm64; PACMAN_ARCH=aarch64 ;;
+            *)            DEB_ARCH=amd64; PACMAN_ARCH=x86_64 ;;
           esac
           sh packaging/package-debian.sh stage dist "$DEB_ARCH"
-          sh packaging/package-windows.sh stage dist "${{ matrix.target }}"
           if command -v zstd >/dev/null 2>&1; then
-            sh packaging/package-arch.sh stage dist "$(uname -m)"
+            sh packaging/package-arch.sh stage dist "$PACMAN_ARCH"
           else
             echo "zstd unavailable: skipping .pkg.tar.zst (not fabricating one)"
           fi
+
+      - name: Distribution packages (macOS zip)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p dist
+          sh packaging/package-windows.sh stage dist "${{ matrix.target }}"
 
       - uses: actions/upload-artifact@v4
         with:

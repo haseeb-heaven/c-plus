@@ -23,6 +23,11 @@ VERSION=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\).*/\1/p' "$(dirname "$0")/../CMak
 PKGVER="${VERSION}_alpha"
 PKGNAME=cplus
 
+# Resolve both paths to absolute form first: the archive is written after a
+# `cd` into a scratch directory, so a relative <output-dir> (CI passes `dist`)
+# would otherwise be created relative to that scratch tree.
+case $STAGE in /*) ;; *) STAGE=$PWD/$STAGE ;; esac
+case $OUT in /*) ;; *) OUT=$PWD/$OUT ;; esac
 [ -d "$STAGE" ] || { echo "package-arch: no stage dir: $STAGE" >&2; exit 2; }
 [ -x "$STAGE/bin/c+" ] || { echo "package-arch: stage is missing bin/c+" >&2; exit 2; }
 mkdir -p "$OUT"
