@@ -87,6 +87,23 @@ jobs:
             echo "zstd unavailable: skipping .pkg.tar.zst (not fabricating one)"
           fi
 
+          # Guard: the packages must actually be installable archives, not just
+          # files that happen to exist.  Both packaging bugs in this release
+          # (a relative output path, and dpkg-deb reading the wrong control
+          # tree) produced files that passed a presence-only check.
+          deb=dist/*.deb
+          # shellcheck disable=SC2086  # deliberate word splitting of the .deb glob
+          members=$(ar t $deb | tr '\n' ' ')
+          case "$members" in
+            'debian-binary control.tar.gz data.tar.gz '*) ;;
+            *) echo "invalid .deb members: $members"; exit 1 ;;
+          esac
+          if [ -f dist/*.pkg.tar.zst ]; then
+            first=$(tar --zstd -tf dist/*.pkg.tar.zst > /tmp/pkglist && sed -n 1p /tmp/pkglist)
+            [ "$first" = ".PKGINFO" ] || { echo "invalid Arch package"; exit 1; }
+          fi
+          echo "distribution package checks: ok"
+
       - name: Distribution packages (macOS zip)
         if: runner.os == 'macOS'
         shell: bash
@@ -119,9 +136,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          assets=$(find release-assets -maxdepth 1 -type f | sort)
+          # Each build artifact contains the tarball at its root and the
+          # distribution packages under dist/, so search the whole tree --
+          # a -maxdepth 1 search silently published the tarballs only.
+          assets=$(find release-assets -type f | sort)
           test -n "$assets" || { echo "no release assets downloaded"; exit 1; }
           printf 'Assets to publish:\n%s\n' "$assets"
+          # A release with tarballs only is not the promised artifact set.
+          printf '%s\n' "$assets" | grep -q '\.deb$' ||
+            { echo "no .deb among the release assets"; exit 1; }
+          printf '%s\n' "$assets" | grep -q '\.pkg\.tar\.zst$' ||
+            { echo "no Arch package among the release assets"; exit 1; }
+          printf '%s\n' "$assets" | grep -q '\.zip$' ||
+            { echo "no SDK zip among the release assets"; exit 1; }
           # shellcheck disable=SC2086  # deliberate word splitting of the list
           gh release create "$GITHUB_REF_NAME" $assets \
             --title "C+ $GITHUB_REF_NAME" --prerelease --generate-notes
