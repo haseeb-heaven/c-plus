@@ -32,7 +32,7 @@ static void ck(int cond, const char *label) {
     checks++;
     if (!cond) {
         failures++;
-        print("FAIL", label);
+        println("FAIL", label);
     }
 }
 
@@ -340,7 +340,7 @@ static void child_double_release(void) {
      * The block is allocated through an opaque allocator pointer too. */
     static release_fn table[2];
     volatile int idx = 1;
-    void *p = 0;
+    CPLUS_NULLABLE void *p = 0;
     table[0] = stdlib_release;
     table[1] = stdlib_release;
     {
@@ -396,10 +396,10 @@ int main(void) {
     success();
     recoverable();
     fatal();
-    print("append-success", 1);
-    print("append-recoverable", 1);
-    print("append-fatal", 1);
-    print("append-checks", checks);
-    print("append-failures", failures);
+    println("append-success", 1);
+    println("append-recoverable", 1);
+    println("append-fatal", 1);
+    println("append-checks", checks);
+    println("append-failures", failures);
     return failures == 0 ? 0 : 1;
 }

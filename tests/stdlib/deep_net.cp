@@ -106,7 +106,7 @@ static int g_fatal = 0;
 static int g_skipped = 0;
 
 static void result(const char *name, int cls) {
-    print("SCENARIO", name, cls);
+    println("SCENARIO", name, cls);
     if (cls == 0)
         g_success++;
     else if (cls == 1)
@@ -118,7 +118,7 @@ static void result(const char *name, int cls) {
 }
 
 static void skip_reason(const char *name, const char *reason) {
-    print("SKIP_REASON", name, reason);
+    println("SKIP_REASON", name, reason);
 }
 
 static char g_payload[65536];
@@ -599,6 +599,6 @@ int main(void) {
 
     /* Cancel the watchdog and report exact, deterministic counts. */
     (void)!alarm(0);
-    print("SUMMARY", g_success, g_recoverable, g_fatal, g_skipped);
+    println("SUMMARY", g_success, g_recoverable, g_fatal, g_skipped);
     return g_fatal == 0 ? 0 : 1;
 }

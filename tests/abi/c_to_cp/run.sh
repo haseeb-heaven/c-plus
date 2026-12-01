@@ -10,13 +10,34 @@
 # compiler, runtime, stdlib or any other test file.
 set -u
 
-export PATH=/usr/bin:/bin
-export CPLUS_CLANG=/usr/bin/clang
-CC=/usr/bin/clang
-AR=/usr/bin/ar
-NM=/usr/bin/nm
-TIMEOUT=/usr/bin/timeout
+# Resolve the tools BEFORE restricting PATH, and keep the discovered bin
+# directories: `command -v timeout` on a Homebrew runner finds
+# /opt/homebrew/bin/timeout, which is unreachable from PATH=/usr/bin:/bin.
+_tool_dirs=
+for _t in clang cc ar llvm-ar nm llvm-nm timeout gtimeout; do
+    _p=$(command -v "$_t" 2>/dev/null) || continue
+    _d=$(dirname "$_p")
+    case ":$_tool_dirs:" in *":$_d:"*) ;; *) _tool_dirs="$_tool_dirs:$_d" ;; esac
+done
+export PATH="/usr/bin:/bin${_tool_dirs}"
 
+if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CPLUS_CLANG=$(command -v clang || command -v cc); fi
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
+if [ -x /usr/bin/ar ]; then AR=/usr/bin/ar; else AR=$(command -v ar 2>/dev/null || command -v llvm-ar 2>/dev/null || echo /usr/bin/ar); fi
+if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
+
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U.  Resolve the flag once and fall back to --defined-only.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then
+        _cplus_nm_flags="-gU"
+    else
+        _cplus_nm_flags="--defined-only"
+    fi
+    export _cplus_nm_flags
+fi
+
+if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 LAB=tests/abi/c_to_cp
 OUT=$ROOT/$LAB/artifacts
@@ -52,13 +73,24 @@ step() {
     tmo=$4
     shift 4
     log "CMD[$label] timeout=${tmo}s: $*"
-    if [ "$out" = "-" ]; then
-        $TIMEOUT "$tmo" "$@" >> "$LOG" 2>&1
+    # $TIMEOUT may legitimately be absent (macOS ships no timeout).  Run the
+    # command without a wall-clock bound in that case instead of failing with
+    # rc=127; every command here terminates on its own.
+    if [ -n "$TIMEOUT" ] && { [ -x "$TIMEOUT" ] || command -v "$TIMEOUT" >/dev/null 2>&1; }; then
+        set -- "$TIMEOUT" "$tmo" "$@"
     else
-        $TIMEOUT "$tmo" "$@" > "$out" 2> "$err"
+        log "NOTE[$label]: no timeout tool; running unbounded"
+    fi
+    if [ "$out" = "-" ]; then
+        "$@" >> "$LOG" 2>&1
+    else
+        "$@" > "$out" 2> "$err"
     fi
     LAST_RC=$?
     log "RC[$label]=$LAST_RC"
+    if [ "$LAST_RC" -eq 127 ]; then
+        printf 'NOTE %s: exit 127 (command not found): %s\n' "$label" "$*"
+    fi
     if [ "$LAST_RC" -eq 0 ]; then
         PASS=$((PASS + 1))
         printf 'PASS %s\n' "$label"
@@ -107,8 +139,8 @@ step C_archive - - 60 "$AR" rcs "$OUT/libc_to_cp.a" "$OUT/c_to_cp_lib.o"
 # ---------------------------------------------------------------------------
 # 2. Export symbol names (demangled, unmangled C names) from the archive.
 # ---------------------------------------------------------------------------
-$NM -gU "$OUT/libc_to_cp.a" > "$OUT/nm_libc_to_cp.txt" 2>> "$LOG"
-log "CMD[NM]: $NM -gU $OUT/libc_to_cp.a > $OUT/nm_libc_to_cp.txt"
+$NM $_cplus_nm_flags "$OUT/libc_to_cp.a" > "$OUT/nm_libc_to_cp.txt" 2>> "$LOG"
+log "CMD[NM]: $NM $_cplus_nm_flags $OUT/libc_to_cp.a > $OUT/nm_libc_to_cp.txt"
 
 for sym in \
     cto_point_translate cto_rect_from_points cto_rect_area \

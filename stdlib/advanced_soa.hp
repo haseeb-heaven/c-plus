@@ -10,8 +10,11 @@
  * payload. All APIs preserve plain C layout: the class lowers to a struct
  * with array fields, so sizeof/alignof are ordinary C values.
  */
+#ifndef CPLUS_STD_ADVANCED_SOA_HP
+#define CPLUS_STD_ADVANCED_SOA_HP
 #ifndef CPLUS_ADVANCED_SOA_HP
-#define CPLUS_ADVANCED_SOA_HP
+#define CPLUS_ADVANCED_SOA_HP 1
+#endif
 
 #include <stddef.h>
 #include "cplus/cplus.h"

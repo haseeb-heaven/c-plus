@@ -21,6 +21,7 @@
 
 #include <cctype>  // isalnum/isdigit (throw-operand classification)
 #include <climits> // ULLONG_MAX (lexical pointer-safety diagnostics)
+#include <cstdlib> // strtoull (array-extent literals)
 #include <cstring> // std::strcmp (used by helper-name reservation checks)
 
 #include "LangFeatures.h"
@@ -648,6 +649,7 @@ private:
       return kNPos;
     while (ts.isPunct(p, "*") || ts.isPunct(p, ",")) {
       if (ts.isPunct(p, ",")) {
+        size_t oldP = p;
         size_t q = p;
         while (q > 0) {
           q = ts.prevSig(q);
@@ -658,7 +660,10 @@ private:
         if (q == kNPos)
           return kNPos;
         p = ts.nextSig(q);
-        if (p == kNPos)
+        // If nothing separates the boundary from ',' (e.g. `{...}, arg`), this
+        // is not a comma-separated declarator list; fail fast rather than
+        // revisiting the same comma forever.
+        if (p == kNPos || p >= oldP)
           return kNPos;
         continue;
       }
@@ -1512,8 +1517,11 @@ private:
       return;
     }
     if (ctorBody_ && ts.isPunct(i, "->")) {
-      out_ += ".";
-      return;
+      size_t prev = ts.prevSig(i);
+      if (prev != kNPos && (ts.isIdent(prev, kw::kSelf) || ts.isIdent(prev, "this"))) {
+        out_ += ".";
+        return;
+      }
     }
     // The C++-style null-pointer keyword is a C+ surface spelling only:
     // emit the C null pointer constant so lowered C needs no <stddef.h>.
@@ -1623,6 +1631,38 @@ private:
     changed_ = true;
   }
 
+  static std::string trimmedParamList(const TokenStream &ts, size_t lparen,
+                                      size_t rparen) {
+    std::string params = joinTokens(ts, lparen + 1, rparen);
+    size_t first = params.find_first_not_of(' ');
+    if (first == std::string::npos)
+      return "";
+    params.erase(0, first);
+    while (!params.empty() && params.back() == ' ')
+      params.pop_back();
+    return params;
+  }
+
+  void emitMethodSignature(const ClassInfo &c, const MethodInfo &m,
+                           const std::string &ret) {
+    emitMemberLinkage();
+    if (m.name == c.name) {
+      emit(c.name + " " + c.name + "_ctor(");
+      std::string params = trimmedParamList(ts, m.lparen, m.rparen);
+      if (!params.empty() && params != "void")
+        emit(params);
+      emit(")");
+      return;
+    }
+    emit(ret + " " + c.name + "_" + m.name + "(" + c.name + " *self");
+    std::string params = trimmedParamList(ts, m.lparen, m.rparen);
+    if (!params.empty() && params != "void") {
+      emit(", ");
+      emit(params);
+    }
+    emit(")");
+  }
+
   void emitClass(const ClassInfo &c) {
     changed_ = true;
     emit("struct ");
@@ -1641,19 +1681,24 @@ private:
       emitMemberLinkage();
       emit("void " + c.name + "_drop(" + c.name + " *self);\n");
     }
+    // Forward-declare methods so constructors and methods can call members
+    // declared later in the class body without implicit-declaration errors.
+    for (const auto &m : c.methods) {
+      if (c.hasDrop && m.name == "drop")
+        continue;
+      if (m.name != c.name && joinTokens(ts, m.itemStart, m.nameIdx).empty())
+        continue;
+      std::string ret =
+          (m.name == c.name) ? "" : joinTokens(ts, m.itemStart, m.nameIdx);
+      emitMethodSignature(c, m, ret);
+      emit(";\n");
+    }
 
     for (const auto &m : c.methods) {
       emit(lineDirective(filename_, ts[m.itemStart].line));
       if (m.name == c.name) {
-        emitMemberLinkage();
-        emit(c.name + " " + c.name + "_ctor(");
-        std::string params = joinTokens(ts, m.lparen + 1, m.rparen);
-        params.erase(0, params.find_first_not_of(' '));
-        while (!params.empty() && params.back() == ' ')
-          params.pop_back();
-        if (!params.empty() && params != "void")
-          emit(params);
-        emit(") {\n" + c.name + " _cplus_self = {0};\n");
+        emitMethodSignature(c, m, "");
+        emit(" {\n" + c.name + " _cplus_self = {0};\n");
         emit(lineDirective(filename_, ts[m.bodyOpen].line));
         bool previousCtor = ctorBody_;
         ctorBody_ = true;
@@ -1666,23 +1711,10 @@ private:
       if (ret.empty()) {
         diags_.error("method '" + m.name + "' is missing a return type",
                      filename_, ts[m.nameIdx].line, ts[m.nameIdx].column);
-        emitMemberLinkage();
-        emit("void ");
-      } else {
-        emitMemberLinkage();
-        emit(ret);
-        emit(" ");
+        ret = "void";
       }
-      emit(c.name + "_" + m.name + "(" + c.name + " *self");
-      std::string params = joinTokens(ts, m.lparen + 1, m.rparen);
-      params.erase(0, params.find_first_not_of(' '));
-      while (!params.empty() && params.back() == ' ')
-        params.pop_back();
-      if (!params.empty() && params != "void") {
-        emit(", ");
-        emit(params);
-      }
-      emit(")\n");
+      emitMethodSignature(c, m, ret);
+      emit("\n");
       // Restore diagnostics to the method's own source lines before emitting
       // the body, because the synthesised signature may have added lines.
       emit(lineDirective(filename_, ts[m.bodyOpen].line));
@@ -2476,9 +2508,13 @@ private:
       return false;
 
     emit(className + "_" + ts[methodIdx].text + "(");
-    // Arrow and borrowed-reference receivers are already pointers; a plain
-    // class local is passed by address.
-    if (!arrow && !isByRefVar(receiverName, i))
+    // Inside a constructor body, `this` / `self` names the value `_cplus_self`
+    // rather than a `Class *self` parameter, so `this->method()` needs `&`.
+    // Otherwise arrow and borrowed-reference receivers are already pointers.
+    bool ctorSelfReceiver =
+        ctorBody_ && i == receiverEnd &&
+        (ts[i].text == kw::kSelf || ts[i].text == "this");
+    if (ctorSelfReceiver || (!arrow && !isByRefVar(receiverName, i)))
       emit("&");
     for (size_t k = i; k <= receiverEnd; ++k)
       emitToken(k);
@@ -3531,6 +3567,12 @@ static bool isDeclTypeTok(const std::string &s) {
   return kTypes.count(s) != 0;
 }
 
+static bool isKnownDeclType(const Token &t,
+                            const std::set<std::string> &typeNames) {
+  return isDeclTypeTok(t.text) ||
+         (t.kind == TokKind::Identifier && typeNames.count(t.text) != 0);
+}
+
 /// True when an obvious local guard proves `name` non-null before baseSi.
 /// We keep this deliberately narrow (short-circuit RHS and `if(!p) return;`)
 /// and fall back to emitting a check whenever there is any doubt.
@@ -3691,8 +3733,12 @@ static bool isDeclaratorStarRun(const std::vector<Token> &toks,
   if (r == 0)
     return false;
   const Token &before = toks[sig[r - 1]];
-  if (isDeclTypeTok(before.text))
+  if (isKnownDeclType(before, typeNames))
     return true;
+  if (r < si && before.kind == TokKind::Identifier &&
+      si + 2 < sig.size() && toks[sig[si + 2]].kind == TokKind::Punct &&
+      toks[sig[si + 2]].text == "=")
+    return true; // `<TypedefFromHeader> **name = ...` (cannot be `a * *p = ...`)
   if (r >= 2 && before.kind == TokKind::Identifier) {
     const Token &pre = toks[sig[r - 2]];
     if (pre.kind == TokKind::Identifier &&
@@ -3713,12 +3759,8 @@ static bool isDeclaratorStarRun(const std::vector<Token> &toks,
         break;
       --first;
     }
-    if (first > 0) {
-      const Token &head = toks[sig[first]];
-      if (isDeclTypeTok(head.text) ||
-          (head.kind == TokKind::Identifier && typeNames.count(head.text) != 0))
-        return true;
-    }
+    if (first > 0 && isKnownDeclType(toks[sig[first]], typeNames))
+      return true;
   }
   return false;
 }
@@ -3754,7 +3796,7 @@ static bool isArrayDeclaratorBracket(const std::vector<Token> &toks,
         break;
       }
     }
-    if (stmtStart < si && isDeclTypeTok(toks[sig[stmtStart]].text))
+    if (stmtStart < si && isKnownDeclType(toks[sig[stmtStart]], typeNames))
       return true;
   }
   return false;
@@ -4065,7 +4107,7 @@ collectNonnullDerefSites(const std::string &source,
               break;
             }
           }
-          if (stmtStart < si && isDeclTypeTok(toks[sig[stmtStart]].text))
+          if (stmtStart < si && isKnownDeclType(toks[sig[stmtStart]], typeNames))
             continue; // declarator list: `int a[N], b[M];`
         }
       }
@@ -4699,8 +4741,25 @@ static void collectAliasBoundsSites(
       size_t rp = ts.matchParen(lp);
       if (rp == kNPos || rp >= rend)
         continue;
-      if (ts.isIdent(i, "calloc")) { countArg = 0; hasSizeof = true; }
-      else if (ts.isIdent(i, "realloc")) { countArg = 1; }
+      if (ts.isIdent(i, "calloc")) {
+        auto ar0 = callArgRange(ts, lp, rp, 0);
+        auto ar1 = callArgRange(ts, lp, rp, 1);
+        if (ar0.first == kNPos)
+          break;
+        const std::string a0 =
+            trimAlias(sliceAlias(src, toks, ar0.first, ar0.second));
+        const std::string a1 =
+            ar1.first == kNPos
+                ? std::string()
+                : trimAlias(sliceAlias(src, toks, ar1.first, ar1.second));
+        const std::string bytesExpr =
+            a1.empty() ? a0 : ("((size_t)(" + a0 + ") * (size_t)(" + a1 + "))");
+        const std::string c = allocCount(bytesExpr, name, false);
+        if (!c.empty())
+          facts[name] = AliasExtent{c, name};
+        break;
+      }
+      if (ts.isIdent(i, "realloc")) { countArg = 1; }
       else if (ts.isIdent(i, "cplus_alloc_array")) {
         countArg = 0;
         hasSizeof = true; // first argument is already an element count

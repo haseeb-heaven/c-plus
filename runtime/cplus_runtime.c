@@ -1743,14 +1743,18 @@ static void cplus_print_flush(int with_newline) {
     return;
   int d = cplus_print_depth - 1;
   size_t n = cplus_print_len[d];
-  if (n > 0 || with_newline) {
-    if (with_newline) {
-      cplus_print_buf[d][n] = '\n';
-      fwrite(cplus_print_buf[d], 1, n + 1, stdout);
-    } else {
-      fwrite(cplus_print_buf[d], 1, n, stdout);
-    }
+  if (with_newline && n + 1 > cplus_print_cap[d]) {
+    /* An empty println() still ends the line, and the per-thread buffer may
+     * never have been allocated when no value was appended: grow it through
+     * the checked append path instead of indexing a NULL buffer at [0]. */
+    cplus_print_append(d, "\n", 1);
+    n = cplus_print_len[d];
+  } else if (with_newline) {
+    cplus_print_buf[d][n] = '\n';
+    ++n;
   }
+  if (n > 0)
+    fwrite(cplus_print_buf[d], 1, n, stdout);
   cplus_print_len[d] = 0;
   cplus_print_first[d] = 1;
   --cplus_print_depth;

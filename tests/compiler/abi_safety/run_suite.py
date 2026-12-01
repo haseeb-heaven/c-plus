@@ -506,7 +506,11 @@ def check_run(case, mode, tag, source_path):
     if b["timed_out"]:
         res["reasons"].append("build TIMEOUT after %ss" % TIMEOUT)
     elif b["rc"] != 0:
-        res["reasons"].append("build failed (rc=%s)" % b["rc"])
+        # Include the first diagnostic line: without it the summary says
+        # only "build failed", which cannot be diagnosed from a CI log.
+        _err = (b.get("stderr") or b.get("stdout") or "").strip().splitlines()
+        res["reasons"].append("build failed (rc=%s)%s" % (
+            b["rc"], (": " + _err[0][:200]) if _err else ""))
     if b["rc"] != 0 or binary.exists() is False:
         res["reasons"].append("no executable produced at %s" % binary.name)
         return res
@@ -653,7 +657,11 @@ def check_lib(case, mode, tag, source_path):
     if b["timed_out"]:
         res["reasons"].append("build TIMEOUT after %ss" % TIMEOUT)
     elif b["rc"] != 0:
-        res["reasons"].append("build failed (rc=%s)" % b["rc"])
+        # Include the first diagnostic line: without it the summary says
+        # only "build failed", which cannot be diagnosed from a CI log.
+        _err = (b.get("stderr") or b.get("stdout") or "").strip().splitlines()
+        res["reasons"].append("build failed (rc=%s)%s" % (
+            b["rc"], (": " + _err[0][:200]) if _err else ""))
     if b["rc"] != 0 or not binary.exists():
         res["reasons"].append("no executable produced at %s" % binary.name)
         return res

@@ -974,6 +974,11 @@ private:
         errorAt("borrow '" + t.text + "' of '" + borrowedOwner +
                     "' is used after that resource was moved",
                 t, "re-borrow the new owner instead");
+      if (owner && owner->explicitlyDropped && mode_ != Mode::LegacyC)
+        errorAt("borrow '" + t.text + "' of '" + borrowedOwner +
+                    "' is used after that resource was destroyed",
+                t, "destroy '" + borrowedOwner +
+                       "' after the last use of the borrow");
     }
     if (t.text == "return") {
       std::vector<DeclId> excluded;

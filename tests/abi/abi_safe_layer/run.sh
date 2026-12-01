@@ -18,12 +18,31 @@
 set -u
 
 export PATH=/usr/bin:/bin
-CC=/usr/bin/clang
-NM=/usr/bin/nm
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
+if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U; fall back to --defined-only on a host that does not accept it.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then _cplus_nm_flags="-gU";
+    else _cplus_nm_flags="--defined-only"; fi
+    export _cplus_nm_flags
+fi
+
 DIFF=/usr/bin/diff
 SHA=/usr/bin/shasum
-TIMEOUT=/usr/bin/timeout
+if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
 
+# run_tmo <seconds> <command...>: bound a command when a timeout tool exists.
+# macOS ships none, and the callers' commands terminate on their own.
+run_tmo() {
+    _secs=$1
+    shift
+    if [ -n "${TIMEOUT:-}" ] && command -v "$TIMEOUT" >/dev/null 2>&1; then
+        "$TIMEOUT" "$_secs" "$@"
+    else
+        "$@"
+    fi
+}
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$ROOT" || exit 1
 HERE=tests/abi/abi_safe_layer
@@ -115,7 +134,7 @@ step_cmd compile_disable "$CC" $CFLAGS -DCPLUS_SAFE_C_DISABLE \
 run_prog() {
     label=$1; bin=$2; outfile=$3
     log "CMD[$label] cwd=$ROOT: $TIMEOUT 30 $bin $OUT/io_roundtrip.bin > $outfile"
-    "$TIMEOUT" 30 "$bin" "$OUT/io_roundtrip.bin" > "$outfile" 2> "$OUT/${label}.stderr"
+    run_tmo 30 "$bin" "$OUT/io_roundtrip.bin" > "$outfile" 2> "$OUT/${label}.stderr"
     rc=$?
     log "RC[$label]=$rc"
     [ "$rc" -eq 0 ] && pass "$label" || fail "$label (rc=$rc)"
@@ -202,8 +221,8 @@ expect_absent  pp_memcpy_wrapper_disabled "$OUT/pp_rewrite_disabled.i" 'cplus_me
 # ---------------------------------------------------------------------------
 # 6. Exported symbol names: present, UNMANGLED, in both real archives.
 # ---------------------------------------------------------------------------
-capture_cmd nm_safecrt "$OUT/nm_safecrt.txt" "$NM" -gU "$ROOT/build/safe/libcplus_safecrt.a"
-capture_cmd nm_libc "$OUT/nm_libc.txt" "$NM" -gU "$ROOT/build/libc/libcplus_hardened.a"
+capture_cmd nm_safecrt "$OUT/nm_safecrt.txt" "$NM" "$_cplus_nm_flags" "$ROOT/build/safe/libcplus_safecrt.a"
+capture_cmd nm_libc "$OUT/nm_libc.txt" "$NM" "$_cplus_nm_flags" "$ROOT/build/libc/libcplus_hardened.a"
 
 while read -r key sym; do
     case "$key" in
@@ -232,9 +251,9 @@ expect_absent nm_no_cxx_mangling_libc "$OUT/nm_libc.txt" ' T _+Z'
 #    so they appear as libSystem calls in BOTH builds: direct evidence that
 #    enabling the layer changes only the mapped names.
 # ---------------------------------------------------------------------------
-capture_cmd nm_defined_plain "$OUT/nm_defined_plain.txt" "$NM" -gU "$OUT/plain"
-capture_cmd nm_defined_safe "$OUT/nm_defined_safe.txt" "$NM" -gU "$OUT/safe"
-capture_cmd nm_defined_disable "$OUT/nm_defined_disable.txt" "$NM" -gU "$OUT/disable"
+capture_cmd nm_defined_plain "$OUT/nm_defined_plain.txt" "$NM" "$_cplus_nm_flags" "$OUT/plain"
+capture_cmd nm_defined_safe "$OUT/nm_defined_safe.txt" "$NM" "$_cplus_nm_flags" "$OUT/safe"
+capture_cmd nm_defined_disable "$OUT/nm_defined_disable.txt" "$NM" "$_cplus_nm_flags" "$OUT/disable"
 capture_cmd nm_undef_plain "$OUT/nm_undef_plain.txt" "$NM" -u "$OUT/plain"
 capture_cmd nm_undef_safe "$OUT/nm_undef_safe.txt" "$NM" -u "$OUT/safe"
 capture_cmd nm_undef_disable "$OUT/nm_undef_disable.txt" "$NM" -u "$OUT/disable"

@@ -4,8 +4,11 @@
  * written out explicitly so the compiler can bound-check it.  Real SIMD
  * intrinsics are NOT_IMPLEMENTED; these are portable scalar-fallback values.
  */
+#ifndef CPLUS_STD_ADVANCED_SIMD_HP
+#define CPLUS_STD_ADVANCED_SIMD_HP
 #ifndef CPLUS_ADVANCED_SIMD_HP
-#define CPLUS_ADVANCED_SIMD_HP
+#define CPLUS_ADVANCED_SIMD_HP 1
+#endif
 
 #include <stddef.h>
 #include "cplus/cplus.h"

@@ -1,6 +1,6 @@
 Hello value 1 value 2 value 3, data1,data2,data3
 JOIN data1data2data3
-GRADE B READY 1 WEIGHT 12.5
+GRADE B READY true WEIGHT 12.5
 COUNT 9 LONG 12 LARGE 33
 MUTABLE data4
 BRACES { literal } literal

@@ -14,18 +14,10 @@ if [ -n "${CPLUS_BIN:-}" ]; then
   COMPILER=$CPLUS_BIN
 elif [ -n "${CPLUS_BUILD_ROOT:-}" ]; then
   COMPILER=$CPLUS_BUILD_ROOT/build-alpha/c+
+elif [ -x "$ROOT_DIR/build/c+" ]; then
+  COMPILER=$ROOT_DIR/build/c+
 else
   COMPILER=$ROOT_DIR/build-alpha/c+
-  if [ ! -x "$COMPILER" ]; then
-    # Worktree: reuse an existing build-alpha/c+ from a sibling worktree.
-    for worktree in $(git -C "$ROOT_DIR" worktree list --porcelain 2>/dev/null \
-        | sed -n 's/^worktree //p'); do
-      if [ -x "$worktree/build-alpha/c+" ]; then
-        COMPILER=$worktree/build-alpha/c+
-        break
-      fi
-    done
-  fi
 fi
 if [ ! -x "$COMPILER" ]; then
   echo "CPLUS_STL_SEQ FAIL compiler not found: $COMPILER" >&2

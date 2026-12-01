@@ -28,7 +28,7 @@ int main(void) {
 
     stdlib_set_error_callback((stdlib_error_callback)0);
     ds = stdlib_thread_datastack(&e);
-    if (ds == (stdlib_datastack *)0) { print("SCOPED_APPS FATAL datastack"); return 1; }
+    if (ds == (stdlib_datastack *)0) { println("SCOPED_APPS FATAL datastack"); return 1; }
     sqldb_init(&db);
     game_world_init(&w);
 
@@ -37,7 +37,7 @@ int main(void) {
         stdlib_scratch_scope warm = stdlib_scratch_scope(ds);
         for (i = 0; i < 2000; ++i) {
             unsigned char *buf = (unsigned char *)stdlib_datastack_alloc(ds, 32, 16, &e);
-            if (buf == (unsigned char *)0) { print("SCOPED_APPS FATAL warm"); return 1; }
+            if (buf == (unsigned char *)0) { println("SCOPED_APPS FATAL warm"); return 1; }
             buf[0] = 1;
         }
         warm.drop();
@@ -48,7 +48,7 @@ int main(void) {
         stdlib_scratch_scope frame = stdlib_scratch_scope(ds);
         for (i = 0; i < N; ++i) {
             unsigned char *buf = (unsigned char *)stdlib_datastack_alloc(ds, 32, 16, &e);
-            if (buf == (unsigned char *)0) { print("SCOPED_APPS FATAL bump"); return 1; }
+            if (buf == (unsigned char *)0) { println("SCOPED_APPS FATAL bump"); return 1; }
             buf[0] = (unsigned char)(i & 255);
         }
         frame.drop();
@@ -56,7 +56,7 @@ int main(void) {
     t1 = ns_now();
     for (i = 0; i < N; ++i) {
         void *p = stdlib_alloc(32);
-        if (p == (void *)0) { print("SCOPED_APPS FATAL heap"); return 1; }
+        if (p == (void *)0) { println("SCOPED_APPS FATAL heap"); return 1; }
         ((unsigned char *)p)[0] = (unsigned char)(i & 255);
         stdlib_release(p);
     }
@@ -69,7 +69,7 @@ int main(void) {
         stdlib_scratch_scope frame = stdlib_scratch_scope(ds);
         for (i = 0; i < N; ++i) {
             unsigned char *buf = (unsigned char *)stdlib_datastack_alloc(ds, 32, 16, &e);
-            if (buf == (unsigned char *)0) { print("SCOPED_APPS FATAL bump2"); return 1; }
+            if (buf == (unsigned char *)0) { println("SCOPED_APPS FATAL bump2"); return 1; }
             buf[0] = (unsigned char)(i & 255);
             if (sqldb_insert(&db, i % 64, i % 100, "x") == 0) ops++;
             if (i % 1000 == 0) game_step(&w, 0.25f);
@@ -78,11 +78,11 @@ int main(void) {
     }
     t4 = ns_now();
 
-    print("SCOPED_APPS ops", ops);
-    print("SCOPED_APPS bump_ns_per_op", (unsigned long long)((t1 - t0) / (long long)N));
-    print("SCOPED_APPS heap_ns_per_op", (unsigned long long)((t2 - t1) / (long long)N));
-    print("SCOPED_APPS modern_ns_per_op", (unsigned long long)((t4 - t3) / (long long)N));
-    print("SCOPED_APPS ratio_ge_2", (t2 - t1) > (t1 - t0) * 2 ? "yes" : "no");
-    print("SCOPED_APPS_OK");
+    println("SCOPED_APPS ops", ops);
+    println("SCOPED_APPS bump_ns_per_op", (unsigned long long)((t1 - t0) / (long long)N));
+    println("SCOPED_APPS heap_ns_per_op", (unsigned long long)((t2 - t1) / (long long)N));
+    println("SCOPED_APPS modern_ns_per_op", (unsigned long long)((t4 - t3) / (long long)N));
+    println("SCOPED_APPS ratio_ge_2", (t2 - t1) > (t1 - t0) * 2 ? "yes" : "no");
+    println("SCOPED_APPS_OK");
     return 0;
 }

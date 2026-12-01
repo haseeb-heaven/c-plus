@@ -9,8 +9,11 @@
  * arbitrary width is NOT_IMPLEMENTED; these two concrete widths provide the
  * same semantics for the supported cases.
  */
+#ifndef CPLUS_STD_ADVANCED_BITSET_HP
+#define CPLUS_STD_ADVANCED_BITSET_HP
 #ifndef CPLUS_ADVANCED_BITSET_HP
-#define CPLUS_ADVANCED_BITSET_HP
+#define CPLUS_ADVANCED_BITSET_HP 1
+#endif
 
 #include <stddef.h>
 #include <stdint.h>

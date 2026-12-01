@@ -11,7 +11,14 @@ S="$R/examples/cplus_syntax"
 if [ -n "${CPLUS_BIN:-}" ]; then
   C=$CPLUS_BIN
 elif [ -n "${CPLUS_BUILD_ROOT:-}" ]; then
-  C=$CPLUS_BUILD_ROOT/build-alpha/c+
+  if [ -x "$CPLUS_BUILD_ROOT/build/c+" ]; then
+    C=$CPLUS_BUILD_ROOT/build/c+
+  else
+    C=$CPLUS_BUILD_ROOT/build-alpha/c+
+  fi
+elif [ -x "$R/build/c+" ]; then
+  # build/c+ is the documented layout (README, CI, SDK install).
+  C=$R/build/c+
 else
   C=$R/build-alpha/c+
 fi

@@ -302,6 +302,11 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   code += "#define T " + entry + "\n" +
           (hashed ? "#define POD\n#define NOT_INTEGRAL\n" : "") +
           (name == "flat_multimap" ? "#define CTL_SET_MULTI\n" : "") +
+          "#pragma push_macro(\"malloc\")\n"
+          "#pragma push_macro(\"calloc\")\n"
+          "#pragma push_macro(\"realloc\")\n"
+          "#pragma push_macro(\"free\")\n"
+          "#undef malloc\n#undef calloc\n#undef realloc\n#undef free\n"
           "#define CTL_MALLOC(...) cplus_stl_map_alloc(__VA_ARGS__)\n"
           "#define CTL_CALLOC(...) cplus_stl_ctl_calloc(__VA_ARGS__)\n"
           "#define CTL_REALLOC(...) cplus_stl_ctl_realloc(__VA_ARGS__)\n"
@@ -311,6 +316,10 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
           "#undef CTL_CALLOC\n"
           "#undef CTL_REALLOC\n"
           "#undef CTL_FREE\n"
+          "#pragma pop_macro(\"free\")\n"
+          "#pragma pop_macro(\"realloc\")\n"
+          "#pragma pop_macro(\"calloc\")\n"
+          "#pragma pop_macro(\"malloc\")\n"
           "#undef POD\n"
           "#undef NOT_INTEGRAL\n"
           "#undef CTL_SET_MULTI\n"
@@ -406,6 +415,11 @@ std::string ctlDefine(const std::string &tag, const std::string &type,
   return "typedef " + type + " " + tag + "_element;\n" + before +
          "#define T " + tag + "_element\n"
          "#define POD\n"
+         "#pragma push_macro(\"malloc\")\n"
+         "#pragma push_macro(\"calloc\")\n"
+         "#pragma push_macro(\"realloc\")\n"
+         "#pragma push_macro(\"free\")\n"
+         "#undef malloc\n#undef calloc\n#undef realloc\n#undef free\n"
          "#define CTL_MALLOC(...) cplus_stl_ctl_alloc(__VA_ARGS__)\n"
          "#define CTL_CALLOC(...) cplus_stl_ctl_calloc(__VA_ARGS__)\n"
          "#define CTL_REALLOC(...) cplus_stl_ctl_realloc(__VA_ARGS__)\n"
@@ -415,6 +429,10 @@ std::string ctlDefine(const std::string &tag, const std::string &type,
          "#undef CTL_CALLOC\n"
          "#undef CTL_REALLOC\n"
          "#undef CTL_FREE\n"
+         "#pragma pop_macro(\"free\")\n"
+         "#pragma pop_macro(\"realloc\")\n"
+         "#pragma pop_macro(\"calloc\")\n"
+         "#pragma pop_macro(\"malloc\")\n"
          "#undef POD\n"
          "#undef T\n" + after;
 }

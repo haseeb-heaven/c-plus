@@ -10,7 +10,11 @@ unset CPLUS_CLANG
 
 CPLUS=${CPLUS_BIN:-}
 if [ -z "$CPLUS" ]; then
-    if [ -x "$ROOT/build-alpha/c+" ]; then
+    # build/c+ is the documented layout (README, CI, SDK install);
+    # build-alpha/c+ remains only as a legacy fallback.
+    if [ -x "$ROOT/build/c+" ]; then
+        CPLUS="$ROOT/build/c+"
+    elif [ -x "$ROOT/build-alpha/c+" ]; then
         CPLUS="$ROOT/build-alpha/c+"
     elif command -v c+ >/dev/null 2>&1; then
         CPLUS=$(command -v c+)

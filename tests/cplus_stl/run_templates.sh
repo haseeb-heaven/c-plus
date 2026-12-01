@@ -3,7 +3,13 @@ set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
-COMPILER=${CPLUS_BIN:-$ROOT/build-alpha/c+}
+if [ -n "${CPLUS_BIN:-}" ]; then
+  COMPILER=$CPLUS_BIN
+elif [ -x "$ROOT/build/c+" ]; then
+  COMPILER=$ROOT/build/c+
+else
+  COMPILER=$ROOT/build-alpha/c+
+fi
 WORK=${TMPDIR:-/tmp}/cplus_stl_templates_$$
 mkdir -p "$WORK" || exit 2
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM

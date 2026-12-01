@@ -34,12 +34,12 @@ static void deep_cb(int category, cplus_exit_code code, const char *message) {
 static void expect(int cond, const char *tag, const char *name) {
     if (!cond) {
         g_failures++;
-        print("FAIL", tag, name);
+        println("FAIL", tag, name);
     }
 }
 
 static void report(const char *name, int ok, const char *tag) {
-    print(name, ok ? 1 : 0, tag);
+    println(name, ok ? 1 : 0, tag);
     if (!ok)
         g_failures++;
 }

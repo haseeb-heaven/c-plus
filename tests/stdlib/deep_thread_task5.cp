@@ -31,6 +31,7 @@
  * means zero failures.  All runs are bounded externally with `timeout 30`
  * because a broken lock could otherwise deadlock the process.
  */
+#include "cplus/cplus.h"
 #include "stdlib/thread.hp"
 #include <fcntl.h>
 #include <stdio.h>
@@ -42,7 +43,7 @@ static void t5_check(const char *tag, int cond) {
     t5_checks++;
     if (!cond)
         t5_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 /* Test-only fault injection: make a hidden double-unlock observable.  The
@@ -67,7 +68,7 @@ typedef struct {
     int counter;
 } t5_worker_ctx;
 
-static void *t5_worker_body(void *arg) {
+static CPLUS_NULLABLE void *t5_worker_body(void *arg) {
     t5_worker_ctx *ctx = (t5_worker_ctx *)arg;
     mutex *local_mutex = ctx->mtx;
     local_mutex->lock();
@@ -122,7 +123,7 @@ int main(void) {
         t5_check("t5_worker_start",
                  t5_start_rc == STDLIB_OK && t5_err.ok() &&
                      t5_worker_thread.is_joinable());
-        void *t5_worker_result = NULL;
+        CPLUS_NULLABLE void *t5_worker_result = NULL;
         int t5_join_rc = t5_worker_thread.join(&t5_worker_result, &t5_err);
         t5_check("t5_worker_join",
                  t5_join_rc == STDLIB_OK && t5_err.ok() &&
@@ -143,7 +144,7 @@ int main(void) {
     {
         mutex t5_move_mutex = mutex();
         t5_to_errorcheck(&t5_move_mutex);
-        void *t5_moved_from_raw = NULL;
+        CPLUS_NULLABLE void *t5_moved_from_raw = NULL;
         {
             guard t5_move_src = guard(&t5_move_mutex);
             t5_check("t5_move_src_holds", t5_move_src.holds() != 0);
@@ -240,6 +241,6 @@ int main(void) {
         }
     }
 
-    print("THREAD_TASK5", t5_checks, t5_failures);
+    println("THREAD_TASK5", t5_checks, t5_failures);
     return t5_failures == 0 ? 0 : 1;
 }

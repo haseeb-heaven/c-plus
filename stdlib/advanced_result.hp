@@ -3,8 +3,11 @@
  * these concrete wrappers keep the same semantics for the supported payloads.
  * No heap: payloads are stored inline with a presence tag.
  */
+#ifndef CPLUS_STD_ADVANCED_RESULT_HP
+#define CPLUS_STD_ADVANCED_RESULT_HP
 #ifndef CPLUS_ADVANCED_RESULT_HP
-#define CPLUS_ADVANCED_RESULT_HP
+#define CPLUS_ADVANCED_RESULT_HP 1
+#endif
 
 #include <stddef.h>
 #include "cplus/cplus.h"

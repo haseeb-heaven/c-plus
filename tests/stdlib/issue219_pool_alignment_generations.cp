@@ -80,6 +80,6 @@ int main(void) {
     }
     stdlib_slot_pool_destroy(&sp, &e);
 
-    print("POOLALIGN", checks, failures);
+    println("POOLALIGN", checks, failures);
     return failures == 0 ? 0 : 1;
 }

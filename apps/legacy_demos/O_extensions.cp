@@ -7,6 +7,6 @@
 int main(void) {
     auto counter = Counter(10);
     counter.add(5);
-    print("counter", counter.get());
+    println("counter", counter.get());
     return 0;
 }

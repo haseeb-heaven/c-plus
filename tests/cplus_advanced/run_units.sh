@@ -11,8 +11,14 @@ GOLDEN="$SCRIPT_DIR/expected_units/52_units.out"
 
 if [ -n "${CPLUS_BIN:-}" ]; then
   COMPILER=$CPLUS_BIN
-else
+elif [ -x "$ROOT_DIR/build/c+" ]; then
+  # build/c+ is the documented layout (README, CI, SDK install);
+  # build-alpha/c+ remains only as a legacy fallback.
+  COMPILER=$ROOT_DIR/build/c+
+elif [ -x "$ROOT_DIR/build-alpha/c+" ]; then
   COMPILER=$ROOT_DIR/build-alpha/c+
+else
+  COMPILER=$ROOT_DIR/build/c+
 fi
 if [ ! -x "$COMPILER" ]; then
   echo "CPLUS_ADVANCED_UNITS FAIL compiler not found: $COMPILER" >&2

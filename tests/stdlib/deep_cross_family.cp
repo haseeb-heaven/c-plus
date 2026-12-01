@@ -49,12 +49,12 @@ static void cf_expect(int ok, const char *label) {
     cf_checks++;
     if (!ok) {
         cf_failures++;
-        print("CF-FAIL", label);
+        println("CF-FAIL", label);
     }
 }
 
 static void cf_scenario(int id, int first_check, int first_failure) {
-    print("CF", id, cf_checks - first_check, cf_failures - first_failure);
+    println("CF", id, cf_checks - first_check, cf_failures - first_failure);
 }
 
 /* ---- CF6 callback state ------------------------------------------------- */
@@ -251,10 +251,10 @@ int main(void) {
     {
         intmap cf3_origin = intmap();
         intmap cf3_owner;
-        void *cf3_payload = NULL;
-        void *cf3_alias = NULL;
-        void *cf3_receiver = NULL;
-        int *cf3_payload_view = NULL;
+        CPLUS_NULLABLE void *cf3_payload = NULL;
+        CPLUS_NULLABLE void *cf3_alias = NULL;
+        CPLUS_NULLABLE void *cf3_receiver = NULL;
+        CPLUS_NULLABLE int *cf3_payload_view = NULL;
         unsigned long long cf3_generation = 0ULL;
         int cf3_index = 0;
         int cf3_value = -1;
@@ -451,9 +451,9 @@ int main(void) {
         string cf5_temporary = string("persist-me");
         string_view cf5_borrowed = cf5_temporary.to_view();
         json_builder cf5_builder = json_builder();
-        char *cf5_text = NULL;
+        CPLUS_NULLABLE char *cf5_text = NULL;
         size_t cf5_length = 0;
-        const char *cf5_value = NULL;
+        CPLUS_NULLABLE const char *cf5_value = NULL;
         unsigned int cf5_bit = 0;
 
         cf_expect(cf5_borrowed.size() == 10 &&
@@ -527,9 +527,9 @@ int main(void) {
         log_sink cf6_sink = log_sink(tmpfile(), 0, LOG_INFO);
         log_sink cf6_dead = log_sink(NULL, 0, LOG_INFO);
         FILE *cf6_log_native = cf6_sink.native();
-        void *cf6_block = NULL;
-        void *cf6_from = NULL;
-        void *cf6_to = NULL;
+        CPLUS_NULLABLE void *cf6_block = NULL;
+        CPLUS_NULLABLE void *cf6_from = NULL;
+        CPLUS_NULLABLE void *cf6_to = NULL;
         int cf6_out = -1;
         int cf6_family = 0;
         int cf6_ok = 1;
@@ -639,6 +639,6 @@ int main(void) {
     }
     cf_scenario(6, cf_first_check, cf_first_failure);
 
-    print("CROSS_FAMILY", cf_checks, cf_failures);
+    println("CROSS_FAMILY", cf_checks, cf_failures);
     return cf_failures == 0 ? 0 : 1;
 }

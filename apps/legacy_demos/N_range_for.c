@@ -14,12 +14,12 @@ int main(void) {
     for (auto value : scores) {
         total += value;
     }
-    print("total", total);
+    println("total", total);
 
     managed int *buffer = cplus_new_array(int, 3);
     for (auto i : buffer) {
         (void)i;
     }
-    print("buffer.len", buffer.len);
+    println("buffer.len", buffer.len);
     return 0;
 }
