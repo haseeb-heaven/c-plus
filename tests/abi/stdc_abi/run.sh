@@ -1,3 +1,15 @@
+
+
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U.  Resolve the flag once and fall back to --defined-only.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then
+        _cplus_nm_flags="-gU"
+    else
+        _cplus_nm_flags="--defined-only"
+    fi
+    export _cplus_nm_flags
+fi
 #!/bin/sh
 # run.sh -- prove the ordinary C runtime ABI is unchanged by the safety layer.
 #
@@ -69,7 +81,7 @@ pass build_disabled
 # Full defined-global symbol set, Mach-O leading underscore stripped so the
 # comparison is about the C identifiers, not the Mach-O underscore convention.
 all_syms() {
-    $NM -gU "$1" 2>/dev/null \
+    $NM $_cplus_nm_flags "$1" 2>/dev/null \
       | awk 'NF >= 3 && $2 ~ /^[TDBR]$/ {print $3}' \
       | sed 's/^_//' \
       | sort -u
@@ -103,7 +115,7 @@ for b in plain safe disabled; do
 done
 
 for b in plain safe disabled; do
-    if $NM -gU "$OUT/$b" 2>/dev/null | grep -E '_Z' > "$OUT/$b.mangled" 2>&1; then
+    if $NM $_cplus_nm_flags "$OUT/$b" 2>/dev/null | grep -E '_Z' > "$OUT/$b.mangled" 2>&1; then
         fail "T2_no_cxx_mangling:$b"
         cat "$OUT/$b.mangled"
     else
@@ -131,7 +143,7 @@ fi
 # these are internal implementation helpers pulled in by the remapped calls,
 # never a new or redefined ordinary C API symbol.
 # shellcheck disable=SC2086
-$NM -gU $ARCHIVES 2>/dev/null \
+$NM $_cplus_nm_flags $ARCHIVES 2>/dev/null \
   | awk 'NF >= 3 && $2 ~ /^[TDBR]$/ {print $3}' \
   | sed 's/^_//' \
   | sort -u > "$OUT/archive.all"

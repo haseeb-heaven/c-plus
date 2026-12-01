@@ -21,6 +21,7 @@
 
 #include <cctype>  // isalnum/isdigit (throw-operand classification)
 #include <climits> // ULLONG_MAX (lexical pointer-safety diagnostics)
+#include <cstdlib> // strtoull (array-extent literals)
 #include <cstring> // std::strcmp (used by helper-name reservation checks)
 
 #include "LangFeatures.h"

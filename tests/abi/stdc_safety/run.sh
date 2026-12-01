@@ -20,6 +20,14 @@ set -u
 export PATH=/usr/bin:/bin
 if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U; fall back to --defined-only on a host that does not accept it.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then _cplus_nm_flags="-gU";
+    else _cplus_nm_flags="--defined-only"; fi
+    export _cplus_nm_flags
+fi
+
 GREP=/usr/bin/grep
 WC=/usr/bin/wc
 TAIL=/usr/bin/tail
@@ -157,10 +165,10 @@ fi
 
 # --- 7. ABI evidence: plain, unmangled exported symbols --------------------
 log "=== ABI symbol audit (read-only) ==="
-"$NM" -gU "$SAFECRT" > "$OUT/nm_safecrt.txt" 2>> "$LOG"
-"$NM" -gU "$HARDENED" > "$OUT/nm_libc.txt" 2>> "$LOG"
-"$NM" -gU "$OUT/checked" > "$OUT/nm_checked.txt" 2>> "$LOG"
-"$NM" -gU "$OUT/plain" > "$OUT/nm_plain.txt" 2>> "$LOG"
+"$NM" "$_cplus_nm_flags" "$SAFECRT" > "$OUT/nm_safecrt.txt" 2>> "$LOG"
+"$NM" "$_cplus_nm_flags" "$HARDENED" > "$OUT/nm_libc.txt" 2>> "$LOG"
+"$NM" "$_cplus_nm_flags" "$OUT/checked" > "$OUT/nm_checked.txt" 2>> "$LOG"
+"$NM" "$_cplus_nm_flags" "$OUT/plain" > "$OUT/nm_plain.txt" 2>> "$LOG"
 ABI_FAIL=0
 for sym in malloc_s calloc_s realloc_s free_s free_checked_s cplus_memcpy_s_auto \
            cplus_memmove_s_auto cplus_memset_s_auto cplus_strcpy_s_auto \
