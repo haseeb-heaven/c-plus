@@ -1,2 +1,2 @@
 TEXT Hello, world SIZE 12
-SAME 1 FIND 7
+SAME true FIND 7
