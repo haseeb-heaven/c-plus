@@ -42,8 +42,10 @@ mkdir -p "$OUT"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cplus-deb.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 DATA="$WORK/data"
-CTL="$WORK/control"
-mkdir -p "$DATA" "$CTL"
+# dpkg-deb --build expects the control tree INSIDE the payload root, as
+# <root>/DEBIAN/{control,md5sums,...}; the `ar` fallback below packs the same
+# directory as control.tar.gz.  One location therefore serves both producers.
+mkdir -p "$DATA/usr" "$DATA/DEBIAN"
 
 # --- payload: the whole stage under /usr ------------------------------------
 cp -R "$STAGE"/. "$DATA/usr/"
@@ -51,7 +53,7 @@ chmod 0755 "$DATA/usr/bin/c+"
 
 INSTALLED_KB=$(du -sk "$DATA" | awk '{print $1}')
 
-cat >"$CTL/control" <<EOF
+cat >"$DATA/DEBIAN/control" <<EOF
 Package: $PKG
 Version: $DEB_VERSION
 Section: devel
@@ -78,10 +80,14 @@ chmod 0644 "$DATA/usr/share/doc/$PKG/copyright"
 TARBALL="$OUT/cplus_${DEB_VERSION}_${ARCH}.deb"
 
 if command -v dpkg-deb >/dev/null 2>&1; then
+  # dpkg-deb reads <root>/DEBIAN and excludes it from the payload for us.
   dpkg-deb --root-owner-group -Zgzip --build "$DATA" "$TARBALL" >/dev/null
 else
-  ( cd "$DATA" && tar -czf "$WORK/data.tar.gz" --owner=0 --group=0 . )
-  ( cd "$CTL" && tar -czf "$WORK/control.tar.gz" --owner=0 --group=0 . )
+  # Same three members, assembled by hand.  `DEBIAN/` is the control tree;
+  # dpkg looks for `control` at its top level, so name the tarball accordingly.
+  ( cd "$DATA" && tar -czf "$WORK/data.tar.gz" --owner=0 --group=0 \
+      --exclude=./DEBIAN . )
+  ( cd "$DATA/DEBIAN" && tar -czf "$WORK/control.tar.gz" --owner=0 --group=0 . )
   printf '2.0\n' >"$WORK/debian-binary"
   ( cd "$WORK" && ar rc "$TARBALL" debian-binary control.tar.gz data.tar.gz )
 fi
