@@ -63,14 +63,12 @@
 /* timespec_getres                                                            */
 /* ------------------------------------------------------------------------- */
 
-/* Avoid a duplicate symbol with libc/src/c23_small_gaps.c on hosts where that
- * file already defines cplus_timespec_getres by delegating to the host C23
- * symbol (glibc >= 2.38, or the opt-in CPLUS_C23_HOST_HAS_TIMESPEC_GETRES). */
-#if defined(__GLIBC__) && defined(__GLIBC_PREREQ)
-#  if __GLIBC_PREREQ(2, 38)
-#    define CPLUS_C23_TU_HOST_HAS_TIMESPEC_GETRES 1
-#  endif
-#endif
+/* Avoid a duplicate symbol with libc/src/c23_small_gaps.c, which defines
+ * cplus_timespec_getres only when the build's symbol probe found the host
+ * symbol exported (CPLUS_C23_HOST_HAS_TIMESPEC_GETRES). A glibc version
+ * macro is not evidence: Ubuntu 24.04 is glibc 2.39, declares
+ * timespec_getres() and exports no such symbol, so guessing from
+ * __GLIBC_PREREQ suppressed this fallback and left no definition at all. */
 #if defined(CPLUS_C23_HOST_HAS_TIMESPEC_GETRES)
 #  define CPLUS_C23_TU_HOST_HAS_TIMESPEC_GETRES 1
 #endif
