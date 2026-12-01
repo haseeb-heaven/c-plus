@@ -18,8 +18,8 @@
 set -u
 
 export PATH=/usr/bin:/bin
-CC=/usr/bin/clang
-NM=/usr/bin/nm
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
+if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
 GREP=/usr/bin/grep
 WC=/usr/bin/wc
 TAIL=/usr/bin/tail

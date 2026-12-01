@@ -12,7 +12,7 @@
 set -u
 
 export PATH=/usr/bin:/bin
-CC=/usr/bin/clang
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 SHA=/usr/bin/shasum
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
