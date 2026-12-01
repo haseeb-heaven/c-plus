@@ -1,0 +1,91 @@
+#!/bin/sh
+# package-arch.sh -- build an Arch Linux package (.pkg.tar.zst) from a C+ stage.
+#
+#   sh packaging/package-arch.sh <stage-dir> <output-dir> [arch]
+#
+# An Arch package is a tar archive of the filesystem payload plus `.PKGINFO`
+# (and optionally `.BUILDINFO` / `.MTREE`).  `makepkg` is the normal producer,
+# but it insists on running inside a PKGBUILD directory with a source tree;
+# here the payload already exists, so the archive is assembled directly.  The
+# result has the same shape pacman expects: `.PKGINFO` first, payload after,
+# filename `<pkgname>-<pkgver>-<arch>.pkg.tar.zst`.
+#
+# A PKGBUILD is also written next to the output so a user can rebuild the
+# package from the released SDK tarball with `makepkg -p`.
+set -eu
+
+STAGE=${1:?usage: package-arch.sh <stage-dir> <output-dir> [arch]}
+OUT=${2:?usage: package-arch.sh <stage-dir> <output-dir> [arch]}
+ARCH=${3:-$(uname -m)}
+
+VERSION=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\).*/\1/p' "$(dirname "$0")/../CMakeLists.txt" | head -1)
+[ -n "$VERSION" ] || VERSION=0.0.0
+PKGVER="${VERSION}_alpha"
+PKGNAME=cplus
+
+[ -d "$STAGE" ] || { echo "package-arch: no stage dir: $STAGE" >&2; exit 2; }
+[ -x "$STAGE/bin/c+" ] || { echo "package-arch: stage is missing bin/c+" >&2; exit 2; }
+mkdir -p "$OUT"
+
+if ! command -v zstd >/dev/null 2>&1; then
+  echo "package-arch: zstd is required to write a .pkg.tar.zst" >&2
+  exit 2
+fi
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/cplus-arch.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT HUP INT TERM
+DATA="$WORK/data"
+mkdir -p "$DATA"
+
+cp -R "$STAGE"/. "$DATA"/
+chmod 0755 "$DATA/bin/c+"
+
+# `du -sb` is GNU-only; `du -sk` is portable across BSD and Linux.
+SIZE=$(du -sk "$DATA" | awk '{print $1 * 1024}')
+
+cat >"$DATA/.PKGINFO" <<EOF
+pkgname = $PKGNAME
+pkgbase = $PKGNAME
+pkgver = $PKGVER
+pkgdesc = C+ compiler and SDK (alpha): C-compatible safety-checking toolchain
+url = https://github.com/haseeb-heaven/c-plus
+builddate = $(date -u +%s)
+packager = Haseeb Heaven <haseeb_heaven@yahoo.com>
+size = $SIZE
+arch = $ARCH
+license = MIT
+depend = glibc
+depend = clang
+EOF
+
+# A committed PKGBUILD keeps the package reproducible without this script.
+cat >"$OUT/PKGBUILD" <<EOF
+# Maintainer: Haseeb Heaven <haseeb_heaven@yahoo.com>
+pkgname=$PKGNAME
+pkgver=$PKGVER
+pkgrel=1
+pkgdesc='C+ compiler and SDK (alpha): C-compatible safety-checking toolchain'
+arch=('$ARCH')
+url='https://github.com/haseeb-heaven/c-plus'
+license=('MIT')
+depends=('glibc' 'clang')
+options=('!strip')
+# The release tarball already contains an installed tree; repackage it as-is.
+package() {
+  cp -R "\$srcdir"/cplus-v${VERSION}-alpha-*/. "\$pkgdir"/
+}
+EOF
+
+TARBALL="$OUT/${PKGNAME}-${PKGVER}-${ARCH}.pkg.tar.zst"
+# pacman reads the archive members in order, so .PKGINFO is written first.
+# `.PKGINFO` is matched twice by the two globs below; `tar -T -` with the
+# de-duplicated list keeps exactly one entry.
+( cd "$DATA" && printf '%s\n' .PKGINFO .[!.]* * | sort -u | tar --zstd -cf "$TARBALL" -T - )
+
+# Fail closed: .PKGINFO must be present and the archive must decompress.
+tar --zstd -tf "$TARBALL" | grep -qx '.PKGINFO' || {
+  echo "package-arch: .PKGINFO missing from archive" >&2
+  exit 1
+}
+
+echo "package-arch: $TARBALL ($(du -h "$TARBALL" | awk '{print $1}'))"

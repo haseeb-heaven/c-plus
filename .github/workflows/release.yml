@@ -59,10 +59,35 @@ jobs:
           cp build/libc/libcplus_hardened.a stage/lib/
           cp build/safe/libcplus_safecrt.a stage/lib/
           tar -czf "cplus-${GITHUB_REF_NAME}-${{ matrix.target }}.tar.gz" -C stage .
+
+      # Distribution packages built from the same installed stage, so a user
+      # on Debian, Arch or Windows gets the identical tree + SDK sources.
+      - name: Distribution packages (deb / Arch / zip)
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p dist
+          case "${{ matrix.target }}" in
+            linux-x86_64) DEB_ARCH=amd64 ;;
+            linux-arm64)  DEB_ARCH=arm64 ;;
+            macos-arm64)  DEB_ARCH=arm64 ;;
+            macos-x86_64) DEB_ARCH=amd64 ;;
+            *)            DEB_ARCH=amd64 ;;
+          esac
+          sh packaging/package-debian.sh stage dist "$DEB_ARCH"
+          sh packaging/package-windows.sh stage dist "${{ matrix.target }}"
+          if command -v zstd >/dev/null 2>&1; then
+            sh packaging/package-arch.sh stage dist "$(uname -m)"
+          else
+            echo "zstd unavailable: skipping .pkg.tar.zst (not fabricating one)"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: cplus-${{ matrix.target }}
-          path: cplus-*.tar.gz
+          path: |
+            cplus-*.tar.gz
+            dist/*
 
   publish:
     name: publish
