@@ -172,6 +172,21 @@ check_absent_re() {
     fi
 }
 
+# check_present_re <label> <file> <regex>: the Mach-O nm prints ` T _name`
+# and GNU nm prints ` T name`, so callers match the optional leading `_`.
+check_present_re() {
+    label=$1
+    file=$2
+    needle=$3
+    log "CHECK[$label]: grep -Eq '$needle' $file must be true"
+    if grep -Eq "$needle" "$file"; then
+        pass "$label"
+    else
+        fail "$label" "expected line missing"
+        log "MISSING in $file: $needle"
+    fi
+}
+
 # check_present <label> <file> <fixed-string>
 check_present() {
     label=$1
@@ -195,8 +210,10 @@ check_symbols() {
         case "$sym" in
             ''|'#'*) continue ;;
         esac
-        log "CHECK[$label:$sym]: grep -Eq '^[0-9A-Fa-f]+ T _${sym}$' $nmfile"
-        if grep -Eq "^[0-9A-Fa-f]+ T _${sym}$" "$nmfile"; then
+        # `_?` because GNU nm prints `T name` for an ELF symbol while the
+        # Mach-O/BSD nm prints `T _name`; both are the same C export.
+        log "CHECK[$label:$sym]: grep -Eq '^[0-9A-Fa-f]+ T _?${sym}$' $nmfile"
+        if grep -Eq "^[0-9A-Fa-f]+ T _?${sym}$" "$nmfile"; then
             pass "$label:$sym"
         else
             fail "$label:$sym" "absent/renamed"
@@ -306,8 +323,8 @@ check_symbols symbols_CXX "$OUT/nm_i252_cpp.txt" "$ROOT/$LAB/expected_symbols_cp
 check_symbols symbols_CPLUS "$OUT/nm_i252_cp.txt" "$ROOT/$LAB/expected_symbols_cplus.txt"
 check_absent no_mangling_C "$OUT/nm_i252_c.txt" ' T __Z'
 check_absent no_mangling_CPLUS "$OUT/nm_i252_cp.txt" ' T __Z'
-check_present genuine_cxx_tu "$OUT/nm_i252_cpp.txt" ' T __Z20i252_cpp_impl_helperi'
-check_absent_re no_mangled_boundary "$OUT/nm_i252_cpp.txt" ' T __Z.*i252_cpp_(layout|transform)'
+check_present_re genuine_cxx_tu "$OUT/nm_i252_cpp.txt" ' T _?_Z20i252_cpp_impl_helperi'
+check_absent_re no_mangled_boundary "$OUT/nm_i252_cpp.txt" ' T _?_Z.*i252_cpp_(layout|transform)'
 
 # ---------------------------------------------------------------------------
 # 4. Safe FFI boundary: unsafe pointer subscript and non-literal format string
