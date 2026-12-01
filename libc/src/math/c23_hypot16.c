@@ -118,9 +118,12 @@ _Float16 cplus_c23_frexp16(_Float16 x, int *exp) {
 /* fma16 -- genuine fused f16 builtin when the compiler has it. Otherwise
  * fma in double: the 11x11-bit product plus an f16 addend is exactly
  * representable in binary64, so one double fma followed by one rounding to
- * f16 is correctly rounded. */
+ * f16 is correctly rounded.
+ * On glibc the builtin lowers to an external `fmaf16` symbol the system libm
+ * does not provide, exactly as for exp, so take the double path there
+ * (#32 Linux portability). */
 _Float16 cplus_c23_fma16(_Float16 x, _Float16 y, _Float16 z) {
-#if C23H16_HAS_BUILTIN(__builtin_fmaf16)
+#if C23H16_HAS_BUILTIN(__builtin_fmaf16) && !defined(__linux__)
     return __builtin_fmaf16(x, y, z);
 #else
     return (_Float16)fma((double)x, (double)y, (double)z);
