@@ -11,7 +11,7 @@ OUT="$HERE/out"
 mkdir -p "$OUT"
 
 # The auditable toolchain used by the ABI suites.
-export CPLUS_CLANG=/usr/bin/clang
+if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CPLUS_CLANG=$(command -v clang || command -v cc); fi
 
 note() { printf '\n=== %s ===\n' "$*"; }
 record() { # name rc

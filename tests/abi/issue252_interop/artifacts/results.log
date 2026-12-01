@@ -1,7 +1,7 @@
 === Issue #252 C/C++/C+ interoperability regression ===
-date_utc=2026-11-29T04:42:53Z
+date_utc=2026-12-01T02:22:49Z
 arch=arm64 os=Darwin
-PATH=/usr/bin:/bin CPLUS_CLANG=/usr/bin/clang CPLUS_BIN=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+
+PATH=/usr/bin:/bin CPLUS_CLANG=/usr/bin/clang CPLUS_BIN=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/build/c+
 --- clang --version ---
 Apple clang version 16.0.0 (clang-1600.0.26.6)
 Target: arm64-apple-darwin27.2.0
@@ -13,110 +13,110 @@ Target: arm64-apple-darwin27.2.0
 Thread model: posix
 InstalledDir: /Library/Developer/CommandLineTools/usr/bin
 --- c+ --version ---
-C+ 0.1.0
+C+ 0.3.0
 Language: C+ (C with memory safety, deterministic RAII, lightweight classes)
 Backend: host Clang/LLVM
 =====================================================
 SECTION build_and_run
-CMD[C_compile] timeout=120s: /usr/bin/clang -std=c11 -Wall -Wextra -pedantic -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop -c tests/abi/issue252_interop/issue252_interop_c.c -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_c.o
+CMD[C_compile] timeout=120s: /usr/bin/clang -std=c11 -Wall -Wextra -pedantic -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop -c tests/abi/issue252_interop/issue252_interop_c.c -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_c.o
 RC[C_compile]=0
 PASS C_compile
-CMD[CXX_compile] timeout=120s: /usr/bin/clang++ -std=c++17 -Wall -Wextra -pedantic -x c++ -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop -c tests/abi/issue252_interop/issue252_interop_cpp.cpp -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_cpp.o
+CMD[CXX_compile] timeout=120s: /usr/bin/clang++ -std=c++17 -Wall -Wextra -pedantic -x c++ -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop -c tests/abi/issue252_interop/issue252_interop_cpp.cpp -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cpp.o
 RC[CXX_compile]=0
 PASS CXX_compile
-CMD[CPLUS_compile] timeout=180s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --strict --sanitize=none tests/abi/issue252_interop/issue252_interop_cplus.cp -c -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_cp.o -- -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop
+CMD[CPLUS_compile] timeout=180s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/build/c+ build --strict --sanitize=none tests/abi/issue252_interop/issue252_interop_cplus.cp -c -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cp.o -- -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop
 tests/abi/issue252_interop/issue252_interop_cplus.cp: note: [CPLUS-MULTITU] STRICT analysis is per-translation-unit: functions 'i252_c_sum' have no definition in this TU; cross-TU control/data flow is not safety-checked here
 RC[CPLUS_compile]=0
 PASS CPLUS_compile
-CMD[DRIVER_compile] timeout=120s: /usr/bin/clang -std=c11 -Wall -Wextra -pedantic -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop -c tests/abi/issue252_interop/issue252_interop_driver.c -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_driver.o
+CMD[DRIVER_compile] timeout=120s: /usr/bin/clang -std=c11 -Wall -Wextra -pedantic -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop -c tests/abi/issue252_interop/issue252_interop_driver.c -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_driver.o
 RC[DRIVER_compile]=0
 PASS DRIVER_compile
-CMD[mixed_TU_link] timeout=180s: /usr/bin/clang++ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_driver.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_c.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_cpp.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_cp.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/libcplus_runtime.a -lm -pthread -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_app
+CMD[mixed_TU_link] timeout=180s: /usr/bin/clang++ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_driver.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_c.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cpp.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cp.o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/build/libcplus_runtime.a -lm -pthread -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_app
 RC[mixed_TU_link]=0
 PASS mixed_TU_link
-CMD[driver_run] timeout=60s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_app
+CMD[driver_run] timeout=60s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_app
 RC[driver_run]=0
 PASS driver_run
-CHECK[driver_summary]: grep -F 'issue252_interop: 15/15 checks match' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[driver_summary]: grep -F 'issue252_interop: 15/15 checks match' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS driver_summary
 SECTION layout_parity
-CHECK[layout_C_host]: grep -F 'OK   layout: C matches host sizeof/offsetof' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[layout_C_host]: grep -F 'OK   layout: C matches host sizeof/offsetof' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS layout_C_host
-CHECK[layout_CXX_host]: grep -F 'OK   layout: C++ matches host sizeof/offsetof' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[layout_CXX_host]: grep -F 'OK   layout: C++ matches host sizeof/offsetof' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS layout_CXX_host
-CHECK[layout_CPLUS_host]: grep -F 'OK   layout: C+ matches host sizeof/offsetof' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[layout_CPLUS_host]: grep -F 'OK   layout: C+ matches host sizeof/offsetof' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS layout_CPLUS_host
-CHECK[layout_C_CXX]: grep -F 'OK   layout: C == C++' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[layout_C_CXX]: grep -F 'OK   layout: C == C++' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS layout_C_CXX
-CHECK[layout_C_CPLUS]: grep -F 'OK   layout: C == C+' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[layout_C_CPLUS]: grep -F 'OK   layout: C == C+' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS layout_C_CPLUS
-CHECK[layout_CXX_CPLUS]: grep -F 'OK   layout: C++ == C+' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[layout_CXX_CPLUS]: grep -F 'OK   layout: C++ == C+' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS layout_CXX_CPLUS
-CHECK[callconv_C]: grep -F 'OK   callconv: C struct by value' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[callconv_C]: grep -F 'OK   callconv: C struct by value' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS callconv_C
-CHECK[callconv_CPLUS]: grep -F 'OK   callconv: C+ struct by value' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[callconv_CPLUS]: grep -F 'OK   callconv: C+ struct by value' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS callconv_CPLUS
-CHECK[callconv_bytes]: grep -F 'OK   callconv: C and C+ by-value results are byte-identical' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[callconv_bytes]: grep -F 'OK   callconv: C and C+ by-value results are byte-identical' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS callconv_bytes
 SECTION mixed_tu
-CHECK[chain_result]: grep -F 'OK   mixedTU: C -> C++ -> C+ -> C chain result' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[chain_result]: grep -F 'OK   mixedTU: C -> C++ -> C+ -> C chain result' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS chain_result
-CHECK[chain_layout]: grep -F 'OK   mixedTU: chain filled C layout view' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[chain_layout]: grep -F 'OK   mixedTU: chain filled C layout view' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS chain_layout
-CHECK[driver_no_fail]: 'FAIL ' must be absent in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
+CHECK[driver_no_fail]: 'FAIL ' must be absent in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS driver_no_fail
 SECTION symbol_preservation
-CMD[nm_C] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_c.o
+CMD[nm_C] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_c.o
 RC[nm_C]=0
 PASS nm_C
-CMD[nm_CXX] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_cpp.o
+CMD[nm_CXX] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cpp.o
 RC[nm_CXX]=0
 PASS nm_CXX
-CMD[nm_CPLUS] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/i252_cp.o
+CMD[nm_CPLUS] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cp.o
 RC[nm_CPLUS]=0
 PASS nm_CPLUS
-CHECK[symbols_C:i252_c_sum]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_sum$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
+CHECK[symbols_C:i252_c_sum]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_sum$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
 PASS symbols_C:i252_c_sum
-CHECK[symbols_C:i252_c_layout]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_layout$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
+CHECK[symbols_C:i252_c_layout]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_layout$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
 PASS symbols_C:i252_c_layout
-CHECK[symbols_C:i252_c_bump]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_bump$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
+CHECK[symbols_C:i252_c_bump]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_bump$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
 PASS symbols_C:i252_c_bump
-CHECK[symbols_C:i252_c_chain]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_chain$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
+CHECK[symbols_C:i252_c_chain]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_chain$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
 PASS symbols_C:i252_c_chain
-CHECK[symbols_CXX:i252_cpp_layout]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cpp_layout$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt
+CHECK[symbols_CXX:i252_cpp_layout]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cpp_layout$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt
 PASS symbols_CXX:i252_cpp_layout
-CHECK[symbols_CXX:i252_cpp_transform]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cpp_transform$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt
+CHECK[symbols_CXX:i252_cpp_transform]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cpp_transform$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt
 PASS symbols_CXX:i252_cpp_transform
-CHECK[symbols_CPLUS:i252_cp_add]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_add$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
+CHECK[symbols_CPLUS:i252_cp_add]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_add$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
 PASS symbols_CPLUS:i252_cp_add
-CHECK[symbols_CPLUS:i252_cp_sum_safe]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_sum_safe$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
+CHECK[symbols_CPLUS:i252_cp_sum_safe]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_sum_safe$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
 PASS symbols_CPLUS:i252_cp_sum_safe
-CHECK[symbols_CPLUS:i252_cp_layout]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_layout$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
+CHECK[symbols_CPLUS:i252_cp_layout]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_layout$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
 PASS symbols_CPLUS:i252_cp_layout
-CHECK[symbols_CPLUS:i252_cp_bump]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_bump$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
+CHECK[symbols_CPLUS:i252_cp_bump]: grep -Eq '^[0-9A-Fa-f]+ T _i252_cp_bump$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
 PASS symbols_CPLUS:i252_cp_bump
-CHECK[no_mangling_C]: ' T __Z' must be absent in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
+CHECK[no_mangling_C]: ' T __Z' must be absent in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_c.txt
 PASS no_mangling_C
-CHECK[no_mangling_CPLUS]: ' T __Z' must be absent in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
+CHECK[no_mangling_CPLUS]: ' T __Z' must be absent in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
 PASS no_mangling_CPLUS
-CHECK[genuine_cxx_tu]: ' T __Z20i252_cpp_impl_helperi' must be present in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt
+CHECK[genuine_cxx_tu]: ' T __Z20i252_cpp_impl_helperi' must be present in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt
 PASS genuine_cxx_tu
-CHECK[no_mangled_boundary]: grep -Eq ' T __Z.*i252_cpp_(layout|transform)' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt must be false
+CHECK[no_mangled_boundary]: grep -Eq ' T __Z.*i252_cpp_(layout|transform)' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt must be false
 PASS no_mangled_boundary
 SECTION ffi_rejection
-CMD[ffi_neg_pointer_subscript] (must be REJECTED with '[CPLUS-FFI] pointer parameter') timeout=120s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ check --strict --sanitize=none /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/cases/neg_pointer_subscript.cp
+CMD[ffi_neg_pointer_subscript] (must be REJECTED with '[CPLUS-FFI] pointer parameter') timeout=120s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/build/c+ check --strict --sanitize=none /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/cases/neg_pointer_subscript.cp
 RC[ffi_neg_pointer_subscript]=1
 PASS ffi_neg_pointer_subscript
-DIAG[ffi_neg_pointer_subscript]: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/cases/neg_pointer_subscript.cp:10:18: error: [CPLUS-FFI] pointer parameter 'p' has unverifiable extent; subscript cannot be proven safe
-CMD[ffi_neg_format_string] (must be REJECTED with '[CPLUS-FFI] format string is not a string literal') timeout=120s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ check --strict --sanitize=none /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/cases/neg_format_string.cp
+DIAG[ffi_neg_pointer_subscript]: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/cases/neg_pointer_subscript.cp:10:18: error: [CPLUS-FFI] pointer parameter 'p' has unverifiable extent; subscript cannot be proven safe
+CMD[ffi_neg_format_string] (must be REJECTED with '[CPLUS-FFI] format string is not a string literal') timeout=120s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/build/c+ check --strict --sanitize=none /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/cases/neg_format_string.cp
 RC[ffi_neg_format_string]=1
 PASS ffi_neg_format_string
-DIAG[ffi_neg_format_string]: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/cases/neg_format_string.cp:11:12: error: [CPLUS-FFI] format string is not a string literal (potentially insecure)
-CMD[ffi_pos_safe_boundary] (must be ACCEPTED) timeout=120s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ check --strict --sanitize=none /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/cases/pos_safe_boundary.cp
+DIAG[ffi_neg_format_string]: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/cases/neg_format_string.cp:11:12: error: [CPLUS-FFI] format string is not a string literal (potentially insecure)
+CMD[ffi_pos_safe_boundary] (must be ACCEPTED) timeout=120s: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/build/c+ check --strict --sanitize=none /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/cases/pos_safe_boundary.cp
 RC[ffi_pos_safe_boundary]=0
 PASS ffi_pos_safe_boundary
 RESULT: issue252_interop: 39 passed, 0 failed
-Full command/exit-code log: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/results.log
-Driver stdout: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stdout
-Driver stderr: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/driver.stderr
-Symbols: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_c.txt /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt
+Full command/exit-code log: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/results.log
+Driver stdout: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
+Driver stderr: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stderr
+Symbols: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_c.txt /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cpp.txt /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_cp.txt

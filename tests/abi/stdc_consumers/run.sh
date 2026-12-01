@@ -15,7 +15,7 @@ export PATH=/usr/bin:/bin
 export LC_ALL=C
 CC=${CPLUS_CLANG:-/usr/bin/clang}
 CXX=${CPLUS_CXX:-/usr/bin/clang++}
-TIMEOUT=/usr/bin/timeout
+if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
 TMO=30
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)

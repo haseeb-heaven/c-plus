@@ -28,8 +28,8 @@ set -u
 trap 'kill -TERM "$WATCHDOG" 2>/dev/null' EXIT INT TERM
 
 export PATH=/usr/bin:/bin
-CC=/usr/bin/clang
-AR=/usr/bin/ar
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
+if [ -x /usr/bin/ar ]; then AR=/usr/bin/ar; else AR=$(command -v ar 2>/dev/null || command -v llvm-ar 2>/dev/null || echo /usr/bin/ar); fi
 SHA=/usr/bin/shasum
 CMP=/usr/bin/cmp
 GREP=/usr/bin/grep

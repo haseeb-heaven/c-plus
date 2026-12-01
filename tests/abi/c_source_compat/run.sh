@@ -13,7 +13,7 @@ SRC=tests/abi/c_source_compat
 OUT=$SRC/out
 mkdir -p "$OUT"
 
-CC=/usr/bin/clang
+if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 INC="-I. -Istdlib/safe -Ilibc -Ilibc/install-include -Ithird_party/safeclib/include -Ithird_party/intel-safestringlib/include"
 SAFE=build/safe/libcplus_safecrt.a
 LIBC=build/libc/libcplus_hardened.a
