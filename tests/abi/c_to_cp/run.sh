@@ -10,7 +10,17 @@
 # compiler, runtime, stdlib or any other test file.
 set -u
 
-export PATH=/usr/bin:/bin
+# Resolve the tools BEFORE restricting PATH, and keep the discovered bin
+# directories: `command -v timeout` on a Homebrew runner finds
+# /opt/homebrew/bin/timeout, which is unreachable from PATH=/usr/bin:/bin.
+_tool_dirs=
+for _t in clang cc ar llvm-ar nm llvm-nm timeout gtimeout; do
+    _p=$(command -v "$_t" 2>/dev/null) || continue
+    _d=$(dirname "$_p")
+    case ":$_tool_dirs:" in *":$_d:"*) ;; *) _tool_dirs="$_tool_dirs:$_d" ;; esac
+done
+export PATH="/usr/bin:/bin${_tool_dirs}"
+
 if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CPLUS_CLANG=$(command -v clang || command -v cc); fi
 if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 if [ -x /usr/bin/ar ]; then AR=/usr/bin/ar; else AR=$(command -v ar 2>/dev/null || command -v llvm-ar 2>/dev/null || echo /usr/bin/ar); fi
@@ -51,6 +61,14 @@ step() {
     tmo=$4
     shift 4
     log "CMD[$label] timeout=${tmo}s: $*"
+    # Announce the reason on stdout too: the full transcript goes to
+    # $LOG, which a CI job log does not include, so an rc=127 (tool not
+    # found) used to surface only as "symbol absent/renamed".
+    if [ ! -x "$TIMEOUT" ] && ! command -v "$TIMEOUT" >/dev/null 2>&1; then
+        log "ERROR[$label]: timeout tool not found: $TIMEOUT"
+        printf 'NOTE %s: timeout tool not found (%s); command was: %s\n' \
+            "$label" "$TIMEOUT" "$*"
+    fi
     if [ "$out" = "-" ]; then
         $TIMEOUT "$tmo" "$@" >> "$LOG" 2>&1
     else
@@ -58,6 +76,9 @@ step() {
     fi
     LAST_RC=$?
     log "RC[$label]=$LAST_RC"
+    if [ "$LAST_RC" -eq 127 ]; then
+        printf 'NOTE %s: exit 127 (command not found): %s\n' "$label" "$*"
+    fi
     if [ "$LAST_RC" -eq 0 ]; then
         PASS=$((PASS + 1))
         printf 'PASS %s\n' "$label"
