@@ -32,12 +32,12 @@
 #endif
 
 /* ---- capability detection (mirrors libc/src/c23_small_gaps.c) ---------- */
-#if defined(__GLIBC__) && defined(__GLIBC_PREREQ)
-#  if __GLIBC_PREREQ(2, 38)
-#    define CPLUS_C23_HAVE_MEMSET_EXPLICIT 1
-#    define CPLUS_C23_HAVE_TIMESPEC_GETRES 1
-#  endif
-#endif
+/* A glibc version macro alone is not evidence: Ubuntu 24.04 (glibc 2.39)
+ * declares memset_explicit()/timespec_getres() but exports neither, so the
+ * wrappers are compiled only when the build's symbol probe succeeded and set
+ * CPLUS_C23_HOST_HAS_*. Keep this in step with libc/src/c23_small_gaps.c:
+ * mismatched detection is what produced "undefined reference to
+ * cplus_memset_explicit" from a test while the library had no wrapper. */
 #if defined(CPLUS_C23_HOST_HAS_MEMSET_EXPLICIT)
 #  define CPLUS_C23_HAVE_MEMSET_EXPLICIT 1
 #endif
