@@ -107,6 +107,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
+      # `gh release create` resolves the repository from the working tree, and
+      # without a checkout the job failed with "fatal: not a git repository".
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -114,4 +117,11 @@ jobs:
       - name: Create pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" release-assets/* --title "C+ $GITHUB_REF_NAME" --prerelease --generate-notes
+        run: |
+          set -eu
+          assets=$(find release-assets -maxdepth 1 -type f | sort)
+          test -n "$assets" || { echo "no release assets downloaded"; exit 1; }
+          printf 'Assets to publish:\n%s\n' "$assets"
+          # shellcheck disable=SC2086  # deliberate word splitting of the list
+          gh release create "$GITHUB_REF_NAME" $assets \
+            --title "C+ $GITHUB_REF_NAME" --prerelease --generate-notes
