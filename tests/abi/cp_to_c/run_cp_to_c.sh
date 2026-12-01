@@ -12,6 +12,14 @@ export PATH=/usr/bin:/bin
 if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CPLUS_CLANG=$(command -v clang || command -v cc); fi
 if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U; fall back to --defined-only on a host that does not accept it.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then _cplus_nm_flags="-gU";
+    else _cplus_nm_flags="--defined-only"; fi
+    export _cplus_nm_flags
+fi
+
 if [ -x /usr/bin/ar ]; then AR=/usr/bin/ar; else AR=$(command -v ar 2>/dev/null || command -v llvm-ar 2>/dev/null || echo /usr/bin/ar); fi
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$HERE/../../.." && pwd)
@@ -130,8 +138,8 @@ step T3_driver_run "$OUT/driver.out" 60 "$OUT/cp_to_c_driver"
 check_line T3_driver_summary "$OUT/driver.out" "boundary checks match"
 
 # 3. Symbol audit: exact names plus no Itanium/C++ mangling.
-step T4_nm_archive - 60 "$NM" -gU "$OUT/libcp_to_c.a"
-"$NM" -gU "$OUT/libcp_to_c.a" > "$OUT/nm_cp_to_c.txt" 2>> "$LOG"
+step T4_nm_archive - 60 "$NM" "$_cplus_nm_flags" "$OUT/libcp_to_c.a"
+"$NM" "$_cplus_nm_flags" "$OUT/libcp_to_c.a" > "$OUT/nm_cp_to_c.txt" 2>> "$LOG"
 log "--- nm -gU $OUT/libcp_to_c.a (full) ---"
 cat "$OUT/nm_cp_to_c.txt" >> "$LOG"
 log "--- end nm ---"

@@ -20,6 +20,14 @@ if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CP
 if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 CXX=/usr/bin/clang++
 if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U; fall back to --defined-only on a host that does not accept it.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then _cplus_nm_flags="-gU";
+    else _cplus_nm_flags="--defined-only"; fi
+    export _cplus_nm_flags
+fi
+
 if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
 
 # run_tmo <seconds> <command...>: bound a command when a timeout tool exists.
@@ -290,9 +298,9 @@ check_absent driver_no_fail "$OUT/driver.stdout" 'FAIL '
 #    proves it really is a C++ TU while its FFI exports remain unmangled.
 # ---------------------------------------------------------------------------
 section symbol_preservation
-step nm_C "$OUT/nm_i252_c.txt" - 60 "$NM" -gU "$OUT/i252_c.o"
-step nm_CXX "$OUT/nm_i252_cpp.txt" - 60 "$NM" -gU "$OUT/i252_cpp.o"
-step nm_CPLUS "$OUT/nm_i252_cp.txt" - 60 "$NM" -gU "$OUT/i252_cp.o"
+step nm_C "$OUT/nm_i252_c.txt" - 60 "$NM" "$_cplus_nm_flags" "$OUT/i252_c.o"
+step nm_CXX "$OUT/nm_i252_cpp.txt" - 60 "$NM" "$_cplus_nm_flags" "$OUT/i252_cpp.o"
+step nm_CPLUS "$OUT/nm_i252_cp.txt" - 60 "$NM" "$_cplus_nm_flags" "$OUT/i252_cp.o"
 check_symbols symbols_C "$OUT/nm_i252_c.txt" "$ROOT/$LAB/expected_symbols_c.txt"
 check_symbols symbols_CXX "$OUT/nm_i252_cpp.txt" "$ROOT/$LAB/expected_symbols_cpp.txt"
 check_symbols symbols_CPLUS "$OUT/nm_i252_cp.txt" "$ROOT/$LAB/expected_symbols_cplus.txt"

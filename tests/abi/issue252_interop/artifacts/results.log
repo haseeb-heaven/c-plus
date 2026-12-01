@@ -1,5 +1,5 @@
 === Issue #252 C/C++/C+ interoperability regression ===
-date_utc=2026-12-01T03:20:00Z
+date_utc=2026-12-01T03:34:41Z
 arch=arm64 os=Darwin
 PATH=/usr/bin:/bin CPLUS_CLANG=/usr/bin/clang CPLUS_BIN=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/build/c+
 --- clang --version ---
@@ -66,13 +66,13 @@ PASS chain_layout
 CHECK[driver_no_fail]: 'FAIL ' must be absent in /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/driver.stdout
 PASS driver_no_fail
 SECTION symbol_preservation
-CMD[nm_C] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_c.o
+CMD[nm_C] timeout=60s: /usr/bin/nm --defined-only /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_c.o
 RC[nm_C]=0
 PASS nm_C
-CMD[nm_CXX] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cpp.o
+CMD[nm_CXX] timeout=60s: /usr/bin/nm --defined-only /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cpp.o
 RC[nm_CXX]=0
 PASS nm_CXX
-CMD[nm_CPLUS] timeout=60s: /usr/bin/nm -gU /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cp.o
+CMD[nm_CPLUS] timeout=60s: /usr/bin/nm --defined-only /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/i252_cp.o
 RC[nm_CPLUS]=0
 PASS nm_CPLUS
 CHECK[symbols_C:i252_c_sum]: grep -Eq '^[0-9A-Fa-f]+ T _i252_c_sum$' /Users/haseeb-mir/Documents/Code/Cpp/c-plus-alpha-release/tests/abi/issue252_interop/artifacts/nm_i252_c.txt

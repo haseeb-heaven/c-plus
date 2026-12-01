@@ -1,3 +1,15 @@
+
+
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U.  Resolve the flag once and fall back to --defined-only.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then
+        _cplus_nm_flags="-gU"
+    else
+        _cplus_nm_flags="--defined-only"
+    fi
+    export _cplus_nm_flags
+fi
 #!/bin/sh
 # Comprehensive ABI-compatibility suite: real C compiler + real linker + real
 # archives.  No source inspection, no `|| true` masking, bounded runtimes.
@@ -172,11 +184,11 @@ check_line T3b_cplus_caller_summary "$OUT/cplus_caller.out" "C+->C boundary chec
 # ---------------------------------------------------------------------------
 # Test 5: exported symbol names (demangled, no C++ name mangling).
 # ---------------------------------------------------------------------------
-step T5_nm_libc - 60 /usr/bin/nm -gU build/libc/libcplus_hardened.a
-/usr/bin/nm -gU build/libc/libcplus_hardened.a > "$OUT/nm_libc.txt" 2>> "$LOG"
-step T5_nm_safecrt - 60 /usr/bin/nm -gU build/safe/libcplus_safecrt.a
-/usr/bin/nm -gU build/safe/libcplus_safecrt.a > "$OUT/nm_safecrt.txt" 2>> "$LOG"
-/usr/bin/nm -gU "$OUT/libabi_compat_cplus.a" "$OUT/libabi_compat_cpart.a" \
+step T5_nm_libc - 60 /usr/bin/nm $_cplus_nm_flags build/libc/libcplus_hardened.a
+/usr/bin/nm $_cplus_nm_flags build/libc/libcplus_hardened.a > "$OUT/nm_libc.txt" 2>> "$LOG"
+step T5_nm_safecrt - 60 /usr/bin/nm $_cplus_nm_flags build/safe/libcplus_safecrt.a
+/usr/bin/nm $_cplus_nm_flags build/safe/libcplus_safecrt.a > "$OUT/nm_safecrt.txt" 2>> "$LOG"
+/usr/bin/nm $_cplus_nm_flags "$OUT/libabi_compat_cplus.a" "$OUT/libabi_compat_cpart.a" \
     > "$OUT/nm_compat.txt" 2>> "$LOG"
 check_symbols T5_libc_symbols "$OUT/nm_libc.txt" \
     tests/abi/abi_compat_expected_libc_symbols.txt

@@ -25,6 +25,18 @@ if [ -x /usr/bin/clang ]; then export CPLUS_CLANG=/usr/bin/clang; else export CP
 if [ -x /usr/bin/clang ]; then CC=/usr/bin/clang; else CC=$(command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo /usr/bin/clang); fi
 if [ -x /usr/bin/ar ]; then AR=/usr/bin/ar; else AR=$(command -v ar 2>/dev/null || command -v llvm-ar 2>/dev/null || echo /usr/bin/ar); fi
 if [ -x /usr/bin/nm ]; then NM=/usr/bin/nm; else NM=$(command -v nm 2>/dev/null || command -v llvm-nm 2>/dev/null || echo /usr/bin/nm); fi
+
+# Portable `defined symbols only`: `nm -gU` is the macOS spelling and GNU nm
+# rejects -U.  Resolve the flag once and fall back to --defined-only.
+if [ -z "${_cplus_nm_flags:-}" ]; then
+    if "$NM" -gU /dev/null >/dev/null 2>&1; then
+        _cplus_nm_flags="-gU"
+    else
+        _cplus_nm_flags="--defined-only"
+    fi
+    export _cplus_nm_flags
+fi
+
 if [ -x /usr/bin/timeout ]; then TIMEOUT=/usr/bin/timeout; else TIMEOUT=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo /usr/bin/timeout); fi
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 LAB=tests/abi/c_to_cp
@@ -127,8 +139,8 @@ step C_archive - - 60 "$AR" rcs "$OUT/libc_to_cp.a" "$OUT/c_to_cp_lib.o"
 # ---------------------------------------------------------------------------
 # 2. Export symbol names (demangled, unmangled C names) from the archive.
 # ---------------------------------------------------------------------------
-$NM -gU "$OUT/libc_to_cp.a" > "$OUT/nm_libc_to_cp.txt" 2>> "$LOG"
-log "CMD[NM]: $NM -gU $OUT/libc_to_cp.a > $OUT/nm_libc_to_cp.txt"
+$NM $_cplus_nm_flags "$OUT/libc_to_cp.a" > "$OUT/nm_libc_to_cp.txt" 2>> "$LOG"
+log "CMD[NM]: $NM $_cplus_nm_flags $OUT/libc_to_cp.a > $OUT/nm_libc_to_cp.txt"
 
 for sym in \
     cto_point_translate cto_rect_from_points cto_rect_area \
