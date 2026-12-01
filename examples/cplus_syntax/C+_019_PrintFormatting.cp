@@ -3,7 +3,7 @@
  * Build: c+ <file> --default --sanitize=none -o /tmp/syn
  * Expected stdout (exact):
  *   label sensor count 3 weight 12.5
- *   grade B ready 1 length 6
+ *   grade B ready true length 6
  *   mixed 3 + 12.5 = 15.5
  */
 #include "cplus/cplus.h"

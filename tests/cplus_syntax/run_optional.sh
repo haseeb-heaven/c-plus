@@ -13,7 +13,14 @@ GOLDEN_DIR="$SCRIPT_DIR/expected_optional"
 if [ -n "${CPLUS_BIN:-}" ]; then
   COMPILER=$CPLUS_BIN
 elif [ -n "${CPLUS_BUILD_ROOT:-}" ]; then
-  COMPILER=$CPLUS_BUILD_ROOT/build-alpha/c+
+  if [ -x "$CPLUS_BUILD_ROOT/build/c+" ]; then
+    COMPILER=$CPLUS_BUILD_ROOT/build/c+
+  else
+    COMPILER=$CPLUS_BUILD_ROOT/build-alpha/c+
+  fi
+elif [ -x "$ROOT_DIR/build/c+" ]; then
+  # build/c+ is the documented layout (README, CI, SDK install).
+  COMPILER=$ROOT_DIR/build/c+
 else
   COMPILER=$ROOT_DIR/build-alpha/c+
 fi
