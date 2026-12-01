@@ -28,11 +28,16 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 - **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
 - **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`) is supported while C++ ABI is intentionally unconstrained for the modern layer.
 - **Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are completely optional**: choose original ISO C headers (`<stdio.h>`, `<stdlib.h>`), checked Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`), or zero-heap Goose-style datastacks/arenas (`stdlib/datastack.hp`, `stdlib/arena.hp`, `stdlib/mempool.hp`, `stdlib/no_heap.hp`). See [`SDK_README.md`](SDK_README.md) and [`CHANGELOG.md`](CHANGELOG.md).
+- **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
 tar -xzf cplus-v0.3.0-alpha-macos-arm64.tar.gz
 export PATH="$PWD/bin:$PATH"
 c+ --version   # C+ 0.3.0
+
+# Debian / Arch users can install the packaged tree instead:
+#   sudo dpkg -i cplus_0.3.0-alpha_amd64.deb
+#   sudo pacman -U cplus-0.3.0_alpha-x86_64.pkg.tar.zst
 ```
 
 ## ✨ What is C+?

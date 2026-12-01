@@ -48,7 +48,7 @@ Compile flags used (mirrors `CMakeLists.txt`):
       --sysroot=/opt/homebrew/Cellar/mingw-w64/14.0.0_3/toolchain-x86_64 \
       -std=c++20 -fno-rtti -isystem $(llvm-config --includedir) \
       -Icompiler -Iruntime/include \
-      -DCLANG_CPLUS_LANG_STRING=\"C+\" -DCPLUS_VERSION_STRING=\"0.2.0\" \
+      -DCLANG_CPLUS_LANG_STRING=\"C+\" -DCPLUS_VERSION_STRING=\"0.3.0\" \
       -c <source> -o <object>
 
 The 7 sources that compile: `Diagnostics.cpp`, `Sema/SemaCPlus.cpp`,

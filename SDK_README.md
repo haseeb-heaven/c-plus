@@ -44,3 +44,46 @@ share/cplus/libc_contracts.json  Verified libc safety contracts
 ```
 
 Because `bin/c+` automatically resolves sibling `include/`, `stdlib/`, `third_party/ctl/`, `lib/libcplus_runtime.a`, and `share/cplus/libc_contracts.json` relative to the executable, you can compile programs in any directory without extra `-I` flags for the C+ SDK.
+
+## Print and scan spelling
+
+`print(...)` leaves the cursor on the current line; `println(...)` ends the
+line. A bare `println()` with no values emits one empty line. Both are variadic
+type-dispatched helpers from `cplus/cplus.h` (not `<stdio.h>`), and both accept
+any mix of integers, floats, `char`, `_Bool` and C strings:
+
+```c
+#include "cplus/cplus.h"
+
+int main(void) {
+    int n = 7;
+    println("n", n);          /* n 7\n            */
+    print("cursor", 1);       /* cursor 1         */
+    print(" on one line");    /*  on one line     */
+    println();                /* ends the line    */
+    return 0;
+}
+```
+
+`_Bool` renders as `true`/`false`. `scan(...)` dispatches the same way and
+refuses an over-long input token instead of truncating it silently.
+
+## Distribution packages
+
+Each release tag publishes, per verified target:
+
+| Artifact | Format | Installs to |
+| --- | --- | --- |
+| `cplus-<tag>-<target>.tar.gz` | tarball of the installed tree | extract anywhere; add `bin/` to `PATH` |
+| `cplus_<version>_<arch>.deb` | Debian | `/usr/bin`, `/usr/include`, `/usr/lib`, `/usr/share/cplus` |
+| `cplus-<version>_alpha-<arch>.pkg.tar.zst` | Arch Linux (+ `PKGBUILD`) | same layout, package root is `/` |
+| `cplus-<tag>-<target>.zip` | Windows SDK source/tree | extract; `bin/c+.exe` when the runner produced one |
+
+The packaging scripts live in `packaging/` and are reproducible from an
+installed stage: `sh packaging/package-debian.sh stage out <arch>`,
+`sh packaging/package-arch.sh stage out <arch>`,
+`sh packaging/package-windows.sh stage out <target>`. A target whose compiler
+binary CI did not build ships SDK sources only, and the archive contains
+`PLATFORM_STATUS.txt` saying exactly which case applies — no binary is
+fabricated.
+
