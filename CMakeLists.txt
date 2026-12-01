@@ -301,3 +301,11 @@ add_test(NAME cplus_demos
 add_test(NAME issue252_datastack
   COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
           /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/issue252_datastack/run.sh)
+
+# The #252 data-stack test binds the thread data stack to _stdlib_tls_datastack
+# from the hardened libc archive.  That archive is not a CMake target (it is
+# built by tests/libc/build_libc.sh), and the run.sh builds it on demand, so
+# make the need explicit here too: serialize with any other test that may be
+# producing the same archive rather than letting two of them race.
+set_tests_properties(cplus_tests issue252_datastack PROPERTIES
+  RESOURCE_LOCK cplus_hardened_libc)
