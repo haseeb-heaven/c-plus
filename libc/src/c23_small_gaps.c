@@ -117,14 +117,16 @@ void *cplus_memset_explicit(void *s, int c, size_t n) {
 
 #if CPLUS_C23_HAVE_TIMESPEC_GETRES
 /* C23 timespec_getres(): resolution of `base` written to *ts; returns `base`
- * on success and 0 on failure. Delegates to the host symbol, which is the
- * single source of truth here -- including its argument validation, so the
- * documented return for a rejected call is the host's (glibc returns 0, as
- * CLAIM 1 of tests/libc/test_c23_time_unicode.c asserts), not a local value.
- * The NULL/errno==EINVAL contract belongs to the fallback in
- * libc/src/stdlib/c23_time_unicode.c, which owns its arguments. */
+ * on success and 0 on failure. Delegates to the host symbol otherwise.
+ *
+ * The NULL guard is NOT optional: glibc's timespec_getres(NULL, ...) aborts
+ * the process (observed as "dumped core" from test_c23_small_gaps.c), it does
+ * not report an error. Passing an invalid out-parameter through is therefore
+ * a crash, not a contract choice, so the wrapper keeps this one local check
+ * and sets errno. Every accepted call is forwarded unchanged. */
 int cplus_timespec_getres(struct timespec *ts, int base) {
     cplus_libc_log("timespec_getres", "enter");
+    if (!ts) { errno = EINVAL; return 0; }
     return timespec_getres(ts, base);
 }
 #endif /* CPLUS_C23_HAVE_TIMESPEC_GETRES */
