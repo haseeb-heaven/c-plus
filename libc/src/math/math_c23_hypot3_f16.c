@@ -110,7 +110,10 @@ _Float16 cplus_frexp16(_Float16 x, int *exp) {
  * also correctly rounded. */
 _Float16 cplus_fma16(_Float16 x, _Float16 y, _Float16 z) {
     cplus_libc_log("fma16", "enter");
-#if CPLUS_H3F16_HAS_BUILTIN(__builtin_fmaf16)
+/* On glibc the clang builtin lowers to an external `fmaf16` symbol that the
+ * system libm does not provide, exactly as for `expf16` above (#32 Linux
+ * portability). Prefer the double-precision fallback there. */
+#if CPLUS_H3F16_HAS_BUILTIN(__builtin_fmaf16) && !defined(__linux__)
     return __builtin_fmaf16(x, y, z);
 #else
     return (_Float16)fma((double)x, (double)y, (double)z);
