@@ -75,9 +75,15 @@ static void test_timespec_getres(void) {
     CHECK(cplus_timespec_getres(NULL, TIME_UTC) == 0);
     CHECK(errno == EINVAL);
 
+    /* The base argument is validated by the CALLEE that runs: the local
+     * fallback owns it and sets EINVAL; a delegating host reports its own
+     * result (glibc returns 0 and leaves errno alone), so only the return
+     * value is asserted there. */
     errno = 0;
     CHECK(cplus_timespec_getres(&ts, 12345) == 0);
+#if !defined(CPLUS_C23_HOST_HAS_TIMESPEC_GETRES)
     CHECK(errno == EINVAL);
+#endif
 }
 
 /* ---- mbrtoc8 ------------------------------------------------------------- */
