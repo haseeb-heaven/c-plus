@@ -1,0 +1,4 @@
+int 7
+uint 3 long 9000000000
+double 2.5 char Q
+bool true str dispatch
