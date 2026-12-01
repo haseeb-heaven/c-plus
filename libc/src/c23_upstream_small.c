@@ -93,9 +93,12 @@ extern void *cplus_memset(void *s, int c, size_t n);
  *   4. __asm__ instead of the C++-only `asm` keyword (GNU spelling).
  *   5. one opt-in cplus_libc_log entry marker, per C+ convention.
  * The upstream compiler-barrier statement and return value are unchanged. */
-/* On glibc >= 2.38 (or with the explicit host opt-in) c23_small_gaps.c
- * provides the host-backed wrapper; only emit the vendored body elsewhere. */
-#if !defined(__GLIBC__) && !defined(CPLUS_C23_HOST_HAS_MEMSET_EXPLICIT)
+/* c23_small_gaps.c provides a host-backed wrapper exactly when the build's
+ * symbol probe found the host symbol exported (CPLUS_C23_HOST_HAS_MEMSET_
+ * EXPLICIT). Emit the vendored body precisely when that wrapper is absent --
+ * keying this on __GLIBC__ instead left a glibc host that does NOT export
+ * memset_explicit (Ubuntu 24.04) with no definition at all. */
+#if !defined(CPLUS_C23_HOST_HAS_MEMSET_EXPLICIT)
 CPLUS_UPSTREAM_NOINLINE void *cplus_memset_explicit(void *dst, int value,
                                                     size_t count) {
     cplus_libc_log("memset_explicit", "enter");
