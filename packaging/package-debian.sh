@@ -30,6 +30,11 @@ PKG=cplus
 # Repository licence, for the package's copyright file.
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
+# Resolve both paths to absolute form first: the archive is written after a
+# `cd` into a scratch directory, so a relative <output-dir> (CI passes `dist`)
+# would otherwise be created relative to that scratch tree.
+case $STAGE in /*) ;; *) STAGE=$PWD/$STAGE ;; esac
+case $OUT in /*) ;; *) OUT=$PWD/$OUT ;; esac
 [ -d "$STAGE" ] || { echo "package-debian: no stage dir: $STAGE" >&2; exit 2; }
 [ -x "$STAGE/bin/c+" ] || { echo "package-debian: stage is missing bin/c+" >&2; exit 2; }
 mkdir -p "$OUT"
