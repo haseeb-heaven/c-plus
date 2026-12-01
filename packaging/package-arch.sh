@@ -87,8 +87,17 @@ TARBALL="$OUT/${PKGNAME}-${PKGVER}-${ARCH}.pkg.tar.zst"
 # de-duplicated list keeps exactly one entry.
 ( cd "$DATA" && printf '%s\n' .PKGINFO .[!.]* * | sort -u | tar --zstd -cf "$TARBALL" -T - )
 
-# Fail closed: .PKGINFO must be present and the archive must decompress.
-tar --zstd -tf "$TARBALL" | grep -qx '.PKGINFO' || {
+# Fail closed: .PKGINFO must be the FIRST member so pacman reads it.
+# Capture the listing rather than piping into `head`/`grep -q`: closing the
+# pipe early makes tar die on SIGPIPE and prints a spurious
+# "tar: stdout: write error".
+LISTING=$(tar --zstd -tf "$TARBALL")
+FIRST=$(printf '%s\n' "$LISTING" | sed -n '1p')
+[ "$FIRST" = ".PKGINFO" ] || {
+  echo "package-arch: first member is '$FIRST', expected .PKGINFO" >&2
+  exit 1
+}
+printf '%s\n' "$LISTING" | grep -qx '\.PKGINFO' || {
   echo "package-arch: .PKGINFO missing from archive" >&2
   exit 1
 }
