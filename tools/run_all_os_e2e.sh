@@ -8,7 +8,27 @@ cd "$ROOT" || exit 2
 # Deterministic toolchain PATH (no host-specific hard-coded compiler paths).
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 export CPLUS_CLANG=${CPLUS_CLANG:-/usr/bin/clang}
-export CPLUS_BIN=${CPLUS_BIN:-$ROOT/build-alpha/c+}
+
+# C+ compiler: build/c+ is the documented layout (README/CI/SDK install);
+# build-alpha/c+ remains only as a legacy fallback in local checkouts.
+if [ -n "${CPLUS_BIN:-}" ]; then
+  :
+elif [ -x "$ROOT/build/c+" ]; then
+  export CPLUS_BIN="$ROOT/build/c+"
+elif [ -x "$ROOT/build-alpha/c+" ]; then
+  export CPLUS_BIN="$ROOT/build-alpha/c+"
+else
+  export CPLUS_BIN="$ROOT/build/c+"
+fi
+
+# CTest trees that exist, newest layout first.
+if [ -x "$ROOT/build/c+" ]; then
+  export CPLUS_CTEST_DIR="$ROOT/build"
+elif [ -x "$ROOT/build-alpha/c+" ]; then
+  export CPLUS_CTEST_DIR="$ROOT/build-alpha"
+else
+  export CPLUS_CTEST_DIR="$ROOT/build"
+fi
 export OPENQODEX_BIN=${OPENQODEX_BIN:-$HOME/.openqodex/runtime/0.25.0/dist/bin.js}
 unset SDKROOT
 
@@ -28,7 +48,7 @@ run_gate() {
 
 echo "=== C+ automated E2E (head $(git rev-parse --short HEAD)) ==="
 run_gate core            sh tests/run_tests.sh
-run_gate ctest           ctest --test-dir build-alpha --output-on-failure
+run_gate ctest           ctest --test-dir "$CPLUS_CTEST_DIR" --output-on-failure
 run_gate crt             sh tests/crt/run_all_crt.sh
 run_gate methods         sh tests/methods/run_methods.sh
 run_gate family          sh tests/family_gaps/run_family_tests.sh
