@@ -1,0 +1,9 @@
+/* C+ STL extension: unified set<T, [policy], [type::unordered]> header.
+ * Backed by vendored CTL set (ordered RB-tree) and unordered_set (hash table).
+ */
+#ifndef CPLUS_STL_SET_HP
+#define CPLUS_STL_SET_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_STL_SET_HP */
