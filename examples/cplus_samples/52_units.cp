@@ -35,9 +35,8 @@ int main(void) {
     int another_ok = meters_divide_checked(&walked, &elapsed, &from_null_out);
     println("SECOND ", another_ok, " ", from_null_out.value());
 
-    println("SIZES ", sizeof(Meters), " ", sizeof(Seconds),
-            " ", sizeof(MetersPerSecond), " ", sizeof(Kilometers),
-            " ", sizeof(Milliseconds));
+    println("SIZES ", sizeof(Meters), " ", sizeof(Seconds), " ", sizeof(MetersPerSecond), " ",
+            sizeof(Kilometers), " ", sizeof(Milliseconds));
 
     return 0;
 }
