@@ -2208,7 +2208,8 @@ private:
   /// Rewrite `print(container)` / `println(container)` for STL containers and
   /// strings into a formatted element loop or `c_str()` print.
   bool tryEmitContainerPrint(size_t i) {
-    if (!ts.isIdent(i, "print") && !ts.isIdent(i, "println"))
+    if (!ts.isIdent(i, "print") && !ts.isIdent(i, "println") &&
+        !ts.isIdent(i, "print_fmt") && !ts.isIdent(i, "println_fmt"))
       return false;
     size_t prev = ts.prevSig(i);
     if (prev < ts.size()) {
@@ -2223,9 +2224,76 @@ private:
     if (rp == kNPos)
       return false;
     size_t arg = ts.nextSig(lp);
-    if (arg >= rp || ts[arg].kind != TokKind::Identifier)
+    if (arg >= rp)
       return false;
-    if (ts.nextSig(arg) < rp)
+
+    auto findClassWithCStr = [this, i](const std::string &ident,
+                                       std::string &outCls) -> bool {
+      std::string cls = classOfVar(ident, i);
+      if (cls.empty())
+        return false;
+      for (const ClassInfo &c : classes_) {
+        if (c.name == cls) {
+          for (const MethodInfo &m : c.methods) {
+            if (m.name == "c_str") {
+              outCls = cls;
+              return true;
+            }
+          }
+          break;
+        }
+      }
+      return false;
+    };
+
+    if (ts.nextSig(arg) < rp) {
+      // Multi-argument print("...", str, ...): rewrite STL string args to
+      // `cls_c_str(&var)` so format printing prints the string contents.
+      std::vector<std::pair<size_t, size_t>> spans;
+      size_t curStart = lp + 1;
+      int p = 0, b = 0, br = 0;
+      for (size_t k = lp + 1; k < rp; ++k) {
+        if (ts.isPunct(k, "(")) ++p;
+        else if (ts.isPunct(k, ")") && p > 0) --p;
+        else if (ts.isPunct(k, "[")) ++b;
+        else if (ts.isPunct(k, "]") && b > 0) --b;
+        else if (ts.isPunct(k, "{")) ++br;
+        else if (ts.isPunct(k, "}") && br > 0) --br;
+        else if (ts.isPunct(k, ",") && p == 0 && b == 0 && br == 0) {
+          spans.push_back({curStart, k});
+          curStart = k + 1;
+        }
+      }
+      spans.push_back({curStart, rp});
+      bool rewroteAny = false;
+      std::string joinedArgs;
+      for (size_t sIdx = 0; sIdx < spans.size(); ++sIdx) {
+        if (sIdx > 0) joinedArgs += ", ";
+        size_t s0 = spans[sIdx].first;
+        size_t s1 = spans[sIdx].second;
+        size_t firstSig = ts.nextSig(s0 - 1);
+        std::string argCls;
+        if (firstSig < s1 && ts[firstSig].kind == TokKind::Identifier &&
+            ts.nextSig(firstSig) >= s1 &&
+            findClassWithCStr(ts[firstSig].text, argCls)) {
+          std::string recv = isByRefVar(ts[firstSig].text, i)
+                                 ? ts[firstSig].text
+                                 : ("&" + ts[firstSig].text);
+          joinedArgs += argCls + "_c_str(" + recv + ")";
+          rewroteAny = true;
+        } else {
+          joinedArgs += joinTokens(ts, s0, s1);
+        }
+      }
+      if (!rewroteAny)
+        return false;
+      emit(ts[i].text + "(" + joinedArgs + ")");
+      skipTo_ = rp;
+      changed_ = true;
+      return true;
+    }
+
+    if (ts[arg].kind != TokKind::Identifier)
       return false;
 
     std::string cls = classOfVar(ts[arg].text, i);
@@ -2254,7 +2322,8 @@ private:
 
     std::string recv =
         isByRefVar(ts[arg].text, i) ? ts[arg].text : ("&" + ts[arg].text);
-    bool withNewline = ts[i].text == "println";
+    bool withNewline =
+        ts[i].text == "println" || ts[i].text == "println_fmt";
 
     if (hasCStr) {
       emit(std::string(withNewline ? "println(" : "print(") + cls + "_c_str(" +
