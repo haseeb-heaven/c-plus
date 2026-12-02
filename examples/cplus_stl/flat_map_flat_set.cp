@@ -1,29 +1,28 @@
-/* C+ STL side by side: flat_map / flat_set
+/* C+ STL side by side: flat map / flat set
  *
- * OLD C++:
+ * C++:
  *   std::flat_map<int, int> scores{{1, 100}, {2, 200}};
  *   std::flat_set<int> unique_ids{10, 20};
  *   int first_score = scores.at(1);
  *
- * NEW C+: the literal C+ templates add arena policy. C+ keeps the familiar
- * names and methods while using stable node-backed CTL storage.
- *   std::flat_map<int, int, arena> scores;
- *   std::flat_set<int, arena> unique_ids;
+ * C+: unified map/set with arena policy and `flat` variant.
+ *   map<int, int, arena, flat> scores;
+ *   set<int, arena, flat> unique_ids;
  *
  * Expected stdout (exact):
  *   MAP 2 KEY1 100
  *   SET 2 HAS10 1
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/map.h>
+#include <cplus/set.h>
 
 int main(void) {
-    std::flat_map<int, int, arena> scores;
-    scores.set(1, 100);
-    scores.set(2, 200);
-    int first_score = scores.get(1);
+    map<int, int, arena, flat> scores;
+    scores.insert({1, 100});
+    scores.insert({2, 200});
+    int first_score = scores.at(1);
 
-    std::flat_set<int, arena> unique_ids;
+    set<int, arena, flat> unique_ids;
     unique_ids.insert(10);
     unique_ids.insert(20);
     int has_ten = unique_ids.contains(10);

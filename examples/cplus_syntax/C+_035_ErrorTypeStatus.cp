@@ -13,8 +13,7 @@
 static int accept_length(error *status_out, int requested_length) {
     status_out->clear();
     if (requested_length > 8) {
-        status_out->set_category(STDLIB_CATEGORY_RANGE, CPLUS_EXIT_BOUNDS,
-                                 "length-too-large");
+        status_out->set_category(STDLIB_CATEGORY_RANGE, CPLUS_EXIT_BOUNDS, "length-too-large");
         return STDLIB_FAIL;
     }
     return STDLIB_OK;
@@ -24,11 +23,10 @@ int main(void) {
     error status = error();
     int accepted_length = 3;
     int status_code = accept_length(&status, 9);
-    printf("STATUS bad rc=%d failed=%d code=%d category=%d what=%s\n",
-           status_code, status.failed_now(), status.code(), status.category(),
-           status.what());
+    printf("STATUS bad rc=%d failed=%d code=%d category=%d what=%s\n", status_code,
+           status.failed_now(), status.code(), status.category(), status.what());
     status_code = accept_length(&status, 8);
-    printf("STATUS good rc=%d failed=%d ok=%d length=%d\n", status_code,
-           status.failed_now(), status.ok(), accepted_length);
+    printf("STATUS good rc=%d failed=%d ok=%d length=%d\n", status_code, status.failed_now(),
+           status.ok(), accepted_length);
     return 0;
 }

@@ -19,10 +19,12 @@ int main(void) {
     int zeroed = 0;
     int double_free_refused = 0;
 
-    if (stdlib_mem_pool_init(&slots, sizeof(int), 2u, &status) != STDLIB_OK) return 2;
+    if (stdlib_mem_pool_init(&slots, sizeof(int), 2u, &status) != STDLIB_OK)
+        return 2;
     first_slot = (int *)stdlib_mem_pool_alloc(&slots, &status);
     second_slot = (int *)stdlib_mem_pool_alloc(&slots, &status);
-    if (first_slot == (int *)0 || second_slot == (int *)0) return 3;
+    if (first_slot == (int *)0 || second_slot == (int *)0)
+        return 3;
     *first_slot = 11;
     *second_slot = 22;
     peak_slots = slots.peak;
@@ -36,8 +38,8 @@ int main(void) {
     zeroed = *reused_slot == 0;
     live_slots = slots.live;
 
-    printf("POOL live=%zu peak=%zu reused=%d zeroed=%d double_free_refused=%d\n",
-           live_slots, peak_slots, reused, zeroed, double_free_refused);
+    printf("POOL live=%zu peak=%zu reused=%d zeroed=%d double_free_refused=%d\n", live_slots,
+           peak_slots, reused, zeroed, double_free_refused);
     stdlib_mem_pool_destroy(&slots, &status);
     return 0;
 }

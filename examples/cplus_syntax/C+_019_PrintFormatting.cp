@@ -18,7 +18,6 @@ int main(void) {
 
     println("label", sensor_label, "count", item_count, "weight", average_weight);
     println("grade", grade_letter, "ready", is_ready, "length", label_length);
-    println("mixed", item_count, "+", average_weight, "=",
-          (double)item_count + average_weight);
+    println("mixed", item_count, "+", average_weight, "=", (double)item_count + average_weight);
     return 0;
 }

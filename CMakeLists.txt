@@ -278,7 +278,8 @@ add_dependencies(c+ cplus_runtime)
 install(TARGETS c+ cplus_runtime
   RUNTIME DESTINATION bin
   ARCHIVE DESTINATION lib)
-install(FILES runtime/include/cplus/cplus.h DESTINATION include/cplus)
+install(DIRECTORY runtime/include/cplus/ DESTINATION include/cplus
+  FILES_MATCHING PATTERN "*.h")
 install(FILES compiler/Analysis/libc_contracts.json DESTINATION share/cplus)
 install(DIRECTORY stdlib DESTINATION .
   FILES_MATCHING PATTERN "*.h" PATTERN "*.hp" PATTERN "*.cp" PATTERN "*.c" PATTERN "*.md")

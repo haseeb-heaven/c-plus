@@ -11,10 +11,10 @@ int main(void) {
     int first = 0, last = 0;
     items.first(&first);
     items.back(&last);
-    println("LIST size", items.size(), "len", items.len(), "first", first,
-            "last", last, "policy", items.policy_id());
-    println("LIST contains", items.contains(15), "find30", items.find(30),
-            "empty", items.empty(), "is_full", items.is_full());
+    println("LIST size", items.size(), "len", items.len(), "first", first, "last", last, "policy",
+            items.policy_id());
+    println("LIST contains", items.contains(15), "find30", items.find(30), "empty", items.empty(),
+            "is_full", items.is_full());
     int popped = 0;
     items.pop(&popped);
     size_t removed = items.remove(10);

@@ -22,14 +22,12 @@ int main(void) {
     lifetime_write(&original_borrow, 0, &stored_value, sizeof(int), &status);
 
     int stale_read = lifetime_transfer(&target_owner, &source_owner, &status);
-    int read_after_stale = lifetime_read(&original_borrow, 0, &read_back,
-                                        sizeof(int), &status);
+    int read_after_stale = lifetime_read(&original_borrow, 0, &read_back, sizeof(int), &status);
     lifetime_borrow_from(&fresh_borrow, &target_owner, &status);
     lifetime_read(&fresh_borrow, 0, &read_back, sizeof(int), &status);
 
-    printf("OWNER stale=%d value=%d source_empty=%d\n",
-           stale_read == 0 && read_after_stale != 0, read_back,
-           source_owner.ptr == (void *)0);
+    printf("OWNER stale=%d value=%d source_empty=%d\n", stale_read == 0 && read_after_stale != 0,
+           read_back, source_owner.ptr == (void *)0);
     lifetime_owner_release(&target_owner, &status);
     return 0;
 }

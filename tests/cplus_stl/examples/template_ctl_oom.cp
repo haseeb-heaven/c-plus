@@ -1,8 +1,7 @@
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
-    std::list<int, stack> values;
+    list<int, stack> values;
     error e = error();
     while (cplus_stl_alloc(stack, 4096u, 16u, &e) != (void*)0) {
     }

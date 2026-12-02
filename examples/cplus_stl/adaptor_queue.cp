@@ -20,28 +20,25 @@ int main(void) {
     values.first(&first_value);
     values.last(&last_value);
     values.max(&max_value);
-    println("QUEUE size", values.size(), "front", front_value,
-            "back", back_value, "empty", values.empty());
-    println("QUEUE peek", peek_value, "len", values.len(),
-            "first", first_value, "last", last_value, "max", max_value);
+    println("QUEUE size", values.size(), "front", front_value, "back", back_value, "empty",
+            values.empty());
+    println("QUEUE peek", peek_value, "len", values.len(), "first", first_value, "last", last_value,
+            "max", max_value);
 
     values.pop(&popped);
     values.dequeue(&dequeued);
-    println("QUEUE pop", popped, "dequeue", dequeued,
-            "size", values.size());
+    println("QUEUE pop", popped, "dequeue", dequeued, "size", values.size());
 
     while (values.is_full() == 0 && attempts < 4000u) {
         values.push(50);
         attempts++;
     }
     push_status = values.push(99);
-    println("QUEUE full", values.is_full(), "size", values.size(),
-            "push_rc", push_status);
+    println("QUEUE full", values.is_full(), "size", values.size(), "push_rc", push_status);
 
     values.clear();
     values.top(&after_clear);
-    println("QUEUE clear empty", values.is_empty(), "size", values.len(),
-            "top_rc", after_clear);
+    println("QUEUE clear empty", values.is_empty(), "size", values.len(), "top_rc", after_clear);
     values.drop();
     println("QUEUE dropped 1");
     return 0;

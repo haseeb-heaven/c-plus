@@ -12,8 +12,7 @@
 static int parse_count(error *status_out, int *count_out, const char *input) {
     status_out->clear();
     if (input == (const char *)0) {
-        status_out->set_category(STDLIB_CATEGORY_INVALID,
-                                 CPLUS_EXIT_NULL_POINTER, "null-input");
+        status_out->set_category(STDLIB_CATEGORY_INVALID, CPLUS_EXIT_NULL_POINTER, "null-input");
         return STDLIB_FAIL; /* early return: no output is written */
     }
     *count_out = 7;
@@ -24,8 +23,8 @@ int main(void) {
     error status = error();
     int parsed_count = -1;
     int status_code = parse_count(&status, &parsed_count, (const char *)0);
-    printf("fail rc=%d code=%d category=%d what=%s\n", status_code,
-           status.code(), status.category(), status.what());
+    printf("fail rc=%d code=%d category=%d what=%s\n", status_code, status.code(),
+           status.category(), status.what());
 
     status_code = parse_count(&status, &parsed_count, "ready");
     printf("ok rc=%d count=%d ok=%d\n", status_code, parsed_count, status.ok());

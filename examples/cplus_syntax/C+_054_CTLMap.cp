@@ -30,10 +30,13 @@ class CtlMap {
         return ctl_noheap_map_get(this->handle, key, out_value);
     }
 
-    size_t size(void) { return ctl_noheap_map_size(this->handle); }
+    size_t size(void) {
+        return ctl_noheap_map_size(this->handle);
+    }
 
     void drop(void) {
-        if (this->released) return;
+        if (this->released)
+            return;
         this->released = 1;
         ctl_noheap_map_destroy(this->handle);
         println("MAP dropped", 1);
@@ -43,7 +46,8 @@ class CtlMap {
 int main(void) {
     error allocation_error = error();
     stdlib_datastack *datastack = stdlib_thread_datastack(&allocation_error);
-    if (datastack == (stdlib_datastack *)0) return 1;
+    if (datastack == (stdlib_datastack *)0)
+        return 1;
     stdlib_scratch_scope reclaim_scope = stdlib_scratch_scope(datastack);
     CtlMap scores = CtlMap();
     scores.put(7, 70);

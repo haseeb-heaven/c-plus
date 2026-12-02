@@ -14,13 +14,11 @@
 int main(void) {
     error status = error();
     status.set(CPLUS_EXIT_RESOURCE, "out-of-memory");
-    printf("CATEGORY inferred kind=%s code=%d what=%s\n",
-           stdlib_category_name(status.category()), status.code(),
-           status.what());
+    printf("CATEGORY inferred kind=%s code=%d what=%s\n", stdlib_category_name(status.category()),
+           status.code(), status.what());
     status.set_category(STDLIB_CATEGORY_IO, CPLUS_EXIT_IO, "read-failed");
-    printf("CATEGORY explicit kind=%s code=%d what=%s\n",
-           stdlib_category_name(status.category()), status.code(),
-           status.what());
+    printf("CATEGORY explicit kind=%s code=%d what=%s\n", stdlib_category_name(status.category()),
+           status.code(), status.what());
     status.clear();
     printf("CATEGORY cleared ok=%d kind=%s\n", status.ok(),
            stdlib_category_name(status.category()));

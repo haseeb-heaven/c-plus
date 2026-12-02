@@ -22,8 +22,8 @@ int main(void) {
     uint16_le little = uint16_to_le(0x1234);
     uint16_be big = uint16_to_be(0x1234);
     Uuid identifier = uuid_zero();
-    println("ENDIAN ", sizeof(int8), " ", sizeof(int64), " ", sizeof(intptr),
-            " ", little, " ", big, " ", uuid_equal(identifier, uuid_zero()));
+    println("ENDIAN ", sizeof(int8), " ", sizeof(int64), " ", sizeof(intptr), " ", little, " ", big,
+            " ", uuid_equal(identifier, uuid_zero()));
 
     Vec2f velocity = Vec2f(3.0f, 4.0f);
     Vec3d direction = Vec3d(1.0, 2.0, 2.0);
@@ -41,8 +41,8 @@ int main(void) {
     ColorF linear_base = ColorF(0.5f, 0.5f, 0.5f, 1.0f);
     ColorF linear = linear_base.to_linear();
     RGB8 pixel_rgb = pixel.rgb();
-    println("GEOM ", panel.contains(inside), " ", first_box.intersects(second_box),
-            " ", pixel_rgb.luminance(), " ", linear.r);
+    println("GEOM ", panel.contains(inside), " ", first_box.intersects(second_box), " ",
+            pixel_rgb.luminance(), " ", linear.r);
 
     result_int success = result_int_ok(42);
     int payload = 0;
@@ -51,8 +51,8 @@ int main(void) {
     variant_int_string choice = variant_int_string_from_text("advanced");
     soa_int columns = soa_int();
     columns.push(7, 3.5);
-    println("SAFE ", success.is_ok(), " ", payload, " ", greeting.get(),
-            " ", choice.kind(), " ", columns.len(), " ", columns.key_at(0));
+    println("SAFE ", success.is_ok(), " ", payload, " ", greeting.get(), " ", choice.kind(), " ",
+            columns.len(), " ", columns.key_at(0));
 
     return 0;
 }

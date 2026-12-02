@@ -16,10 +16,8 @@ static size_t choose_runtime_index(void) {
 int main(void) {
     int sample_values[] = {10, 20, 30, 40};
     size_t runtime_index = choose_runtime_index();
-    size_t checked_index = cplus_check_index(runtime_index, sample_values.len,
-                                             __FILE__, __LINE__,
-                                             "sample_values");
-    println("BOUNDS index", checked_index, "value",
-          sample_values[checked_index]);
+    size_t checked_index =
+        cplus_check_index(runtime_index, sample_values.len, __FILE__, __LINE__, "sample_values");
+    println("BOUNDS index", checked_index, "value", sample_values[checked_index]);
     return 0;
 }

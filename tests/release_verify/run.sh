@@ -88,7 +88,7 @@ fi
 # --- 3. Zero-heap modern CTL over Goose datastacks --------------------------
 cat >"$WORK/ctl.cp" <<'EOF'
 #include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
     std::vector<double, arena> v;
