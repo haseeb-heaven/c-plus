@@ -29,8 +29,7 @@ int main(void) {
     int sample_index = 0;
     while (sample_index < 3) {
         int status_code = read_next(&status, sample_lengths[sample_index]);
-        printf("READ %d rc=%d ok=%d", sample_lengths[sample_index],
-               status_code, status.ok());
+        printf("READ %d rc=%d ok=%d", sample_lengths[sample_index], status_code, status.ok());
         if (!status.ok()) {
             printf(" what=%s", status.what());
         }

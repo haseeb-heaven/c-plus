@@ -13,8 +13,7 @@ typedef struct Measurement {
     int maximum_count;
 } Measurement;
 
-_Static_assert(sizeof(Measurement) == 2 * sizeof(int),
-               "C struct layout must stay unchanged");
+_Static_assert(sizeof(Measurement) == 2 * sizeof(int), "C struct layout must stay unchanged");
 
 class SafeMeasurement {
     Measurement *wrapped_measurement;
@@ -24,8 +23,7 @@ class SafeMeasurement {
     }
 
     int accept(int extra_samples) {
-        int candidate_count = this->wrapped_measurement->sample_count +
-                              extra_samples;
+        int candidate_count = this->wrapped_measurement->sample_count + extra_samples;
         if (candidate_count > this->wrapped_measurement->maximum_count) {
             return 0;
         }
@@ -43,8 +41,7 @@ int main(void) {
     SafeMeasurement safe_wrapper = SafeMeasurement(&plain_measurement);
     int accepted_result = safe_wrapper.accept(3);
     int rejected_result = safe_wrapper.accept(9);
-    printf("ABI count=%d accepted=%d rejected=%d bytes=%zu\n",
-           safe_wrapper.sample_count(), accepted_result, rejected_result,
-           sizeof(Measurement));
+    printf("ABI count=%d accepted=%d rejected=%d bytes=%zu\n", safe_wrapper.sample_count(),
+           accepted_result, rejected_result, sizeof(Measurement));
     return 0;
 }

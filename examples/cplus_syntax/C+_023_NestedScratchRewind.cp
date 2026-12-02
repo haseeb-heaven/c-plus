@@ -23,29 +23,29 @@ int main(void) {
     int checksum = 0;
 
     stdlib_scratch_mark outer_mark = stdlib_scratch_enter(scratch);
-    int *outer_values = (int *)stdlib_datastack_alloc(
-        scratch, sizeof(int) * 5u, 4u, &status);
+    int *outer_values = (int *)stdlib_datastack_alloc(scratch, sizeof(int) * 5u, 4u, &status);
     for (auto index = 0; index < 5; index++) {
         outer_values[index] = 100 + (int)index;
     }
     size_t outer_used = used_bytes(scratch, base_used);
 
     stdlib_scratch_mark inner_mark = stdlib_scratch_enter(scratch);
-    int *inner_values = (int *)stdlib_datastack_alloc(
-        scratch, sizeof(int) * 7u, 4u, &status);
+    int *inner_values = (int *)stdlib_datastack_alloc(scratch, sizeof(int) * 7u, 4u, &status);
     for (auto index = 0; index < 7; index++) {
         inner_values[index] = 200 + (int)index;
     }
     size_t inner_used = used_bytes(scratch, base_used);
-    for (auto index = 0; index < 5; index++) checksum += outer_values[index];
-    for (auto index = 0; index < 7; index++) checksum += inner_values[index];
+    for (auto index = 0; index < 5; index++)
+        checksum += outer_values[index];
+    for (auto index = 0; index < 7; index++)
+        checksum += inner_values[index];
 
     stdlib_scratch_leave(scratch, inner_mark);
     after_inner = used_bytes(scratch, base_used);
     stdlib_scratch_leave(scratch, outer_mark);
     after_outer = used_bytes(scratch, base_used);
 
-    printf("REWIND outer=%zu inner=%zu after_inner=%zu after_outer=%zu sum=%d\n",
-           outer_used, inner_used, after_inner, after_outer, checksum);
+    printf("REWIND outer=%zu inner=%zu after_inner=%zu after_outer=%zu sum=%d\n", outer_used,
+           inner_used, after_inner, after_outer, checksum);
     return 0;
 }

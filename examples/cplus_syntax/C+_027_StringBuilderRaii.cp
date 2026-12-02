@@ -10,11 +10,9 @@
 
 int main(void) {
     string assembled = string("alpha");
-    int append_ok = assembled.append("beta") == 0 &&
-                    assembled.append("gamma") == 0;
+    int append_ok = assembled.append("beta") == 0 && assembled.append("gamma") == 0;
 
-    printf("BUILD text=%s size=%zu append=%d\n",
-           assembled.c_str(), assembled.size(), append_ok);
-    assembled.drop();   /* idempotent; scope exit calls drop again safely */
+    printf("BUILD text=%s size=%zu append=%d\n", assembled.c_str(), assembled.size(), append_ok);
+    assembled.drop(); /* idempotent; scope exit calls drop again safely */
     return append_ok ? 0 : 1;
 }
