@@ -1,7 +1,7 @@
 /* C+ STL Allocator Matrix: vector<T> across default, arena, pool, datastack.
  * Expected stdout: VECTOR_MATRIX_OK
  */
-#include "stdlib/cplus_stl/vector.hp"
+#include <cplus/vector.h>
 
 int main(void) {
     vector<int> values = {10, 20, 30};
