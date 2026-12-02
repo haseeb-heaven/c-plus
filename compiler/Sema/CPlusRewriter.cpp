@@ -2582,12 +2582,251 @@ void checkLexicalPointerSafety(const std::vector<Token> &toks,
                                DiagnosticEngine &diags,
                                const std::string &filename);
 
+/// Rewrites `print(...)` / `println(...)` calls whose first argument is a string
+/// literal containing `{}` positional placeholders or `{expr}` named
+/// interpolations into `print_fmt(...)` / `println_fmt(...)` calls.
+/// Leaves legacy multi-argument `print("LABEL", x)` calls untouched.
+static void rewritePrintFormatCalls(std::vector<Token> &toks) {
+  auto isTrivia = [](const Token &t) {
+    return t.kind == TokKind::Whitespace || t.kind == TokKind::Comment;
+  };
+  auto nextNonTrivia = [&](size_t idx) -> size_t {
+    while (idx < toks.size() && isTrivia(toks[idx]))
+      ++idx;
+    return idx;
+  };
+  auto prevNonTrivia = [&](size_t idx) -> size_t {
+    while (idx > 0) {
+      --idx;
+      if (!isTrivia(toks[idx]))
+        return idx;
+    }
+    return toks.size();
+  };
+
+  for (size_t i = 0; i < toks.size(); ++i) {
+    const Token &callee = toks[i];
+    if (callee.kind != TokKind::Identifier ||
+        (callee.text != "print" && callee.text != "println"))
+      continue;
+
+    size_t prev = prevNonTrivia(i);
+    if (prev < toks.size()) {
+      const std::string &pt = toks[prev].text;
+      if (pt == "." || pt == "->" || pt == "::" || pt == "#" || pt == "define")
+        continue;
+    }
+
+    size_t openParen = nextNonTrivia(i + 1);
+    if (openParen >= toks.size() || toks[openParen].kind != TokKind::Punct ||
+        toks[openParen].text != "(")
+      continue;
+
+    // Find matching ')' and split top-level arguments.
+    int parenDepth = 0;
+    int braceDepth = 0;
+    int bracketDepth = 0;
+    size_t closeParen = toks.size();
+    std::vector<std::pair<size_t, size_t>> argRanges;
+    size_t argStart = openParen + 1;
+    for (size_t k = openParen + 1; k < toks.size(); ++k) {
+      if (toks[k].kind == TokKind::EndOfFile)
+        break;
+      if (toks[k].kind == TokKind::Punct) {
+        const std::string &p = toks[k].text;
+        if (p == "(")
+          ++parenDepth;
+        else if (p == ")") {
+          if (parenDepth == 0 && braceDepth == 0 && bracketDepth == 0) {
+            closeParen = k;
+            argRanges.push_back({argStart, k});
+            break;
+          }
+          if (parenDepth > 0)
+            --parenDepth;
+        } else if (p == "{")
+          ++braceDepth;
+        else if (p == "}" && braceDepth > 0)
+          --braceDepth;
+        else if (p == "[")
+          ++bracketDepth;
+        else if (p == "]" && bracketDepth > 0)
+          --bracketDepth;
+        else if (p == "," && parenDepth == 0 && braceDepth == 0 &&
+                 bracketDepth == 0) {
+          argRanges.push_back({argStart, k});
+          argStart = k + 1;
+        }
+      }
+    }
+    if (closeParen >= toks.size() || argRanges.empty())
+      continue;
+
+    // Argument 0 must be a single string literal token.
+    size_t fmtTok = nextNonTrivia(argRanges[0].first);
+    if (fmtTok >= argRanges[0].second ||
+        toks[fmtTok].kind != TokKind::StringLit)
+      continue;
+    if (nextNonTrivia(fmtTok + 1) < argRanges[0].second)
+      continue;
+
+    const std::string &rawLit = toks[fmtTok].text;
+    if (rawLit.size() < 2 || rawLit.front() != '"' || rawLit.back() != '"')
+      continue;
+    std::string body = rawLit.substr(1, rawLit.size() - 2);
+
+    std::vector<std::string> extraArgs;
+    for (size_t a = 1; a < argRanges.size(); ++a) {
+      std::string joined;
+      for (size_t k = argRanges[a].first; k < argRanges[a].second; ++k)
+        joined += toks[k].text;
+      size_t s = joined.find_first_not_of(" \t\r\n");
+      if (s == std::string::npos) {
+        extraArgs.clear();
+        break;
+      }
+      size_t e = joined.find_last_not_of(" \t\r\n");
+      extraArgs.push_back(joined.substr(s, e - s + 1));
+    }
+    if (argRanges.size() > 1 && extraArgs.empty())
+      continue;
+
+    std::string newFmt;
+    std::vector<std::string> resolvedArgs;
+    size_t extraIdx = 0;
+    size_t emptyCount = 0;
+    bool hasNamed = false;
+    bool abortCall = false;
+
+    for (size_t pos = 0; pos < body.size(); ++pos) {
+      char c = body[pos];
+      if (c == '\\' && pos + 1 < body.size()) {
+        newFmt.push_back(c);
+        newFmt.push_back(body[pos + 1]);
+        ++pos;
+        continue;
+      }
+      if (c != '{') {
+        newFmt.push_back(c);
+        continue;
+      }
+
+      // Find matching '}' inside the string literal.
+      int innerDepth = 1;
+      bool inInnerStr = false;
+      bool inInnerChr = false;
+      size_t endBrace = std::string::npos;
+      for (size_t q = pos + 1; q < body.size(); ++q) {
+        char ch = body[q];
+        if ((inInnerStr || inInnerChr) && ch == '\\' && q + 1 < body.size()) {
+          ++q;
+          continue;
+        }
+        if (!inInnerChr && ch == '"') {
+          inInnerStr = !inInnerStr;
+          continue;
+        }
+        if (!inInnerStr && ch == '\'') {
+          inInnerChr = !inInnerChr;
+          continue;
+        }
+        if (inInnerStr || inInnerChr)
+          continue;
+        if (ch == '{')
+          ++innerDepth;
+        else if (ch == '}') {
+          --innerDepth;
+          if (innerDepth == 0) {
+            endBrace = q;
+            break;
+          }
+        }
+      }
+      if (endBrace == std::string::npos) {
+        abortCall = true;
+        break;
+      }
+
+      std::string inner = body.substr(pos + 1, endBrace - pos - 1);
+      size_t s = inner.find_first_not_of(" \t\r\n");
+      if (s == std::string::npos) {
+        ++emptyCount;
+        if (extraIdx >= extraArgs.size()) {
+          abortCall = true;
+          break;
+        }
+        resolvedArgs.push_back(extraArgs[extraIdx++]);
+        newFmt += "{}";
+      } else {
+        size_t e = inner.find_last_not_of(" \t\r\n");
+        std::string expr = inner.substr(s, e - s + 1);
+        unsigned char firstCh = static_cast<unsigned char>(expr[0]);
+        bool validStart = std::isalpha(firstCh) || firstCh == '_' ||
+                          firstCh == '(' || firstCh == '*' || firstCh == '&' ||
+                          firstCh == '+' || firstCh == '-' || firstCh == '!' ||
+                          firstCh == '~';
+        if (!validStart || expr.find(';') != std::string::npos ||
+            expr.find('"') != std::string::npos) {
+          abortCall = true;
+          break;
+        }
+        int d = 0;
+        for (char ch : expr) {
+          if (ch == '(' || ch == '[' || ch == '{')
+            ++d;
+          else if ((ch == ')' || ch == ']' || ch == '}') && d > 0)
+            --d;
+          else if (ch == ':' && d == 0) {
+            abortCall = true;
+            break;
+          }
+        }
+        if (abortCall)
+          break;
+        hasNamed = true;
+        resolvedArgs.push_back(expr);
+        newFmt += "{}";
+      }
+      pos = endBrace;
+    }
+
+    if (abortCall || extraIdx != extraArgs.size())
+      continue;
+    if (!hasNamed && emptyCount == 0)
+      continue;
+
+    std::string replacement = callee.text + "_fmt(\"" + newFmt + "\"";
+    for (const std::string &arg : resolvedArgs) {
+      replacement += ", ";
+      replacement += arg;
+    }
+    replacement += ")";
+
+    std::vector<Token> repToks = lexCPlus(replacement);
+    if (!repToks.empty() && repToks.back().kind == TokKind::EndOfFile)
+      repToks.pop_back();
+    for (Token &rt : repToks) {
+      rt.line = callee.line;
+      rt.column = callee.column;
+      rt.offset = callee.offset;
+    }
+
+    size_t repCount = repToks.size();
+    toks.erase(toks.begin() + static_cast<ptrdiff_t>(i),
+               toks.begin() + static_cast<ptrdiff_t>(closeParen + 1));
+    toks.insert(toks.begin() + static_cast<ptrdiff_t>(i), repToks.begin(),
+                repToks.end());
+    i += repCount > 0 ? repCount - 1 : 0;
+  }
+}
+
 RewrittenSource rewriteCPlusSource(const std::string &source,
                                    DiagnosticEngine &diags,
                                    const std::string &filename,
                                    bool headerMode) {
   std::vector<Token> toks = lexCPlus(source);
   lowerStlTemplates(toks, diags, filename);
+  rewritePrintFormatCalls(toks);
   checkLexicalPointerSafety(toks, diags, filename);
   Lowerer lowerer(toks, diags, filename, headerMode);
   RewrittenSource result = lowerer.run();
