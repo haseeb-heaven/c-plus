@@ -1,9 +1,46 @@
-/* C+ CTL: unified map<K, V, [policy], [type::unordered]> container header.
- * Backed by vendored CTL map (ordered RB-tree) and unordered_map (hash table).
- */
+/* C+ CTL: policy-backed map<K, V, [policy]> / unordered_map runtime helpers. */
 #ifndef CPLUS_CTL_MAP_HP
 #define CPLUS_CTL_MAP_HP
 
+#ifndef CPLUS_CTL_INTERNAL_RUNTIME
 #include <cplus/cplus.h>
+#endif
+
+#include <stddef.h>
+#include <string.h>
+#include "stdlib/ctl/runtime.hp"
+
+static inline void cplus_stl_map_require(const void *ptr, const char *message) {
+    if (ptr == (const void*)0)
+        cplus_fatal(CPLUS_EXIT_BOUNDS, message, __FILE__, __LINE__,
+                    (const char*)0);
+}
+
+static inline void *cplus_stl_map_alloc(size_t bytes) {
+    return cplus_stl_ctl_alloc(bytes);
+}
+
+static inline void cplus_stl_map_dealloc(void *ptr) {
+    cplus_stl_ctl_dealloc(ptr);
+}
+
+static inline size_t cplus_ctl_map_hash_bytes(const void *data, size_t len) {
+    const unsigned char *bytes = (const unsigned char*)data;
+    size_t out = (size_t)1469598103934665603ull;
+    size_t i;
+    if (bytes == (const unsigned char*)0) return out;
+    for (i = 0u; i < len; ++i) {
+        out ^= bytes[i];
+        out *= (size_t)1099511628211ull;
+    }
+    return out;
+}
+
+static inline int cplus_ctl_map_bytes_equal(const void *a, const void *b,
+                                            size_t len) {
+    if (a == b) return 1;
+    if (a == (const void*)0 || b == (const void*)0) return 0;
+    return memcmp(a, b, len) == 0;
+}
 
 #endif /* CPLUS_CTL_MAP_HP */
