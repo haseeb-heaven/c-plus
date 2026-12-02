@@ -1,0 +1,9 @@
+/* C+ CTL: fixed-size array<T, N, [policy]> container header.
+ * Backed by vendored CTL array.
+ */
+#ifndef CPLUS_CTL_ARRAY_HP
+#define CPLUS_CTL_ARRAY_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_ARRAY_HP */

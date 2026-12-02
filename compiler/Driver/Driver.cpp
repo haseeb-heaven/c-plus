@@ -1830,11 +1830,18 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     std::map<std::string, std::string> processedHeaders;
     HeaderPreprocessState headerState;
     auto usesCplusStlHeader = [](const std::string &src) {
+      if (src.find("stdlib/ctl/") != std::string::npos)
+        return true;
       static constexpr const char *kHeaders[] = {
-          "cplus/array.h",       "cplus/vector.h",      "cplus/deque.h",
-          "cplus/list.h",        "cplus/map.h",         "cplus/set.h",
-          "cplus/queue.h",       "cplus/stack.h",       "cplus/string.h",
-          "cplus/span.h",        "cplus/string_view.h", "cplus/stl.h",
+          "cplus/array.h",            "cplus/vector.h",
+          "cplus/deque.h",            "cplus/list.h",
+          "cplus/map.h",              "cplus/set.h",
+          "cplus/queue.h",            "cplus/stack.h",
+          "cplus/string.h",           "cplus/span.h",
+          "cplus/string_view.h",      "cplus/stl.h",
+          "stdlib/cplus_stl/map.hp",  "stdlib/cplus_stl/set.hp",
+          "stdlib/cplus_stl/string.hp", "stdlib/cplus_stl/stack.hp",
+          "stdlib/cplus_stl/queue.hp", "stdlib/cplus_stl/stl.hp",
       };
       for (const char *hdr : kHeaders) {
         if (src.find(hdr) != std::string::npos)

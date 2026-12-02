@@ -1,0 +1,9 @@
+/* C+ STL extension: stack<T, [policy]> LIFO adaptor header.
+ * Backed by vendored CTL stack (over deque/vector).
+ */
+#ifndef CPLUS_STL_STACK_HP
+#define CPLUS_STL_STACK_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_STL_STACK_HP */

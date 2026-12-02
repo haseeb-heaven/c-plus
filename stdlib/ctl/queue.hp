@@ -1,0 +1,9 @@
+/* C+ CTL: unified queue<T, [policy], [type::priority]> container header.
+ * Backed by vendored CTL queue (FIFO) and priority_queue (binary max-heap).
+ */
+#ifndef CPLUS_CTL_QUEUE_HP
+#define CPLUS_CTL_QUEUE_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_QUEUE_HP */

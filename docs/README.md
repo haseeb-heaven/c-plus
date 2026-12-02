@@ -5,18 +5,18 @@ library layer: a checked, additive C API that keeps the ordinary C ABI.
 
 > **Active scope directive (2026-11-28):** `apps/` and `GAME_SUITE` are **frozen** —
 > no new app, game, web-server or GUI demo. Agent 2 cycles go to stdlib/libc
-> hardening. See [AGENT2_FOCUS.md](AGENT2_FOCUS.md).
+> hardening. See [archive/AGENT2_FOCUS.md](archive/AGENT2_FOCUS.md).
 
 > **Non-negotiable guardrails:** no new features/keywords; no fake or inflated
 > benchmarks; small atomic commits under 300 lines; never silence warnings or
 > tests; C ABI sacred. Full rules in
-> [AGENT2_FOCUS.md § Non-negotiable guardrails](AGENT2_FOCUS.md#non-negotiable-guardrails).
+> [archive/AGENT2_FOCUS.md § Non-negotiable guardrails](archive/AGENT2_FOCUS.md#non-negotiable-guardrails).
 
 ## Current authoritative documents
 
 | Topic | Document |
 | --- | --- |
-| **Agent 2 scope: apps/GAME_SUITE freeze** | [AGENT2_FOCUS.md](AGENT2_FOCUS.md) |
+| **Agent 2 scope: apps/GAME_SUITE freeze** | [archive/AGENT2_FOCUS.md](archive/AGENT2_FOCUS.md) |
 | **Core memory philosophy (scoped-memory-style)** | [CORE_PHILOSOPHY.md](CORE_PHILOSOPHY.md) |
 | **Design provenance (Fil-C / C3 / Goose / scoped)** | [DESIGN_PROVENANCE.md](DESIGN_PROVENANCE.md) |
 | **Standard gfx libraries (Nuklear + microui)** | [GFX_LIBRARIES.md](GFX_LIBRARIES.md) |
@@ -38,7 +38,7 @@ library layer: a checked, additive C API that keeps the ordinary C ABI.
 
 **Frozen baseline.** This section records existing evidence only; `apps/` and
 `GAME_SUITE` are frozen, so these verdicts are not a prompt to add new apps or
-games. See [AGENT2_FOCUS.md](AGENT2_FOCUS.md).
+games. See [archive/AGENT2_FOCUS.md](archive/AGENT2_FOCUS.md).
 
 The three formerly under `apps/legacy_examples/{games3d,gui_app,cli_app}` are now real apps
 in `apps/`. `apps/legacy_examples/.../run.sh` entries are only compatibility shims. Every
