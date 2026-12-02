@@ -34,8 +34,7 @@ int main(void) {
     string third_word = words.at(2);
     string last_word = words.last();
 
-    println("COUNT", words.len(), "EMPTY", words.is_empty(),
-            "CAPACITY", words.capacity());
+    println("COUNT", words.len(), "EMPTY", words.is_empty(), "CAPACITY", words.capacity());
     println("FIRST", first_word.c_str(), "LEN", first_word.len());
     println("SECOND", second_word.c_str(), "THIRD", third_word.c_str());
     println("LAST", last_word.c_str(), "LEN", last_word.len());
@@ -44,8 +43,7 @@ int main(void) {
     for (size_t word_index = 0u; word_index < words.len(); word_index++) {
         string current_word = words.at(word_index);
         total_word_bytes += current_word.len();
-        println("WORD", word_index, current_word.c_str(),
-                current_word.len());
+        println("WORD", word_index, current_word.c_str(), current_word.len());
     }
     println("TOTAL", total_word_bytes);
     text.drop();

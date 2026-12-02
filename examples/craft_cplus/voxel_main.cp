@@ -32,8 +32,7 @@ static Matrix vox_identity(void) {
     return m;
 }
 
-static void vox_draw_scene(VoxWorld *w, VoxPlayer *p, Material material,
-                           float fov, int ortho) {
+static void vox_draw_scene(VoxWorld *w, VoxPlayer *p, Material material, float fov, int ortho) {
     Camera3D cam = {0};
     vox_make_camera(p, &cam, fov, ortho);
     BeginMode3D(cam);
@@ -53,18 +52,16 @@ static void vox_draw_scene(VoxWorld *w, VoxPlayer *p, Material material,
     DrawLine(cx, cy - 8, cy, cy - 2, (Color){255, 255, 255, 200});
     DrawLine(cx, cy + 2, cy, cy + 8, (Color){255, 255, 255, 200});
 
-    DrawText("C+ VOXEL SANDBOX - FIRST PERSON", 12, 10, 18,
-             (Color){245, 245, 255, 255});
-    DrawText("mouse/arrows look  WASD move  Space jump  LMB/Enter break  RMB place  1-9/E/R item  Tab fly  Shift zoom  F ortho  Esc unlock",
+    DrawText("C+ VOXEL SANDBOX - FIRST PERSON", 12, 10, 18, (Color){245, 245, 255, 255});
+    DrawText("mouse/arrows look  WASD move  Space jump  LMB/Enter break  RMB place  1-9/E/R item  "
+             "Tab fly  Shift zoom  F ortho  Esc unlock",
              12, 32, 12, (Color){210, 225, 240, 255});
     char buffer[128];
     snprintf(buffer, sizeof(buffer), "BLOCK %s   POS %d %d %d   BREAK %d PLACE %d",
-             vox_block_name(p->selected),
-             (int)p->x, (int)p->y, (int)p->z, p->breaks, p->places);
+             vox_block_name(p->selected), (int)p->x, (int)p->y, (int)p->z, p->breaks, p->places);
     DrawText(buffer, 12, 50, 13, (Color){200, 235, 200, 255});
-    snprintf(buffer, sizeof(buffer), "CHUNKS %d  FACES %d  FLY %s  VIEW %s",
-             w->count, vox_world_faces(w), p->flying ? "ON" : "OFF",
-             ortho ? "ORTHO" : "PERSPECTIVE");
+    snprintf(buffer, sizeof(buffer), "CHUNKS %d  FACES %d  FLY %s  VIEW %s", w->count,
+             vox_world_faces(w), p->flying ? "ON" : "OFF", ortho ? "ORTHO" : "PERSPECTIVE");
     DrawText(buffer, 12, 68, 13, (Color){200, 220, 250, 255});
 }
 
@@ -129,18 +126,22 @@ int main(void) {
             if (frames == 0) {
                 player.look(16.0f, -8.0f);
                 player.select_slot(1);
-                look_acts++; select_acts++;
+                look_acts++;
+                select_acts++;
             }
             if (frames == 1) {
                 player.move(&world, 1.0f / 60.0f, -1, 1, 1);
-                move_acts++; jump_acts++;
+                move_acts++;
+                jump_acts++;
                 fov = 42.0f; /* Shift zoom */
             }
             if (frames == 2) {
                 player.flying = 1;
                 player.select_slot(7);
-                fly_acts++; select_acts++;
-                ortho = 1; ortho_acts++; /* F toggles orthographic on */
+                fly_acts++;
+                select_acts++;
+                ortho = 1;
+                ortho_acts++; /* F toggles orthographic on */
             }
             if (frames == 3) {
                 player.flying = 0;
@@ -148,11 +149,11 @@ int main(void) {
                 player.place_block(&world);
                 world.remesh();
                 edit_acts += 2;
-                ortho = 0; ortho_acts++; /* F toggles back to perspective */
+                ortho = 0;
+                ortho_acts++; /* F toggles back to perspective */
                 fov = 65.0f;
             }
-        }
-        else {
+        } else {
             if (IsKeyPressed(KEY_ESCAPE) && locked) {
                 EnableCursor();
                 locked = 0;
@@ -170,38 +171,50 @@ int main(void) {
             /* Arrow keys emulate mouse look (upstream on_key fallback). */
             float ax = 0.0f;
             float ay = 0.0f;
-            if (IsKeyDown(KEY_LEFT)) ax -= 1.0f;
-            if (IsKeyDown(KEY_RIGHT)) ax += 1.0f;
-            if (IsKeyDown(KEY_UP)) ay -= 1.0f;
-            if (IsKeyDown(KEY_DOWN)) ay += 1.0f;
-            if (ax != 0.0f || ay != 0.0f) player.look(ax * 3.0f, ay * 2.0f);
+            if (IsKeyDown(KEY_LEFT))
+                ax -= 1.0f;
+            if (IsKeyDown(KEY_RIGHT))
+                ax += 1.0f;
+            if (IsKeyDown(KEY_UP))
+                ay -= 1.0f;
+            if (IsKeyDown(KEY_DOWN))
+                ay += 1.0f;
+            if (ax != 0.0f || ay != 0.0f)
+                player.look(ax * 3.0f, ay * 2.0f);
 
             int sz = 0;
             int sx = 0;
-            if (IsKeyDown(KEY_W)) sz--;
-            if (IsKeyDown(KEY_S)) sz++;
-            if (IsKeyDown(KEY_A)) sx--;
-            if (IsKeyDown(KEY_D)) sx++;
+            if (IsKeyDown(KEY_W))
+                sz--;
+            if (IsKeyDown(KEY_S))
+                sz++;
+            if (IsKeyDown(KEY_A))
+                sx--;
+            if (IsKeyDown(KEY_D))
+                sx++;
             int jump = IsKeyDown(KEY_SPACE) ? 1 : 0;
             if (IsKeyPressed(KEY_TAB)) {
                 player.flying = player.flying ? 0 : 1;
             }
-            if (IsKeyPressed(KEY_E)) player.cycle_item(1);
-            if (IsKeyPressed(KEY_R)) player.cycle_item(-1);
-            int digits[9] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE,
+            if (IsKeyPressed(KEY_E))
+                player.cycle_item(1);
+            if (IsKeyPressed(KEY_R))
+                player.cycle_item(-1);
+            int digits[9] = {KEY_ONE, KEY_TWO,   KEY_THREE, KEY_FOUR, KEY_FIVE,
                              KEY_SIX, KEY_SEVEN, KEY_EIGHT, KEY_NINE};
             for (int i = 0; i < 9; i++) {
-                if (IsKeyPressed(digits[i])) player.select_slot(i + 1);
+                if (IsKeyPressed(digits[i]))
+                    player.select_slot(i + 1);
             }
-            if (IsKeyPressed(KEY_F)) ortho = ortho ? 0 : 1;
+            if (IsKeyPressed(KEY_F))
+                ortho = ortho ? 0 : 1;
             fov = IsKeyDown(KEY_LEFT_SHIFT) ? 42.0f : 65.0f;
             float dt = GetFrameTime();
             if (dt > 0.05f) {
                 dt = 0.05f;
             }
             player.move(&world, dt, sz, sx, jump);
-            if (IsKeyPressed(KEY_ENTER) ||
-                (!relock && IsMouseButtonPressed(MOUSE_LEFT_BUTTON))) {
+            if (IsKeyPressed(KEY_ENTER) || (!relock && IsMouseButtonPressed(MOUSE_LEFT_BUTTON))) {
                 player.break_block(&world);
                 world.remesh();
             }
@@ -228,18 +241,13 @@ int main(void) {
     if (proof) {
         vox_write_hash("out/craft.hash", digest);
     }
-    print("CRAFT_PROOF frames=", frames,
-          " blocks=", world.blocks(),
-          " faces=", world.faces(),
-          " hits=", hits,
-          " breaks=", player.breaks,
-          " places=", player.places,
-          " hash=", hex);
+    print("CRAFT_PROOF frames=", frames, " blocks=", world.blocks(), " faces=", world.faces(),
+          " hits=", hits, " breaks=", player.breaks, " places=", player.places, " hash=", hex);
     if (proof) {
-        printf("CONTROLS look=%d move=%d jump=%d edit=%d select=%d fly=%d ortho=%d firstperson=%d pointerlock=%d projection=%s\n",
-               look_acts, move_acts, jump_acts, edit_acts, select_acts,
-               fly_acts, ortho_acts, ortho ? 0 : 1, locked,
-               ortho ? "orthographic" : "perspective");
+        printf("CONTROLS look=%d move=%d jump=%d edit=%d select=%d fly=%d ortho=%d firstperson=%d "
+               "pointerlock=%d projection=%s\n",
+               look_acts, move_acts, jump_acts, edit_acts, select_acts, fly_acts, ortho_acts,
+               ortho ? 0 : 1, locked, ortho ? "orthographic" : "perspective");
     }
     CloseWindow();
     return frames >= (proof ? VOX_PROOF_FRAMES : 1) ? 0 : 1;
