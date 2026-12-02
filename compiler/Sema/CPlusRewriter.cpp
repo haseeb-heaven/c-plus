@@ -2327,6 +2327,23 @@ private:
     }
     if (rb == kNPos)
       return false;
+    bool isSeqStl = cls.rfind("__cplus_stl_", 0) == 0 &&
+                    cls.find("_map_") == std::string::npos &&
+                    cls.find("_multimap_") == std::string::npos &&
+                    cls.find("_set_") == std::string::npos &&
+                    cls.find("_multiset_") == std::string::npos;
+    if (isSeqStl) {
+      size_t firstIdx = ts.nextSig(lb);
+      if (firstIdx < rb && ts.isPunct(firstIdx, "-")) {
+        size_t numTok = ts.nextSig(firstIdx);
+        if (numTok < rb && ts[numTok].kind == TokKind::Number &&
+            ts.nextSig(numTok) >= rb) {
+          diags_.error("negative index '-" + ts[numTok].text +
+                           "' on container '" + ts[i].text + "'",
+                       filename_, ts[firstIdx].line, ts[firstIdx].column);
+        }
+      }
+    }
     std::string idxExpr = joinTokens(ts, lb + 1, rb);
     std::string recv =
         isByRefVar(ts[i].text, i) ? ts[i].text : ("&" + ts[i].text);
@@ -2702,6 +2719,31 @@ private:
       return false;
     if (cls && !cls->methodNames.count(ts[methodIdx].text) && !external)
       return false;
+
+    const std::string &methodName = ts[methodIdx].text;
+    bool isSeqStl = className.rfind("__cplus_stl_", 0) == 0 &&
+                    className.find("_map_") == std::string::npos &&
+                    className.find("_multimap_") == std::string::npos &&
+                    className.find("_set_") == std::string::npos &&
+                    className.find("_multiset_") == std::string::npos;
+    if (isSeqStl && (methodName == "at" || methodName == "get" ||
+                     methodName == "set" || methodName == "erase")) {
+      size_t rp = ts.matchParen(lparen);
+      if (rp != kNPos) {
+        size_t firstArg = ts.nextSig(lparen);
+        if (firstArg < rp && ts.isPunct(firstArg, "-")) {
+          size_t numTok = ts.nextSig(firstArg);
+          size_t afterNum = numTok < rp ? ts.nextSig(numTok) : rp;
+          if (numTok < rp && ts[numTok].kind == TokKind::Number &&
+              (afterNum >= rp || ts.isPunct(afterNum, ","))) {
+            diags_.error("negative index '-" + ts[numTok].text +
+                             "' passed to '" + methodName + "()' on '" +
+                             receiverName + "'",
+                         filename_, ts[firstArg].line, ts[firstArg].column);
+          }
+        }
+      }
+    }
 
     emit(className + "_" + ts[methodIdx].text + "(");
     // Inside a constructor body, `this` / `self` names the value `_cplus_self`
