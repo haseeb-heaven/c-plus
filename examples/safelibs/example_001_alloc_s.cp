@@ -1,8 +1,7 @@
-/* SafeLibs: tracked heap allocation with malloc_s / calloc_s / realloc_s / free_s.
+/* SafeLibs 001: tracked heap allocation with malloc_s / calloc_s / realloc_s / free_s.
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/safelibs/alloc_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/alloc_s
- *   /tmp/alloc_s
+ *   ./build/c+ examples/safelibs/example_001_alloc_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/ex_s1 && /tmp/ex_s1
  */
 #include "stdlib/safe/safe_alloc.h"
 #include "stdlib/io.hp"
