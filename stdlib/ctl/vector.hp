@@ -46,6 +46,16 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
       return (TAG##_state*)0;                                                    \
     return s;                                                                    \
   }                                                                              \
+  static TAG##_state *TAG##_rt_create_owned_in(int policy) {                     \
+    error e = error();                                                           \
+    TAG##_state *s;                                                              \
+    s = (TAG##_state*)cplus_ctl_policy_alloc(                                    \
+        policy, sizeof(TAG##_state), (size_t)_Alignof(TAG##_state), &e);         \
+    if (s == (TAG##_state*)0) return s;                                          \
+    memset(s, 0, sizeof(*s));                                                    \
+    s->policy = policy;                                                          \
+    return s;                                                                    \
+  }                                                                              \
   static TAG##_state *TAG##_rt_create(void) {                                    \
     return TAG##_rt_create_in(POLICY);                                           \
   }                                                                              \
@@ -64,6 +74,7 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     size_t cap;                                                                  \
     TAG##_node *n;                                                               \
     cplus_stl_mark_node *saved_marks;                                            \
+    int has_owner;                                                               \
     error e = error();                                                           \
     if (s == (TAG##_state*)0 || s->released) return -1;                          \
     if (s->tail != (TAG##_node*)0 && s->tail->capacity > (size_t)-1 / 2u) return -1;\
@@ -71,12 +82,13 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     if (cap > (size_t)-1 / sizeof(T) ||                                          \
         sizeof(TAG##_node) > (size_t)-1 - cap * sizeof(T)) return -1;            \
     saved_marks = s->owner.marks;                                                \
-    if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1;               \
+    has_owner = (saved_marks != (cplus_stl_mark_node*)0);                        \
+    if (has_owner && cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1;  \
     n = (TAG##_node*)cplus_ctl_policy_alloc(s->policy,                           \
         sizeof(TAG##_node) + cap * sizeof(T),                                    \
         (size_t)_Alignof(TAG##_node), &e);                                       \
     if (n == (TAG##_node*)0) {                                                   \
-      cplus_ctl_owner_rollback(&s->owner, saved_marks);                          \
+      if (has_owner) cplus_ctl_owner_rollback(&s->owner, saved_marks);           \
       return -1;                                                                 \
     }                                                                            \
     n->prev = s->tail; n->next = (TAG##_node*)0;                                 \
@@ -88,8 +100,12 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
   }                                                                              \
   static int TAG##_rt_push(TAG##_state *s, T value) {                            \
     if (s == (TAG##_state*)0 || s->released) return -1;                          \
-    if (s->tail == (TAG##_node*)0 || s->tail->size == s->tail->capacity)         \
+    if (s->tail != (TAG##_node*)0 && s->tail->size == s->tail->capacity &&       \
+        s->tail->next != (TAG##_node*)0) {                                       \
+      s->tail = s->tail->next;                                                   \
+    } else if (s->tail == (TAG##_node*)0 || s->tail->size == s->tail->capacity) {\
       if (TAG##_rt_grow(s) != 0) return -1;                                      \
+    }                                                                            \
     s->tail->values[s->tail->size++] = value;                                    \
     s->total++;                                                                  \
     return 0;                                                                    \
@@ -110,10 +126,17 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
   }                                                                              \
   static T TAG##_rt_pop(TAG##_state *s) {                                        \
     T empty = {0};                                                               \
-    if (s == (TAG##_state*)0 || s->released || s->tail == (TAG##_node*)0 ||      \
-        s->tail->size == 0u) return empty;                                       \
+    T val;                                                                       \
+    if (s == (TAG##_state*)0 || s->released) return empty;                       \
+    while (s->tail != (TAG##_node*)0 && s->tail != s->head &&                    \
+           s->tail->size == 0u)                                                  \
+      s->tail = s->tail->prev;                                                   \
+    if (s->tail == (TAG##_node*)0 || s->tail->size == 0u) return empty;          \
     s->total--;                                                                  \
-    return s->tail->values[--s->tail->size];                                     \
+    val = s->tail->values[--s->tail->size];                                      \
+    if (s->tail->size == 0u && s->tail != s->head)                               \
+      s->tail = s->tail->prev;                                                   \
+    return val;                                                                  \
   }                                                                              \
   static void TAG##_rt_set(TAG##_state *s, size_t index, T value) {              \
     TAG##_node *n;                                                               \
@@ -174,6 +197,7 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     TAG##_node *n;                                                               \
     if (s == (TAG##_state*)0) return;                                            \
     for (n = s->head; n != (TAG##_node*)0; n = n->next) n->size = 0u;            \
+    s->tail = s->head;                                                           \
     s->total = 0u;                                                               \
   }                                                                              \
   static void TAG##_rt_release(TAG##_state *s) {                                 \
@@ -181,10 +205,26 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     if (s == (TAG##_state*)0 || s->released) return;                             \
     s->released = 1;                                                             \
     s->head = (TAG##_node*)0; s->tail = (TAG##_node*)0; s->total = 0u;           \
-    cplus_stl_owner_release(&s->owner, &e);                                      \
+    if (s->owner.marks != (cplus_stl_mark_node*)0)                               \
+      cplus_stl_owner_release(&s->owner, &e);                                    \
   }                                                                              \
   static TAG##_state *TAG##_rt_clone_in(TAG##_state *src, int policy) {          \
     TAG##_state *dst = TAG##_rt_create_in(policy);                               \
+    size_t i;                                                                    \
+    size_t n;                                                                    \
+    if (dst == (TAG##_state*)0) return (TAG##_state*)0;                          \
+    if (src == (TAG##_state*)0 || src->released) return dst;                     \
+    n = TAG##_rt_size(src);                                                      \
+    for (i = 0u; i < n; ++i) {                                                   \
+      if (TAG##_rt_push(dst, TAG##_rt_at(src, i)) != 0) {                        \
+        TAG##_rt_release(dst);                                                   \
+        return (TAG##_state*)0;                                                  \
+      }                                                                          \
+    }                                                                            \
+    return dst;                                                                  \
+  }                                                                              \
+  static TAG##_state *TAG##_rt_clone_owned_in(TAG##_state *src, int policy) {    \
+    TAG##_state *dst = TAG##_rt_create_owned_in(policy);                         \
     size_t i;                                                                    \
     size_t n;                                                                    \
     if (dst == (TAG##_state*)0) return (TAG##_state*)0;                          \
