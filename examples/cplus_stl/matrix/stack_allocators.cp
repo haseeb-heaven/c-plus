@@ -11,9 +11,11 @@ int main(void) {
     int top = values.top();
     values.pop();
     size_t count = values.size();
-    if (top != 30 || count != 2u || values.top() != 20) return 1;
+    if (top != 30 || count != 2u || values.top() != 20)
+        return 1;
     values.clear();
-    if (!values.empty()) return 2;
+    if (!values.empty())
+        return 2;
 
     stack<int, arena> sa;
     sa.push(1);
@@ -21,7 +23,8 @@ int main(void) {
     sp.push(2);
     stack<int, datastack> sd;
     sd.push(3);
-    if (sa.pop() != 1 || sp.pop() != 2 || sd.pop() != 3) return 3;
+    if (sa.pop() != 1 || sp.pop() != 2 || sd.pop() != 3)
+        return 3;
 
     println("STACK_MATRIX_OK");
     return 0;

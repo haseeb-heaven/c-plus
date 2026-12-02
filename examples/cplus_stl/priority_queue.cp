@@ -8,7 +8,7 @@
  *   ranked.pop();
  *
  * C+: unified queue with arena memory and `priority` variant.
- *   queue<int, arena, priority> ranked;
+ *   queue<int, arena, type::priority> ranked;
  *   ranked.push(30);
  *   int popped_value = ranked.pop();
  *
@@ -19,7 +19,7 @@
 #include <cplus/queue.h>
 
 int main(void) {
-    queue<int, arena, priority> ranked;
+    queue<int, arena, type::priority> ranked;
     ranked.push(30);
     ranked.push(10);
     ranked.push(20);

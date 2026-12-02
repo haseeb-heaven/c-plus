@@ -10,7 +10,8 @@ int main(void) {
     int third = values.at(2);
     size_t count = values.size();
     int sum = 0;
-    for (auto x : values) sum += x;
+    for (auto x : values)
+        sum += x;
 
     array<int, 3, arena> a_vals = {1, 2, 3};
     array<int, 3, pool> p_vals = {4, 5, 6};

@@ -1,5 +1,5 @@
-/* C+ STL Allocator Matrix: set<T> (ordered & type::unordered) across default, arena, pool, datastack.
- * Expected stdout: SET_MATRIX_OK
+/* C+ STL Allocator Matrix: set<T> (ordered & type::unordered) across default, arena, pool,
+ * datastack. Expected stdout: SET_MATRIX_OK
  */
 #include "stdlib/cplus_stl/set.hp"
 
@@ -11,7 +11,8 @@ int main(void) {
     ordered.insert(20);
     bool found = ordered.contains(20);
     ordered.erase(10);
-    if (!found || ordered.size() != 2u || ordered.first() != 20) return 1;
+    if (!found || ordered.size() != 2u || ordered.first() != 20)
+        return 1;
     ordered.clear();
 
     set<int, type::unordered> hashed;
@@ -20,7 +21,8 @@ int main(void) {
     hashed.insert(20);
     bool hash_found = hashed.contains(20);
     hashed.erase(10);
-    if (!hash_found || hashed.size() != 2u || hashed.contains(10)) return 2;
+    if (!hash_found || hashed.size() != 2u || hashed.contains(10))
+        return 2;
     hashed.clear();
 
     set<int, arena> sa;
@@ -36,8 +38,8 @@ int main(void) {
     set<int, type::unordered, datastack> sud;
     sud.insert(6);
 
-    if (!sa.contains(1) || !sp.contains(2) || !sd.contains(3) ||
-        !sua.contains(4) || !sup.contains(5) || !sud.contains(6))
+    if (!sa.contains(1) || !sp.contains(2) || !sd.contains(3) || !sua.contains(4) ||
+        !sup.contains(5) || !sud.contains(6))
         return 3;
 
     println("SET_MATRIX_OK");
