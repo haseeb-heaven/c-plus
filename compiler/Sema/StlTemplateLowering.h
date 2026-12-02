@@ -11,6 +11,7 @@ struct Token;
 
 bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
                        const std::string &filename);
+bool usesStlTemplates(const std::string &source);
 
 } // namespace cplus
 

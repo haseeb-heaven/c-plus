@@ -1289,4 +1289,16 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
   return true;
 }
 
+bool usesStlTemplates(const std::string &source) {
+  std::vector<Token> tokens = lexCPlus(source);
+  for (size_t i = 0; i < tokens.size(); ++i) {
+    if (tokens[i].kind != TokKind::Identifier || !stlTemplateName(tokens[i].text))
+      continue;
+    size_t open = next(tokens, i + 1);
+    if (punct(tokens, open, "<"))
+      return true;
+  }
+  return false;
+}
+
 } // namespace cplus
