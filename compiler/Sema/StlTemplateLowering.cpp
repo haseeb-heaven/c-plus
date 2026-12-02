@@ -179,12 +179,35 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
  *   set<int, stack, unordered> == unordered_set<int, stack>
  * They are accepted in the trailing argument position so a program states the
  * shape it wants without a second container name. */
+static std::string stripTypePrefix(std::string word) {
+  while (!word.empty() &&
+         (word.back() == ' ' || word.back() == '\t' || word.back() == '\n'))
+    word.pop_back();
+  size_t start = word.find_first_not_of(" \t\n");
+  if (start == std::string::npos)
+    return std::string();
+  word = word.substr(start);
+  if (word.rfind("type", 0) == 0) {
+    size_t p = 4;
+    while (p < word.size() && (word[p] == ' ' || word[p] == '\t'))
+      ++p;
+    if (p + 1 < word.size() && word[p] == ':' && word[p + 1] == ':') {
+      p += 2;
+      while (p < word.size() && (word[p] == ' ' || word[p] == '\t'))
+        ++p;
+      return word.substr(p);
+    }
+  }
+  return word;
+}
+
 bool stlVariantName(const std::string &name) {
+  std::string norm = stripTypePrefix(name);
   static const std::set<std::string> names = {
       "forward", "backward", "bidirectional", "doubly", "unordered",
       "hashed", "hash", "flat", "sorted", "tree", "ordered", "btree",
       "swiss", "multi", "ring", "priority", "fifo"};
-  return names.count(name) != 0;
+  return names.count(norm) != 0;
 }
 
 /* Map <container, variant> to the concrete container spelling.  An empty
@@ -192,51 +215,52 @@ bool stlVariantName(const std::string &name) {
  * render.  This is the single place the variant vocabulary lives. */
 std::string variantContainer(const std::string &container,
                              const std::string &variant) {
-  if (variant.empty()) return std::string();
-  if (variant == "forward" || variant == "backward") {
+  std::string v = stripTypePrefix(variant);
+  if (v.empty()) return std::string();
+  if (v == "forward" || v == "backward") {
     if (container == "list") return "forward_list";
     return std::string();
   }
-  if (variant == "doubly" || variant == "bidirectional") {
+  if (v == "doubly" || v == "bidirectional") {
     if (container == "list") return "list";
     return std::string();
   }
-  if (variant == "unordered" || variant == "hashed" || variant == "hash") {
+  if (v == "unordered" || v == "hashed" || v == "hash") {
     if (container == "set") return "unordered_set";
     if (container == "map") return "unordered_map";
     if (container == "multiset") return "unordered_set";
     return std::string();
   }
-  if (variant == "swiss") {
+  if (v == "swiss") {
     if (container == "map") return "swiss_map";
     return std::string();
   }
-  if (variant == "flat") {
+  if (v == "flat") {
     if (container == "set") return "flat_set";
     if (container == "map") return "flat_map";
     if (container == "multiset") return "flat_multiset";
     if (container == "multimap") return "flat_multimap";
     return std::string();
   }
-  if (variant == "sorted" || variant == "tree" || variant == "ordered") {
+  if (v == "sorted" || v == "tree" || v == "ordered") {
     if (container == "set") return "set";
     if (container == "map") return "map";
     return std::string();
   }
-  if (variant == "btree") {
+  if (v == "btree") {
     if (container == "set") return "btree_set";
     return std::string();
   }
-  if (variant == "multi") {
+  if (v == "multi") {
     if (container == "set") return "multiset";
     if (container == "map") return "flat_multimap";
     return std::string();
   }
-  if (variant == "priority") {
+  if (v == "priority") {
     if (container == "queue") return "priority_queue";
     return std::string();
   }
-  if (variant == "fifo") {
+  if (v == "fifo") {
     if (container == "queue") return "queue";
     return std::string();
   }
@@ -246,7 +270,9 @@ std::string variantContainer(const std::string &container,
 std::string policyName(const std::vector<Token> &tokens, size_t begin, size_t end,
                        const std::string &filename, DiagnosticEngine &diags,
                        const Token &site) {
-  std::string policy = begin >= end ? "data_stack" : spelling(tokens, begin, end);
+  std::string policy = begin >= end ? "data_stack" : stripTypePrefix(spelling(tokens, begin, end));
+  if (policy == "datastack")
+    policy = "data_stack";
   /* A variant word where a policy is expected selects the default policy. */
   if (stlVariantName(policy)) return "data_stack";
   if (policy != "arena" && policy != "stack" && policy != "data_stack" &&
@@ -347,6 +373,7 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
       : policyName(tokens, commas.size() == 2 ? commas[1] + 1 : end,
                    end, filename, diags, site);
   if (key.empty() || value.empty() || policy.empty()) return {};
+  if (key == "string") key = "const char *";
   bool stringValue = value.rfind("__cplus_stl_string_", 0) == 0;
   if (!stringValue && value.rfind("__cplus_stl_", 0) == 0) {
     diags.error("nested map values must be scalar types or std::string", filename,
@@ -367,9 +394,9 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   std::string zero = stringValue ? "(cplus_stl_string_state*)0" : "0";
   std::string code =
       "typedef struct " + entry + " { " + key + " key; " + storage + " value; } " + entry + ";\n";
+  bool stringKey = key.find("char") != std::string::npos &&
+                   key.find('*') != std::string::npos;
   if (hashed) {
-    bool stringKey = key.find("char") != std::string::npos &&
-                     key.find('*') != std::string::npos;
     std::string hashBody = stringKey ?
         "const unsigned char *p = (const unsigned char*)value->key; size_t hash = (size_t)1469598103934665603ull; if (p == (const unsigned char*)0) return hash; while (*p) { hash ^= *p++; hash *= (size_t)1099511628211ull; } return hash;" :
         "const unsigned char *bytes = (const unsigned char*)&value->key; size_t hash = (size_t)1469598103934665603ull; size_t i; for (i = 0u; i < sizeof(" + key + "); ++i) { hash ^= bytes[i]; hash *= (size_t)1099511628211ull; } return hash;";
@@ -378,8 +405,12 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
         "return a->key == b->key;";
     code += "static size_t " + entry + "_hash(" + entry + " *value) { " + hashBody + " }\n"
             "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { " + equalBody + " }\n";
-  }
-  else if (name == "flat_multimap")
+  } else if (stringKey) {
+    if (name == "flat_multimap")
+      code += "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { const char *l = a->key ? a->key : \"\"; const char *r = b->key ? b->key : \"\"; return strcmp(l, r) < 0; }\n";
+    else
+      code += "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { const char *l = a->key ? a->key : \"\"; const char *r = b->key ? b->key : \"\"; return strcmp(l, r); }\n";
+  } else if (name == "flat_multimap")
     code += "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { return a->key < b->key; }\n";
   else
     code += "static int " + entry + "_compare(" + entry + " *a, " + entry + " *b) { return (a->key > b->key) - (a->key < b->key); }\n";
@@ -957,10 +988,7 @@ static ResolvedPolicyVariant resolvePolicyAndVariant(
   std::string variantWord;
   for (size_t a = numTypeArgs - 1; a < commas.size(); ++a) {
     size_t argEnd = (a + 1 < commas.size()) ? commas[a + 1] : end;
-    std::string word = spelling(tokens, commas[a] + 1, argEnd);
-    while (!word.empty() &&
-           (word.back() == ' ' || word.back() == '\t' || word.back() == '\n'))
-      word.pop_back();
+    std::string word = stripTypePrefix(spelling(tokens, commas[a] + 1, argEnd));
     if (word.empty()) continue;
     if (stlVariantName(word) && variantWord.empty()) {
       variantWord = word;
@@ -1223,12 +1251,112 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
       break;
     }
   }
+  bool hasLegacyStringClass = false;
+  for (size_t k = 0; k + 1 < tokens.size(); ++k) {
+    if (tokens[k].kind == TokKind::Identifier && tokens[k].text == "class" &&
+        tokens[next(tokens, k + 1)].kind == TokKind::Identifier &&
+        tokens[next(tokens, k + 1)].text == "string") {
+      hasLegacyStringClass = true;
+      break;
+    }
+  }
   for (size_t i = insertAt; i < tokens.size();) {
     size_t name = i;
     if (tokens[name].kind == TokKind::Identifier && tokens[name].text == "std" &&
         punct(tokens, next(tokens, name + 1), "::"))
       name = next(tokens, name + 2);
     size_t open = next(tokens, name + 1);
+    bool isBareString = false;
+    if (!hasLegacyStringClass && name < tokens.size() &&
+        tokens[name].kind == TokKind::Identifier &&
+        tokens[name].text == "string" && !punct(tokens, open, "<")) {
+      size_t prev = name;
+      while (prev > 0 && trivia(tokens[prev - 1])) --prev;
+      bool badPrev = prev > 0 &&
+          (punct(tokens, prev - 1, ".") || punct(tokens, prev - 1, "->") ||
+           punct(tokens, prev - 1, "::") ||
+           (tokens[prev - 1].kind == TokKind::Identifier &&
+            (tokens[prev - 1].text == "class" ||
+             tokens[prev - 1].text == "struct" ||
+             tokens[prev - 1].text == "enum" ||
+             tokens[prev - 1].text == "typedef")));
+      if (!badPrev && open < tokens.size() &&
+          tokens[open].kind == TokKind::Identifier) {
+        size_t afterVar = next(tokens, open + 1);
+        if (punct(tokens, afterVar, "=") || punct(tokens, afterVar, ";") ||
+            punct(tokens, afterVar, "("))
+          isBareString = true;
+      }
+    }
+    if (isBareString) {
+      std::string type = renderString(tokens, name + 1, name + 1, generated,
+                                      filename, diags, tokens[i]);
+      if (type.empty()) return false;
+      Token replacement = tokens[i];
+      replacement.kind = TokKind::Identifier;
+      replacement.text = type;
+      output.push_back(replacement);
+      size_t close = name;
+      size_t after = open;
+      size_t callOpen = next(tokens, after + 1);
+      if (punct(tokens, callOpen, "(")) {
+        int nesting = 0;
+        size_t callClose = callOpen;
+        for (; callClose < tokens.size(); ++callClose) {
+          if (punct(tokens, callClose, "(")) ++nesting;
+          else if (punct(tokens, callClose, ")") && --nesting == 0) break;
+        }
+        size_t semicolon = callClose < tokens.size() ? next(tokens, callClose + 1) : tokens.size();
+        if (callClose < tokens.size() && semicolon < tokens.size() &&
+            punct(tokens, semicolon, ";")) {
+          output.insert(output.end(), tokens.begin() + close + 1,
+                        tokens.begin() + callOpen);
+          Token equals = tokens[after]; equals.kind = TokKind::Punct; equals.text = "=";
+          Token ctor = tokens[after]; ctor.kind = TokKind::Punct;
+          ctor.text = type + "_ctor(" + spelling(tokens, callOpen + 1, callClose) + ")";
+          output.push_back(equals);
+          output.push_back(ctor);
+          output.insert(output.end(), tokens.begin() + callClose + 1,
+                        tokens.begin() + semicolon + 1);
+          i = semicolon + 1;
+          continue;
+        }
+      } else if (punct(tokens, callOpen, "=")) {
+        size_t equalsIndex = callOpen;
+        size_t initial = next(tokens, equalsIndex + 1);
+        size_t semicolon = initial;
+        int nesting = 0;
+        for (; semicolon < tokens.size(); ++semicolon) {
+          if (punct(tokens, semicolon, "(") || punct(tokens, semicolon, "[") ||
+              punct(tokens, semicolon, "{")) ++nesting;
+          else if (punct(tokens, semicolon, ")") || punct(tokens, semicolon, "]") ||
+                   punct(tokens, semicolon, "}")) --nesting;
+          else if (punct(tokens, semicolon, ";") && nesting == 0) break;
+        }
+        if (semicolon < tokens.size()) {
+          output.insert(output.end(), tokens.begin() + close + 1,
+                        tokens.begin() + equalsIndex);
+          Token equals = tokens[equalsIndex]; equals.kind = TokKind::Punct; equals.text = "=";
+          Token ctor = tokens[after]; ctor.kind = TokKind::Punct;
+          ctor.text = type + "_ctor(" + spelling(tokens, initial, semicolon) + ")";
+          output.push_back(equals);
+          output.push_back(ctor);
+          i = semicolon;
+          continue;
+        }
+      } else if (punct(tokens, callOpen, ";")) {
+        size_t semicolon = callOpen;
+        output.insert(output.end(), tokens.begin() + close + 1,
+                      tokens.begin() + semicolon);
+        Token equals = tokens[after]; equals.kind = TokKind::Punct; equals.text = "=";
+        Token ctor = tokens[after]; ctor.kind = TokKind::Punct;
+        ctor.text = type + "_ctor(\"\")";
+        output.push_back(equals);
+        output.push_back(ctor);
+        i = semicolon;
+        continue;
+      }
+    }
     if (name >= tokens.size() || tokens[name].kind != TokKind::Identifier ||
         !stlTemplateName(tokens[name].text) ||
         !punct(tokens, open, "<")) {
@@ -1443,13 +1571,24 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
 }
 
 bool usesStlTemplates(const std::string &source) {
+  if (source.find("stdlib/string.hp") != std::string::npos)
+    return false;
   std::vector<Token> tokens = lexCPlus(source);
   for (size_t i = 0; i < tokens.size(); ++i) {
-    if (tokens[i].kind != TokKind::Identifier || !stlTemplateName(tokens[i].text))
+    if (tokens[i].kind != TokKind::Identifier)
       continue;
-    size_t open = next(tokens, i + 1);
-    if (punct(tokens, open, "<"))
-      return true;
+    if (stlTemplateName(tokens[i].text)) {
+      size_t open = next(tokens, i + 1);
+      if (punct(tokens, open, "<"))
+        return true;
+    }
+    if (tokens[i].text == "string") {
+      size_t var = next(tokens, i + 1);
+      size_t after = var < tokens.size() ? next(tokens, var + 1) : tokens.size();
+      if (var < tokens.size() && tokens[var].kind == TokKind::Identifier &&
+          (punct(tokens, after, "=") || punct(tokens, after, ";")))
+        return true;
+    }
   }
   return false;
 }
