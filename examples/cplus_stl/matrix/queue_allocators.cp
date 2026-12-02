@@ -10,7 +10,8 @@ int main(void) {
     fifo.push(30);
     int first = fifo.front();
     int popped = fifo.pop();
-    if (first != 10 || popped != 10 || fifo.size() != 2u) return 1;
+    if (first != 10 || popped != 10 || fifo.size() != 2u)
+        return 1;
     fifo.clear();
 
     queue<int, type::priority> priority;
@@ -19,7 +20,8 @@ int main(void) {
     priority.push(20);
     int highest = priority.top();
     int ppop = priority.pop();
-    if (highest != 30 || ppop != 30 || priority.top() != 20) return 2;
+    if (highest != 30 || ppop != 30 || priority.top() != 20)
+        return 2;
     priority.clear();
 
     queue<int, arena> qa;
@@ -35,8 +37,8 @@ int main(void) {
     queue<int, type::priority, datastack> qpd;
     qpd.push(6);
 
-    if (qa.pop() != 1 || qp.pop() != 2 || qd.pop() != 3 ||
-        qpa.pop() != 4 || qpp.pop() != 5 || qpd.pop() != 6)
+    if (qa.pop() != 1 || qp.pop() != 2 || qd.pop() != 3 || qpa.pop() != 4 || qpp.pop() != 5 ||
+        qpd.pop() != 6)
         return 3;
 
     println("QUEUE_MATRIX_OK");

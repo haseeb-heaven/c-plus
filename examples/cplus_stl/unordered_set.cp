@@ -7,7 +7,7 @@
  *   unique_ids.erase(3);
  *
  * C+: unified set with arena memory and `unordered` hash variant.
- *   set<int, arena, unordered> unique_ids;
+ *   set<int, arena, type::unordered> unique_ids;
  *   unique_ids.insert(7);
  *
  * Expected stdout (exact):
@@ -17,7 +17,7 @@
 #include <cplus/set.h>
 
 int main(void) {
-    set<int, arena, unordered> unique_ids;
+    set<int, arena, type::unordered> unique_ids;
     unique_ids.insert(7);
     unique_ids.insert(3);
     unique_ids.insert(7);

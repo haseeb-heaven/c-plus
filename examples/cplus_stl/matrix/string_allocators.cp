@@ -9,9 +9,11 @@ int main(void) {
     name.push('!');
     size_t length = name.size();
     bool is_empty = name.empty();
-    if (!name.equals("Heaven Mir!") || length != 11u || is_empty) return 1;
+    if (!name.equals("Heaven Mir!") || length != 11u || is_empty)
+        return 1;
     name.clear();
-    if (!name.empty()) return 2;
+    if (!name.empty())
+        return 2;
 
     string<arena> sa = "Arena";
     sa.append("OK");
