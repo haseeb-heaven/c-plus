@@ -175,8 +175,9 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
  * shape it wants without a second container name. */
 bool stlVariantName(const std::string &name) {
   static const std::set<std::string> names = {
-      "forward", "backward", "bidirectional", "unordered", "hashed", "flat",
-      "sorted", "tree", "btree", "swiss", "hash", "multi", "ring"};
+      "forward", "backward", "bidirectional", "doubly", "unordered",
+      "hashed", "hash", "flat", "sorted", "tree", "ordered", "btree",
+      "swiss", "multi", "ring", "priority", "fifo"};
   return names.count(name) != 0;
 }
 
@@ -188,6 +189,10 @@ std::string variantContainer(const std::string &container,
   if (variant.empty()) return std::string();
   if (variant == "forward" || variant == "backward") {
     if (container == "list") return "forward_list";
+    return std::string();
+  }
+  if (variant == "doubly" || variant == "bidirectional") {
+    if (container == "list") return "list";
     return std::string();
   }
   if (variant == "unordered" || variant == "hashed" || variant == "hash") {
@@ -207,13 +212,26 @@ std::string variantContainer(const std::string &container,
     if (container == "multimap") return "flat_multimap";
     return std::string();
   }
-  if (variant == "sorted" || variant == "tree") {
+  if (variant == "sorted" || variant == "tree" || variant == "ordered") {
     if (container == "set") return "set";
     if (container == "map") return "map";
     return std::string();
   }
   if (variant == "btree") {
     if (container == "set") return "btree_set";
+    return std::string();
+  }
+  if (variant == "multi") {
+    if (container == "set") return "multiset";
+    if (container == "map") return "flat_multimap";
+    return std::string();
+  }
+  if (variant == "priority") {
+    if (container == "queue") return "priority_queue";
+    return std::string();
+  }
+  if (variant == "fifo") {
+    if (container == "queue") return "queue";
     return std::string();
   }
   return std::string();
@@ -298,7 +316,8 @@ std::string renderString(const std::vector<Token> &tokens, size_t begin, size_t 
 std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end,
                       std::vector<std::string> &generated,
                       const std::string &filename, DiagnosticEngine &diags,
-                      const Token &site, const std::string &name = "map") {
+                      const Token &site, const std::string &name = "map",
+                      const std::string *forcedPolicy = nullptr) {
   int depth = 0;
   std::vector<size_t> commas;
   for (size_t i = begin; i < end; ++i) {
@@ -316,8 +335,10 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   std::string key = renderType(tokens, begin, keyEnd, generated, filename, diags, site);
   std::string value = renderType(tokens, keyEnd + 1, valueEnd, generated, filename,
                                  diags, site);
-  std::string policy = policyName(tokens, commas.size() == 2 ? commas[1] + 1 : end,
-                                  end, filename, diags, site);
+  std::string policy = forcedPolicy
+      ? *forcedPolicy
+      : policyName(tokens, commas.size() == 2 ? commas[1] + 1 : end,
+                   end, filename, diags, site);
   if (key.empty() || value.empty() || policy.empty()) return {};
   bool stringValue = value.rfind("__cplus_stl_string_", 0) == 0;
   if (!stringValue && value.rfind("__cplus_stl_", 0) == 0) {
@@ -896,6 +917,62 @@ std::string renderBitVector(const std::vector<Token> &tokens, size_t begin,
                           site, &type, &policy);
 }
 
+struct ResolvedPolicyVariant {
+  size_t typeEnd = 0;
+  std::string policy = "data_stack";
+  std::string effectiveName;
+  bool ok = true;
+};
+
+static ResolvedPolicyVariant resolvePolicyAndVariant(
+    const std::vector<Token> &tokens, size_t begin, size_t end,
+    size_t numTypeArgs, const std::string &baseName,
+    const std::string &filename, DiagnosticEngine &diags, const Token &site) {
+  ResolvedPolicyVariant res;
+  res.typeEnd = end;
+  res.effectiveName = baseName;
+  std::vector<size_t> commas = templateCommas(tokens, begin, end);
+  if (commas.size() < numTypeArgs)
+    return res;
+
+  res.typeEnd = commas[numTypeArgs - 1];
+  std::string policyWord;
+  std::string variantWord;
+  for (size_t a = numTypeArgs - 1; a < commas.size(); ++a) {
+    size_t argEnd = (a + 1 < commas.size()) ? commas[a + 1] : end;
+    std::string word = spelling(tokens, commas[a] + 1, argEnd);
+    while (!word.empty() &&
+           (word.back() == ' ' || word.back() == '\t' || word.back() == '\n'))
+      word.pop_back();
+    if (word.empty()) continue;
+    if (stlVariantName(word) && variantWord.empty()) {
+      variantWord = word;
+    } else if (policyWord.empty()) {
+      policyWord = word;
+      std::string checked = policyName(tokens, commas[a] + 1, argEnd, filename, diags, site);
+      if (checked.empty()) { res.ok = false; return res; }
+      res.policy = checked;
+    } else {
+      diags.error("std::" + baseName + " has invalid template arguments",
+                  filename, site.line, site.column);
+      res.ok = false;
+      return res;
+    }
+  }
+  if (!variantWord.empty()) {
+    std::string mapped = variantContainer(baseName, variantWord);
+    if (mapped.empty()) {
+      diags.error("container '" + baseName + "' has no '" + variantWord +
+                      "' variant; name the container explicitly instead",
+                  filename, site.line, site.column);
+      res.ok = false;
+      return res;
+    }
+    res.effectiveName = mapped;
+  }
+  return res;
+}
+
 std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t end,
                        std::vector<std::string> &generated,
                        const std::string &filename, DiagnosticEngine &diags,
@@ -922,11 +999,16 @@ std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t en
     return renderVector(tokens, open + 1, close, generated, filename, diags, site);
   if (tokens[name].text == "string")
     return renderString(tokens, open + 1, close, generated, filename, diags, site);
+
   if (tokens[name].text == "map" || tokens[name].text == "unordered_map" ||
       tokens[name].text == "flat_map" || tokens[name].text == "flat_multimap" ||
-      tokens[name].text == "swiss_map" || tokens[name].text == "hash_map")
-    return renderMap(tokens, open + 1, close, generated, filename, diags, site,
-                     tokens[name].text);
+      tokens[name].text == "swiss_map" || tokens[name].text == "hash_map") {
+    ResolvedPolicyVariant rv = resolvePolicyAndVariant(
+        tokens, open + 1, close, 2, tokens[name].text, filename, diags, site);
+    if (!rv.ok) return {};
+    return renderMap(tokens, open + 1, rv.typeEnd, generated, filename, diags, site,
+                     rv.effectiveName, &rv.policy);
+  }
   if (tokens[name].text == "span" || tokens[name].text == "string_view")
     return renderBorrowedView(tokens, open + 1, close, tokens[name].text,
                               generated, filename, diags, site);
@@ -942,8 +1024,11 @@ std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t en
   if (tokens[name].text == "set" || tokens[name].text == "multiset" ||
       tokens[name].text == "flat_set" || tokens[name].text == "flat_multiset" ||
       tokens[name].text == "btree_set" || tokens[name].text == "unordered_set") {
+    ResolvedPolicyVariant rv = resolvePolicyAndVariant(
+        tokens, open + 1, close, 1, tokens[name].text, filename, diags, site);
+    if (!rv.ok) return {};
     CtlSequenceSpec spec;
-    spec.name = tokens[name].text;
+    spec.name = rv.effectiveName;
     spec.keyed = true;
     spec.iteratorPop = true;
     spec.size = "s->value.size";
@@ -982,15 +1067,18 @@ std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t en
     }
     spec.pop = spec.multiKey ? "%CTL%_erase_it(&it)" : "%CTL%_erase(&s->value, zero)";
     if (spec.multiKey) spec.erase = "%CTL%_erase_key(&s->value, value)";
-    return renderCtlSequence(tokens, open + 1, close, spec, generated, filename,
-                             diags, site);
+    return renderCtlSequence(tokens, open + 1, rv.typeEnd, spec, generated, filename,
+                             diags, site, nullptr, &rv.policy);
   }
   if (tokens[name].text == "deque" || tokens[name].text == "list" ||
       tokens[name].text == "forward_list" || tokens[name].text == "stack" ||
       tokens[name].text == "queue" ||
       tokens[name].text == "priority_queue" || tokens[name].text == "hive") {
+    ResolvedPolicyVariant rv = resolvePolicyAndVariant(
+        tokens, open + 1, close, 1, tokens[name].text, filename, diags, site);
+    if (!rv.ok) return {};
     CtlSequenceSpec spec;
-    spec.name = tokens[name].text;
+    spec.name = rv.effectiveName;
     spec.adaptor = spec.name == "stack" || spec.name == "queue" ||
                    spec.name == "priority_queue";
     if (spec.name == "forward_list") {
@@ -1059,8 +1147,8 @@ std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t en
       spec.insert = "%CTL%_insert(&s->value, value)";
       spec.erase = "%CTL%_erase_it(&it)";
     }
-    return renderCtlSequence(tokens, open + 1, close, spec, generated, filename,
-                             diags, site);
+    return renderCtlSequence(tokens, open + 1, rv.typeEnd, spec, generated, filename,
+                             diags, site, nullptr, &rv.policy);
   }
   return spelling(tokens, begin, end);
 }

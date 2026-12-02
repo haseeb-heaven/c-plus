@@ -1417,10 +1417,13 @@ private:
     return names;
   }
   static std::string stlPolicyExpr(const std::string &policy) {
+    /* Default is data_stack: scope-reclaimed chained segments, stable
+     * addresses, no heap.  Pass arena / stack / scope / pool to choose. */
     if (policy == "arena") return "CPLUS_STL_ARENA";
     if (policy == "stack") return "CPLUS_STL_STACK";
     if (policy == "data_stack") return "CPLUS_STL_DATA_STACK";
     if (policy == "scope") return "CPLUS_STL_SCOPE";
+    if (policy == "pool") return "CPLUS_STL_POOL";
     return "CPLUS_STL_DATA_STACK";
   }
 
