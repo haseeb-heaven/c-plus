@@ -751,6 +751,8 @@ void cplus_exception_enter(CPlusExceptionFrame *frame);
 void cplus_exception_pop(void);
 void cplus_exception_raise(int code, const char *message, const char *file,
                            int line);
+void cplus_stl_fail(cplus_exit_code code, const char *message,
+                    const char *file, int line);
 
 #ifdef __cplusplus
 }
