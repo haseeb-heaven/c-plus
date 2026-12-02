@@ -97,19 +97,26 @@ static inline void name##_drop(name *s) {                                   \
     if (s == (name *)0) return;                                             \
     if (s->policy == STL_ASSOC_P_SCOPE) stl_assoc_rewind(s->mark);          \
     if (s->keys != (K *)0) {                                                \
+        if (s->guide != (K *)0)                                             \
+            stl_assoc_free_for(s->policy, (void *)s->guide,                 \
+                               sizeof(K) * (STL_ASSOC_CAP / STL_ASSOC_BLOCK)); \
+        if (s->heads != (int *)0)                                           \
+            stl_assoc_free_for(s->policy, (void *)s->heads,                 \
+                               sizeof(int) * STL_ASSOC_CAP);                \
+        if (s->next != (int *)0)                                            \
+            stl_assoc_free_for(s->policy, (void *)s->next,                  \
+                               sizeof(int) * STL_ASSOC_CAP);                \
+        if (s->state != (unsigned char *)0)                                 \
+            stl_assoc_free_for(s->policy, (void *)s->state, STL_ASSOC_CAP); \
+        if (s->vals != (V *)0)                                              \
+            stl_assoc_free_for(s->policy, (void *)s->vals,                  \
+                               sizeof(V) * STL_ASSOC_CAP);                  \
         stl_assoc_free_for(s->policy, (void *)s->keys,                      \
-                           sizeof(K) * STL_ASSOC_CAP);                     \
-        stl_assoc_free_for(s->policy, (void *)s->vals,                      \
-                           sizeof(V) * STL_ASSOC_CAP);                     \
-        stl_assoc_free_for(s->policy, (void *)s->state, STL_ASSOC_CAP);     \
-        stl_assoc_free_for(s->policy, (void *)s->next,                      \
-                           sizeof(int) * STL_ASSOC_CAP);                   \
-        stl_assoc_free_for(s->policy, (void *)s->heads,                     \
-                           sizeof(int) * STL_ASSOC_CAP);                   \
-        stl_assoc_free_for(s->policy, (void *)s->guide,                     \
-                           sizeof(K) * (STL_ASSOC_CAP / STL_ASSOC_BLOCK)); \
+                           sizeof(K) * STL_ASSOC_CAP);                      \
     }                                                                       \
-    s->keys = (K *)0; s->used = 0u;                                         \
+    s->keys = (K *)0; s->vals = (V *)0; s->state = (unsigned char *)0;      \
+    s->next = (int *)0; s->heads = (int *)0; s->guide = (K *)0;             \
+    s->used = 0u;                                                           \
 }                                                                           \
 static inline size_t name##_size(const name *s) {                           \
     return s == (const name *)0 ? 0u : s->used;                             \
