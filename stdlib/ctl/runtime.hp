@@ -108,8 +108,7 @@ static inline void cplus_stl_ctl_dealloc(void *ptr) { (void)ptr; }
 
 static inline void cplus_stl_require(int condition, const char *message) {
     if (!condition)
-        cplus_fatal(CPLUS_EXIT_BOUNDS, message, __FILE__, __LINE__,
-                    (const char*)0);
+        cplus_stl_fail(CPLUS_EXIT_BOUNDS, message, __FILE__, __LINE__);
 }
 
 extern int cplus_ctl_runtime_active_policy(void);

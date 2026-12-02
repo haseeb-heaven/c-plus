@@ -112,6 +112,14 @@ void cplus_exception_raise(int code, const char *message, const char *file,
   longjmp(active->env, 1);
 }
 
+void cplus_stl_fail(cplus_exit_code code, const char *message,
+                    const char *file, int line) {
+  if (cplus_exception_current) {
+    cplus_exception_raise((int)code, message, file, line);
+  }
+  cplus_fatal(code, message, file, line, NULL);
+}
+
 size_t __cplus_bounds_check(size_t index, size_t length, const char *name) {
   if (index < length)
     return index;
