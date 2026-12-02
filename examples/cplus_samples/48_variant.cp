@@ -9,8 +9,7 @@ int main(void) {
     result_double failed = result_double_fail();
     double result_payload = 0.0;
     successful.get(&result_payload);
-    println("RESULT ", successful.is_ok(), " ", result_payload,
-            " ", failed.value_or(9.5));
+    println("RESULT ", successful.is_ok(), " ", result_payload, " ", failed.value_or(9.5));
     failed.get(&result_payload);
     println("RESULTFAIL ", failed.is_ok(), " ", failed.value_or(9.5));
     successful.reset();
@@ -20,8 +19,7 @@ int main(void) {
     optional_double absent = optional_double_none();
     double optional_payload = 0.0;
     present.get(&optional_payload);
-    println("OPTIONAL ", present.has_value(), " ", optional_payload,
-            " ", absent.value_or(7.5));
+    println("OPTIONAL ", present.has_value(), " ", optional_payload, " ", absent.value_or(7.5));
     absent.get(&optional_payload);
     println("OPTIONALFAIL ", absent.has_value(), " ", absent.value_or(7.5));
     present.reset();
@@ -32,11 +30,10 @@ int main(void) {
     variant_string_int empty = variant_string_int_none();
     int integer_payload = 0;
     number.get_int(&integer_payload);
-    println("VARIANT ", number.kind(), " ", integer_payload,
-            " ", text.kind(), " ", text.as_text());
+    println("VARIANT ", number.kind(), " ", integer_payload, " ", text.kind(), " ", text.as_text());
     text.get_int(&integer_payload);
-    println("VARIANTFAIL ", empty.kind(), " ", integer_payload,
-            " ", number.value_or_text("fallback"));
+    println("VARIANTFAIL ", empty.kind(), " ", integer_payload, " ",
+            number.value_or_text("fallback"));
     text.reset();
     println("VARIANTRESET ", text.kind(), " ", text.value_or_text("fallback"));
 

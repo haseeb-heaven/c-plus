@@ -27,32 +27,24 @@ _Static_assert(sizeof(soa_int) == 776, "soa_int size");
 _Static_assert(offsetof(soa_int, used) == 768, "soa_int used offset");
 
 int main(void) {
-    println("NARROW ", sizeof(int7), " ", sizeof(uint13), " ",
-            sizeof(int24_packed), " ", sizeof(uint55_packed));
+    println("NARROW ", sizeof(int7), " ", sizeof(uint13), " ", sizeof(int24_packed), " ",
+            sizeof(uint55_packed));
 
-    println("VEC2F ", sizeof(Vec2f), " ", _Alignof(Vec2f), " ",
-            offsetof(Vec2f, x), " ", offsetof(Vec2f, y));
-    println("VEC4F ", sizeof(Vec4f), " ", _Alignof(Vec4f), " ",
-            offsetof(Vec4f, w));
+    println("VEC2F ", sizeof(Vec2f), " ", _Alignof(Vec2f), " ", offsetof(Vec2f, x), " ",
+            offsetof(Vec2f, y));
+    println("VEC4F ", sizeof(Vec4f), " ", _Alignof(Vec4f), " ", offsetof(Vec4f, w));
 
-    println("GEOM ", sizeof(Point2), " ", sizeof(Rect), " ",
-            offsetof(Rect, width), " ", sizeof(AABB), " ",
-            offsetof(AABB, maximum));
-    println("QUAT ", sizeof(Quaternion), " ", offsetof(Quaternion, z), " ",
-            sizeof(Complex));
-    println("COLOR ", sizeof(RGB8), " ", sizeof(RGBA8), " ",
-            offsetof(RGBA8, a), " ", sizeof(ColorF));
-    println("UUID ", sizeof(Uuid), " ", _Alignof(Uuid), " ",
-            offsetof(Uuid, bytes));
+    println("GEOM ", sizeof(Point2), " ", sizeof(Rect), " ", offsetof(Rect, width), " ",
+            sizeof(AABB), " ", offsetof(AABB, maximum));
+    println("QUAT ", sizeof(Quaternion), " ", offsetof(Quaternion, z), " ", sizeof(Complex));
+    println("COLOR ", sizeof(RGB8), " ", sizeof(RGBA8), " ", offsetof(RGBA8, a), " ",
+            sizeof(ColorF));
+    println("UUID ", sizeof(Uuid), " ", _Alignof(Uuid), " ", offsetof(Uuid, bytes));
 
-    println("RESULT ", sizeof(result_int), " ",
-            offsetof(result_int, has_value), " ", sizeof(result_string_value),
-            " ", offsetof(result_string_value, has_value));
-    println("VARIANT ", sizeof(variant_int_string), " ",
-            offsetof(variant_int_string, tag), " ",
-            offsetof(variant_int_string, integer), " ",
-            offsetof(variant_int_string, text));
-    println("SOA ", sizeof(soa_int), " ", offsetof(soa_int, values), " ",
-            offsetof(soa_int, used));
+    println("RESULT ", sizeof(result_int), " ", offsetof(result_int, has_value), " ",
+            sizeof(result_string_value), " ", offsetof(result_string_value, has_value));
+    println("VARIANT ", sizeof(variant_int_string), " ", offsetof(variant_int_string, tag), " ",
+            offsetof(variant_int_string, integer), " ", offsetof(variant_int_string, text));
+    println("SOA ", sizeof(soa_int), " ", offsetof(soa_int, values), " ", offsetof(soa_int, used));
     return 0;
 }
