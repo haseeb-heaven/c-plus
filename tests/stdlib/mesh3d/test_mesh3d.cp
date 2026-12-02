@@ -129,28 +129,28 @@ int main(void) {
 
     /* --- construction ------------------------------------------------ */
     mesh3d_init(&m, &heap, &err);
-    print("init", mesh3d_valid(&m) == 1, err.ok() == 1,
+    println("init", mesh3d_valid(&m) == 1, err.ok() == 1,
           mesh3d_vertex_count(&m) == 0u, mesh3d_triangle_count(&m) == 0u,
           mesh3d_vertex_capacity(&m) == 0u);
 
-    print("build", add_cube(&m, &err) == 1, err.ok() == 1,
+    println("build", add_cube(&m, &err) == 1, err.ok() == 1,
           mesh3d_vertex_count(&m) == 8u, mesh3d_triangle_count(&m) == 12u,
           mesh3d_vertex_capacity(&m) >= 8u,
           mesh3d_triangle_capacity(&m) >= 12u);
 
     /* --- bounding box / center --------------------------------------- */
     mesh3d_bounding_box(&m, &box, &err);
-    print("bbox", err.ok() == 1, box.valid == 1,
+    println("bbox", err.ok() == 1, box.valid == 1,
           near(box.min.x, -1.0f), near(box.min.y, -1.0f),
           near(box.min.z, -1.0f), near(box.max.x,  1.0f),
           near(box.max.y,  1.0f), near(box.max.z,  1.0f));
 
     mesh3d_center(&m, &center, &err);
-    print("center", err.ok() == 1, near(center.x, 0.0f),
+    println("center", err.ok() == 1, near(center.x, 0.0f),
           near(center.y, 0.0f), near(center.z, 0.0f));
 
     /* --- normals ----------------------------------------------------- */
-    print("normals-ok", mesh3d_compute_normals(&m, &err) == STDLIB_OK,
+    println("normals-ok", mesh3d_compute_normals(&m, &err) == STDLIB_OK,
           err.ok() == 1);
     {
         int unit = 1;
@@ -167,13 +167,13 @@ int main(void) {
             if (!(dot > 0.0f))
                 outward = 0;
         }
-        print("normals-unit", unit == 1);
-        print("normals-outward", outward == 1);
+        println("normals-unit", unit == 1);
+        println("normals-outward", outward == 1);
     }
     {
         mesh3d_vec3 n0 = m.vertices[0].normal;
         mesh3d_vec3 n6 = m.vertices[6].normal;
-        print("normals-exact",
+        println("normals-exact",
               near(n0.x, -0.57735f), near(n0.y, -0.57735f),
               near(n0.z, -0.57735f), near(n6.x,  0.57735f),
               near(n6.y,  0.57735f), near(n6.z,  0.57735f));
@@ -183,19 +183,19 @@ int main(void) {
     report.nonfinite_vertices = 99u;
     report.bad_index_triangles = 99u;
     report.degenerate_triangles = 99u;
-    print("validate-clean", mesh3d_validate(&m, &report, &err) == STDLIB_OK,
+    println("validate-clean", mesh3d_validate(&m, &report, &err) == STDLIB_OK,
           err.ok() == 1, report.nonfinite_vertices == 0u,
           report.bad_index_triangles == 0u,
           report.degenerate_triangles == 0u);
 
     /* --- transform: translate (1,2,3) then scale x2 ------------------ */
-    print("translate", mesh3d_translate(&m, 1.0f, 2.0f, 3.0f, &err) == STDLIB_OK,
+    println("translate", mesh3d_translate(&m, 1.0f, 2.0f, 3.0f, &err) == STDLIB_OK,
           err.ok() == 1);
-    print("scale", mesh3d_scale_uniform(&m, 2.0f, &err) == STDLIB_OK,
+    println("scale", mesh3d_scale_uniform(&m, 2.0f, &err) == STDLIB_OK,
           err.ok() == 1);
     mesh3d_bounding_box(&m, &box, &err);
     mesh3d_center(&m, &center, &err);
-    print("transformed", err.ok() == 1,
+    println("transformed", err.ok() == 1,
           near(box.min.x, 0.0f), near(box.min.y, 2.0f), near(box.min.z, 4.0f),
           near(box.max.x, 4.0f), near(box.max.y, 6.0f), near(box.max.z, 8.0f),
           near(center.x, 2.0f), near(center.y, 4.0f), near(center.z, 6.0f));
@@ -208,12 +208,12 @@ int main(void) {
     {
         mesh3d_triangle bad;
         bad.i0 = 0u; bad.i1 = 1u; bad.i2 = 99u;
-        print("refuse-index",
+        println("refuse-index",
               mesh3d_add_triangle(&m, &bad, &err) == STDLIB_FAIL,
               err.failed_now() == 1,
               mesh3d_triangle_count(&m) == before_t);
         bad.i0 = 0u; bad.i1 = 0u; bad.i2 = 1u;
-        print("refuse-repeat-index",
+        println("refuse-repeat-index",
               mesh3d_add_triangle(&m, &bad, &err) == STDLIB_FAIL,
               err.failed_now() == 1,
               mesh3d_triangle_count(&m) == before_t);
@@ -222,11 +222,11 @@ int main(void) {
     {
         mesh3d_vertex nan_v = vertex_at(0.0f, 0.0f, 0.0f);
         nan_v.position.y = nan_f();
-        print("refuse-nan-vertex",
+        println("refuse-nan-vertex",
               mesh3d_add_vertex(&m, &nan_v, (size_t *)0, &err) == STDLIB_FAIL,
               err.failed_now() == 1, mesh3d_vertex_count(&m) == before_v);
         nan_v.position.y = inf_f();
-        print("refuse-inf-vertex",
+        println("refuse-inf-vertex",
               mesh3d_add_vertex(&m, &nan_v, (size_t *)0, &err) == STDLIB_FAIL,
               err.failed_now() == 1, mesh3d_vertex_count(&m) == before_v);
     }
@@ -245,7 +245,7 @@ int main(void) {
         collinear.i0 = ia;
         collinear.i1 = ib;
         collinear.i2 = ic;
-        print("refuse-collinear",
+        println("refuse-collinear",
               mesh3d_add_triangle(&m, &collinear, &err) == STDLIB_FAIL,
               err.failed_now() == 1,
               mesh3d_triangle_count(&m) == before_t);
@@ -255,27 +255,27 @@ int main(void) {
      * atomicity baseline now that the mesh is otherwise quiescent. */
     mesh3d_bounding_box(&m, &before, &err);
 
-    print("refuse-nan-scale",
+    println("refuse-nan-scale",
           mesh3d_scale(&m, 1.0f, nan_f(), 1.0f, &err) == STDLIB_FAIL,
           err.failed_now() == 1);
     mesh3d_bounding_box(&m, &box, &err);
-    print("scale-atomic", bbox_same(&box, &before) == 1);
+    println("scale-atomic", bbox_same(&box, &before) == 1);
 
-    print("refuse-inf-translate",
+    println("refuse-inf-translate",
           mesh3d_translate(&m, 0.0f, 0.0f, inf_f(), &err) == STDLIB_FAIL,
           err.failed_now() == 1);
     mesh3d_bounding_box(&m, &box, &err);
-    print("translate-atomic", bbox_same(&box, &before) == 1);
+    println("translate-atomic", bbox_same(&box, &before) == 1);
 
-    print("refuse-overflow-scale",
+    println("refuse-overflow-scale",
           mesh3d_scale(&m, inf_f(), 1.0f, 1.0f, &err) == STDLIB_FAIL,
           err.failed_now() == 1);
 
-    print("refuse-oversized-vertices",
+    println("refuse-oversized-vertices",
           mesh3d_reserve_vertices(&m, MESH3D_LIMIT_VERTICES + 1u, &err) ==
               STDLIB_FAIL,
           err.failed_now() == 1, mesh3d_vertex_count(&m) == before_v + 3u);
-    print("refuse-oversized-triangles",
+    println("refuse-oversized-triangles",
           mesh3d_reserve_triangles(&m, MESH3D_LIMIT_TRIANGLES + 1u, &err) ==
               STDLIB_FAIL,
           err.failed_now() == 1, mesh3d_triangle_count(&m) == before_t);
@@ -283,7 +283,7 @@ int main(void) {
     {
         const mesh3d_vertex *v = (const mesh3d_vertex *)0;
         const mesh3d_triangle *t = (const mesh3d_triangle *)0;
-        print("refuse-at",
+        println("refuse-at",
               mesh3d_vertex_at(&m, 99999u, &v, &err) == STDLIB_FAIL,
               err.failed_now() == 1,
               mesh3d_triangle_at(&m, 99999u, &t, &err) == STDLIB_FAIL,
@@ -296,7 +296,7 @@ int main(void) {
         m.triangles[0].i0 = 0u;
         m.triangles[0].i1 = 0u;
         m.triangles[0].i2 = 1u;
-        print("validate-degenerate",
+        println("validate-degenerate",
               mesh3d_validate(&m, &report, &err) == STDLIB_FAIL,
               err.failed_now() == 1,
               report.degenerate_triangles == 1u,
@@ -304,13 +304,13 @@ int main(void) {
         m.triangles[0].i0 = 0u;
         m.triangles[0].i1 = 1u;
         m.triangles[0].i2 = MESH3D_LIMIT_VERTICES;
-        print("validate-bad-index",
+        println("validate-bad-index",
               mesh3d_validate(&m, &report, &err) == STDLIB_FAIL,
               err.failed_now() == 1,
               report.bad_index_triangles == 1u,
               report.degenerate_triangles == 0u);
         m.triangles[0] = saved;
-        print("validate-restored",
+        println("validate-restored",
               mesh3d_validate(&m, &report, &err) == STDLIB_OK,
               err.ok() == 1);
     }
@@ -318,22 +318,22 @@ int main(void) {
     /* --- clear keeps capacity and is reusable ------------------------- */
     before_v = mesh3d_vertex_capacity(&m);
     before_t = mesh3d_triangle_capacity(&m);
-    print("clear", mesh3d_clear(&m, &err) == STDLIB_OK, err.ok() == 1,
+    println("clear", mesh3d_clear(&m, &err) == STDLIB_OK, err.ok() == 1,
           mesh3d_vertex_count(&m) == 0u, mesh3d_triangle_count(&m) == 0u,
           mesh3d_vertex_capacity(&m) == before_v,
           mesh3d_triangle_capacity(&m) == before_t);
     {
         mesh3d_vertex v = vertex_at(1.0f, 2.0f, 3.0f);
         size_t idx = 99u;
-        print("reuse-after-clear",
+        println("reuse-after-clear",
               mesh3d_add_vertex(&m, &v, &idx, &err) == STDLIB_OK,
               err.ok() == 1, idx == 0u, mesh3d_vertex_count(&m) == 1u);
     }
     mesh3d_center(&m, &center, &err);
-    print("single-center", err.ok() == 1, near(center.x, 1.0f),
+    println("single-center", err.ok() == 1, near(center.x, 1.0f),
           near(center.y, 2.0f), near(center.z, 3.0f));
     mesh3d_clear(&m, &err);
-    print("empty-center-refused",
+    println("empty-center-refused",
           mesh3d_center(&m, &center, &err) == STDLIB_FAIL,
           err.failed_now() == 1);
 
@@ -348,15 +348,15 @@ int main(void) {
         custom.reset = ta_reset;
         g_alloc_ops = 0u;
         g_release_ops = 0u;
-        print("custom-init", mesh3d_init(&cm, &custom, &err) == STDLIB_OK,
+        println("custom-init", mesh3d_init(&cm, &custom, &err) == STDLIB_OK,
               err.ok() == 1);
-        print("custom-build", add_cube(&cm, &err) == 1,
+        println("custom-build", add_cube(&cm, &err) == 1,
               mesh3d_vertex_count(&cm) == 8u,
               mesh3d_triangle_count(&cm) == 12u, g_alloc_ops > 0u);
         mesh3d_drop(&cm);
-        print("custom-drop", mesh3d_valid(&cm) == 0, g_release_ops > 0u);
+        println("custom-drop", mesh3d_valid(&cm) == 0, g_release_ops > 0u);
         mesh3d_drop(&cm); /* idempotent */
-        print("custom-double-drop", mesh3d_valid(&cm) == 0);
+        println("custom-double-drop", mesh3d_valid(&cm) == 0);
     }
 
     /* Direct reach for public vector helpers (coverage tool call sites). */
@@ -370,6 +370,6 @@ int main(void) {
     }
 
     mesh3d_drop(&m);
-    print("drop", mesh3d_valid(&m) == 0, mesh3d_vertex_count(&m) == 0u);
+    println("drop", mesh3d_valid(&m) == 0, mesh3d_vertex_count(&m) == 0u);
     return 0;
 }

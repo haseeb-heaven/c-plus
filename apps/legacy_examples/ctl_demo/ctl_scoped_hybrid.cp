@@ -106,6 +106,7 @@ int main(void) {
      * a legal state; size()/c_str() must be callable on them. */
     {
         stdlib_allocator A0 = stdlib_scratch_allocator();
+        stdlib_scratch_scope scope0 = stdlib_scratch_scope(ds);
         vector w0 = vector_in(&A0);
         string s0 = string_in(&A0, "");
         printf("HYBRID edge_empty_window=%zu edge_empty_label_len=%zu\n",

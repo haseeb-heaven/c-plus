@@ -18,7 +18,7 @@ static void check(const char *tag, int cond) {
     g_checks++;
     if (!cond)
         g_failed++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 static int near(float a, float b, float eps) {
@@ -237,6 +237,6 @@ int main(void) {
         if (quat_finite(qz) != 1) g_failed++;
     }
 
-    print("MATH3D", g_checks, g_failed);
+    println("MATH3D", g_checks, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
