@@ -53,8 +53,9 @@ static inline void *stl_assoc_ds_alloc(size_t bytes) {
 static inline void stl_assoc_ds_release(void *p, size_t bytes) {
     error e = error();
     stdlib_datastack *ds = stl_assoc_stack();
-    if (ds != (stdlib_datastack *)0)
-        stdlib_datastack_release(ds, p, bytes, &e);
+    if (ds != (stdlib_datastack *)0 && p != (void *)0 && bytes > 0u &&
+        bytes <= (size_t)-1 - (size_t)STDLIB_ALIGN_DEFAULT)
+        stdlib_datastack_release(ds, p, stdlib_datastack_slot(bytes), &e);
 }
 
 /* One thread-local arena, seeded once from a DataStack buffer.  The buffer is
