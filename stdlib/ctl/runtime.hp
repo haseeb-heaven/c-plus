@@ -1,0 +1,118 @@
+/* C+ CTL: shared heap-free allocator runtime and bounds-check hooks. */
+#ifndef CPLUS_CTL_RUNTIME_HP
+#define CPLUS_CTL_RUNTIME_HP
+
+#include <stddef.h>
+#include <string.h>
+#include "stdlib/stl_policies.hp"
+
+static __thread int cplus_stl_ctl_current = -1;
+static __thread int cplus_stl_ctl_checked;
+static __thread int cplus_ctl_fail_alloc_countdown = 0;
+
+static inline void cplus_ctl_inject_alloc_failure(int countdown) {
+    cplus_ctl_fail_alloc_countdown = countdown > 0 ? countdown : 0;
+}
+
+static inline void *cplus_ctl_policy_alloc(int policy, size_t bytes,
+                                           size_t align, error *err) {
+    if (cplus_ctl_fail_alloc_countdown > 0) {
+        if (--cplus_ctl_fail_alloc_countdown == 0) {
+            if (err != (error*)0)
+                error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
+                               CPLUS_EXIT_RESOURCE,
+                               "ctl: injected allocation failure");
+            return (void*)0;
+        }
+    }
+    return cplus_stl_alloc(policy, bytes, align, err);
+}
+
+static inline void cplus_ctl_owner_rollback(cplus_stl_owner *owner,
+                                            cplus_stl_mark_node *saved_marks) {
+    error e = error();
+    if (owner == (cplus_stl_owner*)0) return;
+    while (owner->marks != (cplus_stl_mark_node*)0 &&
+           owner->marks != saved_marks) {
+        cplus_stl_mark_node *prev = owner->marks->prev;
+        cplus_stl_leave(owner->policy, owner->marks->mark, &e);
+        owner->marks = prev;
+    }
+}
+
+static inline void cplus_stl_ctl_refuse(const char *message) {
+    if (cplus_stl_ctl_checked) return;
+    cplus_fatal(CPLUS_EXIT_RESOURCE, message, __FILE__, __LINE__,
+                (const char*)0);
+}
+
+static inline int cplus_stl_ctl_can_alloc(size_t bytes) {
+    if (cplus_stl_ctl_current < arena || cplus_stl_ctl_current > pool ||
+        bytes > (size_t)-1 - 16u)
+        return 0;
+    return cplus_stl_can_alloc(cplus_stl_ctl_current, bytes + 16u, 16u);
+}
+
+static inline void *cplus_stl_ctl_alloc(size_t bytes) {
+    error e = error();
+    unsigned char *raw;
+    size_t requested;
+    if (cplus_stl_ctl_current < arena || cplus_stl_ctl_current > pool ||
+        bytes > (size_t)-1 - 16u) {
+        cplus_stl_ctl_refuse("CTL allocation has no active STL policy");
+        return (void*)0;
+    }
+    raw = (unsigned char*)cplus_stl_alloc(
+        cplus_stl_ctl_current, bytes + 16u, 16u, &e);
+    if (raw == (unsigned char*)0) {
+        cplus_stl_ctl_refuse("CTL allocation exhausted the STL data stack");
+        return (void*)0;
+    }
+    requested = bytes;
+    memcpy(raw, &requested, sizeof(requested));
+    return raw + 16u;
+}
+
+static inline void *cplus_stl_ctl_calloc(size_t count, size_t size) {
+    void *out;
+    if (size == 0u) return cplus_stl_ctl_alloc(0u);
+    if (count > (size_t)-1 / size) {
+        cplus_stl_ctl_refuse("CTL zeroed allocation size overflow");
+        return (void*)0;
+    }
+    out = cplus_stl_ctl_alloc(count * size);
+    if (out != (void*)0) memset(out, 0, count * size);
+    return out;
+}
+
+static inline void *cplus_stl_ctl_realloc(void *ptr, size_t bytes) {
+    unsigned char *old = (unsigned char*)ptr;
+    size_t requested = 0u;
+    void *fresh;
+    if (ptr == (void*)0) return cplus_stl_ctl_alloc(bytes);
+    if (bytes > (size_t)-1 - 16u) {
+        cplus_stl_ctl_refuse("CTL growth size overflow");
+        return (void*)0;
+    }
+    memcpy(&requested, old - 16u, sizeof(requested));
+    fresh = cplus_stl_ctl_alloc(bytes);
+    if (fresh == (void*)0) {
+        cplus_stl_ctl_refuse("CTL growth exhausted the STL data stack");
+        return (void*)0;
+    }
+    memcpy(fresh, ptr, requested < bytes ? requested : bytes);
+    return fresh;
+}
+
+static inline void cplus_stl_ctl_dealloc(void *ptr) { (void)ptr; }
+
+static inline void cplus_stl_require(int condition, const char *message) {
+    if (!condition)
+        cplus_fatal(CPLUS_EXIT_BOUNDS, message, __FILE__, __LINE__,
+                    (const char*)0);
+}
+
+extern int cplus_ctl_runtime_active_policy(void);
+extern void cplus_ctl_runtime_require_fn(int condition, const char *message);
+
+#endif /* CPLUS_CTL_RUNTIME_HP */

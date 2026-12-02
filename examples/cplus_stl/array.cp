@@ -16,7 +16,7 @@
 
 int main(void) {
     array<int, 3, stack> readings = {10, 20, 30};
-    size_t item_count = readings.len();
+    size_t item_count = readings.length();
     int middle_value = readings.at(1);
     int first_value = readings.front();
     int last_value = readings.back();
