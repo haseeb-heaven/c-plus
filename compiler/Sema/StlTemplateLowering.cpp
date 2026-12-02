@@ -173,14 +173,60 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
                 site.column);
     return {};
   }
-  if (element.rfind("__cplus_stl_", 0) == 0) {
+  bool stringElem = element.rfind("__cplus_stl_string_", 0) == 0;
+  bool vecElem = element.rfind("__cplus_stl_vector_", 0) == 0;
+  if (!stringElem && !vecElem && element.rfind("__cplus_stl_", 0) == 0) {
     diags.error("nested owning STL values are not supported in std::vector",
                 filename, site.line, site.column);
     return {};
   }
   std::string tag = "__cplus_stl_vector_" + identifier(element + "_" + policy);
+  std::string storage = stringElem ? "cplus_stl_string_state *"
+                        : (vecElem ? (element + "_state *") : element);
   std::string code =
-      "CPLUS_STL_VECTOR_DEFINE(" + element + ", " + tag + ", " + policy + ")\n"
+      "CPLUS_STL_VECTOR_DEFINE(" + storage + ", " + tag + ", " + policy + ")\n";
+  if (stringElem || vecElem) {
+    std::string cloneBody = stringElem
+        ? "return src == (cplus_stl_string_state*)0 ? cplus_stl_string_create(policy, \"\") : cplus_stl_string_create(policy, cplus_stl_string_c_str(src));"
+        : "return " + element + "_rt_clone_in(src, policy);";
+    std::string releaseBody = stringElem
+        ? "cplus_stl_string_release(p);"
+        : element + "_rt_release(p);";
+    code += "static " + storage + " " + tag + "_elem_clone(" + storage + " src, int policy) { " + cloneBody + " }\n"
+            "static void " + tag + "_elem_release(" + storage + " p) { " + releaseBody + " }\n"
+            "class " + tag + " {\n"
+            "  " + tag + "_state *data;\n"
+            "  " + tag + "() { this->data = " + tag + "_create(); }\n"
+            "  size_t size(void) { return " + tag + "_size(this->data); }\n"
+            "  size_t len(void) { return " + tag + "_size(this->data); }\n"
+            "  size_t length(void) { return " + tag + "_size(this->data); }\n"
+            "  bool empty(void) { return " + tag + "_size(this->data) == 0u; }\n"
+            "  bool is_empty(void) { return " + tag + "_size(this->data) == 0u; }\n"
+            "  int is_full(void) { return 0; }\n"
+            "  int push(" + element + " value) { if (this->data == (" + tag + "_state*)0) return -1; " + storage + " c = " + tag + "_elem_clone(value.data, this->data->policy); if (c == (" + storage + ")0) return -1; if (" + tag + "_push(this->data, c) != 0) { " + tag + "_elem_release(c); return -1; } return 0; }\n"
+            "  int push_back(" + element + " value) { return this->push(value); }\n"
+            "  int push_front(" + element + " value) { return this->insert(0u, value); }\n"
+            "  int add(" + element + " value) { return this->push(value); }\n"
+            "  " + element + " pop(void) { " + element + " out = {0}; out.data = " + tag + "_pop(this->data); return out; }\n"
+            "  " + element + " pop_back(void) { return this->pop(); }\n"
+            "  " + element + " pop_front(void) { " + element + " out = {0}; if (this->data == (" + tag + "_state*)0 || " + tag + "_size(this->data) == 0u) return out; out.data = " + tag + "_at(this->data, 0u); " + tag + "_erase(this->data, 0u); return out; }\n"
+            "  " + element + " at(size_t index) { " + element + " out = {0}; " + storage + " raw = " + tag + "_at(this->data, index); out.data = " + tag + "_elem_clone(raw, this->data ? this->data->policy : " + policy + "); return out; }\n"
+            "  " + element + " get(size_t index) { return this->at(index); }\n"
+            "  void set(size_t index, " + element + " value) { if (this->data == (" + tag + "_state*)0) return; " + storage + " old = " + tag + "_at(this->data, index); " + storage + " c = " + tag + "_elem_clone(value.data, this->data->policy); if (c == (" + storage + ")0) return; " + tag + "_set(this->data, index, c); " + tag + "_elem_release(old); }\n"
+            "  " + element + " first(void) { return this->at(0u); }\n"
+            "  " + element + " last(void) { return this->at(" + tag + "_size(this->data) - 1u); }\n"
+            "  " + element + " front(void) { return this->at(0u); }\n"
+            "  " + element + " back(void) { return this->at(" + tag + "_size(this->data) - 1u); }\n"
+            "  " + element + " peek(void) { return this->at(0u); }\n"
+            "  int insert(size_t index, " + element + " value) { if (this->data == (" + tag + "_state*)0) return -1; " + storage + " c = " + tag + "_elem_clone(value.data, this->data->policy); if (c == (" + storage + ")0) return -1; if (" + tag + "_insert(this->data, index, c) != 0) { " + tag + "_elem_release(c); return -1; } return 0; }\n"
+            "  int erase(size_t index) { if (this->data == (" + tag + "_state*)0 || index >= " + tag + "_size(this->data)) return -1; " + storage + " old = " + tag + "_at(this->data, index); if (" + tag + "_erase(this->data, index) != 0) return -1; " + tag + "_elem_release(old); return 0; }\n"
+            "  int remove_back(void) { size_t n = this->size(); if (n == 0u) return 0; return this->erase(n - 1u) == 0 ? 1 : 0; }\n"
+            "  int remove_front(void) { if (this->size() == 0u) return 0; return this->erase(0u) == 0 ? 1 : 0; }\n"
+            "  void clear(void) { if (this->data == (" + tag + "_state*)0) return; size_t i = " + tag + "_size(this->data); while (i > 0u) { --i; " + tag + "_elem_release(" + tag + "_at(this->data, i)); } " + tag + "_clear(this->data); }\n"
+            "  void drop(void) { this->clear(); " + tag + "_release(this->data); this->data = (" + tag + "_state*)0; }\n"
+            "};\n";
+  } else {
+    code +=
       "class " + tag + " {\n"
       "  " + tag + "_state *data;\n"
       "  " + tag + "() { this->data = " + tag + "_create(); }\n"
@@ -215,6 +261,7 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
       "  void clear(void) { " + tag + "_clear(this->data); }\n"
       "  void drop(void) { " + tag + "_release(this->data); this->data = (" + tag + "_state*)0; }\n"
       "};\n";
+  }
   for (size_t pos = 0; (pos = code.find(tag + "_", pos)) != std::string::npos;) {
     code.replace(pos, tag.size() + 1, tag + "_rt_");
     pos += tag.size() + 4;
@@ -431,9 +478,10 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   if (key.empty() || value.empty() || policy.empty()) return {};
   if (key == "string") key = "const char *";
   bool stringValue = value.rfind("__cplus_stl_string_", 0) == 0;
-  if (!stringValue && value.rfind("__cplus_stl_", 0) == 0) {
-    diags.error("nested map values must be scalar types or std::string", filename,
-                site.line, site.column);
+  bool vecValue = value.rfind("__cplus_stl_vector_", 0) == 0;
+  if (!stringValue && !vecValue && value.rfind("__cplus_stl_", 0) == 0) {
+    diags.error("nested map values must be scalar types, std::string, or std::vector",
+                filename, site.line, site.column);
     return {};
   }
   std::string tag = "__cplus_stl_" + name + "_" + identifier(key + "_" + value + "_" + policy);
@@ -445,9 +493,11 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   std::string header = hashed ? "unordered_map" : "map";
   std::string node = hashed ? "" : tree + "_node";
   std::string iterator = tree + "_it";
-  std::string storage = stringValue ? "cplus_stl_string_state *" : value;
+  std::string storage = stringValue ? "cplus_stl_string_state *"
+                        : (vecValue ? (value + "_state *") : value);
   std::string valuePolicy = stringValue ? value.substr(std::string("__cplus_stl_string_").size()) : "";
-  std::string zero = stringValue ? "(cplus_stl_string_state*)0" : "0";
+  std::string zero = stringValue ? "(cplus_stl_string_state*)0"
+                     : (vecValue ? ("(" + value + "_state*)0") : "0");
   std::string code =
       "typedef struct " + entry + " { " + key + " key; " + storage + " value; } " + entry + ";\n";
   bool stringKey = key.find("char") != std::string::npos &&
@@ -479,6 +529,9 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   if (stringValue) {
     code += "static void " + entry + "_free(" + entry + " *v) { cplus_stl_string_release(v->value); }\n"
             "static " + entry + " " + entry + "_copy(" + entry + " *v) { " + entry + " out = *v; out.value = cplus_stl_string_clone(v->value); return out; }\n";
+  } else if (vecValue) {
+    code += "static void " + entry + "_free(" + entry + " *v) { " + value + "_rt_release(v->value); }\n"
+            "static " + entry + " " + entry + "_copy(" + entry + " *v) { " + entry + " out = *v; out.value = " + value + "_rt_clone(v->value); return out; }\n";
   } else {
     code += "static void " + entry + "_free(" + entry + " *v) { (void)v; }\n"
             "static " + entry + " " + entry + "_copy(" + entry + " *v) { return *v; }\n";
@@ -517,14 +570,14 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
     std::string lookup = iterator + " it; it = " + tree + "_find(self, q); if (" +
                          iterator + "_done(&it)) return 0; *out = " + iterator +
                          "_ref(&it)->value; return 1;";
-    code += "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, " + value + " *out) { " + entry + " q = {key, " + zero + "}; " + lookup + " }\n"
-            "static " + value + " " + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + value + " out = " + zero + "; cplus_stl_require(" + tag + "_find_value(self, key, &out), \"map key not found\"); return out; }\n";
+    code += "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, " + storage + " *out) { " + entry + " q = {key, " + zero + "}; " + lookup + " }\n"
+            "static " + storage + " " + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + storage + " out = " + zero + "; cplus_stl_require(" + tag + "_find_value(self, key, &out), \"map key not found\"); return out; }\n";
   } else if (stringValue) {
     code += "static const char *" + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); cplus_stl_map_require(n, \"map key not found\"); return cplus_stl_string_c_str(n->value.value); }\n"
             "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, cplus_stl_string_state **out) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); if (n == (" + node + "*)0) return 0; *out = n->value.value; return 1; }\n";
   } else {
-    code += "static " + value + " " + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); cplus_stl_map_require(n, \"map key not found\"); return n->value.value; }\n"
-            "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, " + value + " *out) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); if (n == (" + node + "*)0) return 0; *out = n->value.value; return 1; }\n";
+    code += "static " + storage + " " + tag + "_checked_get(" + tree + " *self, " + key + " key) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); cplus_stl_map_require(n, \"map key not found\"); return n->value.value; }\n"
+            "static int " + tag + "_find_value(" + tree + " *self, " + key + " key, " + storage + " *out) { " + entry + " q = {key, " + zero + "}; " + node + " *n; n = (" + node + "*)" + tree + "_find_node(self, q); if (n == (" + node + "*)0) return 0; *out = n->value.value; return 1; }\n";
   }
   code += "class " + tag + " {\n"
           "  " + tree + " data;\n"
@@ -548,6 +601,13 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
             "  const char *get(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
             "  const char *at(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
             "  int find(" + key + " key, const char **out) { cplus_stl_string_state *value = (cplus_stl_string_state*)0; int found = " + tag + "_find_value(&this->data, key, &value); if (found) *out = cplus_stl_string_c_str(value); return found; }\n";
+  } else if (vecValue) {
+    code += "  int set(" + key + " key, " + value + " val) { if (cplus_stl_owner_extend(&this->owner) != STDLIB_OK) return 0; " + storage + " owned = " + value + "_rt_clone_in(val.data, this->policy); if (owned == (" + storage + ")0) return 0; " + entry + " v = {key, owned}; " + iterator + " it; cplus_stl_ctl_current = this->policy; it = " + tree + "_" + assign + "(&this->data, v); cplus_stl_ctl_current = -1; if (!(" + inserted + ")) { " + value + "_rt_release(owned); return 0; } return 1; }\n"
+            "  int add(" + key + " key, " + value + " val) { return this->set(key, val); }\n"
+            "  int insert(" + key + " key, " + value + " val) { return this->set(key, val); }\n"
+            "  " + value + " get(" + key + " key) { " + value + " out = {0}; out.data = " + value + "_rt_clone(" + tag + "_checked_get(&this->data, key)); return out; }\n"
+            "  " + value + " at(" + key + " key) { return this->get(key); }\n"
+            "  int find(" + key + " key, " + value + " *out) { " + storage + " raw = (" + storage + ")0; int found = " + tag + "_find_value(&this->data, key, &raw); if (found && out != (" + value + "*)0) out->data = " + value + "_rt_clone(raw); return found; }\n";
   } else {
     code += "  int set(" + key + " key, " + value + " value) { if (cplus_stl_owner_extend(&this->owner) != STDLIB_OK) return 0; " + entry + " v = {key, value}; " + iterator + " it; cplus_stl_ctl_current = this->policy; it = " + tree + "_" + assign + "(&this->data, v); cplus_stl_ctl_current = -1; return " + inserted + "; }\n"
             "  int add(" + key + " key, " + value + " value) { return this->set(key, value); }\n"
@@ -569,6 +629,8 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   code += "  size_t keys(" + key + " *out, size_t capacity) { " + iterator + " it; it = " + tree + "_begin(&this->data); size_t n = 0u; while (!" + iterator + "_done(&it) && n < capacity) { *out = " + iterator + "_ref(&it)->key; ++out; " + iterator + "_next(&it); ++n; } return n; }\n";
   if (stringValue)
     code += "  size_t values(const char **out, size_t capacity) { " + iterator + " it; it = " + tree + "_begin(&this->data); size_t n = 0u; while (!" + iterator + "_done(&it) && n < capacity) { *out = cplus_stl_string_c_str(" + iterator + "_ref(&it)->value); ++out; " + iterator + "_next(&it); ++n; } return n; }\n";
+  else if (vecValue)
+    code += "  size_t values(" + value + " *out, size_t capacity) { " + iterator + " it; it = " + tree + "_begin(&this->data); size_t n = 0u; while (!" + iterator + "_done(&it) && n < capacity) { out->data = " + value + "_rt_clone(" + iterator + "_ref(&it)->value); ++out; " + iterator + "_next(&it); ++n; } return n; }\n";
   else
     code += "  size_t values(" + value + " *out, size_t capacity) { " + iterator + " it; it = " + tree + "_begin(&this->data); size_t n = 0u; while (!" + iterator + "_done(&it) && n < capacity) { *out = " + iterator + "_ref(&it)->value; ++out; " + iterator + "_next(&it); ++n; } return n; }\n";
   code += "  void drop(void) { error e = error(); if (this->released) return; this->released = 1; cplus_stl_ctl_current = this->policy; " + tree + "_free(&this->data); cplus_stl_ctl_current = -1; cplus_stl_owner_release(&this->owner, &e); }\n"
