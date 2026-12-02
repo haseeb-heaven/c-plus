@@ -1,7 +1,7 @@
 /* C+ STL Allocator Matrix: map<K, V> (ordered & type::unordered) across default, arena, pool,
  * datastack. Expected stdout: MAP_MATRIX_OK
  */
-#include "stdlib/cplus_stl/map.hp"
+#include "stdlib/ctl/map.hp"
 
 int main(void) {
     map<string, int> ordered;

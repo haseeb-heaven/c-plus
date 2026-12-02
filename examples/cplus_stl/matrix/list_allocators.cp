@@ -1,7 +1,7 @@
 /* C+ STL Allocator Matrix: list<T> across default, arena, pool, datastack.
  * Expected stdout: LIST_MATRIX_OK
  */
-#include "stdlib/cplus_stl/list.hp"
+#include "stdlib/ctl/list.hp"
 
 int main(void) {
     list<int> values;

@@ -1,7 +1,7 @@
 /* C+ STL Allocator Matrix: stack<T> across default, arena, pool, datastack.
  * Expected stdout: STACK_MATRIX_OK
  */
-#include "stdlib/cplus_stl/stack.hp"
+#include "stdlib/ctl/stack.hp"
 
 int main(void) {
     stack<int> values;

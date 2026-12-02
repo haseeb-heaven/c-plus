@@ -1,7 +1,7 @@
 /* C+ STL Allocator Matrix: deque<T> across default, arena, pool, datastack.
  * Expected stdout: DEQUE_MATRIX_OK
  */
-#include "stdlib/cplus_stl/deque.hp"
+#include "stdlib/ctl/deque.hp"
 
 int main(void) {
     deque<int> values;

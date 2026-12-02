@@ -1,7 +1,7 @@
 /* C+ STL Allocator Matrix: string across default, arena, pool, datastack.
  * Expected stdout: STRING_MATRIX_OK
  */
-#include "stdlib/cplus_stl/string.hp"
+#include "stdlib/ctl/string.hp"
 
 int main(void) {
     string name = "Heaven";

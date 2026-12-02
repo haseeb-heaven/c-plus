@@ -1,7 +1,7 @@
 /* C+ STL Allocator Matrix: queue<T> (FIFO & type::priority) across default, arena, pool, datastack.
  * Expected stdout: QUEUE_MATRIX_OK
  */
-#include "stdlib/cplus_stl/queue.hp"
+#include "stdlib/ctl/queue.hp"
 
 int main(void) {
     queue<int> fifo;

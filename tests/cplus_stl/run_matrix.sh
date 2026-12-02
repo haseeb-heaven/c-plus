@@ -62,7 +62,7 @@ run_matrix_case queue  QUEUE_MATRIX_OK
 # Compile-fail negative checks
 TOTAL=$((TOTAL + 1))
 cat <<'EOF' > "$WORK/bad_array.cp"
-#include "stdlib/cplus_stl/stl.hp"
+#include "stdlib/ctl/array.hp"
 int main(void) {
     array<int, 3> a = {1, 2, 3, 4};
     return 0;
@@ -77,7 +77,7 @@ fi
 
 TOTAL=$((TOTAL + 1))
 cat <<'EOF' > "$WORK/bad_policy.cp"
-#include "stdlib/cplus_stl/vector.hp"
+#include "stdlib/ctl/vector.hp"
 int main(void) {
     vector<int, unknown_alloc> v;
     return 0;
