@@ -106,6 +106,11 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
                                    diags, site);
   std::string policy = commas.empty() ? "data_stack" :
                        spelling(tokens, commas[0] + 1, end);
+  while (!policy.empty() &&
+         (policy.back() == ' ' || policy.back() == '\t' || policy.back() == '\n'))
+    policy.pop_back();
+  if (policy == "datastack")
+    policy = "data_stack";
   if (policy == "forward" || policy == "backward" || policy == "bidirectional" ||
       policy == "unordered" || policy == "hashed" || policy == "flat" ||
       policy == "sorted" || policy == "tree" || policy == "btree" ||
