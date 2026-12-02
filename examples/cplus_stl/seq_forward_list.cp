@@ -11,10 +11,10 @@ int main(void) {
     int first = 0, last = 0;
     chain.front(&first);
     chain.last(&last);
-    println("FLIST size", chain.size(), "len", chain.len(), "first", first,
-            "last", last, "policy", chain.policy_id());
-    println("FLIST contains", chain.contains(15), "find30", chain.find(30),
-            "empty", chain.empty(), "is_full", chain.is_full());
+    println("FLIST size", chain.size(), "len", chain.len(), "first", first, "last", last, "policy",
+            chain.policy_id());
+    println("FLIST contains", chain.contains(15), "find30", chain.find(30), "empty", chain.empty(),
+            "is_full", chain.is_full());
     int popped = 0;
     chain.pop(&popped);
     size_t removed = chain.remove(10);
