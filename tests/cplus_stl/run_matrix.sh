@@ -346,5 +346,9 @@ run_positive_case ctl_headers_and_sources "$WORK/ctl_headers_and_sources.cp" "CT
   "$WORK/ctl_set.o" "$WORK/ctl_stack.o" "$WORK/ctl_queue.o" \
   "$WORK/ctl_string.o"
 
+run_positive_case ctl_memory_safety "$ROOT/tests/cplus_stl/examples/ctl_memory_safety.cp" \
+  "Name is Haseeb HM
+CTL_MEMORY_SAFETY_OK"
+
 echo "CPLUS_STL_MATRIX $TOTAL $PASS $FAIL"
 [ "$FAIL" -eq 0 ]
