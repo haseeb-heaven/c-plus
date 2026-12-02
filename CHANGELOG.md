@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.1-alpha
+
+### STL/CTL Stabilization, Nested Owning Containers & Memory Safety Audit
+- **Pool free-list recycling (`#258`)**: Fixed `CPLUS_CTL_LIST_DEFINE` / `mempool` free-list recycling, allocation-failure rollback, and ASan/UBSan validation across every allocator policy.
+- **Signed integer hashing & equality (`#259`)**: Accepted signed integer key spellings in `unordered_map` and `unordered_set` lowering.
+- **Nested owning STL containers (`#260`)**: Added policy-propagating `_rt_clone_in` / `_rt_clone` helpers in `stdlib/ctl/vector.hp` and deep-clone / deep-release lowering for `vector<string<...>>`, `vector<vector<T, ...>>`, and `map`/`unordered_map<K, vector<V, ...>>` (with `entry_free` callbacks in hashed maps and allocation-failure rollback).
+- **Allocator policy propagation (`#261`)**: Propagated container allocator policies consistently across nested CTL instantiations and OOM paths.
+- **End-to-end verification & audit**: Verified on `alpha-version` with OpenQodex + `pr-review`, 2-agent major-bug hunt (`ZERO MAJOR BUGS FOUND`), `CPLUS_MEMORY_AUDIT 6/6`, `CPLUS_STL_MATRIX 48/48`, `CPLUS_STL_TEMPLATES 12/12`, `CPLUS_STL_OLDNEW 15/15`, `CPLUS_STL_POLICIES 6/6`, `CPLUS_STL_VIEWS 16/16`, `CPLUS_ADVANCED_ALL 11/11`, `issue252_interop 39/39`, `cp_breaker 24/24`, `APPS 3/3`, `CPLUS_SAMPLES 40/40`, and `ctest cplus_tests`.
+
 ## v0.3.0-alpha
 
 ### Language, Compiler & Zero-False-Positive Stabilization

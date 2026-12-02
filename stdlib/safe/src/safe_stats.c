@@ -27,7 +27,11 @@ static int scan_slots(const char *api, int n) {
 }
 
 static int find_slot(const char *api) {
-    return scan_slots(api, __atomic_load_n(&g_count, __ATOMIC_ACQUIRE));
+    int idx;
+    pthread_mutex_lock(&g_reg_lock);
+    idx = scan_slots(api, g_count);
+    pthread_mutex_unlock(&g_reg_lock);
+    return idx;
 }
 
 static int register_slot(const char *api) {
@@ -67,20 +71,27 @@ void cplus_safe_stats_reset(void) {
 int cplus_safe_stats_get(const char *api, cplus_safe_stat *out) {
     int idx;
     if (!api || !out) return 0;
-    idx = find_slot(api);
-    if (idx < 0) return 0;
+    pthread_mutex_lock(&g_reg_lock);
+    idx = scan_slots(api, g_count);
+    if (idx < 0) {
+        pthread_mutex_unlock(&g_reg_lock);
+        return 0;
+    }
     strncpy(out->api, g_slots[idx].api, CPLUS_SAFE_STATS_API_MAX - 1);
     out->api[CPLUS_SAFE_STATS_API_MAX - 1] = '\0';
     out->calls = __atomic_load_n(&g_slots[idx].calls, __ATOMIC_RELAXED);
     out->ok    = __atomic_load_n(&g_slots[idx].ok, __ATOMIC_RELAXED);
     out->fail  = __atomic_load_n(&g_slots[idx].fail, __ATOMIC_RELAXED);
+    pthread_mutex_unlock(&g_reg_lock);
     return 1;
 }
 
 size_t cplus_safe_stats_dump(cplus_safe_stat *out, size_t max) {
     size_t w = 0;
-    int n = __atomic_load_n(&g_count, __ATOMIC_ACQUIRE);
+    int n;
     if (!out) return 0;
+    pthread_mutex_lock(&g_reg_lock);
+    n = g_count;
     for (int i = 0; i < n && w < max; ++i) {
         strncpy(out[w].api, g_slots[i].api, CPLUS_SAFE_STATS_API_MAX - 1);
         out[w].api[CPLUS_SAFE_STATS_API_MAX - 1] = '\0';
@@ -89,5 +100,6 @@ size_t cplus_safe_stats_dump(cplus_safe_stat *out, size_t max) {
         out[w].fail  = __atomic_load_n(&g_slots[i].fail, __ATOMIC_RELAXED);
         ++w;
     }
+    pthread_mutex_unlock(&g_reg_lock);
     return w;
 }
