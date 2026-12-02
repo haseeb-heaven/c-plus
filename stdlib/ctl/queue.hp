@@ -27,7 +27,7 @@ extern void cplus_ctl_queue_check_nonempty(size_t length);
     cplus_stl_mark mark = cplus_stl_enter(POLICY, &e);                         \
     TAG##_queue *q;                                                            \
     if (mark.policy < 0) return (TAG##_queue*)0;                               \
-    q = (TAG##_queue*)cplus_stl_alloc(                                         \
+    q = (TAG##_queue*)cplus_ctl_policy_alloc(                                  \
         POLICY, sizeof(*q), (size_t)_Alignof(TAG##_queue), &e);                \
     if (q == (TAG##_queue*)0) {                                                \
       cplus_stl_leave(POLICY, mark, &e);                                       \
@@ -41,17 +41,24 @@ extern void cplus_ctl_queue_check_nonempty(size_t length);
   }                                                                            \
   static inline int TAG##_push(TAG##_queue *q, T value) {                      \
     error e = error();                                                         \
-    if (q == (TAG##_queue*)0) return -1;                                       \
+    if (q == (TAG##_queue*)0 || q->released) return -1;                        \
     if (q->len == q->cap) {                                                    \
-      size_t ncap = q->cap == 0u ? 8u : q->cap * 2u;                           \
+      cplus_stl_mark_node *saved_marks;                                        \
+      size_t ncap;                                                             \
       size_t ocap = q->cap;                                                    \
       size_t i;                                                                \
       T *nbuf;                                                                 \
+      if (q->cap > (size_t)-1 / 2u) return -1;                                 \
+      ncap = q->cap == 0u ? 8u : q->cap * 2u;                                  \
       if (ncap > (size_t)-1 / sizeof(T)) return -1;                            \
+      saved_marks = q->owner.marks;                                            \
       if (cplus_stl_owner_extend(&q->owner) != STDLIB_OK) return -1;           \
-      nbuf = (T*)cplus_stl_alloc(q->policy, ncap * sizeof(T),                  \
-                                 (size_t)_Alignof(T), &e);                     \
-      if (nbuf == (T*)0) return -1;                                            \
+      nbuf = (T*)cplus_ctl_policy_alloc(q->policy, ncap * sizeof(T),           \
+                                        (size_t)_Alignof(T), &e);              \
+      if (nbuf == (T*)0) {                                                     \
+        cplus_ctl_owner_rollback(&q->owner, saved_marks);                      \
+        return -1;                                                             \
+      }                                                                        \
       if (ocap > 0u) {                                                         \
         for (i = 0u; i < q->len; ++i)                                          \
           nbuf[i] = q->buf[(q->head + i) & (ocap - 1u)];                       \
@@ -70,8 +77,9 @@ extern void cplus_ctl_queue_check_nonempty(size_t length);
     T val;                                                                     \
     T empty = {0};                                                             \
     size_t cap;                                                                \
-    cplus_stl_require(q != (TAG##_queue*)0 && q->len > 0u, "queue empty");     \
-    if (q == (TAG##_queue*)0) return empty;                                    \
+    cplus_stl_require(q != (TAG##_queue*)0 && !q->released && q->len > 0u,     \
+                      "queue empty or released");                              \
+    if (q == (TAG##_queue*)0 || q->released) return empty;                     \
     cap = q->cap;                                                              \
     if (cap == 0u) return empty;                                               \
     val = q->buf[q->head];                                                     \
@@ -81,35 +89,44 @@ extern void cplus_ctl_queue_check_nonempty(size_t length);
   }                                                                            \
   static inline T TAG##_front(const TAG##_queue *q) {                          \
     T empty = {0};                                                             \
-    cplus_stl_require(q != (const TAG##_queue*)0 && q->len > 0u,               \
-                      "queue empty");                                          \
-    if (q == (const TAG##_queue*)0 || q->cap == 0u) return empty;              \
+    cplus_stl_require(q != (const TAG##_queue*)0 && !q->released &&            \
+                      q->len > 0u, "queue empty or released");                 \
+    if (q == (const TAG##_queue*)0 || q->released || q->cap == 0u)             \
+      return empty;                                                            \
     return q->buf[q->head];                                                    \
   }                                                                            \
   static inline T TAG##_back(const TAG##_queue *q) {                           \
     T empty = {0};                                                             \
     size_t cap;                                                                \
-    cplus_stl_require(q != (const TAG##_queue*)0 && q->len > 0u,               \
-                      "queue empty");                                          \
-    if (q == (const TAG##_queue*)0) return empty;                              \
+    cplus_stl_require(q != (const TAG##_queue*)0 && !q->released &&            \
+                      q->len > 0u, "queue empty or released");                 \
+    if (q == (const TAG##_queue*)0 || q->released) return empty;               \
     cap = q->cap;                                                              \
     if (cap == 0u) return empty;                                               \
     return q->buf[(q->head + q->len - 1u) & (cap - 1u)];                       \
   }                                                                            \
   static inline size_t TAG##_length(const TAG##_queue *q) {                    \
-    return q ? q->len : 0u;                                                    \
+    return (q && !q->released) ? q->len : 0u;                                  \
   }                                                                            \
   static inline int TAG##_empty(const TAG##_queue *q) {                        \
-    return q == (const TAG##_queue*)0 || q->len == 0u;                         \
+    return q == (const TAG##_queue*)0 || q->released || q->len == 0u;          \
   }                                                                            \
   static inline void TAG##_clear(TAG##_queue *q) {                             \
-    if (q) { q->head = 0u; q->len = 0u; }                                      \
+    if (q && !q->released) { q->head = 0u; q->len = 0u; }                      \
   }                                                                            \
   static inline void TAG##_destroy(TAG##_queue *q) {                           \
     error e = error();                                                         \
+    cplus_stl_owner owner;                                                     \
     if (q == (TAG##_queue*)0 || q->released) return;                           \
     q->released = 1; q->buf = (T*)0; q->len = 0u; q->cap = 0u;                 \
-    cplus_stl_owner_release(&q->owner, &e);                                    \
+    owner = q->owner;                                                          \
+    memset(&q->owner, 0, sizeof(q->owner));                                    \
+    cplus_stl_owner_release(&owner, &e);                                       \
+  }                                                                            \
+  static inline void TAG##_destroy_ptr(TAG##_queue **qp) {                     \
+    if (qp == (TAG##_queue**)0 || *qp == (TAG##_queue*)0) return;              \
+    TAG##_destroy(*qp);                                                        \
+    *qp = (TAG##_queue*)0;                                                     \
   }
 
 #endif /* CPLUS_CTL_QUEUE_HP */

@@ -34,7 +34,7 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     TAG##_state *s;                                                              \
     mark = cplus_stl_enter(POLICY, &e);                                          \
     if (mark.policy < 0) return (TAG##_state*)0;                                 \
-    s = (TAG##_state*)cplus_stl_alloc(                                           \
+    s = (TAG##_state*)cplus_ctl_policy_alloc(                                    \
         POLICY, sizeof(TAG##_state), (size_t)_Alignof(TAG##_state), &e);         \
     if (s == (TAG##_state*)0) {                                                  \
       if (mark.policy >= 0) cplus_stl_leave(POLICY, mark, &e);                   \
@@ -49,27 +49,33 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
   static TAG##_node *TAG##_node_at(TAG##_state *s, size_t index) {               \
     TAG##_node *n;                                                               \
     size_t skip = index;                                                         \
-    if (s == (TAG##_state*)0) return (TAG##_node*)0;                             \
+    if (s == (TAG##_state*)0 || s->released) return (TAG##_node*)0;              \
     for (n = s->head; n != (TAG##_node*)0 && skip >= n->size;                    \
          n = n->next) skip -= n->size;                                           \
     return n != (TAG##_node*)0 && skip < n->size ? n : (TAG##_node*)0;           \
   }                                                                              \
   static size_t TAG##_rt_size(TAG##_state *s) {                                  \
-    return s == (TAG##_state*)0 ? 0u : s->total;                                 \
+    return (s == (TAG##_state*)0 || s->released) ? 0u : s->total;                \
   }                                                                              \
   static int TAG##_rt_grow(TAG##_state *s) {                                     \
     size_t cap;                                                                  \
     TAG##_node *n;                                                               \
+    cplus_stl_mark_node *saved_marks;                                            \
     error e = error();                                                           \
+    if (s == (TAG##_state*)0 || s->released) return -1;                          \
     if (s->tail != (TAG##_node*)0 && s->tail->capacity > (size_t)-1 / 2u) return -1;\
     cap = s->tail == (TAG##_node*)0 ? 4u : s->tail->capacity * 2u;               \
     if (cap > (size_t)-1 / sizeof(T) ||                                          \
         sizeof(TAG##_node) > (size_t)-1 - cap * sizeof(T)) return -1;            \
+    saved_marks = s->owner.marks;                                                \
     if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1;               \
-    n = (TAG##_node*)cplus_stl_alloc(s->policy,                                  \
+    n = (TAG##_node*)cplus_ctl_policy_alloc(s->policy,                           \
         sizeof(TAG##_node) + cap * sizeof(T),                                    \
         (size_t)_Alignof(TAG##_node), &e);                                       \
-    if (n == (TAG##_node*)0) return -1;                                          \
+    if (n == (TAG##_node*)0) {                                                   \
+      cplus_ctl_owner_rollback(&s->owner, saved_marks);                          \
+      return -1;                                                                 \
+    }                                                                            \
     n->prev = s->tail; n->next = (TAG##_node*)0;                                 \
     n->size = 0u; n->capacity = cap;                                             \
     if (s->tail == (TAG##_node*)0) s->head = n;                                  \
@@ -78,7 +84,7 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     return 0;                                                                    \
   }                                                                              \
   static int TAG##_rt_push(TAG##_state *s, T value) {                            \
-    if (s == (TAG##_state*)0) return -1;                                         \
+    if (s == (TAG##_state*)0 || s->released) return -1;                          \
     if (s->tail == (TAG##_node*)0 || s->tail->size == s->tail->capacity)         \
       if (TAG##_rt_grow(s) != 0) return -1;                                      \
     s->tail->values[s->tail->size++] = value;                                    \
@@ -89,9 +95,9 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     TAG##_node *n;                                                               \
     size_t skip = index;                                                         \
     T empty = {0};                                                               \
-    cplus_stl_require(s != (TAG##_state*)0 && index < s->total,                  \
+    cplus_stl_require(s != (TAG##_state*)0 && !s->released && index < s->total,  \
                       "vector index out of bounds");                             \
-    if (s == (TAG##_state*)0) return empty;                                      \
+    if (s == (TAG##_state*)0 || s->released) return empty;                       \
     n = s->head;                                                                 \
     while (n != (TAG##_node*)0 && skip >= n->size) {                             \
       skip -= n->size; n = n->next;                                              \
@@ -101,7 +107,7 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
   }                                                                              \
   static T TAG##_rt_pop(TAG##_state *s) {                                        \
     T empty = {0};                                                               \
-    if (s == (TAG##_state*)0 || s->tail == (TAG##_node*)0 ||                     \
+    if (s == (TAG##_state*)0 || s->released || s->tail == (TAG##_node*)0 ||      \
         s->tail->size == 0u) return empty;                                       \
     s->total--;                                                                  \
     return s->tail->values[--s->tail->size];                                     \
@@ -109,9 +115,9 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
   static void TAG##_rt_set(TAG##_state *s, size_t index, T value) {              \
     TAG##_node *n;                                                               \
     size_t skip = index;                                                         \
-    cplus_stl_require(s != (TAG##_state*)0 && index < s->total,                  \
+    cplus_stl_require(s != (TAG##_state*)0 && !s->released && index < s->total,  \
                       "vector index out of bounds");                             \
-    if (s == (TAG##_state*)0) return;                                            \
+    if (s == (TAG##_state*)0 || s->released) return;                             \
     n = s->head;                                                                 \
     while (n != (TAG##_node*)0 && skip >= n->size) {                             \
       skip -= n->size; n = n->next;                                              \

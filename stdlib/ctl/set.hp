@@ -38,7 +38,7 @@ static inline size_t cplus_ctl_set_hash_bytes(const void *data, size_t len) {
     cplus_stl_mark mark = cplus_stl_enter(POLICY, &e);                         \
     TAG##_set *s;                                                              \
     if (mark.policy < 0) return (TAG##_set*)0;                                 \
-    s = (TAG##_set*)cplus_stl_alloc(                                           \
+    s = (TAG##_set*)cplus_ctl_policy_alloc(                                    \
         POLICY, sizeof(*s), (size_t)_Alignof(TAG##_set), &e);                  \
     if (s == (TAG##_set*)0) {                                                  \
       cplus_stl_leave(POLICY, mark, &e);                                       \
@@ -52,23 +52,30 @@ static inline size_t cplus_ctl_set_hash_bytes(const void *data, size_t len) {
   }                                                                            \
   static inline int TAG##_contains(const TAG##_set *s, T value) {              \
     size_t i;                                                                  \
-    if (s == (const TAG##_set*)0) return 0;                                    \
+    if (s == (const TAG##_set*)0 || s->released) return 0;                     \
     for (i = 0u; i < s->len; ++i)                                              \
       if (memcmp(&s->items[i], &value, sizeof(T)) == 0) return 1;              \
     return 0;                                                                  \
   }                                                                            \
   static inline int TAG##_insert(TAG##_set *s, T value) {                      \
     error e = error();                                                         \
-    if (s == (TAG##_set*)0) return -1;                                         \
+    if (s == (TAG##_set*)0 || s->released) return -1;                          \
     if (TAG##_contains(s, value)) return 0;                                    \
     if (s->len == s->cap) {                                                    \
-      size_t ncap = s->cap == 0u ? 8u : s->cap * 2u;                           \
+      cplus_stl_mark_node *saved_marks;                                        \
+      size_t ncap;                                                             \
       T *nbuf;                                                                 \
+      if (s->cap > (size_t)-1 / 2u) return -1;                                 \
+      ncap = s->cap == 0u ? 8u : s->cap * 2u;                                  \
       if (ncap > (size_t)-1 / sizeof(T)) return -1;                            \
+      saved_marks = s->owner.marks;                                            \
       if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1;           \
-      nbuf = (T*)cplus_stl_alloc(s->policy, ncap * sizeof(T),                  \
-                                 (size_t)_Alignof(T), &e);                     \
-      if (nbuf == (T*)0) return -1;                                            \
+      nbuf = (T*)cplus_ctl_policy_alloc(s->policy, ncap * sizeof(T),           \
+                                        (size_t)_Alignof(T), &e);              \
+      if (nbuf == (T*)0) {                                                     \
+        cplus_ctl_owner_rollback(&s->owner, saved_marks);                      \
+        return -1;                                                             \
+      }                                                                        \
       if (s->len > 0u) memcpy(nbuf, s->items, s->len * sizeof(T));             \
       s->items = nbuf; s->cap = ncap;                                          \
     }                                                                          \
@@ -77,7 +84,7 @@ static inline size_t cplus_ctl_set_hash_bytes(const void *data, size_t len) {
   }                                                                            \
   static inline int TAG##_erase(TAG##_set *s, T value) {                       \
     size_t i;                                                                  \
-    if (s == (TAG##_set*)0) return 0;                                          \
+    if (s == (TAG##_set*)0 || s->released) return 0;                           \
     for (i = 0u; i < s->len; ++i) {                                            \
       if (memcmp(&s->items[i], &value, sizeof(T)) == 0) {                      \
         if (i + 1u < s->len)                                                   \
@@ -90,16 +97,24 @@ static inline size_t cplus_ctl_set_hash_bytes(const void *data, size_t len) {
     return 0;                                                                  \
   }                                                                            \
   static inline size_t TAG##_length(const TAG##_set *s) {                      \
-    return s ? s->len : 0u;                                                    \
+    return (s && !s->released) ? s->len : 0u;                                  \
   }                                                                            \
   static inline void TAG##_clear(TAG##_set *s) {                               \
-    if (s) s->len = 0u;                                                        \
+    if (s && !s->released) s->len = 0u;                                        \
   }                                                                            \
   static inline void TAG##_destroy(TAG##_set *s) {                             \
     error e = error();                                                         \
+    cplus_stl_owner owner;                                                     \
     if (s == (TAG##_set*)0 || s->released) return;                             \
     s->released = 1; s->items = (T*)0; s->len = 0u; s->cap = 0u;               \
-    cplus_stl_owner_release(&s->owner, &e);                                    \
+    owner = s->owner;                                                          \
+    memset(&s->owner, 0, sizeof(s->owner));                                    \
+    cplus_stl_owner_release(&owner, &e);                                       \
+  }                                                                            \
+  static inline void TAG##_destroy_ptr(TAG##_set **sp) {                       \
+    if (sp == (TAG##_set**)0 || *sp == (TAG##_set*)0) return;                  \
+    TAG##_destroy(*sp);                                                        \
+    *sp = (TAG##_set*)0;                                                       \
   }
 
 #endif /* CPLUS_CTL_SET_HP */

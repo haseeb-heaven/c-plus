@@ -40,10 +40,12 @@ static inline int cplus_ctl_array_copy_checked(void *dst, size_t dst_cap,
     return (size_t)(N_CAP);                                                    \
   }                                                                            \
   static inline T TAG##_at(const TAG##_array *a, size_t index) {               \
+    cplus_stl_require(a != (const TAG##_array*)0, "array null");               \
     cplus_ctl_array_bounds_check(index, (size_t)(N_CAP));                      \
     return a->data[index];                                                     \
   }                                                                            \
   static inline void TAG##_set(TAG##_array *a, size_t index, T value) {        \
+    cplus_stl_require(a != (TAG##_array*)0, "array null");                     \
     cplus_ctl_array_bounds_check(index, (size_t)(N_CAP));                      \
     a->data[index] = value;                                                    \
   }                                                                            \
