@@ -81,4 +81,7 @@ static inline void cplus_stl_require(int condition, const char *message) {
                     (const char*)0);
 }
 
+extern int cplus_ctl_runtime_active_policy(void);
+extern void cplus_ctl_runtime_require_fn(int condition, const char *message);
+
 #endif /* CPLUS_CTL_RUNTIME_HP */
