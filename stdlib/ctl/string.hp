@@ -82,7 +82,7 @@ static inline cplus_stl_string_state *cplus_stl_string_create(int policy,
     cplus_stl_string_state *state;
     mark = cplus_stl_enter(policy, &e);
     if (mark.policy < 0) return (cplus_stl_string_state*)0;
-    state = (cplus_stl_string_state*)cplus_stl_alloc(
+    state = (cplus_stl_string_state*)cplus_ctl_policy_alloc(
         policy, sizeof(*state), (size_t)_Alignof(cplus_stl_string_state), &e);
     if (state == (cplus_stl_string_state*)0) {
         if (mark.policy >= 0) cplus_stl_leave(policy, mark, &e);
@@ -123,26 +123,26 @@ static inline void cplus_stl_string_release(cplus_stl_string_state *state) {
 }
 
 static inline size_t cplus_stl_string_size(cplus_stl_string_state *state) {
-    return state == (cplus_stl_string_state*)0 ? 0u : state->value.size;
+    return (state == (cplus_stl_string_state*)0 || state->released) ? 0u : state->value.size;
 }
 
 static inline void cplus_stl_string_append(cplus_stl_string_state *state,
                                            const char *text) {
-    if (state == (cplus_stl_string_state*)0) return;
+    if (state == (cplus_stl_string_state*)0 || state->released) return;
     cplus_stl_string_current = &state->region;
     str_append(&state->value, text);
     cplus_stl_string_current = (cplus_stl_string_region*)0;
 }
 
 static inline void cplus_stl_string_push(cplus_stl_string_state *state, char value) {
-    if (state == (cplus_stl_string_state*)0) return;
+    if (state == (cplus_stl_string_state*)0 || state->released) return;
     cplus_stl_string_current = &state->region;
     str_push_back(&state->value, value);
     cplus_stl_string_current = (cplus_stl_string_region*)0;
 }
 
 static inline char cplus_stl_string_pop(cplus_stl_string_state *state) {
-    if (state == (cplus_stl_string_state*)0 || state->value.size == 0u)
+    if (state == (cplus_stl_string_state*)0 || state->released || state->value.size == 0u)
         return '\0';
     char value = state->value.vector[state->value.size - 1u];
     cplus_stl_string_current = &state->region;
@@ -152,25 +152,25 @@ static inline char cplus_stl_string_pop(cplus_stl_string_state *state) {
 }
 
 static inline char cplus_stl_string_get(cplus_stl_string_state *state, size_t index) {
-    return state == (cplus_stl_string_state*)0 || index >= state->value.size
+    return state == (cplus_stl_string_state*)0 || state->released || index >= state->value.size
                ? '\0' : state->value.vector[index];
 }
 
 static inline char cplus_stl_string_last(cplus_stl_string_state *state) {
-    return state == (cplus_stl_string_state*)0 || state->value.size == 0u
+    return state == (cplus_stl_string_state*)0 || state->released || state->value.size == 0u
                ? '\0' : state->value.vector[state->value.size - 1u];
 }
 
 static inline void cplus_stl_string_set(cplus_stl_string_state *state, size_t index,
                                         char value) {
-    if (state != (cplus_stl_string_state*)0 && index < state->value.size)
+    if (state != (cplus_stl_string_state*)0 && !state->released && index < state->value.size)
         state->value.vector[index] = value;
 }
 
 static inline long cplus_stl_string_find(cplus_stl_string_state *state,
                                          const char *text) {
     size_t index;
-    if (state == (cplus_stl_string_state*)0) return -1;
+    if (state == (cplus_stl_string_state*)0 || state->released) return -1;
     cplus_stl_string_current = &state->region;
     index = str_find(&state->value, text);
     cplus_stl_string_current = (cplus_stl_string_region*)0;
@@ -322,7 +322,7 @@ static inline void cplus_stl_string_trim(cplus_stl_string_state *state) {
 }
 
 static inline const char *cplus_stl_string_c_str(cplus_stl_string_state *state) {
-    return state == (cplus_stl_string_state*)0 ? (const char*)0 :
+    return (state == (cplus_stl_string_state*)0 || state->released) ? (const char*)0 :
            state->value.vector;
 }
 

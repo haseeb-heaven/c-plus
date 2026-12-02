@@ -26,7 +26,7 @@ extern void cplus_ctl_stack_check_nonempty(size_t length);
     cplus_stl_mark mark = cplus_stl_enter(POLICY, &e);                         \
     TAG##_stack *st;                                                           \
     if (mark.policy < 0) return (TAG##_stack*)0;                               \
-    st = (TAG##_stack*)cplus_stl_alloc(                                        \
+    st = (TAG##_stack*)cplus_ctl_policy_alloc(                                 \
         POLICY, sizeof(*st), (size_t)_Alignof(TAG##_stack), &e);               \
     if (st == (TAG##_stack*)0) {                                               \
       cplus_stl_leave(POLICY, mark, &e);                                       \
@@ -40,15 +40,22 @@ extern void cplus_ctl_stack_check_nonempty(size_t length);
   }                                                                            \
   static inline int TAG##_push(TAG##_stack *st, T value) {                     \
     error e = error();                                                         \
-    if (st == (TAG##_stack*)0) return -1;                                      \
+    if (st == (TAG##_stack*)0 || st->released) return -1;                      \
     if (st->len == st->cap) {                                                  \
-      size_t ncap = st->cap == 0u ? 8u : st->cap * 2u;                         \
+      cplus_stl_mark_node *saved_marks;                                        \
+      size_t ncap;                                                             \
       T *nbuf;                                                                 \
+      if (st->cap > (size_t)-1 / 2u) return -1;                                \
+      ncap = st->cap == 0u ? 8u : st->cap * 2u;                                \
       if (ncap > (size_t)-1 / sizeof(T)) return -1;                            \
+      saved_marks = st->owner.marks;                                           \
       if (cplus_stl_owner_extend(&st->owner) != STDLIB_OK) return -1;          \
-      nbuf = (T*)cplus_stl_alloc(st->policy, ncap * sizeof(T),                 \
-                                 (size_t)_Alignof(T), &e);                     \
-      if (nbuf == (T*)0) return -1;                                            \
+      nbuf = (T*)cplus_ctl_policy_alloc(st->policy, ncap * sizeof(T),          \
+                                        (size_t)_Alignof(T), &e);              \
+      if (nbuf == (T*)0) {                                                     \
+        cplus_ctl_owner_rollback(&st->owner, saved_marks);                     \
+        return -1;                                                             \
+      }                                                                        \
       if (st->len > 0u) memcpy(nbuf, st->items, st->len * sizeof(T));          \
       st->items = nbuf; st->cap = ncap;                                        \
     }                                                                          \
@@ -56,28 +63,37 @@ extern void cplus_ctl_stack_check_nonempty(size_t length);
     return 0;                                                                  \
   }                                                                            \
   static inline T TAG##_pop(TAG##_stack *st) {                                 \
-    cplus_stl_require(st != (TAG##_stack*)0 && st->len > 0u, "stack empty");   \
+    cplus_stl_require(st != (TAG##_stack*)0 && !st->released && st->len > 0u,  \
+                      "stack empty or released");                              \
     return st->items[--st->len];                                               \
   }                                                                            \
   static inline T TAG##_top(const TAG##_stack *st) {                           \
-    cplus_stl_require(st != (const TAG##_stack*)0 && st->len > 0u,             \
-                      "stack empty");                                          \
+    cplus_stl_require(st != (const TAG##_stack*)0 && !st->released &&          \
+                      st->len > 0u, "stack empty or released");                \
     return st->items[st->len - 1u];                                            \
   }                                                                            \
   static inline size_t TAG##_length(const TAG##_stack *st) {                   \
-    return st ? st->len : 0u;                                                  \
+    return (st && !st->released) ? st->len : 0u;                               \
   }                                                                            \
   static inline int TAG##_empty(const TAG##_stack *st) {                       \
-    return st == (const TAG##_stack*)0 || st->len == 0u;                       \
+    return st == (const TAG##_stack*)0 || st->released || st->len == 0u;       \
   }                                                                            \
   static inline void TAG##_clear(TAG##_stack *st) {                            \
-    if (st) st->len = 0u;                                                      \
+    if (st && !st->released) st->len = 0u;                                     \
   }                                                                            \
   static inline void TAG##_destroy(TAG##_stack *st) {                          \
     error e = error();                                                         \
+    cplus_stl_owner owner;                                                     \
     if (st == (TAG##_stack*)0 || st->released) return;                         \
     st->released = 1; st->items = (T*)0; st->len = 0u; st->cap = 0u;           \
-    cplus_stl_owner_release(&st->owner, &e);                                   \
+    owner = st->owner;                                                         \
+    memset(&st->owner, 0, sizeof(st->owner));                                  \
+    cplus_stl_owner_release(&owner, &e);                                       \
+  }                                                                            \
+  static inline void TAG##_destroy_ptr(TAG##_stack **stp) {                    \
+    if (stp == (TAG##_stack**)0 || *stp == (TAG##_stack*)0) return;            \
+    TAG##_destroy(*stp);                                                       \
+    *stp = (TAG##_stack*)0;                                                    \
   }
 
 #endif /* CPLUS_CTL_STACK_HP */
