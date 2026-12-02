@@ -453,12 +453,14 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
             "  int add(" + key + " key, const char *text) { return this->set(key, text); }\n"
             "  int insert(" + key + " key, const char *text) { return this->set(key, text); }\n"
             "  const char *get(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
+            "  const char *at(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
             "  int find(" + key + " key, const char **out) { cplus_stl_string_state *value = (cplus_stl_string_state*)0; int found = " + tag + "_find_value(&this->data, key, &value); if (found) *out = cplus_stl_string_c_str(value); return found; }\n";
   } else {
     code += "  int set(" + key + " key, " + value + " value) { if (cplus_stl_owner_extend(&this->owner) != STDLIB_OK) return 0; " + entry + " v = {key, value}; " + iterator + " it; cplus_stl_ctl_current = this->policy; it = " + tree + "_" + assign + "(&this->data, v); cplus_stl_ctl_current = -1; return " + inserted + "; }\n"
             "  int add(" + key + " key, " + value + " value) { return this->set(key, value); }\n"
             "  int insert(" + key + " key, " + value + " value) { return this->set(key, value); }\n"
             "  " + value + " get(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
+            "  " + value + " at(" + key + " key) { return " + tag + "_checked_get(&this->data, key); }\n"
             "  int find(" + key + " key, " + value + " *out) { return " + tag + "_find_value(&this->data, key, out); }\n";
   }
   std::string popErase = name == "flat_multimap" ? tree + "_erase_it(&it);" :
@@ -1168,11 +1170,42 @@ std::string renderType(const std::vector<Token> &tokens, size_t begin, size_t en
   return spelling(tokens, begin, end);
 }
 
+void rewriteInsertBracedPairs(std::vector<Token> &tokens) {
+  for (size_t i = 0; i < tokens.size(); ++i) {
+    if (tokens[i].kind != TokKind::Identifier || tokens[i].text != "insert")
+      continue;
+    size_t prev = i;
+    while (prev > 0 && trivia(tokens[prev - 1])) --prev;
+    if (prev == 0 || (!punct(tokens, prev - 1, ".") && !punct(tokens, prev - 1, "->")))
+      continue;
+    size_t lp = next(tokens, i + 1);
+    if (!punct(tokens, lp, "("))
+      continue;
+    size_t lb = next(tokens, lp + 1);
+    if (!punct(tokens, lb, "{"))
+      continue;
+    int bdepth = 0;
+    size_t rb = lb;
+    for (; rb < tokens.size(); ++rb) {
+      if (punct(tokens, rb, "{")) ++bdepth;
+      else if (punct(tokens, rb, "}") && --bdepth == 0) break;
+    }
+    if (rb >= tokens.size())
+      continue;
+    size_t rp = next(tokens, rb + 1);
+    if (!punct(tokens, rp, ")"))
+      continue;
+    tokens.erase(tokens.begin() + static_cast<ptrdiff_t>(rb));
+    tokens.erase(tokens.begin() + static_cast<ptrdiff_t>(lb));
+  }
+}
+
 } // namespace
 
 bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
                        const std::string &filename) {
   splitNestedTemplateClosers(tokens);
+  rewriteInsertBracedPairs(tokens);
   std::vector<Token> output;
   std::vector<std::string> generated;
   size_t insertAt = 0;
@@ -1345,11 +1378,18 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
 
         std::string initStmt;
         bool isArr = type.rfind("__cplus_stl_array_", 0) == 0;
+        bool isMap = (type.find("_map_") != std::string::npos ||
+                      type.find("_multimap_") != std::string::npos);
         for (size_t idx = 0; idx < items.size(); ++idx) {
-          if (isArr)
+          if (isArr) {
             initStmt += " " + varName + ".set(" + std::to_string(idx) + "u, " + items[idx] + ");";
-          else
+          } else if (isMap && items[idx].size() >= 2 && items[idx].front() == '{' &&
+                     items[idx].back() == '}') {
+            std::string inner = items[idx].substr(1, items[idx].size() - 2);
+            initStmt += " " + varName + ".insert(" + inner + ");";
+          } else {
             initStmt += " " + varName + ".push(" + items[idx] + ");";
+          }
         }
         if (!initStmt.empty()) {
           std::vector<Token> initToks = lexCPlus(initStmt);
