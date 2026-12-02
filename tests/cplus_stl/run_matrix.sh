@@ -360,5 +360,8 @@ run_positive_case ctl_memory_safety "$ROOT/tests/cplus_stl/examples/ctl_memory_s
   "Name is Haseeb HM
 CTL_MEMORY_SAFETY_OK"
 
+run_positive_case template_nested_owning "$ROOT/tests/cplus_stl/examples/template_nested_owning.cp" \
+  "NESTED_OWNING_OK"
+
 echo "CPLUS_STL_MATRIX $TOTAL $PASS $FAIL"
 [ "$FAIL" -eq 0 ]

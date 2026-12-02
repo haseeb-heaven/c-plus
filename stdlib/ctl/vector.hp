@@ -28,23 +28,26 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     int policy;                                                                  \
     int released;                                                                \
   } TAG##_state;                                                                 \
-  static TAG##_state *TAG##_rt_create(void) {                                    \
+  static TAG##_state *TAG##_rt_create_in(int policy) {                           \
     error e = error();                                                           \
     cplus_stl_mark mark = {0};                                                   \
     TAG##_state *s;                                                              \
-    mark = cplus_stl_enter(POLICY, &e);                                          \
+    mark = cplus_stl_enter(policy, &e);                                          \
     if (mark.policy < 0) return (TAG##_state*)0;                                 \
     s = (TAG##_state*)cplus_ctl_policy_alloc(                                    \
-        POLICY, sizeof(TAG##_state), (size_t)_Alignof(TAG##_state), &e);         \
+        policy, sizeof(TAG##_state), (size_t)_Alignof(TAG##_state), &e);         \
     if (s == (TAG##_state*)0) {                                                  \
-      if (mark.policy >= 0) cplus_stl_leave(POLICY, mark, &e);                   \
+      if (mark.policy >= 0) cplus_stl_leave(policy, mark, &e);                   \
       return s;                                                                  \
     }                                                                            \
     memset(s, 0, sizeof(*s));                                                    \
-    s->policy = POLICY;                                                          \
-    if (cplus_stl_owner_init(&s->owner, POLICY, mark, &e) != STDLIB_OK)          \
+    s->policy = policy;                                                          \
+    if (cplus_stl_owner_init(&s->owner, policy, mark, &e) != STDLIB_OK)          \
       return (TAG##_state*)0;                                                    \
     return s;                                                                    \
+  }                                                                              \
+  static TAG##_state *TAG##_rt_create(void) {                                    \
+    return TAG##_rt_create_in(POLICY);                                           \
   }                                                                              \
   static TAG##_node *TAG##_node_at(TAG##_state *s, size_t index) {               \
     TAG##_node *n;                                                               \
@@ -179,6 +182,25 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     s->released = 1;                                                             \
     s->head = (TAG##_node*)0; s->tail = (TAG##_node*)0; s->total = 0u;           \
     cplus_stl_owner_release(&s->owner, &e);                                      \
+  }                                                                              \
+  static TAG##_state *TAG##_rt_clone_in(TAG##_state *src, int policy) {          \
+    TAG##_state *dst = TAG##_rt_create_in(policy);                               \
+    size_t i;                                                                    \
+    size_t n;                                                                    \
+    if (dst == (TAG##_state*)0) return (TAG##_state*)0;                          \
+    if (src == (TAG##_state*)0 || src->released) return dst;                     \
+    n = TAG##_rt_size(src);                                                      \
+    for (i = 0u; i < n; ++i) {                                                   \
+      if (TAG##_rt_push(dst, TAG##_rt_at(src, i)) != 0) {                        \
+        TAG##_rt_release(dst);                                                   \
+        return (TAG##_state*)0;                                                  \
+      }                                                                          \
+    }                                                                            \
+    return dst;                                                                  \
+  }                                                                              \
+  static TAG##_state *TAG##_rt_clone(TAG##_state *src) {                         \
+    int pol = (src != (TAG##_state*)0 && !src->released) ? src->policy : POLICY; \
+    return TAG##_rt_clone_in(src, pol);                                          \
   }
 
 #endif /* CPLUS_CTL_VECTOR_HP */

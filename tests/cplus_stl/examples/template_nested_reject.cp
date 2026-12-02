@@ -1,6 +1,6 @@
 #include <cplus/stl.h>
 
 int main(void) {
-    vector<string<arena>, data_stack> values;
+    array<vector<int, arena>, 3> values;
     return 0;
 }
