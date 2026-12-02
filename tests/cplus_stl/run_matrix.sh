@@ -4,7 +4,7 @@
 # including -DCPLUS_NO_HEAP and compile-fail policy/capacity checks.
 set -u
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 BIN=${CPLUS_BIN:-$ROOT/build/c+}
 WORK=${TMPDIR:-/tmp}/cplus_stl_matrix_$$
 mkdir -p "$WORK"
