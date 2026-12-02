@@ -291,9 +291,16 @@ extern size_t cplus_ctl_list_node_size(size_t elem_size);
         it->cur == (TAG##_lnode*)0) return;                                    \
     it->cur = it->cur->prev;                                                   \
   }                                                                            \
-  static inline T TAG##_it_value(TAG##_iter it) {                              \
+  static inline const T *TAG##_it_ref(TAG##_iter it) {                         \
     cplus_stl_require(!TAG##_it_done(it), "list iterator invalid");            \
-    return it.cur->value;                                                      \
+    return &it.cur->value;                                                     \
+  }                                                                            \
+  static inline T TAG##_it_value(TAG##_iter it) {                              \
+    T out = {0};                                                               \
+    cplus_stl_require(!TAG##_it_done(it), "list iterator invalid");            \
+    cplus_stl_require(TAG##_init_elem(it.owner, &out, &it.cur->value) == 0,    \
+                      "list element copy failed");                             \
+    return out;                                                                \
   }                                                                            \
   static inline void TAG##_clear(TAG##_list *l) {                              \
     TAG##_lnode *cur;                                                          \
