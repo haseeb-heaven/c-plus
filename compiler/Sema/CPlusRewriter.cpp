@@ -1549,7 +1549,7 @@ private:
   void emitTranslationUnit() {
     for (size_t i = 0; i < ts.size(); ++i) {
       if (tryEmitRangeFor(i) || tryEmitContainerPrint(i) ||
-          tryEmitDefaultDefinition(i) ||
+          tryEmitContainerIndex(i) || tryEmitDefaultDefinition(i) ||
           tryEmitDefaultCall(i) || tryEmitByRefCall(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
@@ -1732,7 +1732,7 @@ private:
     inMethod_ = true;
     for (size_t i = open; i <= close; ++i) {
       if (tryEmitRangeFor(i) || tryEmitContainerPrint(i) ||
-          tryEmitDefaultCall(i) ||
+          tryEmitContainerIndex(i) || tryEmitDefaultCall(i) ||
           tryEmitByRefCall(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
@@ -1997,7 +1997,7 @@ private:
   void emitRange(size_t from, size_t to, const ClassInfo *selfClass = nullptr) {
     for (size_t k = from; k < to; ++k) {
       if (tryEmitRangeFor(k) || tryEmitContainerPrint(k) ||
-          tryEmitDefaultCall(k) ||
+          tryEmitContainerIndex(k) || tryEmitDefaultCall(k) ||
           tryEmitByRefCall(k)) {
         k = skipTo_;
         skipTo_ = kNPos;
@@ -2280,6 +2280,89 @@ private:
     }
 
     return false;
+  }
+
+  /// Rewrite `container[idx]` and `container[idx] = val` for STL container
+  /// classes that expose `.at(...)` (and `.set(...)` for assignment).
+  bool tryEmitContainerIndex(size_t i) {
+    if (ts[i].kind != TokKind::Identifier)
+      return false;
+    size_t prev = ts.prevSig(i);
+    if (prev < ts.size() &&
+        (ts[prev].text == "." || ts[prev].text == "->" ||
+         ts[prev].text == "::"))
+      return false;
+    size_t lb = ts.nextSig(i);
+    if (!ts.isPunct(lb, "["))
+      return false;
+    std::string cls = classOfVar(ts[i].text, i);
+    if (cls.empty())
+      return false;
+    const ClassInfo *ci = nullptr;
+    for (const ClassInfo &c : classes_) {
+      if (c.name == cls) {
+        ci = &c;
+        break;
+      }
+    }
+    if (ci == nullptr)
+      return false;
+    bool hasAt = false;
+    bool hasSet = false;
+    for (const MethodInfo &m : ci->methods) {
+      if (m.name == "at") hasAt = true;
+      else if (m.name == "set") hasSet = true;
+    }
+    if (!hasAt)
+      return false;
+
+    int bdepth = 0;
+    size_t rb = kNPos;
+    for (size_t k = lb; k < ts.size(); ++k) {
+      if (ts.isPunct(k, "[")) ++bdepth;
+      else if (ts.isPunct(k, "]") && --bdepth == 0) {
+        rb = k;
+        break;
+      }
+    }
+    if (rb == kNPos)
+      return false;
+    std::string idxExpr = ts.join(lb + 1, rb);
+    std::string recv =
+        isByRefVar(ts[i].text, i) ? ts[i].text : ("&" + ts[i].text);
+
+    size_t after = ts.nextSig(rb);
+    if (hasSet && after < ts.size() && ts.isPunct(after, "=")) {
+      int p = 0, b = 0, br = 0;
+      size_t endRhs = kNPos;
+      for (size_t k = after + 1; k < ts.size(); ++k) {
+        if (ts.isPunct(k, "(")) ++p;
+        else if (ts.isPunct(k, ")")) {
+          if (p == 0 && b == 0 && br == 0) { endRhs = k; break; }
+          if (p > 0) --p;
+        } else if (ts.isPunct(k, "[")) ++b;
+        else if (ts.isPunct(k, "]") && b > 0) --b;
+        else if (ts.isPunct(k, "{")) ++br;
+        else if (ts.isPunct(k, "}") && br > 0) --br;
+        else if ((ts.isPunct(k, ";") || ts.isPunct(k, ",")) &&
+                 p == 0 && b == 0 && br == 0) {
+          endRhs = k;
+          break;
+        }
+      }
+      if (endRhs != kNPos) {
+        std::string rhs = ts.join(after + 1, endRhs);
+        emit(cls + "_set(" + recv + ", " + idxExpr + ", " + rhs + ")");
+        skipTo_ = endRhs - 1;
+        changed_ = true;
+        return true;
+      }
+    }
+
+    emit(cls + "_at(" + recv + ", " + idxExpr + ")");
+    skipTo_ = rb;
+    changed_ = true;
+    return true;
   }
 
   /// Rewrite `auto name = init;` to `__typeof__(init) name = init;`.
