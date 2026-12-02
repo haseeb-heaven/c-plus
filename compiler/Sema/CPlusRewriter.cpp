@@ -1548,7 +1548,8 @@ private:
 
   void emitTranslationUnit() {
     for (size_t i = 0; i < ts.size(); ++i) {
-      if (tryEmitRangeFor(i) || tryEmitDefaultDefinition(i) ||
+      if (tryEmitRangeFor(i) || tryEmitContainerPrint(i) ||
+          tryEmitDefaultDefinition(i) ||
           tryEmitDefaultCall(i) || tryEmitByRefCall(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
@@ -1730,7 +1731,8 @@ private:
     bool previousMethod = inMethod_;
     inMethod_ = true;
     for (size_t i = open; i <= close; ++i) {
-      if (tryEmitRangeFor(i) || tryEmitDefaultCall(i) ||
+      if (tryEmitRangeFor(i) || tryEmitContainerPrint(i) ||
+          tryEmitDefaultCall(i) ||
           tryEmitByRefCall(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
@@ -1994,7 +1996,8 @@ private:
   /// Emit a range of tokens, applying the same C+ rewrites as the top level.
   void emitRange(size_t from, size_t to, const ClassInfo *selfClass = nullptr) {
     for (size_t k = from; k < to; ++k) {
-      if (tryEmitRangeFor(k) || tryEmitDefaultCall(k) ||
+      if (tryEmitRangeFor(k) || tryEmitContainerPrint(k) ||
+          tryEmitDefaultCall(k) ||
           tryEmitByRefCall(k)) {
         k = skipTo_;
         skipTo_ = kNPos;
@@ -2199,6 +2202,84 @@ private:
     skipTo_ = rp; // resume at the original body's opening brace
     changed_ = true;
     return true;
+  }
+
+  /// Rewrite `print(container)` / `println(container)` for STL containers and
+  /// strings into a formatted element loop or `c_str()` print.
+  bool tryEmitContainerPrint(size_t i) {
+    if (!ts.isIdent(i, "print") && !ts.isIdent(i, "println"))
+      return false;
+    size_t prev = ts.prevSig(i);
+    if (prev < ts.size()) {
+      const std::string &pt = ts[prev].text;
+      if (pt == "." || pt == "->" || pt == "::" || pt == "#" || pt == "define")
+        return false;
+    }
+    size_t lp = ts.nextSig(i);
+    if (!ts.isPunct(lp, "("))
+      return false;
+    size_t rp = ts.matchParen(lp);
+    if (rp == kNPos)
+      return false;
+    size_t arg = ts.nextSig(lp);
+    if (arg >= rp || ts[arg].kind != TokKind::Identifier)
+      return false;
+    if (ts.nextSig(arg) < rp)
+      return false;
+
+    std::string cls = classOfVar(ts[arg].text, i);
+    if (cls.empty())
+      return false;
+    const ClassInfo *ci = nullptr;
+    for (const ClassInfo &c : classes_) {
+      if (c.name == cls) {
+        ci = &c;
+        break;
+      }
+    }
+    if (ci == nullptr)
+      return false;
+
+    bool hasCStr = false;
+    bool hasLen = false;
+    bool hasSize = false;
+    bool hasAt = false;
+    for (const MethodInfo &m : ci->methods) {
+      if (m.name == "c_str") hasCStr = true;
+      else if (m.name == "len") hasLen = true;
+      else if (m.name == "size") hasSize = true;
+      else if (m.name == "at") hasAt = true;
+    }
+
+    std::string recv =
+        isByRefVar(ts[arg].text, i) ? ts[arg].text : ("&" + ts[arg].text);
+    bool withNewline = ts[i].text == "println";
+
+    if (hasCStr) {
+      emit(std::string(withNewline ? "println(" : "print(") + cls + "_c_str(" +
+           recv + "))");
+      skipTo_ = rp;
+      changed_ = true;
+      return true;
+    }
+
+    if ((hasLen || hasSize) && hasAt) {
+      std::string idx = "__cplus_print_i" + std::to_string(rangeCounter_++);
+      std::string lenExpr =
+          cls + "_" + (hasLen ? "len" : "size") + "(" + recv + ")";
+      std::string elemExpr = cls + "_at(" + recv + ", " + idx + ")";
+      std::string closeCall =
+          withNewline ? "println_fmt(\"]\")" : "print_fmt(\"]\")";
+      emit("do { print_fmt(\"[\"); for (size_t " + idx + " = 0; " + idx +
+           " < " + lenExpr + "; ++" + idx + ") { if (" + idx +
+           " > 0) print_fmt(\", \"); print_fmt(\"{}\", " + elemExpr +
+           "); } " + closeCall + "; } while (0)");
+      skipTo_ = rp;
+      changed_ = true;
+      return true;
+    }
+
+    return false;
   }
 
   /// Rewrite `auto name = init;` to `__typeof__(init) name = init;`.
