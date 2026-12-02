@@ -52,6 +52,57 @@ bool stlTemplateName(const std::string &name) {
   return names.count(name) != 0;
 }
 
+bool isFloatingKeyType(const std::string &type) {
+  return type == "float" || type == "double" || type == "long double";
+}
+
+bool isIntegerKeyType(const std::string &type) {
+  static const std::set<std::string> integers = {
+      "bool", "_bool", "char", "signed char", "unsigned char", "int",
+      "signed", "unsigned", "signed int", "unsigned int", "short",
+      "unsigned short", "short int", "unsigned short int", "long",
+      "unsigned long", "long int", "unsigned long int", "long long",
+      "unsigned long long", "long long int", "unsigned long long int",
+      "signed short int", "signed long int", "signed long long int",
+      "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t",
+      "int64_t", "uint64_t", "size_t", "intptr_t", "uintptr_t", "ptrdiff_t",
+      "ssize_t"};
+  std::string normalized = type;
+  for (char &c : normalized) {
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  std::istringstream stream(normalized);
+  std::string token;
+  std::vector<std::string> tokens;
+  while (std::getline(stream, token, ' ')) {
+    if (!token.empty()) tokens.push_back(token);
+  }
+  if (tokens.empty()) return false;
+  for (const std::string &candidate : tokens) {
+    if (integers.count(candidate) == 0) return false;
+  }
+  return true;
+}
+
+/// Build FNV-1a hash body for a supported scalar key expression (`expr`).
+/// Canonicalizes IEEE -0.0 to +0.0 so hash matches C `==` equality.
+std::string scalarHashBody(const std::string &type, const std::string &expr) {
+  if (isFloatingKeyType(type)) {
+    const std::string zero =
+        type == "float" ? "0.0f" : (type == "long double" ? "0.0L" : "0.0");
+    return type + " keyValue = " + expr + "; if (keyValue == " + zero +
+           ") keyValue = " + zero +
+           "; const unsigned char *bytes = (const unsigned char*)&keyValue; "
+           "size_t hash = (size_t)1469598103934665603ull; size_t len = sizeof(" +
+           type + "); if (len > 8u) { len = 10u; } size_t i; for (i = 0u; i < len; ++i) "
+           "{ hash ^= bytes[i]; hash *= (size_t)1099511628211ull; } return hash;";
+  }
+  return "const unsigned char *bytes = (const unsigned char*)&(" + expr +
+         "); size_t hash = (size_t)1469598103934665603ull; size_t i; "
+         "for (i = 0u; i < sizeof(" + type + "); ++i) "
+         "{ hash ^= bytes[i]; hash *= (size_t)1099511628211ull; } return hash;";
+}
+
 void splitNestedTemplateClosers(std::vector<Token> &tokens) {
   std::vector<Token> output;
   int depth = 0;
@@ -402,9 +453,15 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
   bool stringKey = key.find("char") != std::string::npos &&
                    key.find('*') != std::string::npos;
   if (hashed) {
+    if (!stringKey && !isFloatingKeyType(key) && !isIntegerKeyType(key)) {
+      diags.error("hashed STL map key type '" + key +
+                      "' is not supported for hashing; use a string or an integer/floating-point scalar key",
+                  filename, site.line, site.column);
+      return {};
+    }
     std::string hashBody = stringKey ?
         "const unsigned char *p = (const unsigned char*)value->key; size_t hash = (size_t)1469598103934665603ull; if (p == (const unsigned char*)0) return hash; while (*p) { hash ^= *p++; hash *= (size_t)1099511628211ull; } return hash;" :
-        "const unsigned char *bytes = (const unsigned char*)&value->key; size_t hash = (size_t)1469598103934665603ull; size_t i; for (i = 0u; i < sizeof(" + key + "); ++i) { hash ^= bytes[i]; hash *= (size_t)1099511628211ull; } return hash;";
+        scalarHashBody(key, "value->key");
     std::string equalBody = stringKey ?
         "const char *left = a->key; const char *right = b->key; return left == right || (left != (const char*)0 && right != (const char*)0 && strcmp(left, right) == 0);" :
         "return a->key == b->key;";
@@ -705,7 +762,14 @@ std::string renderCtlSequence(const std::vector<Token> &tokens, size_t begin,
   std::string after = container.name == "multiset" || container.name == "flat_multiset" ? "#undef CTL_SET_MULTI\n" : "";
   after += container.fixed >= 0 ? "#undef N\n" : "";
   if (container.hash) {
-    before += "static size_t " + tag + "_hash(" + type + " *value) { const unsigned char *bytes = (const unsigned char*)value; size_t out = (size_t)1469598103934665603ull; size_t i; for (i = 0u; i < sizeof(" + type + "); ++i) { out ^= bytes[i]; out *= (size_t)1099511628211ull; } return out; }\n"
+    if (!isFloatingKeyType(type) && !isIntegerKeyType(type)) {
+      diags.error("hashed STL container element type '" + type +
+                      "' is not supported for hashing; use an integer or floating-point scalar type",
+                  filename, site.line, site.column);
+      return {};
+    }
+    before += "static size_t " + tag + "_hash(" + type + " *value) { " +
+              scalarHashBody(type, "*value") + " }\n"
               "static int " + tag + "_equal(" + type + " *a, " + type + " *b) { return *a == *b; }\n"
               "#define CTL_USET_HASH(value) " + tag + "_hash(value)\n";
     after += "#undef CTL_USET_HASH\n";

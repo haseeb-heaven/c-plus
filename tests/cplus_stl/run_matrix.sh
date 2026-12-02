@@ -227,6 +227,16 @@ int main(void) {
 EOF
 run_compile_fail_case bad_policy "$WORK/bad_policy.cp" "unknown"
 
+cat <<'EOF' > "$WORK/bad_hash_key.cp"
+#include "stdlib/ctl/map.hp"
+struct Pair { int a; int b; };
+int main(void) {
+    unordered_map<struct Pair, int> m;
+    return 0;
+}
+EOF
+run_compile_fail_case bad_hash_key "$WORK/bad_hash_key.cp" "not supported for hashing"
+
 cat <<'EOF' > "$WORK/valid_bounds.cp"
 #include "stdlib/ctl/array.hp"
 #include "stdlib/ctl/map.hp"
