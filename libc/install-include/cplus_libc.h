@@ -109,14 +109,18 @@ void   cplus_alloc_fail_reset(void);
 #define realloc(p, sz)  cplus_realloc((p), (sz))
 #define free(p)         cplus_free(p)
 #endif
+#ifndef CPLUS_CPLUS_H
 void *cplus_memcpy(void*CPLUS_RESTRICT,const void*CPLUS_RESTRICT,size_t);
 void *cplus_memmove(void*,const void*,size_t);
+#endif
 void *cplus_memset(void*,int,size_t);
 int   cplus_memcmp(const void*,const void*,size_t);
 void *cplus_memchr(const void*,int,size_t);
 size_t cplus_strlen(const char*);
+#ifndef CPLUS_CPLUS_H
 size_t cplus_strnlen(const char*,size_t);
 char *cplus_strcpy(char*CPLUS_RESTRICT,const char*CPLUS_RESTRICT);
+#endif
 char *cplus_strncpy(char*CPLUS_RESTRICT,const char*CPLUS_RESTRICT,size_t);
 char *cplus_strcat(char*CPLUS_RESTRICT,const char*CPLUS_RESTRICT);
 char *cplus_strncat(char*CPLUS_RESTRICT,const char*CPLUS_RESTRICT,size_t);
@@ -177,7 +181,7 @@ int cplus_wcscmp(const wchar_t*,const wchar_t*); int cplus_wcsncmp(const wchar_t
 wchar_t *cplus_wcsstr(const wchar_t*,const wchar_t*); wchar_t *cplus_wmemcpy(wchar_t*,const wchar_t*,size_t); wchar_t *cplus_wmemmove(wchar_t*,const wchar_t*,size_t); wchar_t *cplus_wmemset(wchar_t*,wchar_t,size_t); int cplus_wmemcmp(const wchar_t*,const wchar_t*,size_t);
 /* math/time/locale platform-backed */
 double cplus_fabs(double); double cplus_sqrt(double); double cplus_sin(double); double cplus_cos(double); double cplus_tan(double);
-double cplus_pow(double,double); double cplus_exp(double); double cplus_log(double); double cplus_log10(double);
+double cplus_pow(double,double); double cplus_exp(double); double (cplus_log)(double); double cplus_log10(double);
 double cplus_floor(double); double cplus_ceil(double); double cplus_fmod(double,double);
 double cplus_atan2(double,double); double cplus_asin(double); double cplus_acos(double); double cplus_atan(double);
 double cplus_sinh(double); double cplus_cosh(double); double cplus_tanh(double); double cplus_log2(double); double cplus_cbrt(double);

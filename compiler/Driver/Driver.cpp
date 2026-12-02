@@ -238,6 +238,9 @@ std::vector<std::string> cplusIncludeArgs() {
     std::string ctlDir = joinPath(sdkRoot, "third_party/ctl");
     if (llvm::sys::fs::exists(joinPath(ctlDir, "ctl/vector.h")))
       args.push_back("-I" + ctlDir);
+    std::string libcInc = joinPath(sdkRoot, "libc/install-include");
+    if (llvm::sys::fs::exists(joinPath(libcInc, "cplus_libc.h")))
+      args.push_back("-I" + libcInc);
   }
   return args;
 }
@@ -270,6 +273,40 @@ std::string runtimeLibArg(bool trustEnvOverride) {
       }
   }
   return result;
+}
+
+std::string safeLibArg(llvm::ArrayRef<const char *> candidates,
+                       bool trustEnvOverride) {
+  for (const char *relative : candidates) {
+    std::string found = findByLayout(relative, trustEnvOverride);
+    if (fileExists(found))
+      return found;
+  }
+  return std::string();
+}
+
+bool textUsesSafeLibs(llvm::StringRef text) {
+  static constexpr const char *kNeedles[] = {
+      "stdlib/safe/",     "safe_alloc.h",  "safe_memory.h",
+      "safe_string.h",    "safe_format.h", "safe_io.h",
+      "safe_c.h",         "safe_error.h",  "safe_except.h",
+      "safe_log.h",       "safe_diag.h",   "safe_stats.h",
+      "safe_runtime.h",   "cplus_libc.h",  "cplus_safecrt_upstream.h",
+  };
+  for (const char *needle : kNeedles) {
+    if (text.contains(needle))
+      return true;
+  }
+  return false;
+}
+
+bool extraArgsMentionLib(const std::vector<std::string> &args,
+                         llvm::StringRef needle) {
+  for (const auto &a : args) {
+    if (llvm::StringRef(a).contains(needle))
+      return true;
+  }
+  return false;
 }
 
 } // namespace
@@ -1766,6 +1803,13 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   std::vector<TempFile> guards;
   bool instrumentedRuntime = false;
   bool strictDisclosureEmitted = false;
+  bool needsSafeLibs = false;
+  for (const auto &a : opts.extraArgs) {
+    if (textUsesSafeLibs(a)) {
+      needsSafeLibs = true;
+      break;
+    }
+  }
   // Recompiling the C+ runtime with sanitizer flags is part of building an
   // instrumented executable. `check` never produces an executable, so skip it.
   if (san != Sanitizer::None && !isCheckCommand(opts)) {
@@ -1872,6 +1916,16 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     RewrittenSource rewritten;
     std::string loweredText = lowerUnit(source, input, diags, opts.mode, &ok,
                                         &rewritten, false, opts.strict);
+    if (textUsesSafeLibs(source) || textUsesSafeLibs(loweredText)) {
+      needsSafeLibs = true;
+    } else {
+      for (const auto &kv : processedHeaders) {
+        if (textUsesSafeLibs(kv.first) || textUsesSafeLibs(kv.second)) {
+          needsSafeLibs = true;
+          break;
+        }
+      }
+    }
     DRIVER_LOG(CLOG_DEBUG, "lowered %s (%zu bytes)", input.c_str(),
                loweredText.size());
 
@@ -2158,6 +2212,33 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   // defines it.
   for (const auto &a : opts.extraArgs)
     linkArgs.push_back(a);
+  if (needsSafeLibs) {
+    // Link libcplus_safecrt.a before libcplus_hardened.a because SafeCRT
+    // wrapper symbols reference upstream entries defined in hardened libc.
+    if (!extraArgsMentionLib(opts.extraArgs, "cplus_safecrt")) {
+      std::string safecrt = safeLibArg(
+          {"safe/libcplus_safecrt.a", "build/safe/libcplus_safecrt.a",
+           "lib/libcplus_safecrt.a"},
+          !strictSafe);
+      if (!safecrt.empty())
+        linkArgs.push_back(safecrt);
+    }
+    if (!extraArgsMentionLib(opts.extraArgs, "cplus_hardened")) {
+      std::string hardened = safeLibArg(
+          {"libc/libcplus_hardened.a", "build/libc/libcplus_hardened.a",
+           "lib/libcplus_hardened.a"},
+          !strictSafe);
+      if (!hardened.empty())
+        linkArgs.push_back(hardened);
+    }
+#if defined(__linux__)
+    if (!extraArgsMentionLib(opts.extraArgs, "pthread") &&
+        opts.mode != Mode::Safe)
+      linkArgs.push_back("-pthread");
+    if (!extraArgsMentionLib(opts.extraArgs, "-lm"))
+      linkArgs.push_back("-lm");
+#endif
+  }
   if (!instrumentedRuntime) {
     std::string runtime = runtimeLibArg(!strictSafe);
     if (!runtime.empty())
