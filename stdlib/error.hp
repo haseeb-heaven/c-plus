@@ -295,7 +295,7 @@ static inline void stdlib_meta_set_calloc_hook(stdlib_meta_calloc_fn fn) {
 static inline void *stdlib_meta_calloc(size_t count, size_t size) {
     stdlib_meta_calloc_fn fn =
         __atomic_load_n(&stdlib_meta_calloc_hook, __ATOMIC_ACQUIRE);
-    return fn != (stdlib_meta_calloc_fn)0 ? fn(count, size) : calloc(count, size);
+    return fn != (stdlib_meta_calloc_fn)0 ? fn(count, size) : (calloc)(count, size);
 }
 
 static inline stdlib_meta_slot *stdlib_meta_find(const void *p) {
@@ -355,7 +355,7 @@ static inline void stdlib_meta_record(const void *p, size_t byte_size,
                         }
                     }
                 }
-                free(stdlib_state.meta_tab);
+                (free)(stdlib_state.meta_tab);
                 stdlib_state.meta_tab = fresh;
                 stdlib_state.meta_cap = ncap;
                 stdlib_state.meta_used = stdlib_state.meta_live;
@@ -461,7 +461,7 @@ static inline void *stdlib_calloc(size_t count, size_t element_size) {
     elem = element_size > 0 ? element_size : 1u;
     p = stdlib_alloc(total);
     if (p != NULL) {
-        memset(p, 0, total);
+        (memset)(p, 0, total);
         stdlib_meta_record(p, total, elem);
     }
     return p;
@@ -506,7 +506,7 @@ static inline void *stdlib_realloc(void *ptr, size_t bytes) {
     fresh = cplus_alloc(actual);
     if (fresh == NULL)
         return NULL;
-    memcpy(fresh, ptr, old_actual < actual ? old_actual : actual);
+    (memcpy)(fresh, ptr, old_actual < actual ? old_actual : actual);
     stdlib_meta_forget(ptr);
     cplus_release(ptr);
     /* stdlib_meta_record bumps the generation even for an in-place resize,

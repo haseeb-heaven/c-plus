@@ -186,6 +186,7 @@ void cplus_zero(void *p, size_t size);
  * the system C library (memmove / strnlen / snprintf).  Compiler-enforced
  * safety comes from AST/CFG bounds analysis and Clang/LLVM instrumentation,
  * not from these functions.  They are kept only for source compatibility. */
+#ifndef CPLUS_LIBC_H
 static inline void *cplus_memcpy(void *dest, const void *src, size_t n) {
   /* A zero-length copy is a no-op. Returning before memmove matters on glibc,
    * whose declaration marks both arguments nonnull: UBSan's -fsanitize=null
@@ -212,6 +213,7 @@ static inline int cplus_strcpy(char *dest, size_t dest_size, const char *src) {
                 "source does not fit in destination");
   return written;
 }
+#endif
 
 /* Explicit release of a managed allocation.  Safe to call exactly once.
  * Calling it twice is a detected double-free, not silent corruption. */
@@ -320,7 +322,7 @@ size_t cplus_check_index(size_t index, size_t count, const char *file,
   ({                                                                          \
     cplus_log(CPLUS_LOG_TRACE, "cplus_move size=%zu", sizeof(x));             \
     __typeof__(x) _cplus_move_tmp = (x);                                      \
-    memset(&(x), 0, sizeof(x));                                               \
+    __builtin_memset(&(x), 0, sizeof(x));                                     \
     _cplus_move_tmp;                                                          \
   })
 
