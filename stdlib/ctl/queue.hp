@@ -44,6 +44,7 @@ extern void cplus_ctl_queue_check_nonempty(size_t length);
     if (q == (TAG##_queue*)0) return -1;                                       \
     if (q->len == q->cap) {                                                    \
       size_t ncap = q->cap == 0u ? 8u : q->cap * 2u;                           \
+      size_t ocap = q->cap;                                                    \
       size_t i;                                                                \
       T *nbuf;                                                                 \
       if (ncap > (size_t)-1 / sizeof(T)) return -1;                            \
@@ -51,31 +52,49 @@ extern void cplus_ctl_queue_check_nonempty(size_t length);
       nbuf = (T*)cplus_stl_alloc(q->policy, ncap * sizeof(T),                  \
                                  (size_t)_Alignof(T), &e);                     \
       if (nbuf == (T*)0) return -1;                                            \
-      for (i = 0u; i < q->len; ++i)                                            \
-        nbuf[i] = q->buf[(q->head + i) % q->cap];                              \
+      if (ocap > 0u) {                                                         \
+        for (i = 0u; i < q->len; ++i)                                          \
+          nbuf[i] = q->buf[(q->head + i) & (ocap - 1u)];                       \
+      }                                                                        \
       q->buf = nbuf; q->cap = ncap; q->head = 0u;                              \
     }                                                                          \
-    q->buf[(q->head + q->len) % q->cap] = value;                               \
-    q->len++;                                                                  \
+    {                                                                          \
+      size_t cap = q->cap;                                                     \
+      if (cap == 0u) return -1;                                                \
+      q->buf[(q->head + q->len) & (cap - 1u)] = value;                         \
+      q->len++;                                                                \
+    }                                                                          \
     return 0;                                                                  \
   }                                                                            \
   static inline T TAG##_pop(TAG##_queue *q) {                                  \
     T val;                                                                     \
+    T empty = {0};                                                             \
+    size_t cap;                                                                \
     cplus_stl_require(q != (TAG##_queue*)0 && q->len > 0u, "queue empty");     \
+    if (q == (TAG##_queue*)0) return empty;                                    \
+    cap = q->cap;                                                              \
+    if (cap == 0u) return empty;                                               \
     val = q->buf[q->head];                                                     \
-    q->head = (q->head + 1u) % q->cap;                                         \
+    q->head = (q->head + 1u) & (cap - 1u);                                     \
     q->len--;                                                                  \
     return val;                                                                \
   }                                                                            \
   static inline T TAG##_front(const TAG##_queue *q) {                          \
+    T empty = {0};                                                             \
     cplus_stl_require(q != (const TAG##_queue*)0 && q->len > 0u,               \
                       "queue empty");                                          \
+    if (q == (const TAG##_queue*)0 || q->cap == 0u) return empty;              \
     return q->buf[q->head];                                                    \
   }                                                                            \
   static inline T TAG##_back(const TAG##_queue *q) {                           \
+    T empty = {0};                                                             \
+    size_t cap;                                                                \
     cplus_stl_require(q != (const TAG##_queue*)0 && q->len > 0u,               \
                       "queue empty");                                          \
-    return q->buf[(q->head + q->len - 1u) % q->cap];                           \
+    if (q == (const TAG##_queue*)0) return empty;                              \
+    cap = q->cap;                                                              \
+    if (cap == 0u) return empty;                                               \
+    return q->buf[(q->head + q->len - 1u) & (cap - 1u)];                       \
   }                                                                            \
   static inline size_t TAG##_length(const TAG##_queue *q) {                    \
     return q ? q->len : 0u;                                                    \
