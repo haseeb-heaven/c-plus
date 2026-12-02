@@ -114,6 +114,16 @@ if ! grep -q 'nested owning STL values are not supported in std::array' \
   cat "$WORK/nested_reject.log" >&2
   fail
 fi
+if "$COMPILER" tests/cplus_stl/examples/template_array_oob_reject.cp --default -I. -Ithird_party/ctl \
+      -o "$WORK/template_array_oob_reject" >"$WORK/array_oob_reject.log" 2>&1; then
+  echo "compile-time OOB STL array access was accepted" >&2
+  fail
+fi
+if ! grep -q 'STL array index 4 is out of bounds for' \
+      "$WORK/array_oob_reject.log"; then
+  cat "$WORK/array_oob_reject.log" >&2
+  fail
+fi
 if ! "$COMPILER" tests/cplus_stl/examples/template_ctl_oom.cp --default -I. -Ithird_party/ctl \
       -o "$WORK/template_ctl_oom" >"$WORK/ctl_oom_build.log" 2>&1; then
   tail -20 "$WORK/ctl_oom_build.log" >&2
