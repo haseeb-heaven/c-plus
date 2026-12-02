@@ -56,14 +56,16 @@ Zero-heap containers (`array`, `vector`, `string`, `map`, `set`), `print`/`scan`
 #include "stdlib/ctl/string.hp"
 #include "stdlib/ctl/map.hp"
 
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argv;
     array<int, 3, stack> arr = {10, 20, 30};
     println("Array: {}", arr);                 // Array: [10, 20, 30]
 
     vector<int, data_stack> nums;
     nums.push(1);
     nums.push(2);
-    println("Vector: {} (len={})", nums, nums.length());
+    size_t len = nums.length();
+    println("Vector: {} (len={})", nums, len);
 
     string<arena> name = "Hello";
     name.append(", C+!");
@@ -73,14 +75,18 @@ int main(void) {
     scores.insert({1, 95});
     println("User 1 score: {}", scores.at(1));
 
+    size_t idx = (size_t)argc + 9u;
     try {
-        size_t idx = 10;
         println("{}", arr.at(idx));
     } catch (Exception err) {
         println("Caught: {}", err.message);
     }
     return 0;
 }
+```
+
+```sh
+./build/c+ --no-werror examples/stdlibs/example_002_arrays.cp -o /tmp/ex && /tmp/ex
 ```
 
 ### Safe-C `_s` (`examples/safelibs/`)
@@ -105,6 +111,10 @@ int main(void) {
     free_s(nums);
     return 0;
 }
+```
+
+```sh
+./build/c+ examples/safelibs/example_001_alloc_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/ex_s && /tmp/ex_s
 ```
 
 See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/` and `examples/safelibs/`).
