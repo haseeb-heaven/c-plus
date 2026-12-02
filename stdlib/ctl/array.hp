@@ -22,8 +22,9 @@ static inline int cplus_ctl_array_copy_checked(void *dst, size_t dst_cap,
                                                const void *src, size_t count,
                                                size_t elem_size) {
     if (dst == (void*)0 || src == (const void*)0 || count > dst_cap) return -1;
-    if (elem_size != 0u && count > (size_t)-1 / elem_size) return -1;
-    if (count > 0u && elem_size > 0u) memcpy(dst, src, count * elem_size);
+    if (count == 0u || elem_size == 0u) return 0;
+    if (count > (size_t)-1 / elem_size) return -1;
+    memcpy(dst, src, count * elem_size);
     return 0;
 }
 
