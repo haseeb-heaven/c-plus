@@ -60,10 +60,14 @@ Container-specific:
 
 ## Layout
 
+Simple unified container names — policy and variant are optional:
+
 - `array<T, N>` — fixed size, default stack memory
-- `vector<T>` — growable
-- `list<T>` / `list<T, mem, forward|doubly>` — linked list
-- `map<K,V>` / `set<T>` — ordered
-- `unordered_map<K,V>` / `unordered_set<T>` — hash
-- `flat_map<K,V>` / `flat_set<T>` — flat
-- `deque<T>`, `stack<T>`, `queue<T>`, `priority_queue<T>`
+- `vector<T>` / `vector<T, mem>` — growable sequence
+- `list<T>` / `list<T, mem, forward|doubly>` — linked list (`doubly` default, `forward` singly-linked)
+- `map<K, V>` / `map<K, V, mem, ordered|unordered|flat>` — key-value map (`ordered` default)
+- `set<T>` / `set<T, mem, ordered|unordered|flat>` — set (`ordered` default)
+- `queue<T>` / `queue<T, mem, fifo|priority>` — FIFO or priority queue
+- `deque<T>`, `stack<T>`, `string<mem>`
+
+Legacy C++ spellings (`std::...`) stay supported inside the compiler for C++ compatibility.

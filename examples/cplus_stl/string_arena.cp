@@ -1,6 +1,6 @@
 /* C+ STL 061: arena-policy owning string.
  *
- * The C++ form std::string<arena> name = "Haseeb"; has no literal C+ spelling
+ * Simple C+ string with arena policy: string<arena> name;
  * (no namespaces, no templates), so the memory policy is selected with the
  * constructor macro from stdlib/string_policy.hp:
  *     string name = string_arena("Haseeb");

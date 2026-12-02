@@ -1,14 +1,13 @@
-/* C+ STL side by side: unordered_map
+/* C+ STL side by side: unordered map
  *
  * C++:
- *   unordered_map<const char *, int> word_counts;
+ *   std::unordered_map<const char *, int> word_counts;
  *   word_counts["alpha"] = 1;
  *   int alpha_count = word_counts.at("alpha");
  *   word_counts.erase("alpha");
  *
- * C+: the literal C+ template preserves string keys and integer values.
- * C+ hashes string contents; the literals have static storage duration.
- *   unordered_map<const char *, int, arena> word_counts;
+ * C+: unified map with arena memory and `unordered` hash variant.
+ *   map<const char *, int, arena, unordered> word_counts;
  *   word_counts.set("alpha", 1);
  *
  * Expected stdout (exact):
@@ -19,7 +18,7 @@
 #include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    unordered_map<const char *, int, arena> word_counts;
+    map<const char *, int, arena, unordered> word_counts;
     word_counts.set("alpha", 1);
     word_counts.set("beta", 2);
     int alpha_count = word_counts.get("alpha");
