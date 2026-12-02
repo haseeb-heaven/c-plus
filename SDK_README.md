@@ -15,6 +15,7 @@ This package ships the standalone **C+** compiler (`bin/c+`), runtime archive (`
      Deterministic bump-pointer DataStacks, arenas, and fixed memory pools with RAII `drop()` cleanup.
   3. **Safe-C `_s` Extensions (`stdlib/safe/`, `include/cplus_*.h`)**
      C-style checked allocator and bounds-checked helpers (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`, `free_checked_s`, `free_checked_generation_s`, `memcpy_s`, `strcpy_s`, etc.) preserving normal C signatures and layouts.
+     **No manual linking is required.** Include a `stdlib/safe/...` header and `c+` links `libcplus_safecrt.a` and `libcplus_hardened.a` for you.
 
 ## Layout
 
@@ -37,7 +38,9 @@ share/cplus/libc_contracts.json  Verified libc safety contracts
 ./bin/c+ build --strict hello.c -o hello && ./hello
 
 # 2. Optional Safe-C (_s) checked allocation
-./bin/c+ build --strict safe_alloc_demo.c -L./lib -lcplus_safecrt -lcplus_hardened -o safe_alloc_demo
+#    Just include the SafeLibs header. The driver resolves and links
+#    libcplus_safecrt.a + libcplus_hardened.a automatically; no -L/-l needed.
+./bin/c+ build --strict safe_alloc_demo.c -o safe_alloc_demo
 
 # 3. Optional zero-heap C++-style CTL container
 ./bin/c+ build ctl_demo.cp -o ctl_demo && ./ctl_demo
