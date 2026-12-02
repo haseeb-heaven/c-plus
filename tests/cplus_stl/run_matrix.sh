@@ -266,7 +266,6 @@ EOF
 run_runtime_trap_case runtime_vec_oob_at "$WORK/runtime_vec_oob_at.cp" "out of bounds"
 
 # Compile all stdlib/ctl/*.cp modules under -DCPLUS_NO_HEAP and link end-to-end.
-CTL_OBJS=""
 for mod in runtime array vector deque list map set stack queue string; do
   TOTAL=$((TOTAL + 1))
   obj="$WORK/ctl_${mod}.o"
@@ -279,7 +278,6 @@ for mod in runtime array vector deque list map set stack queue string; do
     FAIL=$((FAIL + 1))
   else
     PASS=$((PASS + 1))
-    CTL_OBJS="$CTL_OBJS $obj"
   fi
 done
 
@@ -342,8 +340,11 @@ int main(void) {
     return 0;
 }
 EOF
-# shellcheck disable=SC2086
-run_positive_case ctl_headers_and_sources "$WORK/ctl_headers_and_sources.cp" "CTL_FULL_OK" $CTL_OBJS
+run_positive_case ctl_headers_and_sources "$WORK/ctl_headers_and_sources.cp" "CTL_FULL_OK" \
+  "$WORK/ctl_runtime.o" "$WORK/ctl_array.o" "$WORK/ctl_vector.o" \
+  "$WORK/ctl_deque.o" "$WORK/ctl_list.o" "$WORK/ctl_map.o" \
+  "$WORK/ctl_set.o" "$WORK/ctl_stack.o" "$WORK/ctl_queue.o" \
+  "$WORK/ctl_string.o"
 
 echo "CPLUS_STL_MATRIX $TOTAL $PASS $FAIL"
 [ "$FAIL" -eq 0 ]
