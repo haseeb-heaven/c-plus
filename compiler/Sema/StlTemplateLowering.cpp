@@ -1236,7 +1236,8 @@ void rewriteInsertBracedPairs(std::vector<Token> &tokens) {
 } // namespace
 
 bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
-                       const std::string &filename) {
+                       const std::string &filename,
+                       bool allowBareString) {
   splitNestedTemplateClosers(tokens);
   rewriteInsertBracedPairs(tokens);
   std::vector<Token> output;
@@ -1256,7 +1257,7 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
       break;
     }
   }
-  bool hasLegacyStringClass = false;
+  bool hasLegacyStringClass = !allowBareString;
   for (size_t k = 0; k + 1 < tokens.size(); ++k) {
     if (tokens[k].kind == TokKind::Identifier && tokens[k].text == "class" &&
         tokens[next(tokens, k + 1)].kind == TokKind::Identifier &&
