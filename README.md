@@ -91,7 +91,7 @@ int main(int argc, char **argv) {
 
 ### Safe-C `_s` (`examples/safelibs/`)
 
-Drop-in bounds-checked and allocation-tracked C APIs (`stdlib/safe/`):
+Drop-in bounds-checked and allocation-tracked C APIs (`stdlib/safe/`). SafeLibs (`*_s` functions like `calloc_s`, `strcpy_s`, `strcat_s`, `free_s`, `cplus_safe_ptr_size`) live in `libcplus_safecrt.a` and `libcplus_hardened.a`, so link them when compiling:
 
 ```c
 #include "stdlib/safe/safe_alloc.h"
