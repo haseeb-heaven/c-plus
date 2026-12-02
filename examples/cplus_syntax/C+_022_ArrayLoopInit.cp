@@ -16,7 +16,6 @@ int main(void) {
     for (auto value : values) {
         total += value;
     }
-    printf("ARRAY len=%d sum=%d first=%d last=%d\n",
-           values.len, total, values[0], values[3]);
-    return 0;   /* managed buffer dropped automatically at scope exit */
+    printf("ARRAY len=%d sum=%d first=%d last=%d\n", values.len, total, values[0], values[3]);
+    return 0; /* managed buffer dropped automatically at scope exit */
 }

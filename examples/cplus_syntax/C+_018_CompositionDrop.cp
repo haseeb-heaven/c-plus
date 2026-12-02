@@ -26,7 +26,9 @@ class Reading {
         this->scale_factor = incoming_scale;
     }
 
-    int total(void) { return this->primary.sample_value * this->scale_factor; }
+    int total(void) {
+        return this->primary.sample_value * this->scale_factor;
+    }
 
     void drop(void) {
         println("outer drop", this->total());
@@ -37,5 +39,5 @@ class Reading {
 int main(void) {
     Reading composite = Reading(7, 3);
     println("reading", composite.primary.sample_value, "x", composite.scale_factor);
-    return 0;   /* Reading.drop() runs here and chains to Measurement_drop */
+    return 0; /* Reading.drop() runs here and chains to Measurement_drop */
 }

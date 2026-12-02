@@ -15,10 +15,9 @@ int main(void) {
     cplus_live_table_stats((size_t *)0, &live_before, (size_t *)0);
     owned_value = cplus_new(int);
     *owned_value = 41;
-    printf("ALLOC bytes=%zu value=%d\n",
-           cplus_alloc_bytes(owned_value), *owned_value);
+    printf("ALLOC bytes=%zu value=%d\n", cplus_alloc_bytes(owned_value), *owned_value);
 
-    cplus_release(owned_value);   /* explicit release, no managed qualifier */
+    cplus_release(owned_value); /* explicit release, no managed qualifier */
     cplus_live_table_stats((size_t *)0, &live_after, (size_t *)0);
     printf("RELEASE live_restored=%d\n", live_after == live_before);
     return 0;

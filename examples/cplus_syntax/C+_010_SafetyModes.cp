@@ -24,11 +24,9 @@ int main(void) {
     error e = error();
     string label;
     int rc = make_label(&e, &label, 0);
-    printf("SAFE fail rc=%d code=%d category=%d what=%s\n",
-           rc, e.code(), e.category(), e.what());
+    printf("SAFE fail rc=%d code=%d category=%d what=%s\n", rc, e.code(), e.category(), e.what());
     rc = make_label(&e, &label, 1);
-    printf("SAFE ok rc=%d ok=%d text=%s size=%zu\n",
-           rc, e.ok(), label.c_str(), label.size());
+    printf("SAFE ok rc=%d ok=%d text=%s size=%zu\n", rc, e.ok(), label.c_str(), label.size());
     label.drop();
     return 0;
 }
