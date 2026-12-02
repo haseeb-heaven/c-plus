@@ -1,0 +1,9 @@
+/* C+ CTL: unified map<K, V, [policy], [type::unordered]> container header.
+ * Backed by vendored CTL map (ordered RB-tree) and unordered_map (hash table).
+ */
+#ifndef CPLUS_CTL_MAP_HP
+#define CPLUS_CTL_MAP_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_MAP_HP */

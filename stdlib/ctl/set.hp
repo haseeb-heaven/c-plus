@@ -1,0 +1,9 @@
+/* C+ CTL: unified set<T, [policy], [type::unordered]> container header.
+ * Backed by vendored CTL set (ordered RB-tree) and unordered_set (hash table).
+ */
+#ifndef CPLUS_CTL_SET_HP
+#define CPLUS_CTL_SET_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_SET_HP */

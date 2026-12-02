@@ -14,7 +14,7 @@
  *   TEXT Hello, world SIZE 12
  *   SAME true FIND 7
  */
-#include <cplus/string.h>
+#include "stdlib/ctl/string.hp"
 
 int main(void) {
     string<arena> greeting = "Hello";

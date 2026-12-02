@@ -8,7 +8,7 @@
  *   items.pop_front();
  *
  * C+: unified list with trailing `forward` variant and DataStack memory.
- *   list<int, data_stack, forward> items;
+ *   list<int, data_stack, type::forward> items;
  *   items.push_front(30);
  *   int popped_value = items.pop_front();
  *
@@ -16,10 +16,10 @@
  *   SIZE 3 FRONT 10
  *   POPPED 10 REMAIN 2
  */
-#include <cplus/list.h>
+#include "stdlib/ctl/list.hp"
 
 int main(void) {
-    list<int, data_stack, forward> items;
+    list<int, data_stack, type::forward> items;
     items.push_front(30);
     items.push_front(20);
     items.push_front(10);

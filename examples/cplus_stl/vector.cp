@@ -9,7 +9,7 @@
  *   COUNT 3 MIDDLE 20
  *   FRONT 10 BACK 30
  */
-#include <cplus/vector.h>
+#include "stdlib/ctl/vector.hp"
 
 int main(void) {
     vector<double> readings;

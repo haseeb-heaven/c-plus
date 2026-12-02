@@ -3,8 +3,8 @@
 Simple, readable C+ containers. No `std::`, no heap, no complex C++ names.
 
 ```cp
-#include <cplus/vector.h>
-#include <cplus/map.h>
+#include "stdlib/ctl/vector.hp"
+#include "stdlib/ctl/map.hp"
 
 vector<double> numbers;        // default memory
 numbers.push(1.5);
@@ -64,10 +64,10 @@ Simple unified container names — policy and variant are optional:
 
 - `array<T, N>` — fixed size, default stack memory
 - `vector<T>` / `vector<T, mem>` — growable sequence
-- `list<T>` / `list<T, mem, forward|doubly>` — linked list (`doubly` default, `forward` singly-linked)
-- `map<K, V>` / `map<K, V, mem, ordered|unordered|flat>` — key-value map (`ordered` default)
-- `set<T>` / `set<T, mem, ordered|unordered|flat>` — set (`ordered` default)
-- `queue<T>` / `queue<T, mem, fifo|priority>` — FIFO or priority queue
+- `list<T>` / `list<T, mem, type::forward|type::doubly>` — linked list (`doubly` default, `type::forward` singly-linked)
+- `map<K, V>` / `map<K, V, mem, type::ordered|type::unordered|type::flat>` — key-value map (`ordered` default)
+- `set<T>` / `set<T, mem, type::ordered|type::unordered|type::flat>` — set (`ordered` default)
+- `queue<T>` / `queue<T, mem, type::fifo|type::priority>` — FIFO or priority queue
 - `deque<T>`, `stack<T>`, `string<mem>`
 
 Legacy C++ spellings (`std::...`) stay supported inside the compiler for C++ compatibility.

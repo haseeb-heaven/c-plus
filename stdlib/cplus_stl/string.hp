@@ -1,0 +1,9 @@
+/* C+ STL extension: dynamic string / string<policy> header.
+ * Backed by vendored CTL str (short-string optimized dynamic string).
+ */
+#ifndef CPLUS_STL_STRING_HP
+#define CPLUS_STL_STRING_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_STL_STRING_HP */

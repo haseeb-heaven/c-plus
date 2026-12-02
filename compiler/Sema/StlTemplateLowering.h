@@ -10,7 +10,8 @@ class DiagnosticEngine;
 struct Token;
 
 bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
-                       const std::string &filename);
+                       const std::string &filename,
+                       bool allowBareString = true);
 bool usesStlTemplates(const std::string &source);
 
 } // namespace cplus
