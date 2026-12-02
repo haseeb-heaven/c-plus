@@ -2,7 +2,7 @@
  * Fixed-size inline storage; policy tag is accepted uniformly (default/stack/arena/pool/datastack).
  * Expected stdout: ARRAY_MATRIX_OK
  */
-#include "stdlib/cplus_stl/stl.hp"
+#include "stdlib/ctl/array.hp"
 
 int main(void) {
     array<int, 5> values = {10, 20, 30, 40, 50};
