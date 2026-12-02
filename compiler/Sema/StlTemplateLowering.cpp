@@ -1267,6 +1267,71 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
                     tokens[i].column);
         return false;
       }
+      if (punct(tokens, initial, "{")) {
+        size_t braceClose = initial;
+        int bdepth = 0;
+        for (; braceClose < semicolon; ++braceClose) {
+          if (punct(tokens, braceClose, "{")) ++bdepth;
+          else if (punct(tokens, braceClose, "}") && --bdepth == 0) break;
+        }
+        if (braceClose >= semicolon) {
+          diags.error("unterminated STL initializer list", filename,
+                      tokens[i].line, tokens[i].column);
+          return false;
+        }
+        std::vector<std::string> items;
+        size_t itemStart = initial + 1;
+        int depth = 0;
+        for (size_t k = initial + 1; k < braceClose; ++k) {
+          if (punct(tokens, k, "(") || punct(tokens, k, "[") ||
+              punct(tokens, k, "{")) {
+            ++depth;
+          } else if (punct(tokens, k, ")") || punct(tokens, k, "]") ||
+                     punct(tokens, k, "}")) {
+            --depth;
+          } else if (punct(tokens, k, ",") && depth == 0) {
+            std::string elem = spelling(tokens, itemStart, k);
+            if (!elem.empty()) items.push_back(elem);
+            itemStart = k + 1;
+          }
+        }
+        std::string tail = spelling(tokens, itemStart, braceClose);
+        if (!tail.empty()) items.push_back(tail);
+
+        std::string varName = tokens[after].text;
+        output.insert(output.end(), tokens.begin() + close + 1,
+                      tokens.begin() + equalsIndex);
+        Token equals = tokens[equalsIndex]; equals.kind = TokKind::Punct; equals.text = "=";
+        Token ctor = tokens[after]; ctor.kind = TokKind::Punct;
+        ctor.text = type + (type.rfind("__cplus_stl_string_view_", 0) == 0 ? "_ctor((const char*)0)" :
+                            type.rfind("__cplus_stl_span_", 0) == 0 ? "_ctor((void*)0, 0u)" :
+                            type.rfind("__cplus_stl_string_", 0) == 0 ? "_ctor(\"\")" : "_ctor()");
+        output.push_back(equals);
+        output.push_back(ctor);
+        output.push_back(tokens[semicolon]);
+
+        std::string initStmt;
+        bool isArr = type.rfind("__cplus_stl_array_", 0) == 0;
+        for (size_t idx = 0; idx < items.size(); ++idx) {
+          if (isArr)
+            initStmt += " " + varName + ".set(" + std::to_string(idx) + "u, " + items[idx] + ");";
+          else
+            initStmt += " " + varName + ".push(" + items[idx] + ");";
+        }
+        if (!initStmt.empty()) {
+          std::vector<Token> initToks = lexCPlus(initStmt);
+          if (!initToks.empty() && initToks.back().kind == TokKind::EndOfFile)
+            initToks.pop_back();
+          for (Token &itok : initToks) {
+            itok.line = tokens[after].line;
+            itok.column = tokens[after].column;
+            itok.offset = tokens[after].offset;
+          }
+          output.insert(output.end(), initToks.begin(), initToks.end());
+        }
+        i = semicolon + 1;
+        continue;
+      }
       output.insert(output.end(), tokens.begin() + close + 1,
                     tokens.begin() + equalsIndex);
       Token equals = tokens[equalsIndex]; equals.kind = TokKind::Punct; equals.text = "=";

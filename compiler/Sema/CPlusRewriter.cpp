@@ -2137,12 +2137,40 @@ private:
     std::string range = ts[exprStart].text;
     std::string var = ts[name].text;
     std::string len = lengthExprFor(range, i);
+    std::string idx = "__cplus_range_i" + std::to_string(rangeCounter_++);
+    std::string elemExpr = range + "[" + idx + "]";
+    bool isContainer = false;
+    if (len.empty()) {
+      std::string cls = classOfVar(range, i);
+      const ClassInfo *ci = nullptr;
+      for (const ClassInfo &c : classes_) {
+        if (c.name == cls) {
+          ci = &c;
+          break;
+        }
+      }
+      if (ci != nullptr) {
+        bool hasLen = false;
+        bool hasSize = false;
+        bool hasAt = false;
+        for (const MethodInfo &m : ci->methods) {
+          if (m.name == "len") hasLen = true;
+          else if (m.name == "size") hasSize = true;
+          else if (m.name == "at") hasAt = true;
+        }
+        if ((hasLen || hasSize) && hasAt) {
+          std::string recv = isByRefVar(range, i) ? range : ("&" + range);
+          len = cls + "_" + (hasLen ? "len" : "size") + "(" + recv + ")";
+          elemExpr = cls + "_at(" + recv + ", " + idx + ")";
+          isContainer = true;
+        }
+      }
+    }
     if (len.empty()) {
       diags_.error("range requires a known .len property: '" + range + "'",
                    filename_, ts[exprStart].line, ts[exprStart].column);
       return false;
     }
-    std::string idx = "__cplus_range_i" + std::to_string(rangeCounter_++);
 
     // Preserve the user-specified element type and qualifiers.  `auto` is
     // the only spelling that is inferred, and even there qualifiers such as
@@ -2152,10 +2180,12 @@ private:
       if (ts.isTrivia(k))
         continue;
       if (ts.isIdent(k, "auto")) {
-        elementType += "__typeof__(" + range + "[" + idx + "]) ";
+        elementType += "__typeof__(" + elemExpr + ") ";
       } else if (ts[k].kind == TokKind::Identifier ||
                  (ts[k].kind == TokKind::Punct &&
                   (ts[k].text == "*" || ts[k].text == "&"))) {
+        if (isContainer && ts[k].kind == TokKind::Punct && ts[k].text == "&")
+          continue;
         elementType += ts[k].text + " ";
       } else {
         return false; // not a declarator we can lower faithfully
@@ -2164,8 +2194,7 @@ private:
     if (elementType.empty())
       return false;
     emit("for (size_t " + idx + " = 0; " + idx + " < " + len + "; " +
-         idx + "++) { " + elementType + var + " = " + range + "[" + idx +
-         "];");
+         idx + "++) { " + elementType + var + " = " + elemExpr + ";");
     extraBraces_[bodyClose]++;
     skipTo_ = rp; // resume at the original body's opening brace
     changed_ = true;
