@@ -14,8 +14,7 @@
  *   SIZE 2 ALPHA 1 HASBETA 1
  *   AFTER_REMOVE 1 HASALPHA 0
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/map.h>
 
 int main(void) {
     map<const char *, int, arena, unordered> word_counts;

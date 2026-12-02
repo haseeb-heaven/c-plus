@@ -15,8 +15,7 @@
  *   SIZE 3 TOP 30
  *   POPPED 30 REMAIN 2
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stack.h>
 
 int main(void) {
     stack<int, data_stack> pending;

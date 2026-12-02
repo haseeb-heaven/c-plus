@@ -1,5 +1,4 @@
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
     forward_list<int, arena> values;

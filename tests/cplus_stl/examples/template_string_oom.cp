@@ -1,6 +1,5 @@
 #define CPLUS_STL_STRING_RESERVE 16u
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
     cplus_stl_string_state *value = cplus_stl_string_create(

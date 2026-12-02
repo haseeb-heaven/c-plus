@@ -13,8 +13,8 @@
  *   MAP 2 KEY1 100
  *   SET 2 HAS10 1
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/map.h>
+#include <cplus/set.h>
 
 int main(void) {
     map<int, int, arena, flat> scores;

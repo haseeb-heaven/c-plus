@@ -13,8 +13,7 @@
  *   COUNT 3 MIDDLE 20
  *   FIRST 10 LAST 30
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/array.h>
 
 int main(void) {
     array<int, 3, stack> readings;
