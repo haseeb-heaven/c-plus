@@ -18,9 +18,9 @@
 
 int main(void) {
     map<int, int, arena, flat> scores;
-    scores.set(1, 100);
-    scores.set(2, 200);
-    int first_score = scores.get(1);
+    scores.insert({1, 100});
+    scores.insert({2, 200});
+    int first_score = scores.at(1);
 
     set<int, arena, flat> unique_ids;
     unique_ids.insert(10);

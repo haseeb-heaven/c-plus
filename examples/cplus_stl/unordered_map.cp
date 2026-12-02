@@ -8,7 +8,7 @@
  *
  * C+: unified map with arena memory and `unordered` hash variant.
  *   map<const char *, int, arena, unordered> word_counts;
- *   word_counts.set("alpha", 1);
+ *   word_counts.insert({"alpha", 1});
  *
  * Expected stdout (exact):
  *   SIZE 2 ALPHA 1 HASBETA 1
@@ -18,9 +18,9 @@
 
 int main(void) {
     map<const char *, int, arena, unordered> word_counts;
-    word_counts.set("alpha", 1);
-    word_counts.set("beta", 2);
-    int alpha_count = word_counts.get("alpha");
+    word_counts.insert({"alpha", 1});
+    word_counts.insert({"beta", 2});
+    int alpha_count = word_counts.at("alpha");
     int has_beta = word_counts.contains("beta");
     size_t item_count = word_counts.size();
     word_counts.erase("alpha");
