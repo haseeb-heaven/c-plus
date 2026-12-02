@@ -8,6 +8,37 @@
 
 static __thread int cplus_stl_ctl_current = -1;
 static __thread int cplus_stl_ctl_checked;
+static __thread int cplus_ctl_fail_alloc_countdown = 0;
+
+static inline void cplus_ctl_inject_alloc_failure(int countdown) {
+    cplus_ctl_fail_alloc_countdown = countdown > 0 ? countdown : 0;
+}
+
+static inline void *cplus_ctl_policy_alloc(int policy, size_t bytes,
+                                           size_t align, error *err) {
+    if (cplus_ctl_fail_alloc_countdown > 0) {
+        if (--cplus_ctl_fail_alloc_countdown == 0) {
+            if (err != (error*)0)
+                error_fail_cat(err, STDLIB_CATEGORY_MEMORY,
+                               CPLUS_EXIT_RESOURCE,
+                               "ctl: injected allocation failure");
+            return (void*)0;
+        }
+    }
+    return cplus_stl_alloc(policy, bytes, align, err);
+}
+
+static inline void cplus_ctl_owner_rollback(cplus_stl_owner *owner,
+                                            cplus_stl_mark_node *saved_marks) {
+    error e = error();
+    if (owner == (cplus_stl_owner*)0) return;
+    while (owner->marks != (cplus_stl_mark_node*)0 &&
+           owner->marks != saved_marks) {
+        cplus_stl_mark_node *prev = owner->marks->prev;
+        cplus_stl_leave(owner->policy, owner->marks->mark, &e);
+        owner->marks = prev;
+    }
+}
 
 static inline void cplus_stl_ctl_refuse(const char *message) {
     if (cplus_stl_ctl_checked) return;
