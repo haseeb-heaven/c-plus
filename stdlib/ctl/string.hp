@@ -225,6 +225,18 @@ static inline const char *cplus_stl_split_get(cplus_stl_split_result *r, size_t 
 }
 static inline const char *cplus_stl_split_at(cplus_stl_split_result *r, size_t i) { return cplus_stl_split_get(r,i); }
 
+static inline void *cplus_stl_string_split_alloc(cplus_stl_string_region *region,
+                                                size_t count, size_t size) {
+    error e = error();
+    void *out;
+    if (region == (cplus_stl_string_region*)0 || size == 0u) return (void*)0;
+    if (count > (size_t)-1 / size) return (void*)0;
+    out = stdlib_datastack_alloc(&region->stack, count * size,
+                                 (size_t)_Alignof(max_align_t), &e);
+    if (out != (void*)0) memset(out, 0, count * size);
+    return out;
+}
+
 static inline cplus_stl_split_result cplus_stl_string_split(
         cplus_stl_string_state *state, const char *delim) {
     cplus_stl_split_result out;
@@ -242,10 +254,9 @@ static inline cplus_stl_split_result cplus_stl_string_split(
             split_ws = (delim_char == ' ' && *d == '\0');
         }
     }
-    cplus_stl_string_current = &state->region;
     size_t len = state->value.size;
-    char **items = (char**)cplus_stl_string_calloc(len + 1u, sizeof(char*));
-    if (items == (char**)0) { cplus_stl_string_current = (cplus_stl_string_region*)0; return out; }
+    char **items = (char**)cplus_stl_string_split_alloc(&state->region, len + 1u, sizeof(char*));
+    if (items == (char**)0) return out;
     size_t count = 0u;
     size_t i = 0u;
     while (i < len) {
@@ -264,7 +275,7 @@ static inline cplus_stl_split_result cplus_stl_string_split(
             ++i;
         }
         size_t n = i - start;
-        char *tok = (char*)cplus_stl_string_calloc(n + 1u, 1u);
+        char *tok = (char*)cplus_stl_string_split_alloc(&state->region, n + 1u, 1u);
         if (tok == (char*)0) break;
         memcpy(tok, state->value.vector + start, n);
         tok[n] = '\0';
@@ -272,7 +283,6 @@ static inline cplus_stl_split_result cplus_stl_string_split(
     }
     out.items = items;
     out.count = count;
-    cplus_stl_string_current = (cplus_stl_string_region*)0;
     return out;
 }
 

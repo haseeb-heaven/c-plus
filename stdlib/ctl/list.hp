@@ -21,6 +21,7 @@ extern size_t cplus_ctl_list_node_size(size_t elem_size);
   typedef struct TAG##_list {                                                  \
     TAG##_lnode *head;                                                         \
     TAG##_lnode *tail;                                                         \
+    TAG##_lnode *free_list;                                                    \
     size_t len;                                                                \
     cplus_stl_owner owner;                                                     \
     int policy;                                                                \
@@ -43,13 +44,22 @@ extern size_t cplus_ctl_list_node_size(size_t elem_size);
       return (TAG##_list*)0;                                                   \
     return l;                                                                  \
   }                                                                            \
-  static inline int TAG##_push_back(TAG##_list *l, T value) {                  \
+  static inline TAG##_lnode *TAG##_alloc_node(TAG##_list *l) {                 \
     error e = error();                                                         \
     TAG##_lnode *n;                                                            \
-    if (l == (TAG##_list*)0) return -1;                                        \
-    if (cplus_stl_owner_extend(&l->owner) != STDLIB_OK) return -1;             \
-    n = (TAG##_lnode*)cplus_stl_alloc(                                         \
+    if (l->free_list != (TAG##_lnode*)0) {                                     \
+      n = l->free_list;                                                        \
+      l->free_list = n->next;                                                  \
+      return n;                                                                \
+    }                                                                          \
+    if (cplus_stl_owner_extend(&l->owner) != STDLIB_OK) return (TAG##_lnode*)0;\
+    return (TAG##_lnode*)cplus_stl_alloc(                                      \
         l->policy, sizeof(*n), (size_t)_Alignof(TAG##_lnode), &e);             \
+  }                                                                            \
+  static inline int TAG##_push_back(TAG##_list *l, T value) {                  \
+    TAG##_lnode *n;                                                            \
+    if (l == (TAG##_list*)0) return -1;                                        \
+    n = TAG##_alloc_node(l);                                                   \
     if (n == (TAG##_lnode*)0) return -1;                                       \
     n->prev = l->tail; n->next = (TAG##_lnode*)0; n->value = value;            \
     if (l->tail) l->tail->next = n; else l->head = n;                          \
@@ -57,12 +67,9 @@ extern size_t cplus_ctl_list_node_size(size_t elem_size);
     return 0;                                                                  \
   }                                                                            \
   static inline int TAG##_push_front(TAG##_list *l, T value) {                 \
-    error e = error();                                                         \
     TAG##_lnode *n;                                                            \
     if (l == (TAG##_list*)0) return -1;                                        \
-    if (cplus_stl_owner_extend(&l->owner) != STDLIB_OK) return -1;             \
-    n = (TAG##_lnode*)cplus_stl_alloc(                                         \
-        l->policy, sizeof(*n), (size_t)_Alignof(TAG##_lnode), &e);             \
+    n = TAG##_alloc_node(l);                                                   \
     if (n == (TAG##_lnode*)0) return -1;                                       \
     n->prev = (TAG##_lnode*)0; n->next = l->head; n->value = value;            \
     if (l->head) l->head->prev = n; else l->tail = n;                          \
@@ -70,24 +77,34 @@ extern size_t cplus_ctl_list_node_size(size_t elem_size);
     return 0;                                                                  \
   }                                                                            \
   static inline T TAG##_pop_back(TAG##_list *l) {                              \
+    TAG##_lnode *n;                                                            \
     T val;                                                                     \
     cplus_stl_require(l != (TAG##_list*)0 && l->tail != (TAG##_lnode*)0,       \
                       "list empty");                                           \
-    val = l->tail->value;                                                      \
-    l->tail = l->tail->prev;                                                   \
+    n = l->tail;                                                               \
+    val = n->value;                                                            \
+    l->tail = n->prev;                                                         \
     if (l->tail) l->tail->next = (TAG##_lnode*)0;                              \
     else l->head = (TAG##_lnode*)0;                                            \
+    n->prev = (TAG##_lnode*)0;                                                 \
+    n->next = l->free_list;                                                    \
+    l->free_list = n;                                                          \
     l->len--;                                                                  \
     return val;                                                                \
   }                                                                            \
   static inline T TAG##_pop_front(TAG##_list *l) {                             \
+    TAG##_lnode *n;                                                            \
     T val;                                                                     \
     cplus_stl_require(l != (TAG##_list*)0 && l->head != (TAG##_lnode*)0,       \
                       "list empty");                                           \
-    val = l->head->value;                                                      \
-    l->head = l->head->next;                                                   \
+    n = l->head;                                                               \
+    val = n->value;                                                            \
+    l->head = n->next;                                                         \
     if (l->head) l->head->prev = (TAG##_lnode*)0;                              \
     else l->tail = (TAG##_lnode*)0;                                            \
+    n->prev = (TAG##_lnode*)0;                                                 \
+    n->next = l->free_list;                                                    \
+    l->free_list = n;                                                          \
     l->len--;                                                                  \
     return val;                                                                \
   }                                                                            \
