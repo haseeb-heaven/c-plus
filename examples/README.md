@@ -1,40 +1,38 @@
 # C+ Examples
 
-All examples are organized into two clear categories:
+All examples are organized into two clear folders, each with its own `README.md`:
 
-1. **`safelibs/`** — Hardened C11 Annex K / Safe C APIs (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`, `memcpy_s`, `strcpy_s`, `snprintf_s`, `sscanf_s`, `printf_s`).
-2. **`stdlibs/`** — Modern C+ zero-heap standard library (`array`, `vector`, `string`, `map`, `set`, `io`, `try`/`catch`, deterministic RAII).
+1. **[`safelibs/`](safelibs/README.md)** — Hardened C11 Annex K / Safe-C (`*_s`) APIs (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`, `memcpy_s`, `strcpy_s`, `snprintf_s`, `fopen_s`, `fgets_s`, `safe_c.h`).
+2. **[`stdlibs/`](stdlibs/README.md)** — Modern C+ zero-heap standard library (`print`/`println`/`scan`/`read_*`, `array`, `vector`, `string`, `deque`, `list`, `stack`, `queue`, `map`, `set`, `try`/`catch`, deterministic RAII).
 
-> Note: User `.cp` files only need `#include "stdlib/..."` headers — you do **not** need `#include "cplus/cplus.h"`.
-
----
-
-## 1. `safelibs/` — Safe C (`stdlib/safe/`)
-
-Drop-in bounds-checked and allocation-tracked C functions (`*_s`).
-
-| File | What it demonstrates | Build & Run |
-|---|---|---|
-| `safelibs/alloc_s.cp` | `calloc_s`, `realloc_s`, `free_s`, live size queries | `./build/c+ examples/safelibs/alloc_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/alloc_s && /tmp/alloc_s` |
-| `safelibs/memory_s.cp` | `memcpy_s`, `memset_s`, `memmove_s` | `./build/c+ examples/safelibs/memory_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/memory_s && /tmp/memory_s` |
-| `safelibs/string_s.cp` | `strcpy_s`, `strcat_s`, `strnlen_s` | `./build/c+ examples/safelibs/string_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/string_s && /tmp/string_s` |
-| `safelibs/io_format_s.cp` | `snprintf_s`, `sscanf_s`, `printf_s` | `./build/c+ examples/safelibs/io_format_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/io_format_s && /tmp/io_format_s` |
+> User `.cp` files only need `#include "stdlib/..."` — you do **not** need `#include "cplus/cplus.h"`.
 
 ---
 
-## 2. `stdlibs/` — Modern C+ Standard Library (`stdlib/`)
+## 1. [`safelibs/`](safelibs/README.md) — Safe C (`stdlib/safe/`)
 
-Zero-heap containers, I/O, exceptions, and deterministic RAII.
+| File | Topic |
+|---|---|
+| `safelibs/example_001_alloc_s.cp` | `calloc_s`, `realloc_s`, `free_s`, live size queries |
+| `safelibs/example_002_memory_s.cp` | `memcpy_s`, `memset_s`, `memmove_s` |
+| `safelibs/example_003_string_s.cp` | `strcpy_s`, `strcat_s`, `strnlen_s` |
+| `safelibs/example_004_format_s.cp` | `snprintf_s`, `sprintf_s`, `printf_s` |
+| `safelibs/example_005_file_io_s.cp` | `fopen_s`, `fwrite_s`, `fgets_s`, `fclose_s` |
+| `safelibs/example_006_safe_c_dropin.cp` | Drop-in hardened `malloc`, `memset`, `strcpy`, `free` |
 
-| File | What it demonstrates | Build & Run |
-|---|---|---|
-| `stdlibs/arrays.cp` | `array<T, N, stack>`, `.at()`, `print("{}", arr)` | `./build/c+ --no-werror examples/stdlibs/arrays.cp -o /tmp/arrays && /tmp/arrays` |
-| `stdlibs/vectors.cp` | `vector<T, data_stack>`, `.push()`, `print("{}", vec)` | `./build/c+ examples/stdlibs/vectors.cp -o /tmp/vectors && /tmp/vectors` |
-| `stdlibs/strings.cp` | `string<arena>`, `.append()`, `.length()` | `./build/c+ examples/stdlibs/strings.cp -o /tmp/strings && /tmp/strings` |
-| `stdlibs/maps_sets.cp` | `map<K, V, arena>` and `set<T, arena>` | `./build/c+ examples/stdlibs/maps_sets.cp -o /tmp/maps_sets && /tmp/maps_sets` |
-| `stdlibs/io_print_scan.cp` | `stdlib/io.hp`: `print`, `println`, `scan`, `read_line` | `./build/c+ examples/stdlibs/io_print_scan.cp -o /tmp/io_print_scan && printf "42\nhello\n" \| /tmp/io_print_scan` |
-| `stdlibs/try_catch.cp` | `try` / `catch (Exception err)` on out-of-bounds `.at()` | `./build/c+ --no-werror examples/stdlibs/try_catch.cp -o /tmp/try_catch && /tmp/try_catch` |
-| `stdlibs/raii_scope.cp` | Deterministic scope-exit RAII cleanup | `./build/c+ examples/stdlibs/raii_scope.cp -o /tmp/raii_scope && /tmp/raii_scope` |
+## 2. [`stdlibs/`](stdlibs/README.md) — Modern C+ Standard Library (`stdlib/`)
+
+| File | Topic |
+|---|---|
+| `stdlibs/example_001_print_scan.cp` | `print`, `println`, `scan`, `read_int`, `read_line` |
+| `stdlibs/example_002_arrays.cp` | `array<T, N, stack>`, `.at()`, `println("{}", arr)` |
+| `stdlibs/example_003_vectors.cp` | `vector<T, data_stack>`, `.push()`, `.pop()` |
+| `stdlibs/example_004_strings.cp` | `string<arena>`, `.append()`, `.length()` |
+| `stdlibs/example_005_deque_list.cp` | `deque<T, arena>` and `list<T, pool>` |
+| `stdlibs/example_006_stack_queue.cp` | `stack<T, data_stack>` and `queue<T, data_stack>` |
+| `stdlibs/example_007_maps_sets.cp` | `map`, `set`, `unordered_map` |
+| `stdlibs/example_008_try_catch.cp` | `try` / `catch (Exception err)` on out-of-bounds `.at()` |
+| `stdlibs/example_009_raii_scope.cp` | Deterministic scope-exit RAII cleanup |
 
 ---
 
