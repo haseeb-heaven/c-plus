@@ -72,10 +72,11 @@ static const Color kGunSteel = {222, 222, 210, 255};
 static const Color kMuzzle = {255, 222, 110, 255};
 
 static Color tint(Color c, float f) {
-    if (f < 0.08f) f = 0.08f;
-    if (f > 1.0f) f = 1.0f;
-    return (Color){(unsigned char)((float)c.r * f),
-                   (unsigned char)((float)c.g * f),
+    if (f < 0.08f)
+        f = 0.08f;
+    if (f > 1.0f)
+        f = 1.0f;
+    return (Color){(unsigned char)((float)c.r * f), (unsigned char)((float)c.g * f),
                    (unsigned char)((float)c.b * f), 255};
 }
 
@@ -104,7 +105,8 @@ class Framebuffer {
     }
 
     void plot(int x, int y, Color c) {
-        if (x < 0 || x >= this->w || y < 0 || y >= this->h) return;
+        if (x < 0 || x >= this->w || y < 0 || y >= this->h)
+            return;
         size_t i = ((size_t)y * (size_t)this->w + (size_t)x) * 4u;
         this->px[i] = c.r;
         this->px[i + 1u] = c.g;
@@ -115,13 +117,15 @@ class Framebuffer {
     void clearScene(void) {
         int x, y;
         for (y = 0; y < this->h; y++) {
-            Color c = y < this->h / 2 ? (Color){20, 22, 34, 255}
-                                      : (Color){44, 40, 36, 255};
-            for (x = 0; x < this->w; x++) this->plot(x, y, c);
+            Color c = y < this->h / 2 ? (Color){20, 22, 34, 255} : (Color){44, 40, 36, 255};
+            for (x = 0; x < this->w; x++)
+                this->plot(x, y, c);
         }
     }
 
-    void upload(void) { UpdateTexture(this->tex, this->img.data); }
+    void upload(void) {
+        UpdateTexture(this->tex, this->img.data);
+    }
 
     void present(int x, int y) {
         Vector2 p = {(float)x, (float)y};
@@ -129,17 +133,18 @@ class Framebuffer {
     }
 
     void drop(void) {
-        if (this->tex.id != 0u) UnloadTexture(this->tex);
+        if (this->tex.id != 0u)
+            UnloadTexture(this->tex);
     }
 };
 
 struct Actor {
-    int kind;               /* 1 enemy, 2 fireball, 3 medkit, 4 ammo */
+    int kind; /* 1 enemy, 2 fireball, 3 medkit, 4 ammo */
     float x;
     float y;
     float dist;
     float depth;
-    int state;              /* 0 stand 1 alert 2 firing 3 hit 4 melee 5 dead 6 hidden */
+    int state; /* 0 stand 1 alert 2 firing 3 hit 4 melee 5 dead 6 hidden */
     int health;
     int timer;
     int frame;
@@ -189,7 +194,6 @@ class Game {
     int secret;
     unsigned int rng;
 
-
     unsigned int next(void) {
         this->rng = this->rng * 1664525u + 1013904223u;
         return this->rng >> 8;
@@ -197,7 +201,8 @@ class Game {
 
     int cellAt(int x, int y) {
         unsigned char b;
-        if (x < 0 || x >= TILE_COLS || y < 0 || y >= TILE_ROWS) return T_WALL;
+        if (x < 0 || x >= TILE_COLS || y < 0 || y >= TILE_ROWS)
+            return T_WALL;
         b = this->tiles[((TILE_ROWS - 1 - y) * TILE_COLS + x) / 2];
         b = (x & 1) ? b : (unsigned char)(b >> 4);
         return (int)(b & 0x0fu);
@@ -205,19 +210,24 @@ class Game {
 
     int solid(int x, int y) {
         int c = this->cellAt(x, y);
-        return c == T_WALL || c == T_DOOR || c == T_DOOR2 ||
-               c == T_DOOR3 || c == T_COLL;
+        return c == T_WALL || c == T_DOOR || c == T_DOOR2 || c == T_DOOR3 || c == T_COLL;
     }
 
     void spawn(int kind, float x, float y) {
         struct Actor *a;
-        if (this->nactors >= MAX_ACTORS) return;
+        if (this->nactors >= MAX_ACTORS)
+            return;
         a = &this->actors[this->nactors];
         a->kind = kind;
-        a->x = x; a->y = y;
-        a->dist = 0.0f; a->depth = 0.0f;
-        a->state = 0; a->health = 100; a->timer = 0;
-        a->frame = 0; a->drop = 1;
+        a->x = x;
+        a->y = y;
+        a->dist = 0.0f;
+        a->depth = 0.0f;
+        a->state = 0;
+        a->health = 100;
+        a->timer = 0;
+        a->frame = 0;
+        a->drop = 1;
         a->uid = (unsigned int)(kind * 1000 + (int)x * 64 + (int)y);
         this->nactors++;
     }
@@ -264,16 +274,21 @@ class Game {
                 this->hudText = 4;
             }
         }
-        if (!this->solid((int)(*x + rx), (int)(*y))) *x += rx;
-        else hit = 1;
-        if (!this->solid((int)(*x), (int)(*y + ry))) *y += ry;
-        else hit = 1;
+        if (!this->solid((int)(*x + rx), (int)(*y)))
+            *x += rx;
+        else
+            hit = 1;
+        if (!this->solid((int)(*x), (int)(*y + ry)))
+            *y += ry;
+        else
+            hit = 1;
         return hit;
     }
 
     void shoot(void) {
         int i;
-        if (this->gunFired || this->gunPos != GUN_TARGET) return;
+        if (this->gunFired || this->gunPos != GUN_TARGET)
+            return;
         this->gunPos = GUN_SHOT;
         this->gunFired = 1;
         if (this->ammo > 0) {
@@ -283,14 +298,18 @@ class Game {
                 struct Actor *a = &this->actors[i];
                 float tx;
                 float ty;
-                if ((*a).kind != 1 || (*a).state == 5 || (*a).state == 6) continue;
+                if ((*a).kind != 1 || (*a).state == 5 || (*a).state == 6)
+                    continue;
                 this->translate((*a).x, (*a).y, &tx, &ty);
                 if (fabsf(tx) < 20.0f && ty > 0.0f) {
                     int dmg = 80 - (int)((*a).dist * 4.0f + fabsf(tx));
-                    if (dmg < 10) dmg = 10;
-                    if (dmg > 80) dmg = 80;
+                    if (dmg < 10)
+                        dmg = 10;
+                    if (dmg > 80)
+                        dmg = 80;
                     (*a).health -= dmg;
-                    if ((*a).health < 0) (*a).health = 0;
+                    if ((*a).health < 0)
+                        (*a).health = 0;
                     (*a).state = 3;
                     (*a).timer = 2;
                 }
@@ -300,18 +319,24 @@ class Game {
     }
 
     void cycleGun(int firing) {
-        if (this->gunPos > GUN_TARGET) this->gunPos -= 2;
-        else if (this->gunPos < GUN_TARGET) this->gunPos += 2;
-        else if (firing && !this->gunFired) this->shoot();
+        if (this->gunPos > GUN_TARGET)
+            this->gunPos -= 2;
+        else if (this->gunPos < GUN_TARGET)
+            this->gunPos += 2;
+        else if (firing && !this->gunFired)
+            this->shoot();
         else if (!firing && this->gunFired) {
             this->gunFired = 0;
             this->gunReload = 1;
         }
         if (this->gunReload) {
             this->reloadState++;
-            if (this->reloadState == 1) this->reloadAnim = 1;
-            else if (this->reloadState == 3) this->reloadAnim = 2;
-            else if (this->reloadState == 5) this->reloadAnim = 1;
+            if (this->reloadState == 1)
+                this->reloadAnim = 1;
+            else if (this->reloadState == 3)
+                this->reloadAnim = 2;
+            else if (this->reloadState == 5)
+                this->reloadAnim = 1;
             else if (this->reloadState >= 7) {
                 this->reloadState = 0;
                 this->reloadAnim = 0;
@@ -325,8 +350,12 @@ class Game {
         while (i < this->nactors) {
             struct Actor *a = &this->actors[i];
             (*a).dist = this->distanceTo((*a).x, (*a).y);
-            if ((*a).timer > 0) (*a).timer--;
-            if ((*a).state == 6) { i++; continue; }
+            if ((*a).timer > 0)
+                (*a).timer--;
+            if ((*a).state == 6) {
+                i++;
+                continue;
+            }
 
             if (a->kind == 1) {
                 if (a->health == 0) {
@@ -372,15 +401,18 @@ class Game {
                         a->timer = 10;
                     } else if (a->timer == 0) {
                         this->hp -= 30;
-                        if (this->hp < 0) this->hp = 0;
+                        if (this->hp < 0)
+                            this->hp = 0;
                         this->flash = 1;
                         a->timer = 14;
                     }
-                } else a->state = 0;
+                } else
+                    a->state = 0;
             } else if (a->kind == 2) {
                 if (a->dist < FBALL_DIST) {
                     this->hp -= 40;
-                    if (this->hp < 0) this->hp = 0;
+                    if (this->hp < 0)
+                        this->hp = 0;
                     this->flash = 1;
                     this->remove(i);
                     continue;
@@ -397,13 +429,15 @@ class Game {
                 if (a->dist < ITEM_DIST) {
                     if (a->kind == 3 && this->hp < 100) {
                         this->hp += 80;
-                        if (this->hp > 100) this->hp = 100;
+                        if (this->hp > 100)
+                            this->hp = 100;
                         this->hudText = 2;
                         this->flash = 1;
                         a->state = 6;
                     } else if (a->kind == 4 && this->ammo < 255) {
                         this->ammo += 10;
-                        if (this->ammo > 255) this->ammo = 255;
+                        if (this->ammo > 255)
+                            this->ammo = 255;
                         this->hudText = 1;
                         a->state = 6;
                     }
@@ -417,7 +451,8 @@ class Game {
     void castWalls(Framebuffer *fb) {
         int x;
         fb->clearScene();
-        for (x = 0; x < FB_W; x++) this->zbuf[x] = MAX_DEPTH;
+        for (x = 0; x < FB_W; x++)
+            this->zbuf[x] = MAX_DEPTH;
         for (x = 0; x < FB_W; x++) {
             float camX = 2.0f * (float)x / (float)FB_W - 1.0f;
             float rx = this->dx + this->planeX * camX;
@@ -440,43 +475,54 @@ class Game {
             int y;
 
             if (rx < 0.0f) {
-                sx = -1; sideX = (this->px - (float)mx) * ddx;
+                sx = -1;
+                sideX = (this->px - (float)mx) * ddx;
             } else {
-                sx = 1; sideX = ((float)mx + 1.0f - this->px) * ddx;
+                sx = 1;
+                sideX = ((float)mx + 1.0f - this->px) * ddx;
             }
             if (ry < 0.0f) {
-                sy = -1; sideY = (this->py - (float)my) * ddy;
+                sy = -1;
+                sideY = (this->py - (float)my) * ddy;
             } else {
-                sy = 1; sideY = ((float)my + 1.0f - this->py) * ddy;
+                sy = 1;
+                sideY = ((float)my + 1.0f - this->py) * ddy;
             }
             while (!hit && depth < (int)MAX_DEPTH) {
                 int cell;
                 if (sideX < sideY) {
-                    sideX += ddx; mx += sx; side = 0;
+                    sideX += ddx;
+                    mx += sx;
+                    side = 0;
                 } else {
-                    sideY += ddy; my += sy; side = 1;
+                    sideY += ddy;
+                    my += sy;
+                    side = 1;
                 }
                 cell = this->cellAt(mx, my);
-                if (cell == T_WALL || cell == T_DOOR || cell == T_DOOR2 ||
-                    cell == T_DOOR3 || cell == T_COLL) {
+                if (cell == T_WALL || cell == T_DOOR || cell == T_DOOR2 || cell == T_DOOR3 ||
+                    cell == T_COLL) {
                     hit = 1;
-                    if (cell == T_COLL) coll = 1;
+                    if (cell == T_COLL)
+                        coll = 1;
                 }
                 depth++;
             }
-            if (!hit) continue;
-            perp = side == 0
-                ? ((float)mx - this->px + (1.0f - (float)sx) * 0.5f) / rx
-                : ((float)my - this->py + (1.0f - (float)sy) * 0.5f) / ry;
-            if (perp < 0.05f) perp = 0.05f;
-            if (perp > MAX_DEPTH) perp = MAX_DEPTH;
+            if (!hit)
+                continue;
+            perp = side == 0 ? ((float)mx - this->px + (1.0f - (float)sx) * 0.5f) / rx
+                             : ((float)my - this->py + (1.0f - (float)sy) * 0.5f) / ry;
+            if (perp < 0.05f)
+                perp = 0.05f;
+            if (perp > MAX_DEPTH)
+                perp = MAX_DEPTH;
             this->zbuf[x] = perp;
             lineH = (int)((float)FB_H / perp);
             centre = FB_H / 2 + (int)(this->viewH / perp);
             {
-                Color base = coll ? (Color){172, 82, 74, 255}
-                            : side ? (Color){126, 112, 104, 255}
-                                   : (Color){162, 148, 128, 255};
+                Color base = coll   ? (Color){172, 82, 74, 255}
+                             : side ? (Color){126, 112, 104, 255}
+                                    : (Color){162, 148, 128, 255};
                 float shade = 1.0f - perp / MAX_DEPTH;
                 Color c = tint(base, shade);
                 for (y = centre - lineH / 2; y <= centre + lineH / 2; y++)
@@ -486,28 +532,34 @@ class Game {
     }
 
     int artPixel(int sheet, int idx) {
-        if (sheet == 0) return ART_BIT(this->impBits, idx);
-        if (sheet == 1) return ART_BIT(this->ballBits, idx);
-        if (sheet == 2) return ART_BIT(this->itemBits, idx);
-        if (sheet == 3) return ART_BIT(this->gunBits, idx);
+        if (sheet == 0)
+            return ART_BIT(this->impBits, idx);
+        if (sheet == 1)
+            return ART_BIT(this->ballBits, idx);
+        if (sheet == 2)
+            return ART_BIT(this->itemBits, idx);
+        if (sheet == 3)
+            return ART_BIT(this->gunBits, idx);
         return ART_BIT(this->flashBits, idx);
     }
 
     int artMask(int sheet, int idx) {
-        if (sheet == 0) return ART_BIT(this->impMask, idx);
-        if (sheet == 1) return ART_BIT(this->ballMask, idx);
+        if (sheet == 0)
+            return ART_BIT(this->impMask, idx);
+        if (sheet == 1)
+            return ART_BIT(this->ballMask, idx);
         return ART_BIT(this->itemMask, idx);
     }
 
-    void drawSheet(Framebuffer *fb, int sheet,
-                   int artW, int artH, int frame,
-                   float cx, float cy, float ty, Color color) {
+    void drawSheet(Framebuffer *fb, int sheet, int artW, int artH, int frame, float cx, float cy,
+                   float ty, Color color) {
         int bw = (artW + 7) / 8;
         int off = frame * bw * artH;
         float scale = 2.5f / ty;
         int sx;
         int sy;
-        if (scale > 12.0f) scale = 12.0f;
+        if (scale > 12.0f)
+            scale = 12.0f;
         for (sy = 0; sy < artH; sy++) {
             for (sx = 0; sx < artW; sx++) {
                 int idx = off + sy * bw + sx;
@@ -517,7 +569,8 @@ class Game {
                 int dy1;
                 int xx;
                 int yy;
-                if (!this->artMask(sheet, idx) || !this->artPixel(sheet, idx)) continue;
+                if (!this->artMask(sheet, idx) || !this->artPixel(sheet, idx))
+                    continue;
                 dx0 = (int)(cx + (float)(sx - artW / 2) * scale);
                 dy0 = (int)(cy + (float)(sy - artH / 2) * scale);
                 dx1 = (int)(cx + (float)(sx - artW / 2 + 1) * scale);
@@ -528,7 +581,8 @@ class Game {
                     for (xx = dx0; xx < dx1; xx++) {
                         if (xx < 0 || xx >= FB_W || yy < 0 || yy >= FB_H)
                             continue;
-                        if (this->zbuf[xx] < ty) continue;
+                        if (this->zbuf[xx] < ty)
+                            continue;
                         fb->plot(xx, yy, color);
                     }
                 }
@@ -548,16 +602,19 @@ class Game {
             struct Actor *a = &this->actors[i];
             float tx;
             float ty;
-            if ((*a).state == 6) continue;
+            if ((*a).state == 6)
+                continue;
             this->translate((*a).x, (*a).y, &tx, &ty);
-            if (ty <= 0.11f || ty > 8.0f) continue;
+            if (ty <= 0.11f || ty > 8.0f)
+                continue;
             dep[n] = ty;
             order[n] = i;
             n++;
         }
-        scratch = (int *)stdlib_datastack_alloc(
-            ds, (size_t)MAX_ACTORS * (size_t)sizeof(int), 16u, err);
-        for (i = 0; i < n; i++) scratch[i] = order[i];
+        scratch =
+            (int *)stdlib_datastack_alloc(ds, (size_t)MAX_ACTORS * (size_t)sizeof(int), 16u, err);
+        for (i = 0; i < n; i++)
+            scratch[i] = order[i];
         for (i = 1; i < n; i++) {
             int key = scratch[i];
             float kd = dep[key];
@@ -580,23 +637,23 @@ class Game {
             cy = (float)FB_H * 0.5f + this->viewH / ty;
             if (a->kind == 1) {
                 int frame = 0;
-                if (a->state == 1) frame = ((int)(this->shots + i) % 2);
-                else if (a->state == 2) frame = 2;
-                else if (a->state == 3) frame = 3;
-                else if (a->state == 4) frame = a->timer > 10 ? 2 : 1;
-                else if (a->state == 5) frame = a->timer > 0 ? 3 : 4;
-                this->drawSheet(fb, 0, IMP_W, IMP_H,
-                                frame, cx, cy + 8.0f / ty, ty,
-                                kImpSkin);
+                if (a->state == 1)
+                    frame = ((int)(this->shots + i) % 2);
+                else if (a->state == 2)
+                    frame = 2;
+                else if (a->state == 3)
+                    frame = 3;
+                else if (a->state == 4)
+                    frame = a->timer > 10 ? 2 : 1;
+                else if (a->state == 5)
+                    frame = a->timer > 0 ? 3 : 4;
+                this->drawSheet(fb, 0, IMP_W, IMP_H, frame, cx, cy + 8.0f / ty, ty, kImpSkin);
             } else if (a->kind == 2) {
-                this->drawSheet(fb, 1, BALL_W, BALL_H,
-                                0, cx, cy, ty, kFireBall);
+                this->drawSheet(fb, 1, BALL_W, BALL_H, 0, cx, cy, ty, kFireBall);
             } else if (a->kind == 3) {
-                this->drawSheet(fb, 2, ITEM_W, ITEM_H,
-                                0, cx, cy, ty, kMedKit);
+                this->drawSheet(fb, 2, ITEM_W, ITEM_H, 0, cx, cy, ty, kMedKit);
             } else if (a->kind == 4) {
-                this->drawSheet(fb, 2, ITEM_W, ITEM_H,
-                                1, cx, cy, ty, kAmmoBox);
+                this->drawSheet(fb, 2, ITEM_W, ITEM_H, 1, cx, cy, ty, kAmmoBox);
             }
         }
     }
@@ -612,7 +669,8 @@ class Game {
         for (y = 0; y < GUN_H; y++) {
             for (x = 0; x < GUN_W; x++) {
                 int idx = y * bw + x;
-                if (!this->artMask(3, idx)) continue;
+                if (!this->artMask(3, idx))
+                    continue;
                 if (this->artPixel(3, idx))
                     fb->plot(gx + x, gy + y, kGunSteel);
             }
@@ -622,8 +680,7 @@ class Game {
             for (y = 0; y < FLASH_H; y++) {
                 for (x = 0; x < FLASH_W; x++) {
                     if (this->artPixel(4, y * fbw + x))
-                        fb->plot(gx + 26 + x, gy - 12 + y,
-                                 kMuzzle);
+                        fb->plot(gx + 26 + x, gy - 12 + y, kMuzzle);
                 }
             }
         }
@@ -636,22 +693,16 @@ class Game {
         int tx;
         int ty;
 
-        snprintf(line, sizeof(line), "HP %d    AMMO %d    KILLS %d",
-                 this->hp, this->ammo, this->kills);
+        snprintf(line, sizeof(line), "HP %d    AMMO %d    KILLS %d", this->hp, this->ammo,
+                 this->kills);
         DrawText(line, 16, HUD_TOP + 16, 20, kHudInk);
-        DrawText("E1M1  /  RAYCAST FPS", 16, HUD_TOP + 46, 16,
-                 kHudBlue);
-        DrawText("WASD move  RMB look  F/LMB fire  SPACE jump", 16,
-                 HUD_TOP + 66, 14, kHudDim);
+        DrawText("E1M1  /  RAYCAST FPS", 16, HUD_TOP + 46, 16, kHudBlue);
+        DrawText("WASD move  RMB look  F/LMB fire  SPACE jump", 16, HUD_TOP + 66, 14, kHudDim);
 
-        DrawLine(VIEW_W / 2 - 10, HUD_TOP / 2, VIEW_W / 2 - 4, HUD_TOP / 2,
-                 kCross);
-        DrawLine(VIEW_W / 2 + 4, HUD_TOP / 2, VIEW_W / 2 + 10, HUD_TOP / 2,
-                 kCross);
-        DrawLine(VIEW_W / 2, HUD_TOP / 2 - 10, VIEW_W / 2, HUD_TOP / 2 - 4,
-                 kCross);
-        DrawLine(VIEW_W / 2, HUD_TOP / 2 + 4, VIEW_W / 2, HUD_TOP / 2 + 10,
-                 kCross);
+        DrawLine(VIEW_W / 2 - 10, HUD_TOP / 2, VIEW_W / 2 - 4, HUD_TOP / 2, kCross);
+        DrawLine(VIEW_W / 2 + 4, HUD_TOP / 2, VIEW_W / 2 + 10, HUD_TOP / 2, kCross);
+        DrawLine(VIEW_W / 2, HUD_TOP / 2 - 10, VIEW_W / 2, HUD_TOP / 2 - 4, kCross);
+        DrawLine(VIEW_W / 2, HUD_TOP / 2 + 4, VIEW_W / 2, HUD_TOP / 2 + 10, kCross);
 
         /* Live tile-map minimap around the player. */
         for (ty = -8; ty <= 8; ty++) {
@@ -660,60 +711,77 @@ class Game {
                 int cy = (int)this->py + ty;
                 int cell = this->cellAt(cx, cy);
                 Color c;
-                if (cell == T_FLOOR) c = kMapFloor;
-                else if (cell == T_WALL) c = kMapWall;
-                else if (cell == T_ENEMY) c = kMapFoe;
-                else if (cell == T_MEDKIT) c = kMapMed;
-                else if (cell == T_AMMO) c = kMapAmmo;
-                else c = kMapOther;
-                DrawRectangle(mx + (tx + 12) * 6, my + (ty + 8) * 6,
-                              6, 6, c);
+                if (cell == T_FLOOR)
+                    c = kMapFloor;
+                else if (cell == T_WALL)
+                    c = kMapWall;
+                else if (cell == T_ENEMY)
+                    c = kMapFoe;
+                else if (cell == T_MEDKIT)
+                    c = kMapMed;
+                else if (cell == T_AMMO)
+                    c = kMapAmmo;
+                else
+                    c = kMapOther;
+                DrawRectangle(mx + (tx + 12) * 6, my + (ty + 8) * 6, 6, 6, c);
             }
         }
-        DrawRectangle(mx + 12 * 6, my + 8 * 6, 6, 6,
-                      kMapYou);
-        DrawLine(mx + 12 * 6 + 3, my + 8 * 6 + 3,
-                 mx + 12 * 6 + 3 + (int)(this->dx * 18.0f),
-                 my + 8 * 6 + 3 + (int)(this->dy * 18.0f),
-                 kMapYou);
+        DrawRectangle(mx + 12 * 6, my + 8 * 6, 6, 6, kMapYou);
+        DrawLine(mx + 12 * 6 + 3, my + 8 * 6 + 3, mx + 12 * 6 + 3 + (int)(this->dx * 18.0f),
+                 my + 8 * 6 + 3 + (int)(this->dy * 18.0f), kMapYou);
         DrawText("MAP", mx, my - 18, 14, kMapLabel);
 
-        if (this->hudText == 1) DrawText("FOUND AMMO", 224, HUD_TOP + 16, 18, GOLD);
-        else if (this->hudText == 2) DrawText("FOUND MEDKIT", 224, HUD_TOP + 16, 18, GOLD);
-        else if (this->hudText == 4) DrawText("FOUND SECRET", 224, HUD_TOP + 16, 18, GOLD);
+        if (this->hudText == 1)
+            DrawText("FOUND AMMO", 224, HUD_TOP + 16, 18, GOLD);
+        else if (this->hudText == 2)
+            DrawText("FOUND MEDKIT", 224, HUD_TOP + 16, 18, GOLD);
+        else if (this->hudText == 4)
+            DrawText("FOUND SECRET", 224, HUD_TOP + 16, 18, GOLD);
         if (this->flash > 0) {
-            DrawRectangle(0, 0, VIEW_W, HUD_TOP,
-                          kHitFlash);
+            DrawRectangle(0, 0, VIEW_W, HUD_TOP, kHitFlash);
             this->flash = 0;
         }
     }
 
     void proofTick(int f) {
         if (f == 0) {
-            this->px = 29.5f; this->py = 10.5f;
-            this->dx = 1.0f; this->dy = 0.0f;
-            this->planeX = 0.0f; this->planeY = -0.66f;
+            this->px = 29.5f;
+            this->py = 10.5f;
+            this->dx = 1.0f;
+            this->dy = 0.0f;
+            this->planeX = 0.0f;
+            this->planeY = -0.66f;
             this->gunPos = GUN_TARGET;
             this->gunFired = 0;
             this->ammo = 20;
             this->nactors = 2;
             this->actors[0].kind = 1;
-            this->actors[0].x = 31.5f; this->actors[0].y = 10.5f;
-            this->actors[0].health = 60; this->actors[0].state = 0;
-            this->actors[0].dist = 0.0f; this->actors[0].timer = 0;
-            this->actors[0].drop = 1; this->actors[0].uid = 9001u;
+            this->actors[0].x = 31.5f;
+            this->actors[0].y = 10.5f;
+            this->actors[0].health = 60;
+            this->actors[0].state = 0;
+            this->actors[0].dist = 0.0f;
+            this->actors[0].timer = 0;
+            this->actors[0].drop = 1;
+            this->actors[0].uid = 9001u;
             this->actors[1].kind = 1;
-            this->actors[1].x = 34.5f; this->actors[1].y = 10.5f;
-            this->actors[1].health = 60; this->actors[1].state = 0;
-            this->actors[1].dist = 0.0f; this->actors[1].timer = 0;
-            this->actors[1].drop = 1; this->actors[1].uid = 9002u;
+            this->actors[1].x = 34.5f;
+            this->actors[1].y = 10.5f;
+            this->actors[1].health = 60;
+            this->actors[1].state = 0;
+            this->actors[1].dist = 0.0f;
+            this->actors[1].timer = 0;
+            this->actors[1].drop = 1;
+            this->actors[1].uid = 9002u;
         }
         if (f >= 1 && f <= 5) {
             this->gunPos = GUN_TARGET;
             this->gunFired = 0;
             this->cycleGun(1);
-            if (f >= 4) this->move(&this->px, &this->py, 0.08f, 0.0f);
-        } else this->cycleGun(0);
+            if (f >= 4)
+                this->move(&this->px, &this->py, 0.08f, 0.0f);
+        } else
+            this->cycleGun(0);
         this->updateActors();
     }
 
@@ -724,29 +792,36 @@ class Game {
             this->velocity += (MOV_SPEED - this->velocity) * 0.4f;
         else if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))
             this->velocity += (-MOV_SPEED - this->velocity) * 0.4f;
-        else this->velocity *= 0.5f;
+        else
+            this->velocity *= 0.5f;
         speed = this->velocity * 60.0f * dt;
         this->jog = fabsf(this->velocity) * 5.0f;
 
-        if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) this->rotate(ROT_SPEED);
-        if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) this->rotate(-ROT_SPEED);
+        if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))
+            this->rotate(ROT_SPEED);
+        if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT))
+            this->rotate(-ROT_SPEED);
         if (IsMouseButtonDown(MOUSE_RIGHT_BUTTON)) {
             Vector2 look = GetMouseDelta();
             this->rotate(look.x * 0.01f);
         }
-        this->move(&this->px, &this->py, this->dx * speed,
-                   this->dy * speed);
+        this->move(&this->px, &this->py, this->dx * speed, this->dy * speed);
 
-        if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_LEFT_SHIFT)) this->jumpState = 1;
+        if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_LEFT_SHIFT))
+            this->jumpState = 1;
         if (this->jumpState) {
             if (this->jumpH > 0 && this->jumpState == 2) {
-                this->viewH -= 4.0f; this->jumpH -= 4;
+                this->viewH -= 4.0f;
+                this->jumpH -= 4;
             } else if (this->jumpH < 20 && this->jumpState == 1) {
-                this->viewH += 4.0f; this->jumpH += 4;
-            } else if (this->jumpH == 20) this->jumpState = 2;
-            else if (this->jumpH == 0) this->jumpState = 0;
-        } else this->viewH = fabsf(sinf((float)GetTime() * 0.005f)) *
-                                 6.0f * this->jog;
+                this->viewH += 4.0f;
+                this->jumpH += 4;
+            } else if (this->jumpH == 20)
+                this->jumpState = 2;
+            else if (this->jumpH == 0)
+                this->jumpState = 0;
+        } else
+            this->viewH = fabsf(sinf((float)GetTime() * 0.005f)) * 6.0f * this->jog;
 
         this->cycleGun(IsKeyPressed(KEY_F) || IsMouseButtonPressed(0));
         this->updateActors();
@@ -774,36 +849,78 @@ class Game {
         int y;
         int x;
         const unsigned char *src = kTilesE1M1;
-        for (i = 0; i < TILE_BYTES; i++) this->tiles[i] = src[i];
+        for (i = 0; i < TILE_BYTES; i++)
+            this->tiles[i] = src[i];
         {
             const unsigned char *p;
-            p = kArtImpBits; for (i = 0; i < 640; i++) this->impBits[i] = p[i];
-            p = kArtImpMask; for (i = 0; i < 640; i++) this->impMask[i] = p[i];
-            p = kArtBallBits; for (i = 0; i < 32; i++) this->ballBits[i] = p[i];
-            p = kArtBallMask; for (i = 0; i < 32; i++) this->ballMask[i] = p[i];
-            p = kArtItemBits; for (i = 0; i < 64; i++) this->itemBits[i] = p[i];
-            p = kArtItemMask; for (i = 0; i < 64; i++) this->itemMask[i] = p[i];
-            p = kArtGunBits; for (i = 0; i < 224; i++) this->gunBits[i] = p[i];
-            p = kArtGunMask; for (i = 0; i < 224; i++) this->gunMask[i] = p[i];
-            p = kArtFlashBits; for (i = 0; i < 60; i++) this->flashBits[i] = p[i];
+            p = kArtImpBits;
+            for (i = 0; i < 640; i++)
+                this->impBits[i] = p[i];
+            p = kArtImpMask;
+            for (i = 0; i < 640; i++)
+                this->impMask[i] = p[i];
+            p = kArtBallBits;
+            for (i = 0; i < 32; i++)
+                this->ballBits[i] = p[i];
+            p = kArtBallMask;
+            for (i = 0; i < 32; i++)
+                this->ballMask[i] = p[i];
+            p = kArtItemBits;
+            for (i = 0; i < 64; i++)
+                this->itemBits[i] = p[i];
+            p = kArtItemMask;
+            for (i = 0; i < 64; i++)
+                this->itemMask[i] = p[i];
+            p = kArtGunBits;
+            for (i = 0; i < 224; i++)
+                this->gunBits[i] = p[i];
+            p = kArtGunMask;
+            for (i = 0; i < 224; i++)
+                this->gunMask[i] = p[i];
+            p = kArtFlashBits;
+            for (i = 0; i < 60; i++)
+                this->flashBits[i] = p[i];
         }
         for (i = 0; i < MAX_ACTORS; i++) {
             struct Actor *a = &this->actors[i];
-            (*a).kind = 0; (*a).x = 0.0f; (*a).y = 0.0f; (*a).dist = 0.0f;
-            (*a).depth = 0.0f; (*a).state = 0; (*a).health = 0; (*a).timer = 0;
-            (*a).frame = 0; (*a).drop = 0; (*a).uid = 0u;
+            (*a).kind = 0;
+            (*a).x = 0.0f;
+            (*a).y = 0.0f;
+            (*a).dist = 0.0f;
+            (*a).depth = 0.0f;
+            (*a).state = 0;
+            (*a).health = 0;
+            (*a).timer = 0;
+            (*a).frame = 0;
+            (*a).drop = 0;
+            (*a).uid = 0u;
         }
-        for (i = 0; i < FB_W; i++) this->zbuf[i] = MAX_DEPTH;
+        for (i = 0; i < FB_W; i++)
+            this->zbuf[i] = MAX_DEPTH;
         this->nactors = 0;
-        this->px = 29.5f; this->py = 10.5f;
-        this->dx = 1.0f; this->dy = 0.0f;
-        this->planeX = 0.0f; this->planeY = -0.66f;
-        this->velocity = 0.0f; this->jog = 0.0f; this->viewH = 0.0f;
-        this->jumpState = 0; this->jumpH = 0;
-        this->hp = 100; this->ammo = 10; this->kills = 0; this->shots = 0;
-        this->gunPos = 0; this->gunFired = 0; this->gunReload = 0;
-        this->reloadState = 0; this->reloadAnim = 0;
-        this->hudText = 0; this->flash = 0; this->secret = 0;
+        this->px = 29.5f;
+        this->py = 10.5f;
+        this->dx = 1.0f;
+        this->dy = 0.0f;
+        this->planeX = 0.0f;
+        this->planeY = -0.66f;
+        this->velocity = 0.0f;
+        this->jog = 0.0f;
+        this->viewH = 0.0f;
+        this->jumpState = 0;
+        this->jumpH = 0;
+        this->hp = 100;
+        this->ammo = 10;
+        this->kills = 0;
+        this->shots = 0;
+        this->gunPos = 0;
+        this->gunFired = 0;
+        this->gunReload = 0;
+        this->reloadState = 0;
+        this->reloadAnim = 0;
+        this->hudText = 0;
+        this->flash = 0;
+        this->secret = 0;
         this->rng = 12345u;
 
         /* Scan the packed map exactly as the original game does. */
@@ -816,15 +933,19 @@ class Game {
                 if (cell == T_PLAYER) {
                     this->px = (float)x + 0.5f;
                     this->py = (float)y + 0.5f;
-                } else if ((cell == T_ENEMY || cell == T_MEDKIT ||
-                            cell == T_AMMO) && this->nactors < MAX_ACTORS) {
+                } else if ((cell == T_ENEMY || cell == T_MEDKIT || cell == T_AMMO) &&
+                           this->nactors < MAX_ACTORS) {
                     struct Actor *a = &this->actors[this->nactors];
                     (*a).kind = cell - 1;
                     (*a).x = (float)x + 0.5f;
                     (*a).y = (float)y + 0.5f;
-                    (*a).dist = 0.0f; (*a).depth = 0.0f;
-                    (*a).state = 0; (*a).health = 100; (*a).timer = 0;
-                    (*a).frame = 0; (*a).drop = 1;
+                    (*a).dist = 0.0f;
+                    (*a).depth = 0.0f;
+                    (*a).state = 0;
+                    (*a).health = 100;
+                    (*a).timer = 0;
+                    (*a).frame = 0;
+                    (*a).drop = 1;
                     (*a).uid = (unsigned int)((cell - 1) * 1000 + x * 64 + y);
                     this->nactors++;
                 }
@@ -838,7 +959,7 @@ int main(void) {
     const char *png = getenv("DOOM_PICO_PNG");
     error err = error();
     stdlib_datastack *ds;
-    managed unsigned char *pixels = cplus_new_array(unsigned char, (size_t)FB_W * (size_t)FB_H * 4u);
+    managed unsigned char *pixels = cplus_new_array(unsigned char, (size_t)FB_W *(size_t)FB_H * 4u);
     InitWindow(VIEW_W, VIEW_H, "C+ raycast FPS");
     SetTargetFPS(60);
     Framebuffer fb = Framebuffer(pixels, FB_W, FB_H);
@@ -850,13 +971,17 @@ int main(void) {
     FILE *fp;
     char line[160];
 
-    if (png == (char *)0) png = "screenshots/doom_pico.png";
+    if (png == (char *)0)
+        png = "screenshots/doom_pico.png";
     ds = stdlib_thread_datastack(&err);
 
     while (!WindowShouldClose()) {
-        if (proof && frames >= PROOF_FRAMES) break;
-        if (proof) game.proofTick(frames);
-        else game.liveTick();
+        if (proof && frames >= PROOF_FRAMES)
+            break;
+        if (proof)
+            game.proofTick(frames);
+        else
+            game.liveTick();
 
         BeginDrawing();
         ClearBackground(BLACK);
@@ -877,7 +1002,8 @@ int main(void) {
         game.drawHud();
         EndDrawing();
         frames++;
-        if (proof && frames == PROOF_FRAMES) TakeScreenshot(png);
+        if (proof && frames == PROOF_FRAMES)
+            TakeScreenshot(png);
     }
     CloseWindow();
 
@@ -886,13 +1012,13 @@ int main(void) {
         nread = fread(bytes, 1u, PNG_CAP, fp);
         fclose(fp);
     }
-    if (nread > 0u) crc = ComputeCRC32(bytes, (int)nread);
+    if (nread > 0u)
+        crc = ComputeCRC32(bytes, (int)nread);
 
     snprintf(line, sizeof(line),
              "DOOM_PICO_PROOF frames=%d kills=%d hp=%d ammo=%d "
              "shots=%d sum=%08x crc32=%08x bytes=%zu",
-             frames, game.kills, game.hp, game.ammo, game.shots,
-             game.checksum(), crc, nread);
+             frames, game.kills, game.hp, game.ammo, game.shots, game.checksum(), crc, nread);
     print(line);
     return (proof && frames == PROOF_FRAMES && nread > 1000u && crc != 0u) ? 0 : 1;
 }

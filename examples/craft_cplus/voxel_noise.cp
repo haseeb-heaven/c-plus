@@ -85,8 +85,7 @@ float vox_noise2(float x, float z, int octaves, float persistence, float scale) 
     return total / maximum;
 }
 
-float vox_noise3(float x, float y, float z, int octaves, float persistence,
-                 float scale) {
+float vox_noise3(float x, float y, float z, int octaves, float persistence, float scale) {
     if (octaves <= 0) {
         return 0.0f;
     }
