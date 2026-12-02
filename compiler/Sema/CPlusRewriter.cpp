@@ -3018,7 +3018,8 @@ RewrittenSource rewriteCPlusSource(const std::string &source,
                                    const std::string &filename,
                                    bool headerMode) {
   std::vector<Token> toks = lexCPlus(source);
-  lowerStlTemplates(toks, diags, filename);
+  lowerStlTemplates(toks, diags, filename,
+                    externalClasses().count("string") == 0);
   rewritePrintFormatCalls(toks);
   checkLexicalPointerSafety(toks, diags, filename);
   Lowerer lowerer(toks, diags, filename, headerMode);
