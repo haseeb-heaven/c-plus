@@ -1609,6 +1609,32 @@ private:
       errorAt("managed pointer '" + lhsOwner->name + "' cannot be reassigned",
               toks_[lhs],
               "managed memory is released exactly once at scope exit");
+      return;
+    }
+    if (!lhsOwner->drop.empty() &&
+        lhsOwner->type.rfind("__cplus_stl_", 0) == 0 &&
+        toks_[i].text == "=" &&
+        (before == kNPos || isPunct(before, ";") || isPunct(before, "{") ||
+         isPunct(before, "}"))) {
+      size_t semi = statementEnd(i);
+      bool selfRef = false;
+      if (semi != kNPos) {
+        for (size_t k = i + 1; k < semi; ++k) {
+          if (toks_[k].kind == TokKind::Identifier &&
+              toks_[k].text == lhsOwner->name) {
+            selfRef = true;
+            break;
+          }
+        }
+      }
+      if (semi != kNPos && !selfRef) {
+        edits_.push_back(Edit{
+            toks_[lhs].offset, 0,
+            "{ " + lhsOwner->drop + "(&" + lhsOwner->name +
+                "); (void)cplus_zero(&" + lhsOwner->name + ", sizeof(" +
+                lhsOwner->name + ")); } ",
+            seq_++});
+      }
     }
   }
 
