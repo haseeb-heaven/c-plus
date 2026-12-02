@@ -20,6 +20,7 @@
 #include "Sema/CPlusRewriter.h"
 
 #include <cctype>  // isalnum/isdigit (throw-operand classification)
+#include <cerrno>  // errno (constant index literal parsing)
 #include <climits> // ULLONG_MAX (lexical pointer-safety diagnostics)
 #include <cstdlib> // strtoull (array-extent literals)
 #include <cstring> // std::strcmp (used by helper-name reservation checks)
@@ -2282,6 +2283,63 @@ private:
     return false;
   }
 
+  /// Extract fixed capacity `N` from `__cplus_stl_array_<T>_<N>_<policy>`
+  /// or `__cplus_stl_inplace_vector_<T>_<N>_<policy>`.
+  static bool extractFixedStlCapacity(const std::string &cls, size_t *outCap) {
+    if (cls.rfind("__cplus_stl_array_", 0) != 0 &&
+        cls.rfind("__cplus_stl_inplace_vector_", 0) != 0)
+      return false;
+    static const char *const kPolicies[] = {"_data_stack", "_arena", "_stack",
+                                            "_scope", "_pool"};
+    std::string prefix;
+    for (const char *pol : kPolicies) {
+      size_t plen = std::strlen(pol);
+      if (cls.size() > plen &&
+          cls.compare(cls.size() - plen, plen, pol) == 0) {
+        prefix = cls.substr(0, cls.size() - plen);
+        break;
+      }
+    }
+    if (prefix.empty())
+      return false;
+    size_t lastUnderscore = prefix.rfind('_');
+    if (lastUnderscore == std::string::npos ||
+        lastUnderscore + 1 >= prefix.size())
+      return false;
+    std::string capStr = prefix.substr(lastUnderscore + 1);
+    for (char ch : capStr) {
+      if (!std::isdigit(static_cast<unsigned char>(ch)))
+        return false;
+    }
+    errno = 0;
+    char *endPtr = nullptr;
+    unsigned long long val = std::strtoull(capStr.c_str(), &endPtr, 10);
+    if (errno != 0 || endPtr != capStr.c_str() + capStr.size())
+      return false;
+    *outCap = static_cast<size_t>(val);
+    return true;
+  }
+
+  /// Parse a non-negative integer literal token (e.g. `10`, `0xA`, `5u`).
+  static bool parseConstNonNegIndex(const std::string &text, size_t *outIdx) {
+    if (text.empty() || text.find('.') != std::string::npos)
+      return false;
+    size_t end = text.size();
+    while (end > 0 && (text[end - 1] == 'u' || text[end - 1] == 'U' ||
+                       text[end - 1] == 'l' || text[end - 1] == 'L'))
+      --end;
+    if (end == 0)
+      return false;
+    std::string digits = text.substr(0, end);
+    errno = 0;
+    char *endPtr = nullptr;
+    unsigned long long val = std::strtoull(digits.c_str(), &endPtr, 0);
+    if (errno != 0 || endPtr != digits.c_str() + digits.size())
+      return false;
+    *outIdx = static_cast<size_t>(val);
+    return true;
+  }
+
   /// Rewrite `container[idx]` and `container[idx] = val` for STL container
   /// classes that expose `.at(...)` (and `.set(...)` for assignment).
   bool tryEmitContainerIndex(size_t i) {
@@ -2340,6 +2398,18 @@ private:
             ts.nextSig(numTok) >= rb) {
           diags_.error("negative index '-" + ts[numTok].text +
                            "' on container '" + ts[i].text + "'",
+                       filename_, ts[firstIdx].line, ts[firstIdx].column);
+        }
+      } else if (firstIdx < rb && ts[firstIdx].kind == TokKind::Number &&
+                 ts.nextSig(firstIdx) >= rb) {
+        size_t fixedCap = 0;
+        size_t idx = 0;
+        if (extractFixedStlCapacity(cls, &fixedCap) &&
+            parseConstNonNegIndex(ts[firstIdx].text, &idx) && idx >= fixedCap) {
+          diags_.error("index " + std::to_string(idx) +
+                           " out of bounds for fixed-size container '" +
+                           ts[i].text + "' of capacity " +
+                           std::to_string(fixedCap),
                        filename_, ts[firstIdx].line, ts[firstIdx].column);
         }
       }
@@ -2740,6 +2810,22 @@ private:
                              "' passed to '" + methodName + "()' on '" +
                              receiverName + "'",
                          filename_, ts[firstArg].line, ts[firstArg].column);
+          }
+        } else if (firstArg < rp && ts[firstArg].kind == TokKind::Number) {
+          size_t afterNum = ts.nextSig(firstArg);
+          if (afterNum >= rp || ts.isPunct(afterNum, ",")) {
+            size_t fixedCap = 0;
+            size_t idx = 0;
+            if (extractFixedStlCapacity(className, &fixedCap) &&
+                parseConstNonNegIndex(ts[firstArg].text, &idx) &&
+                idx >= fixedCap) {
+              diags_.error("index " + std::to_string(idx) +
+                               " out of bounds for fixed-size container '" +
+                               receiverName + "' of capacity " +
+                               std::to_string(fixedCap) + " in '" + methodName +
+                               "()'",
+                           filename_, ts[firstArg].line, ts[firstArg].column);
+            }
           }
         }
       }
