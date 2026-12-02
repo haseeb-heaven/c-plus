@@ -21,23 +21,23 @@
 
 C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md).
 
-## 🆕 New alpha release (`v0.3.0-alpha`) - try it out
+## 🆕 New alpha release (`v0.3.1-alpha`) - try it out
 
-**C+ 0.3.0-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.0-alpha).
+**C+ 0.3.1-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.1-alpha).
 
 - **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
-- **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`) is supported while C++ ABI is intentionally unconstrained for the modern layer.
+- **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
 - **Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are completely optional**: choose original ISO C headers (`<stdio.h>`, `<stdlib.h>`), checked Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`), or zero-heap Goose-style datastacks/arenas (`stdlib/datastack.hp`, `stdlib/arena.hp`, `stdlib/mempool.hp`, `stdlib/no_heap.hp`). See [`SDK_README.md`](SDK_README.md) and [`CHANGELOG.md`](CHANGELOG.md).
 - **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
-tar -xzf cplus-v0.3.0-alpha-macos-arm64.tar.gz
+tar -xzf cplus-v0.3.1-alpha-macos-arm64.tar.gz
 export PATH="$PWD/bin:$PATH"
-c+ --version   # C+ 0.3.0
+c+ --version   # C+ 0.3.1
 
 # Debian / Arch users can install the packaged tree instead:
-#   sudo dpkg -i cplus_0.3.0-alpha_amd64.deb
-#   sudo pacman -U cplus-0.3.0_alpha-x86_64.pkg.tar.zst
+#   sudo dpkg -i cplus_0.3.1-alpha_amd64.deb
+#   sudo pacman -U cplus-0.3.1_alpha-x86_64.pkg.tar.zst
 ```
 
 ## ✨ What is C+?
@@ -320,6 +320,53 @@ CPLUS_BIN=build-alpha/c+ sh tests/stdlib_migration/run_modern_string.sh
 
 The checksum is a fixed FNV-1a over generated view bytes, so the gate proves
 deterministic work; it is not a timing or speed claim.
+
+### Nested owning CTL containers (`v0.3.1-alpha`)
+
+Policy-backed STL/CTL containers support deep-cloned, RAII-released nested owning elements across `arena`, `stack`, and `data_stack` (`tests/cplus_stl/examples/template_nested_owning.cp`):
+
+```cpp
+#include "stdlib/ctl/ctl.hp"
+
+int main(void) {
+    vector<string<arena>, data_stack> labels;
+    string<arena> s = "alpha";
+    labels.push(s);
+
+    vector<vector<int, stack>, arena> matrix;
+    vector<int, stack> row;
+    row.push(10);
+    row.push(20);
+    matrix.push(row);
+
+    map<int, vector<int, stack>, arena> by_id;
+    by_id.set(7, row);
+
+    unordered_map<const char *, vector<int>, data_stack> by_name;
+    vector<int> pair;
+    pair.push(101);
+    by_name.set("pair", pair);
+    return 0;
+}
+```
+
+### Measured benchmarks (`v0.3.1-alpha`, macOS arm64)
+
+Real end-to-end medians measured with `benchmarks/run_bench.sh` (`CPLUS_BENCH_RUNS=3`) and `benchmarks/run_modern_allocators.sh`:
+
+| Benchmark | `c+ --release` (safe) | `c+ --release --legacy-c` | `clang -O2` | Safe vs C | Legacy vs C |
+|---|---|---|---|---|---|
+| `alloc_churn` | `0.2292s` | `0.1685s` | `0.0292s` | `7.84x` | `5.77x` |
+| `bounds_sum` | `0.0742s` | `0.0312s` | `0.0311s` | `2.38x` | `1.00x` |
+| `function_call` | `0.1242s` | `0.1190s` | `0.1246s` | `1.00x` | `0.96x` |
+| `integer_compute` | `0.1039s` | `0.0963s` | `0.0989s` | `1.05x` | `0.97x` |
+| `method_dispatch` | `0.1057s` | `0.0141s` | `0.0162s` | `6.53x` | `0.87x` |
+| `pointer_chase` | `0.1334s` | `0.0551s` | `0.0540s` | `2.47x` | `1.02x` |
+| `raii_loop` | `0.0451s` | `0.0187s` | `0.0177s` | `2.55x` | `1.06x` |
+| `parallel_scale` | `0.0189s` | `0.0204s` | `0.0212s` | `0.89x` | `0.96x` |
+
+Allocator microbenchmark (`benchmarks/run_modern_allocators.sh`, 7 runs after warmup):
+- `BENCH_MEDIAN heap=1239000 arena=11809000 scratch=1042000 (ns/2000 rounds)` (`scratch=1.19x` vs `heap`)
 
 ## GUI demos - real libraries, real C ABI
 
