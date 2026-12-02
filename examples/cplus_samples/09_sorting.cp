@@ -26,47 +26,66 @@ static void merge_sort(int *xs, int *tmp, int lo, int hi) {
     int j;
     int k;
     if (hi - lo <= 16) {
-        for (i = lo; i < hi; i++) tmp[i] = xs[i];
+        for (i = lo; i < hi; i++)
+            tmp[i] = xs[i];
         insertion_sort(tmp + lo, hi - lo);
-        for (i = lo; i < hi; i++) xs[i] = tmp[i];
+        for (i = lo; i < hi; i++)
+            xs[i] = tmp[i];
         return;
     }
     mid = lo + (hi - lo) / 2;
     merge_sort(xs, tmp, lo, mid);
     merge_sort(xs, tmp, mid, hi);
-    i = lo; j = mid; k = lo;
+    i = lo;
+    j = mid;
+    k = lo;
     while (i < mid && j < hi) {
-        if (xs[j] < xs[i]) { tmp[k++] = xs[j++]; }
-        else { tmp[k++] = xs[i++]; }
+        if (xs[j] < xs[i]) {
+            tmp[k++] = xs[j++];
+        } else {
+            tmp[k++] = xs[i++];
+        }
     }
-    while (i < mid) tmp[k++] = xs[i++];
-    while (j < hi) tmp[k++] = xs[j++];
-    for (i = lo; i < hi; i++) xs[i] = tmp[i];
+    while (i < mid)
+        tmp[k++] = xs[i++];
+    while (j < hi)
+        tmp[k++] = xs[j++];
+    for (i = lo; i < hi; i++)
+        xs[i] = tmp[i];
 }
 
 /* Caller-side macros keep each array's extent visible to the checker. */
 #define BS_GE_3_(a, b, c) ((a) >= (b) ? (a) : (b))
-#define BSEARCH_INT(xs, n, v, out) do {                                      \
-    int lo_ = 0;                                                             \
-    int hi_ = (n);                                                           \
-    while (lo_ < hi_) {                                                      \
-        int mid_ = lo_ + (hi_ - lo_) / 2;                                    \
-        if ((xs)[mid_] < (v)) lo_ = mid_ + 1; else hi_ = mid_;               \
-    }                                                                        \
-    (out) = lo_ < (n) && (xs)[lo_] == (v) ? lo_ : -1;                        \
-} while (0)
+#define BSEARCH_INT(xs, n, v, out)                                                                 \
+    do {                                                                                           \
+        int lo_ = 0;                                                                               \
+        int hi_ = (n);                                                                             \
+        while (lo_ < hi_) {                                                                        \
+            int mid_ = lo_ + (hi_ - lo_) / 2;                                                      \
+            if ((xs)[mid_] < (v))                                                                  \
+                lo_ = mid_ + 1;                                                                    \
+            else                                                                                   \
+                hi_ = mid_;                                                                        \
+        }                                                                                          \
+        (out) = lo_ < (n) && (xs)[lo_] == (v) ? lo_ : -1;                                          \
+    } while (0)
 
-#define IS_SORTED(xs, n, out) do {                                           \
-    int i_;                                                                  \
-    (out) = 1;                                                               \
-    for (i_ = 1; i_ < (n); i_++) {                                           \
-        if ((xs)[i_ - 1] > (xs)[i_]) { (out) = 0; break; }                   \
-    }                                                                        \
-} while (0)
+#define IS_SORTED(xs, n, out)                                                                      \
+    do {                                                                                           \
+        int i_;                                                                                    \
+        (out) = 1;                                                                                 \
+        for (i_ = 1; i_ < (n); i_++) {                                                             \
+            if ((xs)[i_ - 1] > (xs)[i_]) {                                                         \
+                (out) = 0;                                                                         \
+                break;                                                                             \
+            }                                                                                      \
+        }                                                                                          \
+    } while (0)
 
 static void fill_random(int *xs, int n, uint32_t seed) {
     int i;
-    for (i = 0; i < n; i++) xs[i] = (int)gs_rand_below(&seed, 1000000);
+    for (i = 0; i < n; i++)
+        xs[i] = (int)gs_rand_below(&seed, 1000000);
 }
 
 struct City {
@@ -101,8 +120,7 @@ int main(void) {
         BSEARCH_INT(small, 7, 6, k6);
         BSEARCH_INT(small, 7, 4, k4);
         BSEARCH_INT(small, 7, 1, k1);
-        printf("sorting sorted=%d bsearch(6)=%d bsearch(4)=%d bsearch(1)=%d\n",
-               s, k6, k4, k1);
+        printf("sorting sorted=%d bsearch(6)=%d bsearch(4)=%d bsearch(1)=%d\n", s, k6, k4, k1);
     }
     insertion_sort(part + 2, 5);
     GS_PRINT_INTS("sorting range", part, 9);
@@ -118,7 +136,8 @@ int main(void) {
                memcmp(a, b, (size_t)SORT_N * sizeof(a[0])) == 0);
     }
     printf("sorting sample");
-    for (i = 0; i < SORT_SAMPLE; i++) printf(" %d", a[i]);
+    for (i = 0; i < SORT_SAMPLE; i++)
+        printf(" %d", a[i]);
     printf(" mid=%d last=%d\n", a[SORT_N / 2], a[SORT_N - 1]);
 
     for (i = 0; i < 1000; i++) {
@@ -127,8 +146,10 @@ int main(void) {
         int k2 = 0;
         BSEARCH_INT(a, SORT_N, v, k);
         BSEARCH_INT(b, SORT_N, v, k2);
-        if (k >= 0) hits++;
-        if ((k >= 0) == (k2 >= 0)) agree++;
+        if (k >= 0)
+            hits++;
+        if ((k >= 0) == (k2 >= 0))
+            agree++;
     }
     printf("sorting hits=%d agree=%d\n", hits, agree == 1000);
 
@@ -143,7 +164,8 @@ int main(void) {
     snprintf(cities[4].name, sizeof(cities[4].name), "riga");
     cities[4].pop = 600;
     qsort(cities, 5, sizeof(cities[0]), by_pop_desc);
-    for (i = 0; i < 5; i++) printf("sorting city %s %d\n", cities[i].name, cities[i].pop);
+    for (i = 0; i < 5; i++)
+        printf("sorting city %s %d\n", cities[i].name, cities[i].pop);
     {
         int ci;
         for (ci = 1; ci < 5; ci++) {
@@ -156,6 +178,7 @@ int main(void) {
             cities[j] = v;
         }
     }
-    for (i = 0; i < 5; i++) printf("sorting initial %s %d\n", cities[i].name, cities[i].pop);
+    for (i = 0; i < 5; i++)
+        printf("sorting initial %s %d\n", cities[i].name, cities[i].pop);
     return 0;
 }

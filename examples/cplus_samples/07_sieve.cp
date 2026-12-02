@@ -38,8 +38,11 @@ int main(void) {
             by_last_digit[k % 10]++;
         }
     }
-    for (k = 1; k < nprimes; k++) if (primes[k] - primes[k - 1] == 2) twins++;
-    for (k = 0; k < nprimes; k++) hash = hash * 31u + (uint32_t)primes[k];
+    for (k = 1; k < nprimes; k++)
+        if (primes[k] - primes[k - 1] == 2)
+            twins++;
+    for (k = 0; k < nprimes; k++)
+        hash = hash * 31u + (uint32_t)primes[k];
 
     printf("sieve %d primes up to %d\n", nprimes, SIEVE_N);
     printf("sieve last ten [");
@@ -48,7 +51,8 @@ int main(void) {
     printf("]\n");
     printf("sieve twin pairs %d\n", twins);
     printf("sieve by last digit [");
-    for (k = 0; k < 10; k++) printf("%s%d", k ? ", " : "", by_last_digit[k]);
+    for (k = 0; k < 10; k++)
+        printf("%s%d", k ? ", " : "", by_last_digit[k]);
     printf("]\n");
     printf("sieve hash %u\n", hash);
     return 0;

@@ -24,7 +24,8 @@ static int alloc_slot(int v) {
         free_head = nodes[s].next;
     } else {
         s = slots++;
-        if (s >= LL_CAP) return -1;
+        if (s >= LL_CAP)
+            return -1;
     }
     nodes[s].val = v;
     nodes[s].used = 1;
@@ -41,7 +42,8 @@ static void free_slot(int s) {
 
 static void insert_after(int p, int v) {
     int n = alloc_slot(v);
-    if (n < 0 || n == LL_END) return;
+    if (n < 0 || n == LL_END)
+        return;
     nodes[n].prev = p;
     nodes[n].next = nodes[p].next;
     nodes[nodes[n].next].prev = n;
@@ -54,13 +56,19 @@ static void remove_node(int n) {
     free_slot(n);
 }
 
-static void push_front(int v) { insert_after(LL_END, v); }
-static void push_back(int v) { insert_after(nodes[LL_END].prev, v); }
+static void push_front(int v) {
+    insert_after(LL_END, v);
+}
+
+static void push_back(int v) {
+    insert_after(nodes[LL_END].prev, v);
+}
 
 static int pop_front(void) {
     int n = nodes[LL_END].next;
     int v;
-    if (n == LL_END) return -1;
+    if (n == LL_END)
+        return -1;
     v = nodes[n].val;
     remove_node(n);
     return v;
@@ -86,7 +94,8 @@ int main(void) {
     nodes[LL_END].next = LL_END;
     nodes[LL_END].used = 1;
 
-    for (v = 1; v <= 5; v++) push_back(v * 10);
+    for (v = 1; v <= 5; v++)
+        push_back(v * 10);
     push_front(5);
     show("built");
 
@@ -94,7 +103,8 @@ int main(void) {
     v = nodes[LL_END].next;
     while (v != LL_END) {
         next = nodes[v].next;
-        if (nodes[v].val % 20 == 0) remove_node(v);
+        if (nodes[v].val % 20 == 0)
+            remove_node(v);
         v = next;
     }
     show("evens removed");
@@ -136,7 +146,6 @@ int main(void) {
         v = nodes[v].prev;
     }
     printf("\n");
-    printf("linked_list node %zu bytes: value and two 4-byte links\n",
-           sizeof(struct Node));
+    printf("linked_list node %zu bytes: value and two 4-byte links\n", sizeof(struct Node));
     return 0;
 }

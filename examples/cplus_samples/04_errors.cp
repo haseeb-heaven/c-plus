@@ -13,7 +13,11 @@ struct Err {
     char msg[64];
 };
 
-static void err_clear(struct Err *e) { e->set = 0; e->line = 0; e->msg[0] = 0; }
+static void err_clear(struct Err *e) {
+    e->set = 0;
+    e->line = 0;
+    e->msg[0] = 0;
+}
 
 static void err_set(struct Err *e, int line, const char *msg) {
     e->set = 1;
@@ -25,11 +29,15 @@ static void err_set(struct Err *e, int line, const char *msg) {
 static int parse_age(const char *s, int *out) {
     char *end = (char *)0;
     long v;
-    while (*s == ' ' || *s == '\t') s++;
+    while (*s == ' ' || *s == '\t')
+        s++;
     v = strtol(s, &end, 10);
-    if (end == s || v < 0 || v > 150) return GS_FAIL;
-    while (*end == ' ' || *end == '\t') end++;
-    if (*end != 0) return GS_FAIL;
+    if (end == s || v < 0 || v > 150)
+        return GS_FAIL;
+    while (*end == ' ' || *end == '\t')
+        end++;
+    if (*end != 0)
+        return GS_FAIL;
     *out = (int)v;
     return GS_OK;
 }
@@ -38,21 +46,27 @@ static int parse_age(const char *s, int *out) {
 static int find_user(const struct User *users, int n, const char *name, int *found) {
     int i;
     for (i = 0; i < n; i++) {
-        if (strcmp(users[i].name, name) == 0) { *found = 1; return i; }
+        if (strcmp(users[i].name, name) == 0) {
+            *found = 1;
+            return i;
+        }
     }
     *found = 0;
     return -1;
 }
 
 /* Idiom 3: deep failures land in one Err owned by the caller. */
-static int parse_field(const char *s, int lineno, char *out, size_t cap,
-                       struct Err *e) {
+static int parse_field(const char *s, int lineno, char *out, size_t cap, struct Err *e) {
     char t[32];
     size_t n = strlen(s);
-    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) n--;
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t'))
+        n--;
     snprintf(t, sizeof(t), "%.*s", (int)n, s);
     n = strlen(t);
-    while (n > 0 && (t[0] == ' ' || t[0] == '\t')) { memmove(t, t + 1, n); n--; }
+    while (n > 0 && (t[0] == ' ' || t[0] == '\t')) {
+        memmove(t, t + 1, n);
+        n--;
+    }
     if (n == 0) {
         char msg[48];
         snprintf(msg, sizeof(msg), "line %d: empty name", lineno);
@@ -69,8 +83,7 @@ static int parse_field(const char *s, int lineno, char *out, size_t cap,
     return GS_OK;
 }
 
-static int parse_record(const char *line, int lineno, struct User *u,
-                        struct Err *e) {
+static int parse_record(const char *line, int lineno, struct User *u, struct Err *e) {
     const char *comma = strchr(line, ',');
     char age_text[32];
     char msg[64];
@@ -81,8 +94,7 @@ static int parse_record(const char *line, int lineno, struct User *u,
     }
     {
         char name_field[64];
-        snprintf(name_field, sizeof(name_field), "%.*s",
-                 (int)(comma - line), line);
+        snprintf(name_field, sizeof(name_field), "%.*s", (int)(comma - line), line);
         if (parse_field(name_field, lineno, u->name, sizeof(u->name), e) != GS_OK)
             return GS_FAIL;
     }
@@ -97,8 +109,7 @@ static int parse_record(const char *line, int lineno, struct User *u,
     return GS_OK;
 }
 
-static int load(const char *text, struct User *users, int cap, int *count,
-                struct Err *e) {
+static int load(const char *text, struct User *users, int cap, int *count, struct Err *e) {
     const char *p = text;
     int lineno = 0;
     err_clear(e);
@@ -114,7 +125,8 @@ static int load(const char *text, struct User *users, int cap, int *count,
                 return GS_FAIL;
             (*count)++;
         }
-        if (q == (const char *)0) break;
+        if (q == (const char *)0)
+            break;
         p = q + 1;
     }
     return GS_OK;
@@ -128,13 +140,8 @@ int main(void) {
     int idx;
     int i;
     struct Err e;
-    const char *cases[5] = {
-        "ada, 36\nlinus, 20\n",
-        "ada, 36\nlinus\n",
-        "ada, 36\n, 20\n",
-        "ada, x\n",
-        "averyveryverylongname, 1\n"
-    };
+    const char *cases[5] = {"ada, 36\nlinus, 20\n", "ada, 36\nlinus\n", "ada, 36\n, 20\n",
+                            "ada, x\n", "averyveryverylongname, 1\n"};
     int loaded = 0;
     char line[64];
 
@@ -142,20 +149,29 @@ int main(void) {
         int age = -1;
         int ok = parse_age(values[i], &age);
         snprintf(line, sizeof(line), "%s", values[i]);
-        if (ok == GS_OK) printf("errors '%s' -> %d\n", line, age);
-        else printf("errors '%s' is not an age\n", line);
+        if (ok == GS_OK)
+            printf("errors '%s' -> %d\n", line, age);
+        else
+            printf("errors '%s' is not an age\n", line);
     }
 
     snprintf(users[n].name, sizeof(users[n].name), "ada");
-    users[n].age = 36; n++;
+    users[n].age = 36;
+    n++;
     snprintf(users[n].name, sizeof(users[n].name), "linus");
-    users[n].age = 20; n++;
+    users[n].age = 20;
+    n++;
     idx = find_user(users, n, "linus", &found);
-    if (found) printf("errors found %s, age %d\n", users[idx].name, users[idx].age);
+    if (found)
+        printf("errors found %s, age %d\n", users[idx].name, users[idx].age);
     idx = find_user(users, n, "nobody", &found);
-    if (!found) printf("errors nobody is not a user\n");
+    if (!found)
+        printf("errors nobody is not a user\n");
     idx = find_user(users, n, "ada", &found);
-    if (found) { users[idx].age++; printf("errors ada is now %d\n", users[idx].age); }
+    if (found) {
+        users[idx].age++;
+        printf("errors ada is now %d\n", users[idx].age);
+    }
 
     for (i = 0; i < 5; i++) {
         if (load(cases[i], users, 8, &loaded, &e) != GS_OK || e.set) {
@@ -166,7 +182,8 @@ int main(void) {
                 printf("errors   %s %d\n", users[idx].name, users[idx].age);
         }
     }
-    if (n != 2) return 1;
+    if (n != 2)
+        return 1;
     printf("errors done\n");
     return 0;
 }

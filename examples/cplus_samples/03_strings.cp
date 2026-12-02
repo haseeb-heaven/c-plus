@@ -14,10 +14,13 @@ static size_t trim_copy(char *dst, size_t cap, const char *src) {
     size_t a = 0;
     size_t b = strlen(src);
     size_t n;
-    while (a < b && (src[a] == ' ' || src[a] == '\t')) a++;
-    while (b > a && (src[b - 1] == ' ' || src[b - 1] == '\t')) b--;
+    while (a < b && (src[a] == ' ' || src[a] == '\t'))
+        a++;
+    while (b > a && (src[b - 1] == ' ' || src[b - 1] == '\t'))
+        b--;
     n = b - a;
-    if (n >= cap) n = cap - 1;
+    if (n >= cap)
+        n = cap - 1;
     return (size_t)snprintf(dst, cap, "%.*s", (int)n, src + a);
 }
 
@@ -29,11 +32,13 @@ static int split_copy(char out[][32], int cap, const char *src, char sep) {
     while (n < cap) {
         q = strchr(p, sep);
         size_t len = q == (const char *)0 ? strlen(p) : (size_t)(q - p);
-        if (len >= 32u) len = 31u;
+        if (len >= 32u)
+            len = 31u;
         memcpy(out[n], p, len);
         out[n][len] = 0;
         n++;
-        if (q == (const char *)0) break;
+        if (q == (const char *)0)
+            break;
         p = q + 1;
     }
     return n;
@@ -80,27 +85,28 @@ int main(void) {
         trim_copy(value, sizeof(value), pos < strlen(body) ? body + pos + 1 : "");
     }
     printf("strings '%s' -> '%s' / '%s'\n", body, key, value);
-    printf("strings starts=%d ends=%d missing=%d\n",
-           strncmp(body, "key", 3) == 0,
-           strcmp(body + strlen(body) - 5, "value") == 0,
-           strstr(body, "zzz") == (char *)0);
+    printf("strings starts=%d ends=%d missing=%d\n", strncmp(body, "key", 3) == 0,
+           strcmp(body + strlen(body) - 5, "value") == 0, strstr(body, "zzz") == (char *)0);
 
     nparts = split_copy(parts, 8, "alice,30,paris,,bob,25", ',');
     printf("strings %d parts:", nparts);
-    for (i = 0; i < nparts; i++) printf(" '%s'", parts[i]);
+    for (i = 0; i < nparts; i++)
+        printf(" '%s'", parts[i]);
     printf("\n");
 
     joined[0] = 0;
     for (i = 0; i < nparts; i++) {
         strncat(joined, parts[i], sizeof(joined) - strlen(joined) - 1u);
-        if (i + 1 < nparts) strncat(joined, " | ", sizeof(joined) - strlen(joined) - 1u);
+        if (i + 1 < nparts)
+            strncat(joined, " | ", sizeof(joined) - strlen(joined) - 1u);
     }
     printf("strings joined %s\n", joined);
 
     trim_copy(word, sizeof(word), "MiXeD Case");
     for (k = 0; word[k] != 0; k++) {
         unsigned char ch = (unsigned char)word[k];
-        if (isupper(ch)) word[k] = (char)tolower(ch);
+        if (isupper(ch))
+            word[k] = (char)tolower(ch);
     }
     printf("strings lower %s\n", word);
 
@@ -108,8 +114,10 @@ int main(void) {
     for (i = 0; i < nparts; i++) {
         char *end = (char *)0;
         long v = strtol(parts[i], &end, 10);
-        if (end != parts[i] && *end == 0) printf("strings number %ld\n", v);
-        else printf("strings text '%s'\n", parts[i]);
+        if (end != parts[i] && *end == 0)
+            printf("strings number %ld\n", v);
+        else
+            printf("strings text '%s'\n", parts[i]);
     }
     {
         char *end = (char *)0;
@@ -120,7 +128,9 @@ int main(void) {
     }
 
     /* UTF-8 is bytes: count continuation bytes to get code points. */
-    for (k = 0; k < gbytes; k++) if (((unsigned char)greek[k] & 0xc0u) != 0x80u) codepoints++;
+    for (k = 0; k < gbytes; k++)
+        if (((unsigned char)greek[k] & 0xc0u) != 0x80u)
+            codepoints++;
     printf("strings utf8 %zu bytes, %d code points\n", gbytes, codepoints);
 
     /* Inline strings stay inside each record: no pointer per element. */
