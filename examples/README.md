@@ -33,6 +33,8 @@ All examples are organized into two clear folders, each with its own `README.md`
 | `stdlibs/example_007_maps_sets.cp` | `map`, `set`, `unordered_map` |
 | `stdlibs/example_008_try_catch.cp` | `try` / `catch (Exception err)` on out-of-bounds `.at()` |
 | `stdlibs/example_009_raii_scope.cp` | Deterministic scope-exit RAII cleanup |
+| `stdlibs/example_010_text_io_files.cp` | `print`, `println`, `scan`, `read_int`, `read_line`, `file` read/write, `string` trim/remove/replace/split, `strtol`/`strtod` |
+| `stdlibs/example_011_language_tour.cp` | `class`, constructor, `this->`, `drop()`, `struct`, `enum`, `switch`, loops, `try`/`catch` |
 
 ---
 
