@@ -16,7 +16,7 @@
  *   SIZE 3 FRONT 10
  *   POPPED 10 REMAIN 2
  */
-#include <cplus/list.h>
+#include "stdlib/ctl/list.hp"
 
 int main(void) {
     list<int, data_stack, type::forward> items;

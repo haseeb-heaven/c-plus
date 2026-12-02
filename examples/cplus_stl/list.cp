@@ -15,7 +15,7 @@
  *   SIZE 3 MIDDLE 20
  *   POPPED 30 REMAIN 2
  */
-#include <cplus/list.h>
+#include "stdlib/ctl/list.hp"
 
 int main(void) {
     list<int, scope> items;

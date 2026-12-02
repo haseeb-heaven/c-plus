@@ -12,7 +12,7 @@
  *   COUNT 3 MIDDLE 20
  *   FIRST 10 LAST 30
  */
-#include <cplus/array.h>
+#include "stdlib/ctl/array.hp"
 
 int main(void) {
     array<int, 3, stack> readings = {10, 20, 30};

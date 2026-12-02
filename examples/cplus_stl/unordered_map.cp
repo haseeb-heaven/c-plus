@@ -14,7 +14,7 @@
  *   SIZE 2 ALPHA 1 HASBETA 1
  *   AFTER_REMOVE 1 HASALPHA 0
  */
-#include <cplus/map.h>
+#include "stdlib/ctl/map.hp"
 
 int main(void) {
     map<const char *, int, arena, type::unordered> word_counts;

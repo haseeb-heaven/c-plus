@@ -3,8 +3,8 @@
 Simple, readable C+ containers. No `std::`, no heap, no complex C++ names.
 
 ```cp
-#include <cplus/vector.h>
-#include <cplus/map.h>
+#include "stdlib/ctl/vector.hp"
+#include "stdlib/ctl/map.hp"
 
 vector<double> numbers;        // default memory
 numbers.push(1.5);
