@@ -214,6 +214,16 @@ int main(void) {
 
             if (mv.values(null_out, 0u) != 0u) return 43;
             if (mv.values(null_out, 4u) != 0u) return 44;
+
+            /* #272 finding 3: an indeterminate output slot must be rejected by the
+             * magic tag before out->data is ever dereferenced (no UB, no crash). */
+            {
+                _Alignas(vector<int, stack>) unsigned char raw[
+                    sizeof(vector<int, stack>)];
+                vector<int, stack> *poisoned = (vector<int, stack> *)raw;
+                __builtin_memset(raw, 0xAB, sizeof(raw));
+                if (mv.find(7, poisoned) != 0) return 62;
+            }
         }
 
         /* Add 3rd entry to mv and test partial-clone failure at positions 0, 1, 2. */
