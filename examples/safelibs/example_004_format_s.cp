@@ -1,7 +1,7 @@
 /* SafeLibs 004: checked formatting (snprintf_s / sprintf_s / printf_s).
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/safelibs/example_004_format_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/ex_s4 && /tmp/ex_s4
+ *   ./build/c+ examples/safelibs/example_004_format_s.cp -o /tmp/ex_s4 && /tmp/ex_s4
  */
 #include "stdlib/safe/safe_format.h"
 #include "stdlib/io.hp"

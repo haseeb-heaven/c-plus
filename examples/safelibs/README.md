@@ -1,7 +1,7 @@
 # SafeLibs Examples (`stdlib/safe/`)
 
 Drop-in bounds-checked and allocation-tracked C11 Annex K / Safe-C (`*_s`) examples.
-SafeLibs (`*_s` functions like `calloc_s`, `strcpy_s`, `strcat_s`, `free_s`, `cplus_safe_ptr_size`) live in `libcplus_safecrt.a` and `libcplus_hardened.a`, so link `-Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened` when compiling.
+Just `#include "stdlib/safe/..."` and compile directly — `c+` automatically resolves SafeLibs headers and links `libcplus_safecrt.a` + `libcplus_hardened.a` for you.
 
 | File | Header | What it covers |
 |---|---|---|
@@ -15,5 +15,5 @@ SafeLibs (`*_s` functions like `calloc_s`, `strcpy_s`, `strcat_s`, `free_s`, `cp
 ## Build & Run
 
 ```sh
-./build/c+ examples/safelibs/example_001_alloc_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/ex && /tmp/ex
+./build/c+ examples/safelibs/example_001_alloc_s.cp -o /tmp/ex && /tmp/ex
 ```

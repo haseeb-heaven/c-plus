@@ -1,7 +1,7 @@
 /* SafeLibs 005: checked file I/O (fopen_s / fwrite_s / fread_s / fgets_s / fclose_s).
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/safelibs/example_005_file_io_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/ex_s5 && /tmp/ex_s5
+ *   ./build/c+ examples/safelibs/example_005_file_io_s.cp -o /tmp/ex_s5 && /tmp/ex_s5
  */
 #include "stdlib/safe/safe_io.h"
 #include "stdlib/io.hp"

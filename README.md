@@ -91,7 +91,7 @@ int main(int argc, char **argv) {
 
 ### Safe-C `_s` (`examples/safelibs/`)
 
-Drop-in bounds-checked and allocation-tracked C APIs (`stdlib/safe/`). SafeLibs (`*_s` functions like `calloc_s`, `strcpy_s`, `strcat_s`, `free_s`, `cplus_safe_ptr_size`) live in `libcplus_safecrt.a` and `libcplus_hardened.a`, so link them when compiling:
+Drop-in bounds-checked and allocation-tracked C APIs (`stdlib/safe/`). Just include `"stdlib/safe/..."` — `c+` automatically links `libcplus_safecrt.a` and `libcplus_hardened.a` with no extra flags required:
 
 ```c
 #include "stdlib/safe/safe_alloc.h"
@@ -114,7 +114,7 @@ int main(void) {
 ```
 
 ```sh
-./build/c+ examples/safelibs/example_001_alloc_s.cp -I. -Lbuild/safe -lcplus_safecrt -Lbuild/libc -lcplus_hardened -o /tmp/ex_s && /tmp/ex_s
+./build/c+ examples/safelibs/example_001_alloc_s.cp -o /tmp/ex_s && /tmp/ex_s
 ```
 
 See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/` and `examples/safelibs/`).
