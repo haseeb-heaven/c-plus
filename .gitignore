@@ -185,3 +185,4 @@ tests/stdlib/scoped_mem/test_align
 /packaging/
 /scripts/
 /.sonarcloud.properties
+/sonar-project.properties
