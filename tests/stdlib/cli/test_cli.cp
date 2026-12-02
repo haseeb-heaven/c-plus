@@ -19,10 +19,10 @@ static void check(int cond, const char *name) {
     g_total++;
     if (cond) {
         g_pass++;
-        print("CHECK", name, "PASS");
+        println("CHECK", name, "PASS");
     } else {
         g_fail++;
-        print("CHECK", name, "FAIL");
+        println("CHECK", name, "FAIL");
     }
 }
 
@@ -61,7 +61,7 @@ int main(void) {
     const char *argv_big[] = {"prog", "add", big_token};
     const char *one[] = {"prog"};
 
-    print("CLI_TEST begin");
+    println("CLI_TEST begin");
 
     /* -- construction --------------------------------------------------- */
     memset(&c, 0, sizeof(c));
@@ -155,15 +155,15 @@ int main(void) {
 
     snprintf(line, sizeof(line), "PARSE command=%s id=%d found=%d options=%d args=%d",
              r.command, r.command_id, r.found, r.option_count, r.arg_count);
-    print(line);
+    println(line);
     for (i = 0; i < r.option_count; i++) {
         snprintf(line, sizeof(line), "OPT %d %s has_value=%d value=%s", i,
                  r.options[i].name, r.options[i].has_value, r.options[i].value);
-        print(line);
+        println(line);
     }
     for (i = 0; i < r.arg_count; i++) {
         snprintf(line, sizeof(line), "ARG %d %s", i, r.args[i].value);
-        print(line);
+        println(line);
     }
 
     /* -- dispatch by id -------------------------------------------------- */
@@ -189,9 +189,9 @@ int main(void) {
                      "  --count=value\n"
                      "  --verbose\n") == 0,
           "help_exact");
-    print("HELP_BEGIN");
-    print(help);
-    print("HELP_END");
+    println("HELP_BEGIN");
+    println(help);
+    println("HELP_END");
     check(cli_help(&c, small, sizeof(small)) == CLI_ERR_FULL &&
               cli_help(&c, help, 0) == CLI_ERR_NULL,
           "help_bounds");
@@ -230,6 +230,6 @@ int main(void) {
     cli_result_reset(&r);
 
     snprintf(line, sizeof(line), "CLI_TEST %d %d %d", g_total, g_pass, g_fail);
-    print(line);
+    println(line);
     return g_fail == 0 ? 0 : 1;
 }
