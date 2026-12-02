@@ -109,7 +109,7 @@ if "$COMPILER" tests/cplus_stl/examples/template_nested_reject.cp --default -I. 
   echo "nested owning vector value was accepted" >&2
   fail
 fi
-if ! grep -q 'nested owning STL values are not supported in std::vector' \
+if ! grep -q 'nested owning STL values are not supported in std::array' \
       "$WORK/nested_reject.log"; then
   cat "$WORK/nested_reject.log" >&2
   fail

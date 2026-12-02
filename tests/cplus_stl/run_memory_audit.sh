@@ -43,6 +43,25 @@ for mode in --debug --release; do
     cat "$WORK/ctl_${mode#--}.log"
     FAIL=$((FAIL + 1))
   fi
+
+  TOTAL=$((TOTAL + 1))
+  out_nested="$WORK/ctl_nested_${mode#--}"
+  if CPLUS_CLANG="$CC" "$BIN" "$ROOT/tests/cplus_stl/examples/template_nested_owning.cp" \
+      --sanitize="$CPLUS_SAN" "$mode" -o "$out_nested" >"$WORK/nested_${mode#--}.log" 2>&1; then
+    out=$("$out_nested" 2>&1)
+    rc=$?
+    if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -q "NESTED_OWNING_OK"; then
+      PASS=$((PASS + 1))
+    else
+      echo "FAIL run (template_nested_owning $mode): rc=$rc"
+      printf '%s\n' "$out"
+      FAIL=$((FAIL + 1))
+    fi
+  else
+    echo "FAIL compile (template_nested_owning $mode)"
+    cat "$WORK/nested_${mode#--}.log"
+    FAIL=$((FAIL + 1))
+  fi
 done
 
 # 2. Safe libraries pure-C strict audit under -O0 and -O2 with ASan + UBSan.
