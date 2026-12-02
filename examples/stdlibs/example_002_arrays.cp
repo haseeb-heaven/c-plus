@@ -1,8 +1,7 @@
-/* StdLibs: fixed-size array<T, N, [policy]> with bounds checking and format printing.
+/* StdLibs 002: fixed-size array<T, N, [policy]> with bounds checking and format printing.
  *
  * Build & run (from repo root):
- *   ./build/c+ --no-werror examples/stdlibs/arrays.cp -o /tmp/arrays
- *   /tmp/arrays
+ *   ./build/c+ --no-werror examples/stdlibs/example_002_arrays.cp -o /tmp/ex2 && /tmp/ex2
  */
 #include "stdlib/ctl/array.hp"
 
