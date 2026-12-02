@@ -87,6 +87,14 @@ static inline void cplus_gfx_rect(cplus_gfx_window *g, int x, int y,
     SDL_RenderFillRect(g->renderer, &rect);
 }
 
+/* Set the current draw colour; text inherits it. */
+static inline void cplus_gfx_color(cplus_gfx_window *g, unsigned char r,
+                                   unsigned char gg, unsigned char b) {
+    if (g == (cplus_gfx_window *)0 || g->renderer == (SDL_Renderer *)0)
+        return;
+    SDL_SetRenderDrawColor(g->renderer, r, gg, b, 255);
+}
+
 static inline void cplus_gfx_text(cplus_gfx_window *g, int x, int y,
                                   const char *text) {
     if (g == (cplus_gfx_window *)0 || g->renderer == (SDL_Renderer *)0 ||
@@ -135,6 +143,53 @@ static inline void cplus_gfx_button(cplus_gfx_window *g, int x, int y,
                                     int w, const char *label) {
     cplus_gfx_rect(g, x, y, w, 30, 63, 130, 200);
     cplus_gfx_text(g, x + 10, y + 8, label);
+}
+
+/* Straight line in the current render target.  Coordinates are clipped by
+ * SDL, so callers may project 3D points without a manual near-plane test. */
+static inline void cplus_gfx_line(cplus_gfx_window *g, int x1, int y1, int x2,
+                                  int y2, unsigned char r, unsigned char gg,
+                                  unsigned char b) {
+    if (g == (cplus_gfx_window *)0 || g->renderer == (SDL_Renderer *)0)
+        return;
+    SDL_SetRenderDrawColor(g->renderer, r, gg, b, 255);
+    SDL_RenderLine(g->renderer, (float)x1, (float)y1, (float)x2, (float)y2);
+}
+
+/* Filled circle drawn as horizontal spans; no external geometry library. */
+static inline void cplus_gfx_circle(cplus_gfx_window *g, int cx, int cy,
+                                    int radius, unsigned char r,
+                                    unsigned char gg, unsigned char b) {
+    int dy;
+    if (g == (cplus_gfx_window *)0 || g->renderer == (SDL_Renderer *)0 ||
+        radius <= 0)
+        return;
+    SDL_SetRenderDrawColor(g->renderer, r, gg, b, 255);
+    for (dy = -radius; dy <= radius; ++dy) {
+        int dx = 0;
+        int limit = radius * radius - dy * dy;
+        while ((dx + 1) * (dx + 1) <= limit)
+            ++dx;
+        SDL_RenderLine(g->renderer, (float)(cx - dx), (float)(cy + dy),
+                       (float)(cx + dx), (float)(cy + dy));
+    }
+}
+
+/* Capture the render target to a BMP.  Returns 1 on success.  The read is
+ * synchronous, so call it after present and before close. */
+static inline int cplus_gfx_screenshot(cplus_gfx_window *g, const char *path) {
+    SDL_Surface *shot;
+    int ok;
+    if (g == (cplus_gfx_window *)0 || g->renderer == (SDL_Renderer *)0 ||
+        path == (const char *)0)
+        return 0;
+    /* SDL3 >= 3.2 returns a newly allocated surface from the render target. */
+    shot = SDL_RenderReadPixels(g->renderer, (const SDL_Rect *)0);
+    if (shot == (SDL_Surface *)0)
+        return 0;
+    ok = SDL_SaveBMP(shot, path) ? 1 : 0;
+    SDL_DestroySurface(shot);
+    return ok;
 }
 
 static inline void cplus_gfx_present(cplus_gfx_window *g) {
