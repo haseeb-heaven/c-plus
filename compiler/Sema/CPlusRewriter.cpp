@@ -2327,7 +2327,7 @@ private:
     }
     if (rb == kNPos)
       return false;
-    std::string idxExpr = ts.join(lb + 1, rb);
+    std::string idxExpr = joinTokens(ts, lb + 1, rb);
     std::string recv =
         isByRefVar(ts[i].text, i) ? ts[i].text : ("&" + ts[i].text);
 
@@ -2351,7 +2351,7 @@ private:
         }
       }
       if (endRhs != kNPos) {
-        std::string rhs = ts.join(after + 1, endRhs);
+        std::string rhs = joinTokens(ts, after + 1, endRhs);
         emit(cls + "_set(" + recv + ", " + idxExpr + ", " + rhs + ")");
         skipTo_ = endRhs - 1;
         changed_ = true;
