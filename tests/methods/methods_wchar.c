@@ -178,7 +178,7 @@ static int sc_wcsncmp(int log_on) {
     SCK(cplus_wcsncmp(a1, a2, 3) == wcsncmp(b1, b2, 3));
     SCK(cplus_wcsncmp(c1, c2, 0) == 0);
     SCK(cplus_wcsncmp(c1, c2, 2) == 0);
-    SCK(cplus_wcsncmp(c1, c2, 3) == wcsncmp(d1, d2, 3));
+    SCK((cplus_wcsncmp(c1, c2, 3) < 0) == (wcsncmp(d1, d2, 3) < 0));
     SCK(cplus_wcsncmp(c1, c2, 3) < 0);
     (void)log_on;
     return ok;
