@@ -68,6 +68,7 @@ typedef struct cplus_stl_state {
     uint64_t next_serial;
     cplus_stl_segment *tail;
     cplus_stl_mark active[CPLUS_STL_MAX_SCOPES];
+    unsigned char retired[CPLUS_STL_MAX_SCOPES];
 } cplus_stl_state;
 
 typedef struct cplus_stl_mark_node {
@@ -354,23 +355,17 @@ static cplus_stl_mark cplus_stl_enter(int policy, error *err) {
     m.generation = ds->generation;
     m.serial = ++st->next_serial;
     m.policy = policy;
+    st->retired[st->depth] = 0u;
     st->active[st->depth++] = m;
     return m;
 }
 
-static int cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
-    cplus_stl_state *st;
-    stdlib_datastack *ds;
+static void cplus_stl_unwind_top(cplus_stl_state *st, stdlib_datastack *ds,
+                                 error *err) {
+    cplus_stl_mark m;
     cplus_stl_segment *seg;
     unsigned char *cursor;
-    error_reset(err);
-    if (m.policy != policy || policy < arena || policy >= CPLUS_STL_POLICY_COUNT)
-        return 0;
-    st = &cplus_stl_state_table[policy];
-    ds = cplus_stl_ds(st->policy, err);
-    if (ds == (stdlib_datastack *)0 || m.generation != ds->generation ||
-        st->depth == 0u || st->active[st->depth - 1u].serial != m.serial)
-        return 0;
+    m = st->active[st->depth - 1u];
     cursor = st->tail == (cplus_stl_segment *)0 ? (unsigned char *)0 :
              st->tail->arena.cursor;
     if (m.tail != (cplus_stl_segment *)0 && st->tail == m.tail &&
@@ -378,11 +373,11 @@ static int cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
         stdlib_datastack_retire_rewound(m.cursor, cursor);
         stdlib_datastack_poison(m.cursor, cursor);
     }
-    if (policy == arena) {
+    if (st->policy == arena) {
         for (seg = st->tail; seg != m.tail; seg = seg->prev)
             stdlib_arena_do_reset(&seg->arena, err);
     }
-    if (policy == pool)
+    if (st->policy == pool)
         cplus_stl_pool_invalidate_from(m.top);
     stdlib_datastack_retire_rewound(m.top, ds->top);
     stdlib_datastack_poison(m.top, ds->top);
@@ -392,8 +387,38 @@ static int cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
         m.tail->arena.cursor = m.cursor;
         m.tail->arena.remaining = m.remaining;
     }
+    st->retired[st->depth - 1u] = 0u;
     --st->depth;
-    return 1;
+}
+
+static int cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
+    cplus_stl_state *st;
+    stdlib_datastack *ds;
+    size_t idx;
+    error_reset(err);
+    if (m.policy != policy || policy < arena || policy >= CPLUS_STL_POLICY_COUNT)
+        return 0;
+    st = &cplus_stl_state_table[policy];
+    ds = cplus_stl_ds(st->policy, err);
+    if (ds == (stdlib_datastack *)0 || m.generation != ds->generation ||
+        st->depth == 0u)
+        return 0;
+    if (st->active[st->depth - 1u].serial == m.serial) {
+        cplus_stl_unwind_top(st, ds, err);
+        while (st->depth > 0u && st->retired[st->depth - 1u])
+            cplus_stl_unwind_top(st, ds, err);
+        return 1;
+    }
+    idx = st->depth;
+    while (idx > 0u) {
+        --idx;
+        if (st->active[idx].serial == m.serial) {
+            if (st->retired[idx]) return 0;
+            st->retired[idx] = 1u;
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int cplus_stl_owner_init(cplus_stl_owner *owner, int policy,
@@ -427,7 +452,8 @@ static int cplus_stl_owner_extend(cplus_stl_owner *owner) {
     if (ds == (stdlib_datastack *)0 || st->depth == 0u ||
         owner->marks->mark.generation != ds->generation)
         return STDLIB_FAIL;
-    if (st->active[st->depth - 1u].serial == owner->marks->mark.serial)
+    if (!st->retired[st->depth - 1u] &&
+        st->active[st->depth - 1u].serial == owner->marks->mark.serial)
         return STDLIB_OK;
     mark = cplus_stl_enter(owner->policy, &e);
     if (mark.policy < 0) return STDLIB_FAIL;
@@ -446,17 +472,22 @@ static int cplus_stl_owner_extend(cplus_stl_owner *owner) {
 static int cplus_stl_owner_release(cplus_stl_owner *owner, error *err) {
     cplus_stl_mark_node *node;
     cplus_stl_mark_node *prev;
+    cplus_stl_mark cur_mark;
+    int pol;
+    int ok = 1;
     if (owner == (cplus_stl_owner *)0 || owner->marks == (cplus_stl_mark_node *)0)
         return STDLIB_FAIL;
+    pol = owner->policy;
     node = owner->marks;
-    while (node->prev != (cplus_stl_mark_node *)0) {
+    owner->marks = (cplus_stl_mark_node *)0;
+    while (node != (cplus_stl_mark_node *)0) {
+        cur_mark = node->mark;
         prev = node->prev;
-        if (!cplus_stl_leave(owner->policy, node->mark, err))
-            return STDLIB_FAIL;
-        owner->marks = prev;
+        if (!cplus_stl_leave(pol, cur_mark, err))
+            ok = 0;
         node = prev;
     }
-    return cplus_stl_leave(owner->policy, node->mark, err) ? STDLIB_OK : STDLIB_FAIL;
+    return ok ? STDLIB_OK : STDLIB_FAIL;
 }
 
 class cplus_stl_scope {
