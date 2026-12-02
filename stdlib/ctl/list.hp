@@ -1,9 +1,115 @@
-/* C+ CTL: linked sequence list<T, [policy], [type::forward|type::doubly]> header.
- * Backed by vendored CTL list and forward_list.
- */
+/* C+ CTL: policy-backed doubly-linked list<T, [policy]> implementation. */
 #ifndef CPLUS_CTL_LIST_HP
 #define CPLUS_CTL_LIST_HP
 
+#ifndef CPLUS_CTL_INTERNAL_RUNTIME
 #include <cplus/cplus.h>
+#endif
+
+#include <stddef.h>
+#include <string.h>
+#include "stdlib/ctl/runtime.hp"
+
+extern size_t cplus_ctl_list_node_size(size_t elem_size);
+
+#define CPLUS_CTL_LIST_DEFINE(T, TAG, POLICY)                                  \
+  typedef struct TAG##_lnode {                                                 \
+    struct TAG##_lnode *prev;                                                  \
+    struct TAG##_lnode *next;                                                  \
+    T value;                                                                   \
+  } TAG##_lnode;                                                               \
+  typedef struct TAG##_list {                                                  \
+    TAG##_lnode *head;                                                         \
+    TAG##_lnode *tail;                                                         \
+    size_t len;                                                                \
+    cplus_stl_owner owner;                                                     \
+    int policy;                                                                \
+    int released;                                                              \
+  } TAG##_list;                                                                \
+  static inline TAG##_list *TAG##_create(void) {                               \
+    error e = error();                                                         \
+    cplus_stl_mark mark = cplus_stl_enter(POLICY, &e);                         \
+    TAG##_list *l;                                                             \
+    if (mark.policy < 0) return (TAG##_list*)0;                                \
+    l = (TAG##_list*)cplus_stl_alloc(                                          \
+        POLICY, sizeof(*l), (size_t)_Alignof(TAG##_list), &e);                 \
+    if (l == (TAG##_list*)0) {                                                 \
+      cplus_stl_leave(POLICY, mark, &e);                                       \
+      return (TAG##_list*)0;                                                   \
+    }                                                                          \
+    memset(l, 0, sizeof(*l));                                                  \
+    l->policy = POLICY;                                                        \
+    if (cplus_stl_owner_init(&l->owner, POLICY, mark, &e) != STDLIB_OK)        \
+      return (TAG##_list*)0;                                                   \
+    return l;                                                                  \
+  }                                                                            \
+  static inline int TAG##_push_back(TAG##_list *l, T value) {                  \
+    error e = error();                                                         \
+    TAG##_lnode *n;                                                            \
+    if (l == (TAG##_list*)0) return -1;                                        \
+    if (cplus_stl_owner_extend(&l->owner) != STDLIB_OK) return -1;             \
+    n = (TAG##_lnode*)cplus_stl_alloc(                                         \
+        l->policy, sizeof(*n), (size_t)_Alignof(TAG##_lnode), &e);             \
+    if (n == (TAG##_lnode*)0) return -1;                                       \
+    n->prev = l->tail; n->next = (TAG##_lnode*)0; n->value = value;            \
+    if (l->tail) l->tail->next = n; else l->head = n;                          \
+    l->tail = n; l->len++;                                                     \
+    return 0;                                                                  \
+  }                                                                            \
+  static inline int TAG##_push_front(TAG##_list *l, T value) {                 \
+    error e = error();                                                         \
+    TAG##_lnode *n;                                                            \
+    if (l == (TAG##_list*)0) return -1;                                        \
+    if (cplus_stl_owner_extend(&l->owner) != STDLIB_OK) return -1;             \
+    n = (TAG##_lnode*)cplus_stl_alloc(                                         \
+        l->policy, sizeof(*n), (size_t)_Alignof(TAG##_lnode), &e);             \
+    if (n == (TAG##_lnode*)0) return -1;                                       \
+    n->prev = (TAG##_lnode*)0; n->next = l->head; n->value = value;            \
+    if (l->head) l->head->prev = n; else l->tail = n;                          \
+    l->head = n; l->len++;                                                     \
+    return 0;                                                                  \
+  }                                                                            \
+  static inline T TAG##_pop_back(TAG##_list *l) {                              \
+    T val;                                                                     \
+    cplus_stl_require(l != (TAG##_list*)0 && l->tail != (TAG##_lnode*)0,       \
+                      "list empty");                                           \
+    val = l->tail->value;                                                      \
+    l->tail = l->tail->prev;                                                   \
+    if (l->tail) l->tail->next = (TAG##_lnode*)0;                              \
+    else l->head = (TAG##_lnode*)0;                                            \
+    l->len--;                                                                  \
+    return val;                                                                \
+  }                                                                            \
+  static inline T TAG##_pop_front(TAG##_list *l) {                             \
+    T val;                                                                     \
+    cplus_stl_require(l != (TAG##_list*)0 && l->head != (TAG##_lnode*)0,       \
+                      "list empty");                                           \
+    val = l->head->value;                                                      \
+    l->head = l->head->next;                                                   \
+    if (l->head) l->head->prev = (TAG##_lnode*)0;                              \
+    else l->tail = (TAG##_lnode*)0;                                            \
+    l->len--;                                                                  \
+    return val;                                                                \
+  }                                                                            \
+  static inline T TAG##_front(const TAG##_list *l) {                           \
+    cplus_stl_require(l && l->head, "list empty");                             \
+    return l->head->value;                                                     \
+  }                                                                            \
+  static inline T TAG##_back(const TAG##_list *l) {                            \
+    cplus_stl_require(l && l->tail, "list empty");                             \
+    return l->tail->value;                                                     \
+  }                                                                            \
+  static inline size_t TAG##_length(const TAG##_list *l) {                     \
+    return l ? l->len : 0u;                                                    \
+  }                                                                            \
+  static inline void TAG##_clear(TAG##_list *l) {                              \
+    if (l) { l->head = (TAG##_lnode*)0; l->tail = (TAG##_lnode*)0; l->len = 0u; } \
+  }                                                                            \
+  static inline void TAG##_destroy(TAG##_list *l) {                            \
+    error e = error();                                                         \
+    if (l == (TAG##_list*)0 || l->released) return;                            \
+    l->released = 1; TAG##_clear(l);                                           \
+    cplus_stl_owner_release(&l->owner, &e);                                    \
+  }
 
 #endif /* CPLUS_CTL_LIST_HP */

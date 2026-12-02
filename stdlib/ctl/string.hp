@@ -348,4 +348,7 @@ static inline cplus_stl_string_state *cplus_stl_string_clone(
     return copy;
 }
 
+extern int cplus_ctl_string_is_space(int ch);
+extern size_t cplus_ctl_string_length_fn(cplus_stl_string_state *state);
+
 #endif /* CPLUS_CTL_STRING_HP */

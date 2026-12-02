@@ -8,6 +8,8 @@
 
 #include "stdlib/ctl/runtime.hp"
 
+extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
+
 #define CPLUS_STL_VECTOR_DEFINE(T, TAG, POLICY)                                  \
   CPLUS_STL_VECTOR_DEFINE_IMPL(T, TAG, POLICY)
 #define CPLUS_STL_VECTOR_DEFINE_IMPL(T, TAG, POLICY)                             \
