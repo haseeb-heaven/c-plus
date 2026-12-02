@@ -185,7 +185,7 @@ static inline int cplus_stl_string_contains(cplus_stl_string_state *state,
 static inline int cplus_stl_string_starts_with(cplus_stl_string_state *state,
                                                const char *text) {
     size_t length;
-    if (state == (cplus_stl_string_state*)0 || text == (const char*)0)
+    if (state == (cplus_stl_string_state*)0 || state->released || text == (const char*)0)
         return 0;
     length = strlen(text);
     return length <= state->value.size &&
@@ -195,7 +195,7 @@ static inline int cplus_stl_string_starts_with(cplus_stl_string_state *state,
 static inline int cplus_stl_string_ends_with(cplus_stl_string_state *state,
                                              const char *text) {
     size_t length;
-    if (state == (cplus_stl_string_state*)0 || text == (const char*)0)
+    if (state == (cplus_stl_string_state*)0 || state->released || text == (const char*)0)
         return 0;
     length = strlen(text);
     return length <= state->value.size &&
@@ -204,7 +204,7 @@ static inline int cplus_stl_string_ends_with(cplus_stl_string_state *state,
 }
 
 static inline void cplus_stl_string_clear(cplus_stl_string_state *state) {
-    if (state == (cplus_stl_string_state*)0) return;
+    if (state == (cplus_stl_string_state*)0 || state->released) return;
     cplus_stl_string_current = &state->region;
     str_clear(&state->value);
     cplus_stl_string_current = (cplus_stl_string_region*)0;
@@ -242,7 +242,8 @@ static inline cplus_stl_split_result cplus_stl_string_split(
     cplus_stl_split_result out;
     out.items = (char**)0;
     out.count = 0u;
-    if (state == (cplus_stl_string_state*)0 || state->value.vector == (char*)0)
+    if (state == (cplus_stl_string_state*)0 || state->released ||
+        state->value.vector == (char*)0)
         return out;
     char delim_char = '\0';
     int split_ws = 1;
@@ -289,7 +290,7 @@ static inline cplus_stl_split_result cplus_stl_string_split(
 static inline void cplus_stl_string_replace(cplus_stl_string_state *state,
                                             const char *before, const char *after) {
     long index = cplus_stl_string_find(state, before);
-    if (index < 0 || state == (cplus_stl_string_state*)0) return;
+    if (index < 0 || state == (cplus_stl_string_state*)0 || state->released) return;
     cplus_stl_string_current = &state->region;
     str_replace(&state->value, (size_t)index, strlen(before), after);
     cplus_stl_string_current = (cplus_stl_string_region*)0;
@@ -298,7 +299,8 @@ static inline void cplus_stl_string_replace(cplus_stl_string_state *state,
 static inline void cplus_stl_string_remove(cplus_stl_string_state *state,
                                            size_t index, size_t count) {
     size_t i;
-    if (state == (cplus_stl_string_state*)0 || index >= state->value.size)
+    if (state == (cplus_stl_string_state*)0 || state->released ||
+        index >= state->value.size)
         return;
     if (count > state->value.size - index) count = state->value.size - index;
     cplus_stl_string_current = &state->region;
@@ -308,7 +310,7 @@ static inline void cplus_stl_string_remove(cplus_stl_string_state *state,
 
 static inline void cplus_stl_string_trim(cplus_stl_string_state *state) {
     size_t first = 0u, last;
-    if (state == (cplus_stl_string_state*)0) return;
+    if (state == (cplus_stl_string_state*)0 || state->released) return;
     last = state->value.size;
     while (first < last && isspace((unsigned char)state->value.vector[first]))
         ++first;
@@ -331,7 +333,7 @@ static inline cplus_stl_string_state *cplus_stl_string_adopt(
     error e = error();
     cplus_stl_string_state *adopted;
     cplus_stl_string_state saved;
-    if (state == (cplus_stl_string_state*)0) return state;
+    if (state == (cplus_stl_string_state*)0 || state->released) return (cplus_stl_string_state*)0;
     saved = *state;
     if (state->owns_mark)
         cplus_stl_leave(state->policy, state->mark, &e);
@@ -350,7 +352,10 @@ static inline cplus_stl_string_state *cplus_stl_string_adopt(
 
 static inline cplus_stl_string_state *cplus_stl_string_clone(
     cplus_stl_string_state *state) {
-    cplus_stl_string_state *copy = cplus_stl_string_create(
+    cplus_stl_string_state *copy;
+    if (state != (cplus_stl_string_state*)0 && state->released)
+        return (cplus_stl_string_state*)0;
+    copy = cplus_stl_string_create(
         state == (cplus_stl_string_state*)0 ? data_stack : state->policy,
         cplus_stl_string_c_str(state));
     if (cplus_stl_ctl_current >= arena && cplus_stl_ctl_current <= scope)
