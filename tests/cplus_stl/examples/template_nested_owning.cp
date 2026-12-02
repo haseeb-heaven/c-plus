@@ -114,8 +114,31 @@ int main(void) {
         got = umv.at("pair");
         if (got.at(1u) != 202) return 31;
     }
+    /* Overwrite & erase in unordered_map to exercise entry_free (#260). */
+    vector<int> iv2;
+    iv2.push(303);
+    if (!umv.set("pair", iv2)) return 32;
+    {
+        vector<int> got2;
+        got2 = umv.at("pair");
+        if (got2.length() != 1u || got2.at(0u) != 303) return 33;
+    }
+    if (!umv.erase("pair") || umv.contains("pair")) return 34;
+
+    /* 5. map<int, vector<string<arena>, data_stack>, arena> deep-clone isolation */
+    map<int, vector<string<arena>, data_stack>, arena> mvs;
+    if (!mvs.set(1, vs)) return 35;
+    vs.set(0u, s2);
+    {
+        vector<string<arena>, data_stack> copy_vs;
+        copy_vs = mvs.at(1);
+        string<arena> first_s;
+        first_s = copy_vs.at(0u);
+        if (strcmp(first_s.c_str(), "alpha") != 0) return 36;
+    }
 
     /* Explicit cleanup in reverse order. */
+    mvs.drop();
     umv.drop();
     mv.drop();
     vv.drop();
