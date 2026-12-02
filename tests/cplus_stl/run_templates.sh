@@ -150,7 +150,7 @@ actual=$(printf '%s\n' "$(cat "$WORK/sequences.out")" \
 expected='TEMPLATE_SEQUENCES fixed=1 deque=1 list=1 inplace=1 stack=1 queue=1 priority=1 hive=1
 FORWARD 1
 SETS 1
-MAPS hashed=1 flat=1 multi=1 swiss=1 hash=1 view=1 text=1
+MAPS hashed=1 hashed_fp=1 flat=1 multi=1 swiss=1 hash=1 view=1 text=1
 BITS 1
 BITS_OOM 1 push=1 insert=1 len=64'
 if [ "$actual" != "$expected" ] || \
