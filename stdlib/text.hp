@@ -1,0 +1,290 @@
+/* C+ standard library: real font rasterisation via stb_truetype
+ * (public domain / MIT, vendored in third_party/stb).
+ *
+ * C++-flavoured RAII over upstream: `font face = font("Inter.ttf", &err);`
+ * loads the file, `.width("Hello", 32.0f)` measures, `.render(...)` rasterises
+ * an 8-bit coverage bitmap that a renderer can blit or tint.  Rasterisation is
+ * stb_truetype's job - no font format parser lives here.
+ *
+ * Scope: TrueType/OpenType outlines, ASCII text, one bitmap at a time.  There
+ * is no shaping, no fallback chain and no glyph atlas; callers that need those
+ * should compose this with their own cache.
+ *
+ * Build third_party/stb/stb_impl.c once and add third_party/stb to the
+ * include path (the same object also provides image.hp's codecs).
+ */
+#ifndef CPLUS_STD_TEXT_HP
+#define CPLUS_STD_TEXT_HP
+
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "cplus/cplus.h"
+#include "stdlib/error.hp"
+#include "stb_truetype.h"
+
+class font {
+    unsigned char *data;
+    size_t data_size;
+    stbtt_fontinfo *info;
+    int ready;
+
+    /* Releases whatever the constructor managed to allocate, in reverse. */
+    void release(void) {
+        if (this->info != NULL) {
+            free(this->info);
+            this->info = NULL;
+        }
+        if (this->data != NULL) {
+            free(this->data);
+            this->data = NULL;
+        }
+        this->data_size = 0;
+        this->ready = 0;
+    }
+
+    font(const char *path, error *err) {
+        FILE *stream;
+        long length;
+        size_t got;
+        int ok;
+        do {
+            error_reset(err);
+            this->data = NULL;
+            this->data_size = 0;
+            this->info = NULL;
+            this->ready = 0;
+            stream = NULL;
+            length = 0;
+            got = 0;
+            ok = 1;
+            if (path == NULL) {
+                error_fail(err, CPLUS_EXIT_IO, "font: null path");
+                break;
+            }
+            stream = fopen(path, "rb");
+            if (stream == NULL) {
+                error_fail(err, CPLUS_EXIT_IO, "font: cannot open file");
+                break;
+            }
+            if (fseek(stream, 0, SEEK_END) != 0)
+                ok = 0;
+            else {
+                length = ftell(stream);
+                if (length <= 0 || length > (long)INT_MAX)
+                    ok = 0;
+            }
+            if (ok && fseek(stream, 0, SEEK_SET) != 0)
+                ok = 0;
+            if (ok) {
+                this->data = (unsigned char *)malloc((size_t)length);
+                if (this->data == NULL)
+                    ok = 0;
+            }
+            if (ok) {
+                got = fread(this->data, 1, (size_t)length, stream);
+                if (got != (size_t)length)
+                    ok = 0;
+            }
+            fclose(stream);
+            if (!ok) {
+                error_fail(err, CPLUS_EXIT_IO, "font: cannot read font file");
+                break;
+            }
+            this->info = (stbtt_fontinfo *)malloc(sizeof(stbtt_fontinfo));
+            if (this->info == NULL) {
+                error_fail(err, CPLUS_EXIT_RESOURCE, "font: out of memory");
+                break;
+            }
+            memset(this->info, 0, sizeof(stbtt_fontinfo));
+            if (!stbtt_InitFont(this->info, this->data,
+                                stbtt_GetFontOffsetForIndex(this->data, 0))) {
+                error_fail(err, CPLUS_EXIT_UNSUPPORTED,
+                           "font: not a supported TrueType/OpenType file");
+                break;
+            }
+            this->data_size = (size_t)length;
+            this->ready = 1;
+        } while (0);
+        if (!this->ready)
+            this->release();
+    }
+
+    int valid(void) {
+        return this->ready != 0 && this->info != NULL && this->data != NULL;
+    }
+
+    size_t size_bytes(void) {
+        return this->valid() ? this->data_size : 0;
+    }
+
+    /* Uniform scale that makes the em square `pixel_height` tall. */
+    float scale_for(float pixel_height) {
+        if (!this->valid() || pixel_height <= 0.0f)
+            return 0.0f;
+        return stbtt_ScaleForPixelHeight(this->info, pixel_height);
+    }
+
+    float ascent(float pixel_height) {
+        int value = 0;
+        if (!this->valid())
+            return 0.0f;
+        stbtt_GetFontVMetrics(this->info, &value, NULL, NULL);
+        return (float)value * this->scale_for(pixel_height);
+    }
+
+    float descent(float pixel_height) {
+        int value = 0;
+        if (!this->valid())
+            return 0.0f;
+        stbtt_GetFontVMetrics(this->info, NULL, &value, NULL);
+        return (float)value * this->scale_for(pixel_height);
+    }
+
+    float line_height(float pixel_height) {
+        int ascent_value = 0;
+        int descent_value = 0;
+        int gap = 0;
+        if (!this->valid())
+            return 0.0f;
+        stbtt_GetFontVMetrics(this->info, &ascent_value, &descent_value, &gap);
+        return (float)(ascent_value - descent_value + gap) *
+               this->scale_for(pixel_height);
+    }
+
+    /* Advance width of `text` at `pixel_height`, kerning included. */
+    float width(const char *text, float pixel_height) {
+        float scale;
+        float total = 0.0f;
+        const char *cursor;
+        if (!this->valid() || text == NULL)
+            return 0.0f;
+        scale = this->scale_for(pixel_height);
+        if (scale <= 0.0f)
+            return 0.0f;
+        cursor = text;
+        while (*cursor != '\0') {
+            int advance = 0;
+            int left_bearing = 0;
+            int kern = 0;
+            stbtt_GetCodepointHMetrics(this->info, (int)(unsigned char)*cursor,
+                                       &advance, &left_bearing);
+            (void)left_bearing;
+            total += (float)advance * scale;
+            if (cursor[1] != '\0') {
+                kern = stbtt_GetCodepointKernAdvance(
+                    this->info, (int)(unsigned char)cursor[0],
+                    (int)(unsigned char)cursor[1]);
+                total += (float)kern * scale;
+            }
+            cursor++;
+        }
+        return total;
+    }
+
+    /* Rasterises ASCII `text` into `out` as 8-bit coverage (0 = background,
+     * 255 = ink).  `out` is `out_w * out_h` bytes, row-major, no padding.
+     * The baseline sits at `ascent(pixel_height)`.  Returns STDLIB_OK, or
+     * STDLIB_FAIL with `err` set when the buffer is too small or invalid. */
+    int render(const char *text, float pixel_height, unsigned char *out,
+               int out_w, int out_h, error *err) {
+        float scale;
+        float pen_x;
+        float baseline;
+        const char *cursor;
+        error_reset(err);
+        if (!this->valid() || text == NULL || out == NULL) {
+            error_fail(err, CPLUS_EXIT_UNSUPPORTED, "font::render: invalid argument");
+            return STDLIB_FAIL;
+        }
+        if (out_w <= 0 || out_h <= 0) {
+            error_fail(err, CPLUS_EXIT_BOUNDS, "font::render: empty bitmap");
+            return STDLIB_FAIL;
+        }
+        scale = this->scale_for(pixel_height);
+        if (scale <= 0.0f) {
+            error_fail(err, CPLUS_EXIT_BOUNDS, "font::render: bad pixel height");
+            return STDLIB_FAIL;
+        }
+        {
+            size_t stride = (size_t)out_w;
+            size_t rows = (size_t)out_h;
+            memset(out, 0, stride * rows);
+        }
+        pen_x = 0.0f;
+        baseline = this->ascent(pixel_height);
+        cursor = text;
+        while (*cursor != '\0') {
+            int codepoint = (int)(unsigned char)*cursor;
+            int advance = 0;
+            int left_bearing = 0;
+            int gw = 0;
+            int gh = 0;
+            int gx = 0;
+            int gy = 0;
+            unsigned char *glyph;
+            int row;
+            stbtt_GetCodepointHMetrics(this->info, codepoint, &advance,
+                                       &left_bearing);
+            (void)left_bearing;
+            glyph = stbtt_GetCodepointBitmap(this->info, scale, scale,
+                                             codepoint, &gw, &gh, &gx, &gy);
+            if (glyph != NULL) {
+                int origin_x = (int)(pen_x + 0.5f) + gx;
+                int origin_y = (int)(baseline + 0.5f) + gy;
+                for (row = 0; row < gh; row++) {
+                    int dy = origin_y + row;
+                    int column;
+                    if (dy < 0 || dy >= out_h)
+                        continue;
+                    for (column = 0; column < gw; column++) {
+                        int dx = origin_x + column;
+                        unsigned char value;
+                        unsigned char *dst;
+                        if (dx < 0 || dx >= out_w)
+                            continue;
+                        value = glyph[(size_t)row * (size_t)gw + (size_t)column];
+                        if (value == 0)
+                            continue;
+                        dst = out + (size_t)dy * (size_t)out_w + (size_t)dx;
+                        if (value > *dst)
+                            *dst = value;
+                    }
+                }
+                stbtt_FreeBitmap(glyph, NULL);
+            }
+            pen_x += (float)advance * scale;
+            if (cursor[1] != '\0') {
+                pen_x += (float)stbtt_GetCodepointKernAdvance(
+                             this->info, codepoint,
+                             (int)(unsigned char)cursor[1]) *
+                         scale;
+            }
+            cursor++;
+        }
+        return STDLIB_OK;
+    }
+
+    void drop(void) {
+        this->release();
+    }
+};
+
+/* The first readable TrueType/OpenType file from a caller list, or NULL.
+ * Examples use this instead of hard-coding one machine's font path. */
+static inline const char *font_find(const char *const *candidates) {
+    size_t index;
+    if (candidates == NULL)
+        return NULL;
+    for (index = 0; candidates[index] != NULL; index++) {
+        FILE *probe = fopen(candidates[index], "rb");
+        if (probe != NULL) {
+            fclose(probe);
+            return candidates[index];
+        }
+    }
+    return NULL;
+}
+
+#endif
