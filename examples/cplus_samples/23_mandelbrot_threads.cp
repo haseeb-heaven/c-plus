@@ -30,7 +30,8 @@ static int mb_iterate(double cx, double cy) {
         x = nx;
         i++;
     }
-    if (i > mb_deepest) mb_deepest = i;
+    if (i > mb_deepest)
+        mb_deepest = i;
     return i;
 }
 
@@ -65,7 +66,8 @@ int main(void) {
 
     for (y = 0; y < MB_H; y++) {
         mb_render_row(y);
-        for (x = 0; x < MB_W; x++) mb_serial[y * MB_W + x] = mb_row[x];
+        for (x = 0; x < MB_W; x++)
+            mb_serial[y * MB_W + x] = mb_row[x];
     }
 
     /* Four logical workers, rows dealt round-robin; each wave finishes in a
@@ -74,35 +76,43 @@ int main(void) {
         for (i = 0; i < MB_WORKERS; i++) {
             worker = finish[i];
             y = wave * MB_WORKERS + worker;
-            if (y >= MB_H) continue;
+            if (y >= MB_H)
+                continue;
             mb_render_row(y);
             mb_where[y] = done;
-            for (x = 0; x < MB_W; x++) mb_arrival[done * MB_W + x] = mb_row[x];
+            for (x = 0; x < MB_W; x++)
+                mb_arrival[done * MB_W + x] = mb_row[x];
             done++;
         }
     }
-    if (done != MB_H) return 2;
+    if (done != MB_H)
+        return 2;
     for (y = 0; y < MB_H; y++) {
         int src = mb_where[y];
-        if (src < 0 || src >= MB_H) return 2;
+        if (src < 0 || src >= MB_H)
+            return 2;
         for (x = 0; x < MB_W; x++) {
             unsigned char v = mb_arrival[src * MB_W + x];
             mb_ordered[y * MB_W + x] = v;
-            if (v != mb_serial[y * MB_W + x]) same = 0;
+            if (v != mb_serial[y * MB_W + x])
+                same = 0;
         }
     }
     for (i = 0; i < MB_N; i++) {
-        sum_arrival ^= (uint32_t)mb_arrival[i]; sum_arrival *= 16777619u;
-        sum_ordered ^= (uint32_t)mb_ordered[i]; sum_ordered *= 16777619u;
+        sum_arrival ^= (uint32_t)mb_arrival[i];
+        sum_arrival *= 16777619u;
+        sum_ordered ^= (uint32_t)mb_ordered[i];
+        sum_ordered *= 16777619u;
     }
 
-    printf("mandelbrot grid %dx%d workers %d maxiter %d deepest %d\n",
-           MB_W, MB_H, MB_WORKERS, MB_MAXITER, mb_deepest);
+    printf("mandelbrot grid %dx%d workers %d maxiter %d deepest %d\n", MB_W, MB_H, MB_WORKERS,
+           MB_MAXITER, mb_deepest);
     printf("mandelbrot arrival-fnv1a %08x ordered-fnv1a %08x rows-match %d\n",
            (unsigned int)sum_arrival, (unsigned int)sum_ordered, same);
     for (y = 0; y < MB_H; y++) {
         printf("mandel ");
-        for (x = 0; x < MB_W; x++) putchar((int)mb_ordered[y * MB_W + x]);
+        for (x = 0; x < MB_W; x++)
+            putchar((int)mb_ordered[y * MB_W + x]);
         putchar('\n');
     }
     return same ? 0 : 3;

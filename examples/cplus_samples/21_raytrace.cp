@@ -65,7 +65,8 @@ static double rt_dot(struct rt_vec a, struct rt_vec b) {
 static struct rt_vec rt_norm(struct rt_vec a) {
     double n = sqrt(rt_dot(a, a));
     struct rt_vec z = {0.0, 0.0, 0.0};
-    if (n < 1.0e-12) return z;
+    if (n < 1.0e-12)
+        return z;
     return rt_scale(a, 1.0 / n);
 }
 
@@ -83,7 +84,8 @@ static int rt_trace(struct rt_vec origin, struct rt_vec dir, struct rt_hit *best
         double c = rt_dot(oc, oc) - rad * rad;
         double disc = b * b - c;
         double t;
-        if (disc < 0.0) continue;
+        if (disc < 0.0)
+            continue;
         t = -b - sqrt(disc);
         if (t > 0.001 && t < best->t) {
             struct rt_vec p = rt_add(origin, rt_scale(dir, t));
@@ -102,9 +104,8 @@ static int rt_trace(struct rt_vec origin, struct rt_vec dir, struct rt_hit *best
             struct rt_vec p = rt_add(origin, rt_scale(dir, t));
             int xi = (int)floor(p.x);
             int zi = (int)floor(p.z);
-            struct rt_vec c = ((xi + zi) & 1) == 0
-                ? (struct rt_vec){0.90, 0.90, 0.90}
-                : (struct rt_vec){0.20, 0.25, 0.30};
+            struct rt_vec c = ((xi + zi) & 1) == 0 ? (struct rt_vec){0.90, 0.90, 0.90}
+                                                   : (struct rt_vec){0.20, 0.25, 0.30};
             best->t = t;
             best->point = p;
             best->normal = up;
@@ -127,11 +128,14 @@ static struct rt_vec rt_shade(struct rt_vec origin, struct rt_vec dir, int depth
     struct rt_vec to_light;
     struct rt_vec color;
     double diffuse;
-    if (!rt_trace(origin, dir, &h)) return rt_sky;
+    if (!rt_trace(origin, dir, &h))
+        return rt_sky;
     to_light = rt_norm(rt_sub(rt_light, h.point));
     diffuse = rt_dot(h.normal, to_light);
-    if (diffuse < 0.0) diffuse = 0.0;
-    if (rt_shadowed(h.point, h.normal)) diffuse *= 0.2;
+    if (diffuse < 0.0)
+        diffuse = 0.0;
+    if (rt_shadowed(h.point, h.normal))
+        diffuse *= 0.2;
     color = rt_scale(h.color, 0.15 + 0.85 * diffuse);
     if (h.shine > 0.0 && depth > 0) {
         struct rt_vec reflected = rt_sub(dir, rt_scale(h.normal, 2.0 * rt_dot(dir, h.normal)));
@@ -143,8 +147,10 @@ static struct rt_vec rt_shade(struct rt_vec origin, struct rt_vec dir, int depth
 }
 
 static unsigned char rt_byte(double x) {
-    if (x < 0.0) x = 0.0;
-    if (x > 1.0) x = 1.0;
+    if (x < 0.0)
+        x = 0.0;
+    if (x > 1.0)
+        x = 1.0;
     return (unsigned char)(x * 255.0 + 0.5);
 }
 
@@ -160,7 +166,8 @@ int main(void) {
     int hits = 0;
 
     header = snprintf((char *)rt_ppm, 64, "P6\n%d %d\n255\n", RT_W, RT_H);
-    if (header < 0 || header > 63) return 2;
+    if (header < 0 || header > 63)
+        return 2;
     for (y = 0; y < RT_H; y++) {
         for (x = 0; x < RT_W; x++) {
             double px = ((double)x + 0.5) / RT_W * 2.0 - 1.0;
@@ -171,10 +178,12 @@ int main(void) {
             rt_rgb[k] = rt_byte(c.x);
             rt_rgb[k + 1] = rt_byte(c.y);
             rt_rgb[k + 2] = rt_byte(c.z);
-            if (c.x != rt_sky.x || c.y != rt_sky.y || c.z != rt_sky.z) hits++;
+            if (c.x != rt_sky.x || c.y != rt_sky.y || c.z != rt_sky.z)
+                hits++;
         }
     }
-    for (i = 0; i < RT_PIXELS * 3; i++) rt_ppm[(size_t)header + i] = rt_rgb[i];
+    for (i = 0; i < RT_PIXELS * 3; i++)
+        rt_ppm[(size_t)header + i] = rt_rgb[i];
     rgb_sum = 2166136261u;
     for (i = 0; i < RT_PIXELS * 3; i++) {
         rgb_sum ^= (uint32_t)rt_rgb[i];
@@ -186,10 +195,10 @@ int main(void) {
         ppm_sum *= 16777619u;
     }
 
-    printf("raytrace image %dx%d spheres %d ppm-header %d bytes %d non-sky %d\n",
-           RT_W, RT_H, RT_SPHERES, header, header + RT_PIXELS * 3, hits);
-    printf("raytrace rgb-fnv1a %08x ppm-fnv1a %08x\n",
-           (unsigned int)rgb_sum, (unsigned int)ppm_sum);
+    printf("raytrace image %dx%d spheres %d ppm-header %d bytes %d non-sky %d\n", RT_W, RT_H,
+           RT_SPHERES, header, header + RT_PIXELS * 3, hits);
+    printf("raytrace rgb-fnv1a %08x ppm-fnv1a %08x\n", (unsigned int)rgb_sum,
+           (unsigned int)ppm_sum);
     for (y = 0; y < RT_ASCII_H; y++) {
         printf("raytrace ");
         for (x = 0; x < RT_ASCII_W; x++) {
@@ -198,7 +207,8 @@ int main(void) {
             size_t k = (sy * RT_W + sx) * 3;
             int lum = ((int)rt_rgb[k] * 3 + (int)rt_rgb[k + 1] * 6 + (int)rt_rgb[k + 2]) / 10;
             int q = lum * (int)(sizeof(ramp) - 1) / 256;
-            if (q > (int)(sizeof(ramp) - 2)) q = (int)(sizeof(ramp) - 2);
+            if (q > (int)(sizeof(ramp) - 2))
+                q = (int)(sizeof(ramp) - 2);
             putchar(ramp[q]);
         }
         putchar('\n');
