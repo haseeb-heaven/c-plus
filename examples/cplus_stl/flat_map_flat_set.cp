@@ -13,8 +13,8 @@
  *   MAP 2 KEY1 100
  *   SET 2 HAS10 1
  */
-#include <cplus/map.h>
-#include <cplus/set.h>
+#include "stdlib/ctl/map.hp"
+#include "stdlib/ctl/set.hp"
 
 int main(void) {
     map<int, int, arena, type::flat> scores;
