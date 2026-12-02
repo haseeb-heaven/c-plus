@@ -1,4 +1,0 @@
-hello world
-foo bar baz
-one
-two three
