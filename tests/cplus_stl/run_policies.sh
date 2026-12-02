@@ -8,6 +8,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
 HDR="$ROOT_DIR/stdlib/stl_policies.hp"
 SRC="$SCRIPT_DIR/examples/policy_case.cp"
+PSRC="$SCRIPT_DIR/examples/pool_rewind_case.cp"
 
 if [ -n "${CPLUS_BIN:-}" ]; then
   COMPILER=$CPLUS_BIN
@@ -43,7 +44,7 @@ note() { echo "CPLUS_STL_POLICIES note $*" >&2; }
 # the example source.  This is the grep-side assertion of zero allocator calls.
 total=$((total + 1))
 if grep -nEw 'malloc|calloc|realloc|free|cplus_alloc|cplus_realloc|cplus_release|stdlib_alloc|stdlib_calloc|stdlib_realloc|stdlib_release' \
-      "$HDR" "$SRC" >"$WORK_DIR/audit.log" 2>&1; then
+      "$HDR" "$SRC" "$PSRC" >"$WORK_DIR/audit.log" 2>&1; then
   note "allocator call token found"
   cat "$WORK_DIR/audit.log" >&2
   fail=$((fail + 1))
@@ -78,6 +79,28 @@ for tag in arena stack data_stack scope; do
   fi
   pass=$((pass + 1))
 done
+
+# Issue #258: the pool policy also needs rewind coverage.  Its slot class caps
+# a request at CPLUS_STL_POOL_SLOT, so it cannot share policy_case.cp.
+total=$((total + 1))
+bin="$WORK_DIR/pool.bin"
+out="$WORK_DIR/pool.out"
+log="$WORK_DIR/pool.log"
+if ! "$COMPILER" "$PSRC" --default --sanitize=none -I. -o "$bin" >"$log" 2>&1; then
+  note "pool build failed"
+  tail -6 "$log" >&2
+  fail=$((fail + 1))
+elif ! "$bin" >"$out" 2>"$log"; then
+  note "pool run failed"
+  tail -6 "$log" >&2
+  fail=$((fail + 1))
+elif ! grep -qx "POOL_REWIND distinct=1" "$out"; then
+  note "pool output mismatch"
+  cat "$out" >&2
+  fail=$((fail + 1))
+else
+  pass=$((pass + 1))
+fi
 
 echo "CPLUS_STL_POLICIES $total $pass $fail"
 [ "$fail" -eq 0 ]
