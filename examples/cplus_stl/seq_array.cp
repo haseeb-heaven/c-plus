@@ -12,10 +12,10 @@ int main(void) {
     cells.front(&first);
     cells.back(&last);
     cells.peek(&peeked);
-    println("ARR size", cells.size(), "len", cells.len(), "first", first,
-            "last", last, "peek", peeked, "policy", cells.policy_id());
-    println("ARR contains", cells.contains(7), "find5", cells.find(5),
-            "empty", cells.empty(), "is_full", cells.is_full());
+    println("ARR size", cells.size(), "len", cells.len(), "first", first, "last", last, "peek",
+            peeked, "policy", cells.policy_id());
+    println("ARR contains", cells.contains(7), "find5", cells.find(5), "empty", cells.empty(),
+            "is_full", cells.is_full());
     int popped = 0;
     cells.pop(&popped);
     size_t removed = cells.remove(5);
