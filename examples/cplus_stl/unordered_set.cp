@@ -14,7 +14,7 @@
  *   SIZE 2 HAS7 1 HAS4 0
  *   AFTER_REMOVE 1 HAS3 false
  */
-#include <cplus/set.h>
+#include "stdlib/ctl/set.hp"
 
 int main(void) {
     set<int, arena, type::unordered> unique_ids;

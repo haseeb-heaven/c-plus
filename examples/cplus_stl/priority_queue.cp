@@ -16,7 +16,7 @@
  *   SIZE 3 TOP 30
  *   POPPED 30 REMAIN 2
  */
-#include <cplus/queue.h>
+#include "stdlib/ctl/queue.hp"
 
 int main(void) {
     queue<int, arena, type::priority> ranked;

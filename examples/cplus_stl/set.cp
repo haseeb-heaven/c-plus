@@ -14,7 +14,7 @@
  *   SIZE 2 HAS10 1 HAS9 0
  *   AFTER_REMOVE 1 HAS20 false
  */
-#include <cplus/set.h>
+#include "stdlib/ctl/set.hp"
 
 int main(void) {
     set<int, scope> values;
