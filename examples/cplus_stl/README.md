@@ -15,8 +15,8 @@ string name = "Haseeb";
 name.append(" Heaven");
 
 map<int, int> users;
-users.set(1, 42);
-int first = users.get(1);
+users.insert({1, 42});
+int first = users.at(1);
 ```
 
 ## Memory
@@ -50,7 +50,7 @@ Simple names everywhere:
 
 Container-specific:
 
-- `map.set(key, value)`, `map.get(key)`, `map.has(key)`, `map.remove(key)`
+- `map.insert({key, value})`, `map.at(key)`, `map.contains(key)`, `map.erase(key)`
 - `set.insert(value)` / `set.add(value)`, `set.remove(value)`
 - `queue.enqueue(value)`, `queue.dequeue()`
 - `stack.push(value)`, `stack.pop()`, `stack.top()`

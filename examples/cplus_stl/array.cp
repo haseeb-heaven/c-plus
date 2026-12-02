@@ -6,8 +6,7 @@
  *
  * C+: the fixed capacity keeps array<T, N> syntax; the optional
  * third policy argument is an additive C+ extension.
- *   array<int, 3, stack> readings;
- *   readings.set(0, 10);
+ *   array<int, 3, stack> readings = {10, 20, 30};
  *
  * Expected stdout (exact):
  *   COUNT 3 MIDDLE 20
@@ -16,10 +15,7 @@
 #include <cplus/array.h>
 
 int main(void) {
-    array<int, 3, stack> readings;
-    readings.set(0, 10);
-    readings.set(1, 20);
-    readings.set(2, 30);
+    array<int, 3, stack> readings = {10, 20, 30};
     size_t item_count = readings.len();
     int middle_value = readings.at(1);
     int first_value = readings.front();

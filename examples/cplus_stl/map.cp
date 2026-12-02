@@ -9,7 +9,7 @@
  * C+: the literal C+ template preserves both key and value types and adds
  * scope-reclaimed DataStack nodes. find() is the nonfatal checked lookup.
  *   map<int, int, scope> scores;
- *   scores.set(1, 100);
+ *   scores.insert({1, 100});
  *
  * Expected stdout (exact):
  *   SIZE 2 KEY1 100 HAS2 1
@@ -19,9 +19,9 @@
 
 int main(void) {
     map<int, int, scope> scores;
-    scores.set(1, 100);
-    scores.set(2, 200);
-    int first_score = scores.get(1);
+    scores.insert({1, 100});
+    scores.insert({2, 200});
+    int first_score = scores.at(1);
     int has_two = scores.contains(2);
     size_t item_count = scores.size();
     scores.erase(1);
