@@ -10,7 +10,7 @@
 #include "cplus/cplus.h"
 #include "stdlib/scoped_mem.hp"
 #define CPLUS_NO_HEAP
-#include "stdlib/no_heap.hp"   /* policy macros must come last */
+#include "stdlib/no_heap.hp" /* policy macros must come last */
 
 __thread stdlib_datastack stdlib_tls_datastack;
 
@@ -36,7 +36,8 @@ int main(void) {
 
     if (stdlib_dyn_arena_open(&region, 256u, &status) == STDLIB_OK) {
         int *arena_value = (int *)stdlib_dyn_arena_take(&region, sizeof(int), &status);
-        if (arena_value != (int *)0) *arena_value = 64;
+        if (arena_value != (int *)0)
+            *arena_value = 64;
         printf("NOHEAP arena=%d value=%d\n", arena_value != (int *)0,
                arena_value == (int *)0 ? -1 : *arena_value);
         stdlib_dyn_arena_release(&region, arena_value, &status);
@@ -46,7 +47,8 @@ int main(void) {
     if (stdlib_handle_pool_open(&handles, sizeof(int), 4u, &status) == STDLIB_OK) {
         if (stdlib_handle_pool_take(&handles, &handle, &status) == STDLIB_OK) {
             int *slot_value = (int *)stdlib_pool_ref_get(&handle, &status);
-            if (slot_value != (int *)0) *slot_value = 5;
+            if (slot_value != (int *)0)
+                *slot_value = 5;
             printf("NOHEAP pool=%d slot=%d\n", slot_value != (int *)0,
                    slot_value == (int *)0 ? -1 : *slot_value);
             stdlib_pool_ref_release(&handle, &status);

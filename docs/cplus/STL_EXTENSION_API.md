@@ -9,8 +9,7 @@ or link to ISO C++ standard-library templates.
 Include the runtime in C+ programs:
 
 ```cpp
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/vector.h>
 ```
 
 Policies are `arena`, `stack`, `data_stack` (the default), and `scope`. Owning

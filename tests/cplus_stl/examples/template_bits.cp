@@ -1,8 +1,7 @@
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
-    std::bit_vector<arena> bits;
+    bit_vector<arena> bits;
     bits.push(true);
     bits.push(false);
     bits.push(true);

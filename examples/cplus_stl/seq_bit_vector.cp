@@ -12,11 +12,10 @@ int main(void) {
     bits.first(&first);
     bits.last(&last);
     bits.peek(&peeked);
-    println("BITS size", bits.size(), "len", bits.len(), "first", first,
-            "last", last, "peek", peeked, "policy", bits.policy_id());
-    println("BITS contains", bits.contains(1), "find0", bits.find(0),
-            "find9", bits.find(9), "empty", bits.empty(),
-            "is_full", bits.is_full());
+    println("BITS size", bits.size(), "len", bits.len(), "first", first, "last", last, "peek",
+            peeked, "policy", bits.policy_id());
+    println("BITS contains", bits.contains(1), "find0", bits.find(0), "find9", bits.find(9),
+            "empty", bits.empty(), "is_full", bits.is_full());
     int popped = bits.pop_back();
     size_t removed = bits.remove(1);
     println("BITS popped", popped, "removed", removed, "len", bits.len());

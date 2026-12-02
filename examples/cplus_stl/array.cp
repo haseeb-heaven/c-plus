@@ -1,26 +1,21 @@
 /* C+ STL side by side: array
  *
- * OLD C++:
- *   std::array<int, 3> readings = {10, 20, 30};
+ * C++:
+ *   array<int, 3> readings = {10, 20, 30};
  *   int middle_value = readings.at(1);
  *
- * NEW C+: the fixed capacity keeps std::array<T, N> syntax; the optional
+ * C+: the fixed capacity keeps array<T, N> syntax; the optional
  * third policy argument is an additive C+ extension.
- *   std::array<int, 3, stack> readings;
- *   readings.set(0, 10);
+ *   array<int, 3, stack> readings = {10, 20, 30};
  *
  * Expected stdout (exact):
  *   COUNT 3 MIDDLE 20
  *   FIRST 10 LAST 30
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/array.h>
 
 int main(void) {
-    std::array<int, 3, stack> readings;
-    readings.set(0, 10);
-    readings.set(1, 20);
-    readings.set(2, 30);
+    array<int, 3, stack> readings = {10, 20, 30};
     size_t item_count = readings.len();
     int middle_value = readings.at(1);
     int first_value = readings.front();

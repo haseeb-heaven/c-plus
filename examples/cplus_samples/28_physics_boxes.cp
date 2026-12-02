@@ -93,10 +93,14 @@ static void pb_step(double *angle) {
             double sz = pb_hz[i] + pb_hz[j];
             double sy = pb_hy[i] + pb_hy[j];
             double push;
-            if (dx < 0.0) dx = -dx;
-            if (dz < 0.0) dz = -dz;
-            if (dy < 0.0) dy = -dy;
-            if (dx >= sx || dz >= sz || dy >= sy) continue;
+            if (dx < 0.0)
+                dx = -dx;
+            if (dz < 0.0)
+                dz = -dz;
+            if (dy < 0.0)
+                dy = -dy;
+            if (dx >= sx || dz >= sz || dy >= sy)
+                continue;
             push = (sy - dy) * 0.5;
             if (pb_y[i] >= pb_y[j]) {
                 pb_y[i] += push;
@@ -125,36 +129,46 @@ int main(void) {
     int gy;
 
     pb_init();
-    for (step = 0; step < PB_STEPS; step++) pb_step(&angle);
+    for (step = 0; step < PB_STEPS; step++)
+        pb_step(&angle);
     for (i = 0; i < PB_N; i++) {
         int q;
-        if (fabs(pb_x[i]) <= PB_ARENA && fabs(pb_z[i]) <= PB_ARENA &&
-            pb_y[i] > -0.1) inside++;
-        if (fabs(pb_vx[i]) + fabs(pb_vy[i]) + fabs(pb_vz[i]) > 0.1) awake++;
+        if (fabs(pb_x[i]) <= PB_ARENA && fabs(pb_z[i]) <= PB_ARENA && pb_y[i] > -0.1)
+            inside++;
+        if (fabs(pb_vx[i]) + fabs(pb_vy[i]) + fabs(pb_vz[i]) > 0.1)
+            awake++;
         q = (int)(pb_x[i] * 100.0);
-        sum ^= (uint32_t)q; sum *= 16777619u;
+        sum ^= (uint32_t)q;
+        sum *= 16777619u;
         q = (int)(pb_y[i] * 100.0);
-        sum ^= (uint32_t)q; sum *= 16777619u;
+        sum ^= (uint32_t)q;
+        sum *= 16777619u;
         q = (int)(pb_z[i] * 100.0);
-        sum ^= (uint32_t)q; sum *= 16777619u;
+        sum ^= (uint32_t)q;
+        sum *= 16777619u;
     }
-    for (gy = 0; gy < PB_GH * PB_GW; gy++) pb_grid[gy] = '.';
+    for (gy = 0; gy < PB_GH * PB_GW; gy++)
+        pb_grid[gy] = '.';
     for (i = 0; i < PB_N; i++) {
         gx = (int)((pb_x[i] + PB_ARENA) / (2.0 * PB_ARENA) * PB_GW);
         gy = (int)((pb_z[i] + PB_ARENA) / (2.0 * PB_ARENA) * PB_GH);
-        if (gx < 0) gx = 0;
-        if (gx >= PB_GW) gx = PB_GW - 1;
-        if (gy < 0) gy = 0;
-        if (gy >= PB_GH) gy = PB_GH - 1;
+        if (gx < 0)
+            gx = 0;
+        if (gx >= PB_GW)
+            gx = PB_GW - 1;
+        if (gy < 0)
+            gy = 0;
+        if (gy >= PB_GH)
+            gy = PB_GH - 1;
         pb_grid[gy * PB_GW + gx] = '#';
     }
-    printf("physics_boxes boxes %d steps %d arena %g arm-degrees %d inside %d awake %d\n",
-           PB_N, PB_STEPS, PB_ARENA, (int)(angle * 57.2957795 + 0.5), inside, awake);
-    printf("physics_boxes top-view %dx%d pos-fnv1a %08x\n",
-           PB_GW, PB_GH, (unsigned int)sum);
+    printf("physics_boxes boxes %d steps %d arena %g arm-degrees %d inside %d awake %d\n", PB_N,
+           PB_STEPS, PB_ARENA, (int)(angle * 57.2957795 + 0.5), inside, awake);
+    printf("physics_boxes top-view %dx%d pos-fnv1a %08x\n", PB_GW, PB_GH, (unsigned int)sum);
     for (gy = 0; gy < PB_GH; gy++) {
         printf("boxes ");
-        for (gx = 0; gx < PB_GW; gx++) putchar(pb_grid[gy * PB_GW + gx]);
+        for (gx = 0; gx < PB_GW; gx++)
+            putchar(pb_grid[gy * PB_GW + gx]);
         putchar('\n');
     }
     return 0;

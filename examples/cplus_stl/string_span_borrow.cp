@@ -32,8 +32,10 @@ int main(void) {
         return 2;
     }
     baseline = (size_t)((*ds).top - (*ds).base);
-    prefix[0] = 10; prefix[1] = 20;
-    suffix[0] = 30; suffix[1] = 40;
+    prefix[0] = 10;
+    prefix[1] = 20;
+    suffix[0] = 30;
+    suffix[1] = 40;
     stdlib_set_error_callback((stdlib_error_callback)0);
     {
         stdlib_scratch_scope frame = stdlib_scratch_scope(ds);
@@ -42,19 +44,20 @@ int main(void) {
             println("FAILED alloc");
             return 3;
         }
-        items[0] = 10; items[1] = 20; items[2] = 30; items[3] = 40;
+        items[0] = 10;
+        items[1] = 20;
+        items[2] = 30;
+        items[3] = 40;
         span nums = stl_span_borrow(items, 4u, sizeof(int));
-        println("SPAN", nums.len(), nums.is_empty(), nums.is_live(),
-                nums.elem_size());
-        println("QUERY", nums.contains(&needle, sizeof(int)),
-                nums.starts_with(prefix, 2u), nums.ends_with(suffix, 2u));
+        println("SPAN", nums.len(), nums.is_empty(), nums.is_live(), nums.elem_size());
+        println("QUERY", nums.contains(&needle, sizeof(int)), nums.starts_with(prefix, 2u),
+                nums.ends_with(suffix, 2u));
         println("EDGES", *((int *)nums.first()), *((int *)nums.last()));
         span tail = nums.slice(2u, 2u, &e);
-        println("SLICE", tail.len(), tail.is_empty(),
-                *((int *)tail.first()), *((int *)tail.last()));
+        println("SLICE", tail.len(), tail.is_empty(), *((int *)tail.first()),
+                *((int *)tail.last()));
         span none = stl_span_borrow((void *)0, 0u, sizeof(int));
-        println("EMPTY", none.len(), none.is_empty(),
-                none.first() == (const void *)0,
+        println("EMPTY", none.len(), none.is_empty(), none.first() == (const void *)0,
                 none.contains(&needle, sizeof(int)));
         frame.drop();
     }

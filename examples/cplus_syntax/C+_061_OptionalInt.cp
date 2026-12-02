@@ -13,8 +13,7 @@ int main(void) {
     optional_int parsed_port = optional_int_present(8080);
     optional_int missing_port = optional_int_absent();
 
-    println("PRESENT", parsed_port.has_value(), parsed_port.value(),
-            parsed_port.value_or(-1));
+    println("PRESENT", parsed_port.has_value(), parsed_port.value(), parsed_port.value_or(-1));
     println("MISSING", missing_port.has_value(), missing_port.value_or(-1));
 
     missing_port.reset();

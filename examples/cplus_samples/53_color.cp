@@ -9,8 +9,7 @@ int main(void) {
     ColorRGB coral = ColorRGB(1.0, 0.5, 0.);
     ColorRGB coral_reversed = coral.bgr();
     println("RGB_ACCESSORS ", color_channel_percent(coral.red()), " ",
-            color_channel_percent(coral.green()), " ",
-            color_channel_percent(coral.blue()), " ",
+            color_channel_percent(coral.green()), " ", color_channel_percent(coral.blue()), " ",
             color_channel_percent(coral_reversed.red()), " ",
             color_channel_percent(coral_reversed.blue()));
 
@@ -30,9 +29,8 @@ int main(void) {
     println("BLUE_CONVERSION ", color_round_degrees(blue_hsv.hue()), " ",
             color_channel_percent(blue_roundtrip.red()), " ",
             color_channel_percent(blue_roundtrip.green()), " ",
-            color_channel_percent(blue_roundtrip.blue()), " ",
-            color_round_degrees(blue_hsl.hue()), " ",
-            color_channel_percent(blue_hsl.saturation()), " ",
+            color_channel_percent(blue_roundtrip.blue()), " ", color_round_degrees(blue_hsl.hue()),
+            " ", color_channel_percent(blue_hsl.saturation()), " ",
             color_channel_percent(blue_hsl.lightness()));
 
     ColorRGB neutral_grey = ColorRGB(0.5, 0.5, 0.5);
@@ -56,9 +54,8 @@ int main(void) {
     ColorRGB pure_green = hsv_to_rgb(&green_source);
     ColorRGB pure_blue = hsv_to_rgb(&blue_source);
     println("PRIMARY_COLORS ", color_channel_percent(pure_red.red()), " ",
-            color_channel_percent(pure_red.green()), " ",
-            color_channel_percent(pure_red.blue()), " ",
-            color_channel_percent(pure_green.green()), " ",
+            color_channel_percent(pure_red.green()), " ", color_channel_percent(pure_red.blue()),
+            " ", color_channel_percent(pure_green.green()), " ",
             color_channel_percent(pure_blue.blue()));
 
     println("SIZEOF ", sizeof(ColorRGB), " ", sizeof(HsvColor), " ", sizeof(HslColor));

@@ -19,8 +19,7 @@ int main(void) {
     const char *second_label = "data2";
     const char *third_label = "data3";
 
-    print_fmt("Hello value {} value {} value {}, {},{},{}",
-              first_value, second_value, third_value,
+    print_fmt("Hello value {} value {} value {}, {},{},{}", first_value, second_value, third_value,
               first_label, second_label, third_label);
     println("");
 
@@ -35,16 +34,14 @@ int main(void) {
     unsigned long long large_count = 33ULL;
     _Bool is_ready = 1;
 
-    println_fmt("GRADE {} READY {} WEIGHT {}", grade_letter, is_ready,
-                average_weight);
-    println_fmt("COUNT {} LONG {} LARGE {}", sample_count, total_count,
-                large_count);
+    println_fmt("GRADE {} READY {} WEIGHT {}", grade_letter, is_ready, average_weight);
+    println_fmt("COUNT {} LONG {} LARGE {}", sample_count, total_count, large_count);
     println_fmt("MUTABLE {}", mutable_label);
     println_fmt("BRACES { literal } literal");
     println_fmt("literal-only");
 
-    println_fmt("SIXTEEN {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
+    println_fmt("SIXTEEN {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", 1, 2, 3, 4, 5, 6, 7, 8,
+                9, 10, 11, 12, 13, 14, 15, 16);
 
     print_fmt("NO NEWLINE {}", third_value);
     println_fmt(" END");

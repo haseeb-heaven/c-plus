@@ -6,11 +6,17 @@
 class TextScene {
     int frames;
 
-    TextScene(void) { this->frames = 0; }
+    TextScene(void) {
+        this->frames = 0;
+    }
 
-    void tick(void) { this->frames++; }
+    void tick(void) {
+        this->frames++;
+    }
 
-    int done(void) { return this->frames > 3; }
+    int done(void) {
+        return this->frames > 3;
+    }
 
     void draw(void) {
         ClearBackground((Color){12, 16, 30, 255});
@@ -28,12 +34,14 @@ int main(void) {
     SetTargetFPS(60);
     TextScene scene = TextScene();
     while (!WindowShouldClose()) {
-        if (proof && scene.done()) break;
+        if (proof && scene.done())
+            break;
         BeginDrawing();
         scene.draw();
         EndDrawing();
         scene.tick();
-        if (proof && scene.frames == 3) TakeScreenshot("out/text2d.png");
+        if (proof && scene.frames == 3)
+            TakeScreenshot("out/text2d.png");
     }
     print("RAYLIB_TEXT frames=", scene.frames);
     CloseWindow();

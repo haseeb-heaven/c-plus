@@ -22,26 +22,21 @@ int main(void) {
     double ignored_value = 0.0;
     int ignored_tag = 0;
     int out_of_range = columns.at(99, &ignored_key, &ignored_value, &ignored_tag);
-    println("AT ", found, " ", fetched_key, " ", fetched_value, " ", fetched_tag,
-            " ", out_of_range, " ", columns.key_at(2), " ", columns.value_at(0),
-            " ", columns.tag_at(2));
+    println("AT ", found, " ", fetched_key, " ", fetched_value, " ", fetched_tag, " ", out_of_range,
+            " ", columns.key_at(2), " ", columns.value_at(0), " ", columns.tag_at(2));
 
     println("SUM ", columns.sum());
 
-    SoA3iRecord source_records[3] = {
-        SoA3iRecord(41, 4.5, 401),
-        SoA3iRecord(42, 5.5, 402),
-        SoA3iRecord(43, 6.5, 403)
-    };
+    SoA3iRecord source_records[3] = {SoA3iRecord(41, 4.5, 401), SoA3iRecord(42, 5.5, 402),
+                                     SoA3iRecord(43, 6.5, 403)};
     columns.clear();
     int copy_ok = columns.copy_from_aos(source_records, 3);
-    println("COPY ", copy_ok, " ", columns.len(), " ", columns.key_at(0),
-            " ", columns.value_at(2), " ", columns.tag_at(1), " ", columns.sum());
+    println("COPY ", copy_ok, " ", columns.len(), " ", columns.key_at(0), " ", columns.value_at(2),
+            " ", columns.tag_at(1), " ", columns.sum());
 
     SoA3iRecord *missing_records = NULL;
     int null_copy_ok = columns.copy_from_aos(missing_records, 1);
-    int oversized_copy_ok = columns.copy_from_aos(source_records,
-                                                  CPLUS_SOA3I_CAPACITY + 1);
+    int oversized_copy_ok = columns.copy_from_aos(source_records, CPLUS_SOA3I_CAPACITY + 1);
     println("COPY_REJECT ", null_copy_ok, " ", oversized_copy_ok);
 
     columns.clear();

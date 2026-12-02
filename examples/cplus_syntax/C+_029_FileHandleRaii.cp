@@ -22,15 +22,15 @@ int main(void) {
     journal.flush(&status);
     journal.seek(0L, SEEK_SET, &status);
     read_rc = journal.read_line(line, sizeof(line), &status);
-    journal.drop();                       /* owned stream is closed here */
+    journal.drop(); /* owned stream is closed here */
     closed_ok = journal.close(&status) == STDLIB_FAIL;
 
-    printf("FILE open=%d wrote=%d read=%d text=%s closed=%d\n",
-           open_ok, wrote_ok, read_rc, line, closed_ok);
+    printf("FILE open=%d wrote=%d read=%d text=%s closed=%d\n", open_ok, wrote_ok, read_rc, line,
+           closed_ok);
 
     file console = file_borrow(stdout);
     borrowed_stream = console.native();
-    console.drop();                       /* borrow must not close stdout */
+    console.drop(); /* borrow must not close stdout */
     printf("BORROW stdout_open=%d\n", borrowed_stream == stdout);
     return 0;
 }

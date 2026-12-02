@@ -1,8 +1,7 @@
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
-    std::vector<double, arena> numbers;
+    vector<double, arena> numbers;
     numbers.push(1.5);
     numbers.push(2.25);
     numbers.push(3.5);
@@ -11,11 +10,11 @@ int main(void) {
     numbers.insert(2u, 9.25);
     numbers.erase(1u);
     numbers.remove(3.5);
-    std::vector<int, stack> stacked;
-    std::vector<int, data_stack> persistent;
-    std::vector<int, scope> scoped;
-    std::vector<int> defaults;
-    stacked.push_back(7);
+    vector<int, stack> stacked;
+    vector<int, data_stack> persistent;
+    vector<int, scope> scoped;
+    vector<int> defaults;
+    stacked.push(7);
     persistent.add(8);
     scoped.push(9);
     defaults.push(10);
@@ -30,17 +29,17 @@ int main(void) {
     printf("TEMPLATE_DEFAULT len=%zu first=%d get=%d popped=%d empty=%d\n",
            defaults.len(), defaults.first(), defaults.get(0u), popped,
            defaults.is_empty());
-    std::string<arena> name = "Haseeb";
+    string<arena> name = "Haseeb";
     name.append(" Heaven");
     name.push('!');
     name.replace("Heaven", "Developer");
-    name.remove(0u, 2u);
-    int name_matches = name.compare("seeb Developer!") == 0;
+    name.erase(0u, 2u);
+    int name_matches = name.compare("seeb Developer!") ? 1 : 0;
     char popped_char = name.pop();
     printf("TEMPLATE_STRING len=%zu first=%c last=%c find=%ld contains=%d value=%s popped=%c\n",
            name.len(), name.first(), name.last(), name.find("Dev"),
            name.contains("Developer"), name.c_str(), popped_char);
-    std::string<data_stack> growing = "A";
+    string<data_stack> growing = "A";
     const char *anchor = growing.c_str();
     size_t i = 0u;
     while (i < 64u) {
@@ -52,7 +51,7 @@ int main(void) {
     char string_at = name.at(0u);
     name.drop();
     growing.drop();
-    std::map<int, double, arena> scores;
+    map<int, double, arena> scores;
     int score_set = scores.set(1, 1.5);
     int score_add = scores.add(2, 2.5);
     int score_insert = scores.insert(4, 4.5);
@@ -72,7 +71,7 @@ int main(void) {
            (size_t)(score_count > 1u ? score_keys[1] : 0u), score_values[0],
            score_count > 1u ? score_values[1] : 0.0,
            score_set, score_add, score_replace);
-    std::map<int, std::string<scope>, scope> users;
+    map<int, string<scope>, scope> users;
     int user_set = users.set(1, "Haseeb");
     int user_add = users.add(2, "Ali");
     const char *first_user = users.get(1);
@@ -91,20 +90,20 @@ int main(void) {
            user_insert, user_replace);
     scores.drop();
     users.drop();
-    std::string<arena> old_text = "old";
-    std::string<arena> new_text = "new";
+    string<arena> old_text = "old";
+    string<arena> new_text = "new";
     old_text.drop();
     new_text.append("er");
     int text_safe = strcmp(new_text.c_str(), "newer") == 0;
-    std::vector<int, stack> old_values;
-    std::vector<int, stack> new_values;
+    vector<int, stack> old_values;
+    vector<int, stack> new_values;
     old_values.push(1);
     new_values.push(2);
     old_values.drop();
     new_values.push(3);
     int vector_safe = new_values.len() == 2u && new_values.last() == 3;
-    std::map<int, int, data_stack> old_map;
-    std::map<int, int, data_stack> new_map;
+    map<int, int, data_stack> old_map;
+    map<int, int, data_stack> new_map;
     old_map.set(1, 10);
     new_map.set(2, 20);
     old_map.drop();

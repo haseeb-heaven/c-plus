@@ -22,7 +22,8 @@ static int neighbours_small(int x, int y) {
         for (dx = -1; dx <= 1; dx++) {
             int nx;
             int ny;
-            if (dx == 0 && dy == 0) continue;
+            if (dx == 0 && dy == 0)
+                continue;
             nx = (x + dx + W) % W;
             ny = (y + dy + H) % H;
             n += small_a[ny * W + nx];
@@ -39,7 +40,8 @@ static int neighbours_wide(int x, int y) {
         for (dx = -1; dx <= 1; dx++) {
             int nx;
             int ny;
-            if (dx == 0 && dy == 0) continue;
+            if (dx == 0 && dy == 0)
+                continue;
             nx = (x + dx + WIDE_W) % WIDE_W;
             ny = (y + dy + WIDE_H) % WIDE_H;
             n += wide_a[ny * WIDE_W + nx];
@@ -77,7 +79,8 @@ static void show_small(void) {
     int x;
     for (y = 0; y < H; y++) {
         printf("life ");
-        for (x = 0; x < W; x++) putchar(small_a[y * W + x] == 1 ? '#' : '.');
+        for (x = 0; x < W; x++)
+            putchar(small_a[y * W + x] == 1 ? '#' : '.');
         putchar('\n');
     }
 }
@@ -87,7 +90,8 @@ static void show_wide(void) {
     int x;
     for (y = 0; y < WIDE_H; y++) {
         printf("life ");
-        for (x = 0; x < WIDE_W; x++) putchar(wide_a[y * WIDE_W + x] == 1 ? '#' : '.');
+        for (x = 0; x < WIDE_W; x++)
+            putchar(wide_a[y * WIDE_W + x] == 1 ? '#' : '.');
         putchar('\n');
     }
 }
@@ -95,14 +99,16 @@ static void show_wide(void) {
 static int pop_small(void) {
     int i;
     int p = 0;
-    for (i = 0; i < CELLS; i++) p += small_a[i];
+    for (i = 0; i < CELLS; i++)
+        p += small_a[i];
     return p;
 }
 
 static int pop_wide(void) {
     int i;
     int p = 0;
-    for (i = 0; i < WIDE_CELLS; i++) p += wide_a[i];
+    for (i = 0; i < WIDE_CELLS; i++)
+        p += wide_a[i];
     return p;
 }
 
@@ -114,8 +120,10 @@ int main(void) {
     int round;
     int x;
 
-    for (i = 0; i < 5; i++) small_a[cells[i][1] * W + cells[i][0]] = 1;
-    for (x = 8; x <= 10; x++) small_a[5 * W + x] = 1;
+    for (i = 0; i < 5; i++)
+        small_a[cells[i][1] * W + cells[i][0]] = 1;
+    for (x = 8; x <= 10; x++)
+        small_a[5 * W + x] = 1;
 
     for (round = 0; round < 3; round++) {
         printf("life generation %d population %d\n", round * 2, pop_small());

@@ -9,17 +9,25 @@
 #define HEAP_CAP 600
 #define CODE_BITS 32
 
-struct HNode { int weight; int sym; int left; int right; };
-struct Code { uint32_t bits; int len; };
+struct HNode {
+    int weight;
+    int sym;
+    int left;
+    int right;
+};
+
+struct Code {
+    uint32_t bits;
+    int len;
+};
 
 /* Constant masks avoid variable-count shifts, which C+ requires to be
  * provably in range. Every code here is at most 32 bits. */
 static const uint32_t bit_mask[32] = {
-    1u, 2u, 4u, 8u, 16u, 32u, 64u, 128u, 256u, 512u, 1024u, 2048u,
-    4096u, 8192u, 16384u, 32768u, 65536u, 131072u, 262144u, 524288u,
-    1048576u, 2097152u, 4194304u, 8388608u, 16777216u, 33554432u,
-    67108864u, 134217728u, 268435456u, 536870912u, 1073741824u, 2147483648u
-};
+    1u,        2u,        4u,        8u,         16u,        32u,        64u,         128u,
+    256u,      512u,      1024u,     2048u,      4096u,      8192u,      16384u,      32768u,
+    65536u,    131072u,   262144u,   524288u,    1048576u,   2097152u,   4194304u,    8388608u,
+    16777216u, 33554432u, 67108864u, 134217728u, 268435456u, 536870912u, 1073741824u, 2147483648u};
 
 static const char text[] =
     "it was the best of times, it was the worst of times, it was the age of wisdom, "
@@ -30,7 +38,8 @@ static const char text[] =
     "direct the other way";
 
 static int less(const struct HNode *nodes, int a, int b) {
-    if (nodes[a].weight != nodes[b].weight) return nodes[a].weight < nodes[b].weight;
+    if (nodes[a].weight != nodes[b].weight)
+        return nodes[a].weight < nodes[b].weight;
     return a < b;
 }
 
@@ -38,7 +47,8 @@ static void heap_push(struct HNode *nodes, int *heap, int *n, int v) {
     int i = (*n)++;
     while (i > 0) {
         int p = (i - 1) / 2;
-        if (!less(nodes, v, heap[p])) break;
+        if (!less(nodes, v, heap[p]))
+            break;
         heap[i] = heap[p];
         i = p;
     }
@@ -49,11 +59,14 @@ static int heap_pop(struct HNode *nodes, int *heap, int *n) {
     int top = heap[0];
     int last = heap[--(*n)];
     int i = 0;
-    if (*n == 0) return top;
+    if (*n == 0)
+        return top;
     while (2 * i + 1 < *n) {
         int c = 2 * i + 1;
-        if (c + 1 < *n && less(nodes, heap[c + 1], heap[c])) c++;
-        if (!less(nodes, heap[c], last)) break;
+        if (c + 1 < *n && less(nodes, heap[c + 1], heap[c]))
+            c++;
+        if (!less(nodes, heap[c], last))
+            break;
         heap[i] = heap[c];
         i = c;
     }
@@ -61,8 +74,7 @@ static int heap_pop(struct HNode *nodes, int *heap, int *n) {
     return top;
 }
 
-static void assign(const struct HNode *nodes, int at, uint32_t bits, int len,
-                   struct Code *codes) {
+static void assign(const struct HNode *nodes, int at, uint32_t bits, int len, struct Code *codes) {
     if (nodes[at].sym >= 0) {
         codes[nodes[at].sym].bits = bits;
         codes[nodes[at].sym].len = len;
@@ -100,8 +112,10 @@ int main(void) {
     int nout = 0;
     int cur;
 
-    for (i = 0; i < 256; i++) freq[i] = 0;
-    for (i = 0; i < text_len; i++) freq[(unsigned char)text[i]]++;
+    for (i = 0; i < 256; i++)
+        freq[i] = 0;
+    for (i = 0; i < text_len; i++)
+        freq[(unsigned char)text[i]]++;
     for (i = 0; i < 256; i++) {
         if (freq[i] > 0) {
             nodes[used].weight = freq[i];
@@ -125,16 +139,20 @@ int main(void) {
         used++;
     }
     root = heap_pop(nodes, heap, &hn);
-    printf("huffman %d nodes, %zu bytes of tree\n", used,
-           (size_t)used * sizeof(nodes[0]));
+    printf("huffman %d nodes, %zu bytes of tree\n", used, (size_t)used * sizeof(nodes[0]));
 
-    for (i = 0; i < 256; i++) { codes[i].bits = 0u; codes[i].len = 0; }
+    for (i = 0; i < 256; i++) {
+        codes[i].bits = 0u;
+        codes[i].len = 0;
+    }
     assign(nodes, root, 0u, 0, codes);
     for (i = 0; symbols[i] != 0; i++) {
         char label[8];
         c = (unsigned char)symbols[i];
-        if (c == ' ') snprintf(label, sizeof(label), "space");
-        else snprintf(label, sizeof(label), "%c", (char)c);
+        if (c == ' ')
+            snprintf(label, sizeof(label), "space");
+        else
+            snprintf(label, sizeof(label), "%c", (char)c);
         printf("huffman %s x %d: ", label, freq[c]);
         print_bits(codes[c].bits, codes[c].len);
         putchar('\n');
@@ -151,14 +169,15 @@ int main(void) {
             k--;
             src = (unsigned int)k & 31u;
             dst = 7u - (unsigned int)(nbits % 8);
-            if (nbits % 8 == 0) packed[nbits / 8] = 0u;
+            if (nbits % 8 == 0)
+                packed[nbits / 8] = 0u;
             if ((code_bits & bit_mask[src]) != 0u)
                 packed[nbits / 8] |= (unsigned char)bit_mask[dst];
             nbits++;
         }
     }
-    printf("huffman %d bits = %d bytes; %d%% of the original\n", nbits,
-           (nbits + 7) / 8, ((nbits + 7) / 8 * 100) / text_len);
+    printf("huffman %d bits = %d bytes; %d%% of the original\n", nbits, (nbits + 7) / 8,
+           ((nbits + 7) / 8 * 100) / text_len);
 
     cur = root;
     for (i = 0; i < nbits; i++) {
@@ -172,7 +191,8 @@ int main(void) {
     }
     printf("huffman round trip ok: %d\n", nout == text_len);
     printf("huffman first 40: ");
-    for (i = 0; i < 40 && i < nout; i++) putchar(out[i]);
+    for (i = 0; i < 40 && i < nout; i++)
+        putchar(out[i]);
     putchar('\n');
     return 0;
 }

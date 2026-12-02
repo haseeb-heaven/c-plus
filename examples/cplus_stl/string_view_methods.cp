@@ -31,21 +31,18 @@ int main(void) {
         stdlib_scratch_scope frame = stdlib_scratch_scope(ds);
         string owner = string_arena("Hello, world");
         string_view view = owner.to_view();
-        println("VIEW", view.len(), view.size(), view.is_empty(), view.first(),
-                view.last());
-        println("QUERY", view.contains("world"), view.starts_with("Hello"),
-                view.ends_with("world"), view.equals("Hello, world"));
+        println("VIEW", view.len(), view.size(), view.is_empty(), view.first(), view.last());
+        println("QUERY", view.contains("world"), view.starts_with("Hello"), view.ends_with("world"),
+                view.equals("Hello, world"));
         println("UTF8", view.is_valid_utf8());
 
         string_view literal = string_view("literal", 7);
-        println("LIT", literal.len(), literal.is_empty(), literal.first(),
-                literal.last(), literal.contains("tera"),
-                literal.starts_with("lit"), literal.ends_with("ral"));
+        println("LIT", literal.len(), literal.is_empty(), literal.first(), literal.last(),
+                literal.contains("tera"), literal.starts_with("lit"), literal.ends_with("ral"));
 
         owner.clear();
-        println("STALE", view.is_live(), view.len(), view.size(),
-                view.data() == (const char *)0, view.first() == 0,
-                view.contains("world"));
+        println("STALE", view.is_live(), view.len(), view.size(), view.data() == (const char *)0,
+                view.first() == 0, view.contains("world"));
         owner.drop();
         frame.drop();
     }

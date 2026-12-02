@@ -10,14 +10,14 @@ struct Board {
     unsigned int boxes[9];
 };
 
-static const unsigned int digit_bit[10] = {
-    0u, 2u, 4u, 8u, 16u, 32u, 64u, 128u, 256u, 512u
-};
+static const unsigned int digit_bit[10] = {0u, 2u, 4u, 8u, 16u, 32u, 64u, 128u, 256u, 512u};
 
 static struct Board board;
 static long long guesses = 0;
 
-static int box_of(int i) { return (i / 27) * 3 + (i % 9) / 3; }
+static int box_of(int i) {
+    return (i / 27) * 3 + (i % 9) / 3;
+}
 
 static void place(int i, int d) {
     board.cells[i] = (unsigned char)d;
@@ -51,8 +51,11 @@ static void parse(const char *text) {
     }
     while (*text != 0 && i < 81) {
         char c = *text++;
-        if (c >= '1' && c <= '9') { place(i, c - '0'); i++; }
-        else if (c == '.' || c == '0') i++;
+        if (c >= '1' && c <= '9') {
+            place(i, c - '0');
+            i++;
+        } else if (c == '.' || c == '0')
+            i++;
     }
 }
 
@@ -63,18 +66,26 @@ static int solve(void) {
     unsigned int cands;
     for (i = 0; i < 81; i++) {
         int n;
-        if (board.cells[i] != 0) continue;
+        if (board.cells[i] != 0)
+            continue;
         n = __builtin_popcount(candidates(i));
-        if (n < bestn) { best = i; bestn = n; }
+        if (n < bestn) {
+            best = i;
+            bestn = n;
+        }
     }
-    if (best < 0) return 1;
-    if (bestn == 0) return 0;
+    if (best < 0)
+        return 1;
+    if (bestn == 0)
+        return 0;
     cands = candidates(best);
     for (i = 1; i <= 9; i++) {
-        if ((cands & digit_bit[i]) == 0u) continue;
+        if ((cands & digit_bit[i]) == 0u)
+            continue;
         guesses++;
         place(best, i);
-        if (solve()) return 1;
+        if (solve())
+            return 1;
         unplace(best, i);
     }
     return 0;
@@ -88,11 +99,14 @@ static void show(void) {
         for (c = 0; c < 9; c++) {
             int d = board.cells[r * 9 + c];
             putchar(d == 0 ? '.' : d + 48);
-            if (c == 2 || c == 5) printf(" | ");
-            else if (c < 8) putchar(' ');
+            if (c == 2 || c == 5)
+                printf(" | ");
+            else if (c < 8)
+                putchar(' ');
         }
         putchar('\n');
-        if (r == 2 || r == 5) printf("sudoku ------+-------+------\n");
+        if (r == 2 || r == 5)
+            printf("sudoku ------+-------+------\n");
     }
 }
 
@@ -103,14 +117,16 @@ static void run(const char *name, const char *puzzle) {
     show();
     guesses = 0;
     ok = solve();
-    printf("sudoku %s after %lld guesses: %s\n", name, guesses,
-           ok ? "solved" : "no solution");
+    printf("sudoku %s after %lld guesses: %s\n", name, guesses, ok ? "solved" : "no solution");
     show();
 }
 
 int main(void) {
-    run("easy", "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79");
-    run("hard", "8..........36......7..9.2...5...7.......457.....1...3...1....68..85...1..9....4..");
-    run("sparse", "...8.1..........435............7.8........1...2..3....6......75..34........2..6..");
+    run("easy",
+        "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79");
+    run("hard",
+        "8..........36......7..9.2...5...7.......457.....1...3...1....68..85...1..9....4..");
+    run("sparse",
+        "...8.1..........435............7.8........1...2..3....6......75..34........2..6..");
     return 0;
 }

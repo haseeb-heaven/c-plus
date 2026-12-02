@@ -21,22 +21,19 @@ int main(void) {
     found_before = values.contains(22);
     erased = values.erase(22);
     found_after = values.contains(22);
-    println("HIVE size", values.size(), "first", first_value,
-            "last", last_value, "max", max_value);
-    println("HIVE peek", peek_value, "len", values.len(),
-            "empty", values.empty(), "full", values.is_full());
-    println("HIVE contains", found_before, "erase", erased,
-            "contains_after", found_after);
+    println("HIVE size", values.size(), "first", first_value, "last", last_value, "max", max_value);
+    println("HIVE peek", peek_value, "len", values.len(), "empty", values.empty(), "full",
+            values.is_full());
+    println("HIVE contains", found_before, "erase", erased, "contains_after", found_after);
 
     values.dequeue(&dequeued);
     values.pop(&popped);
-    println("HIVE dequeue", dequeued, "pop", popped,
-            "size", values.size(), "is_empty", values.is_empty());
+    println("HIVE dequeue", dequeued, "pop", popped, "size", values.size(), "is_empty",
+            values.is_empty());
 
     values.clear();
     values.top(&after_clear);
-    println("HIVE clear empty", values.empty(), "size", values.len(),
-            "top_rc", after_clear);
+    println("HIVE clear empty", values.empty(), "size", values.len(), "top_rc", after_clear);
     values.drop();
     println("HIVE dropped 1");
     return 0;

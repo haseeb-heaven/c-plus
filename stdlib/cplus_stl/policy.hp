@@ -12,6 +12,11 @@
  *   CPLUS_STL_STACK       - inline storage for fixed-capacity containers
  *   CPLUS_STL_DATA_STACK  - thread DataStack, survives this container's drop
  *   CPLUS_STL_SCOPE       - thread DataStack, rewound by this container's drop
+ *   CPLUS_STL_POOL        - fixed-size slots recycled through a free list
+ *
+ * Omitting the policy selects CPLUS_STL_DATA_STACK: scope-reclaimed chained
+ * segments with stable addresses, which is the right default for growable
+ * containers.  Every container accepts any of the five.
  *
  * The stl_policies agent has not landed yet, so this is a deliberately small
  * local shim built only on stdlib/datastack.hp and stdlib/scoped_mem.hp.  It
@@ -33,6 +38,7 @@
 #define CPLUS_STL_STACK       2
 #define CPLUS_STL_DATA_STACK  3
 #define CPLUS_STL_SCOPE       4
+#define CPLUS_STL_POOL        5
 
 /* Every DataStack bump carries an 16-byte prefix with the requested size, so
  * a realloc can copy the old payload without a second size table. */
@@ -88,7 +94,8 @@ static inline void cplus_stl_seq_rewind(size_t mark) {
 
 static inline int cplus_stl_seq_valid_policy(int policy) {
     return policy == CPLUS_STL_ARENA || policy == CPLUS_STL_STACK ||
-           policy == CPLUS_STL_DATA_STACK || policy == CPLUS_STL_SCOPE;
+           policy == CPLUS_STL_DATA_STACK || policy == CPLUS_STL_SCOPE ||
+           policy == CPLUS_STL_POOL;
 }
 
 #endif /* CPLUS_STL_POLICY_HP */

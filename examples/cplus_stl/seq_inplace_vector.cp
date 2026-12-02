@@ -12,11 +12,10 @@ int main(void) {
     fixed.first(&first);
     fixed.back(&last);
     fixed.peek(&peeked);
-    println("IPV size", fixed.size(), "cap", fixed.capacity(), "len", fixed.len(),
-            "first", first, "last", last, "peek", peeked,
-            "policy", fixed.policy_id());
-    println("IPV contains", fixed.contains(20), "find15", fixed.find(15),
-            "is_full", fixed.is_full(), "empty", fixed.empty());
+    println("IPV size", fixed.size(), "cap", fixed.capacity(), "len", fixed.len(), "first", first,
+            "last", last, "peek", peeked, "policy", fixed.policy_id());
+    println("IPV contains", fixed.contains(20), "find15", fixed.find(15), "is_full",
+            fixed.is_full(), "empty", fixed.empty());
     int popped = fixed.pop_back();
     size_t removed = fixed.remove(20);
     println("IPV popped", popped, "removed", removed, "len", fixed.len());

@@ -30,8 +30,7 @@ int stl_adaptor_push(void *pointer, int value) {
 int stl_adaptor_pop(void *pointer, int *out) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
     adapt_ctx *previous;
-    if (handle == (adaptor_handle *)0 || out == (int *)0 ||
-        stl_adaptor_empty(handle))
+    if (handle == (adaptor_handle *)0 || out == (int *)0 || stl_adaptor_empty(handle))
         return -1;
     previous = adapt_enter(handle);
     if (handle->kind == 0) {
@@ -54,8 +53,7 @@ int stl_adaptor_pop(void *pointer, int *out) {
 
 int stl_adaptor_top(void *pointer, int *out) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
-    if (handle == (adaptor_handle *)0 || out == (int *)0 ||
-        stl_adaptor_empty(handle))
+    if (handle == (adaptor_handle *)0 || out == (int *)0 || stl_adaptor_empty(handle))
         return -1;
     if (handle->kind == 0)
         *out = *stack_int_top((stack_int *)handle->container);
@@ -72,8 +70,7 @@ int stl_adaptor_top(void *pointer, int *out) {
 
 int stl_adaptor_front(void *pointer, int *out) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
-    if (handle == (adaptor_handle *)0 || out == (int *)0 ||
-        stl_adaptor_empty(handle))
+    if (handle == (adaptor_handle *)0 || out == (int *)0 || stl_adaptor_empty(handle))
         return -1;
     if (handle->kind == 1) {
         *out = *queue_int_front((queue_int *)handle->container);
@@ -84,8 +81,7 @@ int stl_adaptor_front(void *pointer, int *out) {
 
 int stl_adaptor_back(void *pointer, int *out) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
-    if (handle == (adaptor_handle *)0 || out == (int *)0 ||
-        stl_adaptor_empty(handle))
+    if (handle == (adaptor_handle *)0 || out == (int *)0 || stl_adaptor_empty(handle))
         return -1;
     if (handle->kind == 1) {
         *out = *queue_int_back((queue_int *)handle->container);
@@ -94,14 +90,15 @@ int stl_adaptor_back(void *pointer, int *out) {
     return stl_adaptor_at(handle, stl_adaptor_size(handle) - 1u, out);
 }
 
-static int adapt_less(int *left, int *right) { return *left < *right; }
+static int adapt_less(int *left, int *right) {
+    return *left < *right;
+}
 
 int stl_adaptor_at(void *pointer, size_t index, int *out) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
     adapt_ctx *previous;
     int result = -1;
-    if (handle == (adaptor_handle *)0 || out == (int *)0 ||
-        index >= stl_adaptor_size(handle))
+    if (handle == (adaptor_handle *)0 || out == (int *)0 || index >= stl_adaptor_size(handle))
         return -1;
     previous = adapt_enter(handle);
     if (handle->kind == 0) {
@@ -121,7 +118,8 @@ int stl_adaptor_at(void *pointer, size_t index, int *out) {
             int item = *pqu_int_top(heap);
             pqu_int_pop(heap);
             pqu_int_push(&scratch, item);
-            if (position == index) wanted = item;
+            if (position == index)
+                wanted = item;
             position++;
         }
         while (!pqu_int_empty(&scratch)) {
@@ -148,6 +146,7 @@ int stl_adaptor_at(void *pointer, size_t index, int *out) {
     adapt_leave(previous);
     return result;
 }
+
 int stl_adaptor_empty(void *pointer) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
     if (handle == (adaptor_handle *)0 || handle->container == (void *)0)
@@ -176,8 +175,7 @@ size_t stl_adaptor_size(void *pointer) {
 
 int stl_adaptor_is_full(void *pointer) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
-    if (handle == (adaptor_handle *)0 ||
-        handle->policy != CPLUS_STL_POLICY_STACK)
+    if (handle == (adaptor_handle *)0 || handle->policy != CPLUS_STL_POLICY_STACK)
         return 0;
     /* A fixed block never gives bytes back, so full stays set after the
      * first refused allocation until the container is dropped. */
@@ -202,7 +200,8 @@ void stl_adaptor_clear(void *pointer) {
 void stl_adaptor_destroy(void *pointer) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
     adapt_ctx *previous;
-    if (handle == (adaptor_handle *)0) return;
+    if (handle == (adaptor_handle *)0)
+        return;
     previous = adapt_enter(handle);
     if (handle->kind == 0)
         stack_int_free((stack_int *)handle->container);
@@ -225,16 +224,19 @@ int stl_adaptor_hive_erase(void *pointer, int value) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
     adapt_ctx *previous;
     hive_int_it found;
-    if (handle == (adaptor_handle *)0 || handle->kind != 3) return -1;
+    if (handle == (adaptor_handle *)0 || handle->kind != 3)
+        return -1;
     previous = adapt_enter(handle);
     found = hive_int_find((hive_int *)handle->container, value);
-    if (!hive_int_it_done(&found)) hive_int_erase_it(&found);
+    if (!hive_int_it_done(&found))
+        hive_int_erase_it(&found);
     adapt_leave(previous);
     return hive_int_it_done(&found) ? -1 : 0;
 }
 
 int stl_adaptor_hive_contains(void *pointer, int value) {
     adaptor_handle *handle = (adaptor_handle *)pointer;
-    if (handle == (adaptor_handle *)0 || handle->kind != 3) return 0;
+    if (handle == (adaptor_handle *)0 || handle->kind != 3)
+        return 0;
     return hive_int_contains((hive_int *)handle->container, value);
 }

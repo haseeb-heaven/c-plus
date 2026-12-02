@@ -1,8 +1,7 @@
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
-    std::forward_list<int, arena> values;
+    forward_list<int, arena> values;
     values.push(1);
     values.push(3);
     values.insert(1, 2);

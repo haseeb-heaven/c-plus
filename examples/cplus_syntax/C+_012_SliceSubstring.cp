@@ -13,15 +13,12 @@ int main(void) {
     string source_text = string("prefixBetaSuffix");
     char substring_buffer[8] = {0};
 
-    int accepted = string_substr(&source_text, 6, 4, substring_buffer,
-                                 sizeof(substring_buffer));
+    int accepted = string_substr(&source_text, 6, 4, substring_buffer, sizeof(substring_buffer));
     Slice(char) safe_window = string_view(substring_buffer, 4);
-    int refused = string_substr(&source_text, 99, 4, substring_buffer,
-                               sizeof(substring_buffer));
+    int refused = string_substr(&source_text, 99, 4, substring_buffer, sizeof(substring_buffer));
 
-    printf("SLICE window=%zu text=%s utf8=%d refused=%d\n",
-           string_view_size(&safe_window), string_view_data(&safe_window),
-           string_view_is_valid_utf8(&safe_window),
+    printf("SLICE window=%zu text=%s utf8=%d refused=%d\n", string_view_size(&safe_window),
+           string_view_data(&safe_window), string_view_is_valid_utf8(&safe_window),
            accepted == 0 && refused != 0);
     source_text.drop();
     return 0;

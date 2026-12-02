@@ -21,21 +21,20 @@ int main(void) {
     values.first(&first_value);
     values.last(&last_value);
     values.max(&max_value);
-    println("STACK size", values.size(), "top", top_value,
-            "empty", values.empty(), "full", values.is_full());
-    println("STACK peek", peek_value, "len", values.len(),
-            "first", first_value, "last", last_value, "max", max_value);
+    println("STACK size", values.size(), "top", top_value, "empty", values.empty(), "full",
+            values.is_full());
+    println("STACK peek", peek_value, "len", values.len(), "first", first_value, "last", last_value,
+            "max", max_value);
 
     values.pop(&popped);
     values.push(40);
     values.dequeue(&dequeued);
-    println("STACK pop", popped, "dequeue", dequeued,
-            "size", values.size(), "is_empty", values.is_empty());
+    println("STACK pop", popped, "dequeue", dequeued, "size", values.size(), "is_empty",
+            values.is_empty());
 
     values.clear();
     values.top(&after_clear);
-    println("STACK clear empty", values.empty(), "size", values.len(),
-            "top_rc", after_clear);
+    println("STACK clear empty", values.empty(), "size", values.len(), "top_rc", after_clear);
     values.drop();
     println("STACK dropped 1");
     return 0;

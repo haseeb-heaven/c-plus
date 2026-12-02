@@ -1,13 +1,12 @@
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
-    std::set<int, arena> ordered;
-    std::multiset<int, stack> multi;
-    std::flat_set<int, data_stack> flat;
-    std::flat_multiset<int, scope> flat_multi;
-    std::btree_set<int, arena> tree;
-    std::unordered_set<int, stack> hashed;
+    set<int, arena> ordered;
+    multiset<int, stack> multi;
+    flat_set<int, data_stack> flat;
+    flat_multiset<int, scope> flat_multi;
+    btree_set<int, arena> tree;
+    unordered_set<int, stack> hashed;
     ordered.push(2); ordered.push(1); ordered.push(2);
     multi.push(2); multi.push(1); multi.push(2);
     flat.push(2); flat.push(1); flat.push(2);

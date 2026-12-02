@@ -18,7 +18,6 @@ int main(void) {
     values.push_back(9);
 
     println("LABEL", label.c_str(), "SIZE", label.size());
-    println("VALUES", values.size(), "FIRST", values.at(0),
-            "LAST", values.at(values.size() - 1));
+    println("VALUES", values.size(), "FIRST", values.at(0), "LAST", values.at(values.size() - 1));
     return 0;
 }

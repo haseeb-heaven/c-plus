@@ -13,11 +13,10 @@ int main(void) {
     window.last(&last);
     int back_pop = window.pop_back();
     int front_pop = window.pop_front();
-    println("DEQ size", window.len(), "first", first, "last", last,
-            "back_pop", back_pop, "front_pop", front_pop,
-            "policy", window.policy_id());
-    println("DEQ contains", window.contains(15), "find30", window.find(30),
-            "empty", window.is_empty(), "is_full", window.is_full());
+    println("DEQ size", window.len(), "first", first, "last", last, "back_pop", back_pop,
+            "front_pop", front_pop, "policy", window.policy_id());
+    println("DEQ contains", window.contains(15), "find30", window.find(30), "empty",
+            window.is_empty(), "is_full", window.is_full());
     int peeked = 0;
     window.peek(&peeked);
     size_t removed = window.remove(15);

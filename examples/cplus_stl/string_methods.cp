@@ -1,9 +1,8 @@
 /* C+ STL 062: modern methods on a DataStack-backed owning string.
  *
  * Exercises push, trim, replace, len, contains, starts_with, ends_with,
- * remove, first, last and is_empty.  No internal allocation primitive, no
- * manual buffer, no separate string engine: every method is additive on
- * stdlib/string.hp.
+ * remove, first, last and is_empty.  No manual buffer, no
+ * separate string engine: every method is additive on stdlib/string.hp.
  *
  * Expected stdout (exact):
  *   INIT 16 0 32 32
@@ -33,8 +32,7 @@ int main(void) {
     {
         stdlib_scratch_scope frame = stdlib_scratch_scope(ds);
         string text = string_arena("  Hello, world  ");
-        println("INIT", text.len(), text.is_empty(), (int)text.first(),
-                (int)text.last());
+        println("INIT", text.len(), text.is_empty(), (int)text.first(), (int)text.last());
         println("QUERY", text.contains("world"), text.starts_with("  Hello"),
                 text.ends_with("world  "));
         text.trim();
@@ -42,8 +40,7 @@ int main(void) {
         println("REPLACE", text.replace("world", "C+"), text.c_str());
         println("PUSH", text.push_back('!'), text.push(" Yes"), text.c_str());
         println("REMOVE", text.remove(" Yes"), text.c_str());
-        println("FINAL", text.len(), text.first(), text.last(), text.empty(),
-                text.is_empty());
+        println("FINAL", text.len(), text.first(), text.last(), text.empty(), text.is_empty());
         text.drop();
         frame.drop();
     }

@@ -1,8 +1,7 @@
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/stl.h>
 
 int main(void) {
-    std::bit_vector<stack> bits;
+    bit_vector<stack> bits;
     size_t i = 0u;
     while (i < 64u) {
         bits.push(true);

@@ -205,6 +205,72 @@ static void cplus_stl_string_clear(cplus_stl_string_state *state) {
     cplus_stl_string_current = (cplus_stl_string_region*)0;
 }
 
+/* Split by whitespace (delim == NULL/""/" ") or by a single delimiter char.
+ * Returns items/count in a data-stack-backed struct. */
+typedef struct cplus_stl_split_result {
+    char **items;
+    size_t count;
+} cplus_stl_split_result;
+
+static inline size_t cplus_stl_split_length(cplus_stl_split_result *r) { return r ? r->count : 0u; }
+static inline size_t cplus_stl_split_size(cplus_stl_split_result *r) { return r ? r->count : 0u; }
+static inline const char *cplus_stl_split_get(cplus_stl_split_result *r, size_t i) {
+    if (!r || i >= r->count) return "";
+    return r->items[i] ? r->items[i] : "";
+}
+static inline const char *cplus_stl_split_at(cplus_stl_split_result *r, size_t i) { return cplus_stl_split_get(r,i); }
+
+static cplus_stl_split_result cplus_stl_string_split(
+        cplus_stl_string_state *state, const char *delim) {
+    cplus_stl_split_result out;
+    out.items = (char**)0;
+    out.count = 0u;
+    if (state == (cplus_stl_string_state*)0 || state->value.vector == (char*)0)
+        return out;
+    char delim_char = '\0';
+    int split_ws = 1;
+    if (delim != (const char*)0) {
+        const char *d = delim;
+        if (*d != '\0') {
+            delim_char = *d;
+            ++d;
+            split_ws = (delim_char == ' ' && *d == '\0');
+        }
+    }
+    cplus_stl_string_current = &state->region;
+    size_t len = state->value.size;
+    char **items = (char**)cplus_stl_string_calloc(len + 1u, sizeof(char*));
+    if (items == (char**)0) { cplus_stl_string_current = (cplus_stl_string_region*)0; return out; }
+    size_t count = 0u;
+    size_t i = 0u;
+    while (i < len) {
+        while (i < len) {
+            char c = state->value.vector[i];
+            int is_sep = split_ws ? (c==' '||c=='\t'||c=='\n'||c=='\r'||c=='\f'||c=='\v') : (c == delim_char);
+            if (!is_sep) break;
+            ++i;
+        }
+        if (i >= len) break;
+        size_t start = i;
+        while (i < len) {
+            char c = state->value.vector[i];
+            int is_sep = split_ws ? (c==' '||c=='\t'||c=='\n'||c=='\r'||c=='\f'||c=='\v') : (c == delim_char);
+            if (is_sep) break;
+            ++i;
+        }
+        size_t n = i - start;
+        char *tok = (char*)cplus_stl_string_calloc(n + 1u, 1u);
+        if (tok == (char*)0) break;
+        memcpy(tok, state->value.vector + start, n);
+        tok[n] = '\0';
+        items[count++] = tok;
+    }
+    out.items = items;
+    out.count = count;
+    cplus_stl_string_current = (cplus_stl_string_region*)0;
+    return out;
+}
+
 static void cplus_stl_string_replace(cplus_stl_string_state *state,
                                      const char *before, const char *after) {
     long index = cplus_stl_string_find(state, before);
@@ -255,7 +321,7 @@ static void cplus_stl_ctl_refuse(const char *message) {
 }
 
 static int cplus_stl_ctl_can_alloc(size_t bytes) {
-    if (cplus_stl_ctl_current < arena || cplus_stl_ctl_current > scope ||
+    if (cplus_stl_ctl_current < arena || cplus_stl_ctl_current > pool ||
         bytes > (size_t)-1 - 16u)
         return 0;
     return cplus_stl_can_alloc(cplus_stl_ctl_current, bytes + 16u, 16u);
@@ -265,7 +331,7 @@ static void *cplus_stl_ctl_alloc(size_t bytes) {
     error e = error();
     unsigned char *raw;
     size_t requested;
-    if (cplus_stl_ctl_current < arena || cplus_stl_ctl_current > scope ||
+    if (cplus_stl_ctl_current < arena || cplus_stl_ctl_current > pool ||
         bytes > (size_t)-1 - 16u) {
         cplus_stl_ctl_refuse("CTL allocation has no active STL policy");
         return (void*)0;
