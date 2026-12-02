@@ -8,7 +8,9 @@
  */
 #include "cplus/cplus.h"
 
-static int add_checked(int a, int b) { return a + b; }
+static int add_checked(int a, int b) {
+    return a + b;
+}
 
 int main(void) {
     int bad = add_checked(2147483647, 1);

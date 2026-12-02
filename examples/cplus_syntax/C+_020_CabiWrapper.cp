@@ -18,16 +18,22 @@ _Static_assert(sizeof(Coordinate) == 2 * sizeof(int), "C layout unchanged");
 class SafeCoordinate {
     Coordinate *wrapped_value;
 
-    SafeCoordinate(Coordinate *source_value) { this->wrapped_value = source_value; }
+    SafeCoordinate(Coordinate *source_value) {
+        this->wrapped_value = source_value;
+    }
 
-    int sum(void) { return this->wrapped_value->horizontal + this->wrapped_value->vertical; }
+    int sum(void) {
+        return this->wrapped_value->horizontal + this->wrapped_value->vertical;
+    }
 
     void shift(int horizontal_delta, int vertical_delta) {
         this->wrapped_value->horizontal += horizontal_delta;
         this->wrapped_value->vertical += vertical_delta;
     }
 
-    void drop(void) { println("wrapper drop", this->sum()); }
+    void drop(void) {
+        println("wrapper drop", this->sum());
+    }
 };
 
 int main(void) {
