@@ -16,8 +16,7 @@
  *   SIZE 3 FRONT 10
  *   POPPED 10 REMAIN 2
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/list.h>
 
 int main(void) {
     list<int, data_stack, forward> items;

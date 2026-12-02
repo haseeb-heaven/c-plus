@@ -14,8 +14,7 @@
  *   SIZE 2 HAS7 1 HAS4 0
  *   AFTER_REMOVE 1 HAS3 false
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/set.h>
 
 int main(void) {
     set<int, arena, unordered> unique_ids;

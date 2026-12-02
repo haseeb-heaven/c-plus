@@ -15,8 +15,8 @@
  *   SPAN 3 SECOND 20
  *   VIEW 12 MATCH 1
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/span.h>
+#include <cplus/string_view.h>
 
 int main(void) {
     int readings[] = {10, 20, 30};

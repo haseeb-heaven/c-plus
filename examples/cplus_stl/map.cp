@@ -15,8 +15,7 @@
  *   SIZE 2 KEY1 100 HAS2 1
  *   AFTER_REMOVE 1 GET1_RC -1
  */
-#include "cplus/cplus.h"
-#include "stdlib/cplus_stl/template_runtime.hp"
+#include <cplus/map.h>
 
 int main(void) {
     map<int, int, scope> scores;
