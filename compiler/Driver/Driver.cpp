@@ -1829,10 +1829,23 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     std::vector<TempFile> headerGuards;
     std::map<std::string, std::string> processedHeaders;
     HeaderPreprocessState headerState;
+    auto usesCplusStlHeader = [](const std::string &src) {
+      static constexpr const char *kHeaders[] = {
+          "cplus/array.h",       "cplus/vector.h",      "cplus/deque.h",
+          "cplus/list.h",        "cplus/map.h",         "cplus/set.h",
+          "cplus/queue.h",       "cplus/stack.h",       "cplus/string.h",
+          "cplus/span.h",        "cplus/string_view.h", "cplus/stl.h",
+      };
+      for (const char *hdr : kHeaders) {
+        if (src.find(hdr) != std::string::npos)
+          return true;
+      }
+      return false;
+    };
     if (opts.mode == Mode::Safe &&
         source.find("stdlib/cplus_stl/template_runtime.hp") ==
             std::string::npos &&
-        usesStlTemplates(source)) {
+        (usesStlTemplates(source) || usesCplusStlHeader(source))) {
       source = "#include \"stdlib/cplus_stl/template_runtime.hp\"\n" + source;
     }
     source = preprocessModernHeaders(source, input, diags, opts.mode,
