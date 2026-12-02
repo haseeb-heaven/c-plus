@@ -20,7 +20,10 @@ cplus_rewritten.c
 *.swp
 
 .cache
-.opencode
+.opencode/
+.commandcode/
+.freebuff/
+*.tmp
 .gemini
 .claude
 .agent
