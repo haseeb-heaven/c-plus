@@ -2227,28 +2227,63 @@ private:
     if (arg >= rp)
       return false;
 
-    auto findClassWithCStr = [this, i](const std::string &ident,
-                                       std::string &outCls) -> bool {
+    struct PrintableInfo {
+      std::string cls;
+      bool hasCStr = false;
+      bool hasSeq = false;
+      bool hasLen = false;
+      bool byRef = false;
+    };
+    auto classifyPrintable = [this, i](const std::string &ident,
+                                       PrintableInfo &out) -> bool {
       std::string cls = classOfVar(ident, i);
       if (cls.empty())
         return false;
+      const ClassInfo *ci = nullptr;
       for (const ClassInfo &c : classes_) {
         if (c.name == cls) {
-          for (const MethodInfo &m : c.methods) {
-            if (m.name == "c_str") {
-              outCls = cls;
-              return true;
-            }
-          }
+          ci = &c;
           break;
         }
       }
-      return false;
+      if (ci == nullptr)
+        return false;
+      bool hasLen = false, hasSize = false, hasAt = false, hasCStr = false;
+      for (const MethodInfo &m : ci->methods) {
+        if (m.name == "c_str") hasCStr = true;
+        else if (m.name == "len") hasLen = true;
+        else if (m.name == "size") hasSize = true;
+        else if (m.name == "at") hasAt = true;
+      }
+      if (!hasCStr && !((hasLen || hasSize) && hasAt))
+        return false;
+      out.cls = cls;
+      out.hasCStr = hasCStr;
+      out.hasSeq = !hasCStr && (hasLen || hasSize) && hasAt;
+      out.hasLen = hasLen;
+      out.byRef = isByRefVar(ident, i);
+      return true;
+    };
+    auto emitSeqLoop = [this](const PrintableInfo &info,
+                              const std::string &varName,
+                              bool closeWithNewline) -> std::string {
+      std::string recv = info.byRef ? varName : ("&" + varName);
+      std::string idx = "__cplus_print_i" + std::to_string(rangeCounter_++);
+      std::string lenExpr =
+          info.cls + "_" + (info.hasLen ? "len" : "size") + "(" + recv + ")";
+      std::string elemExpr = info.cls + "_at(" + recv + ", " + idx + ")";
+      std::string closeCall =
+          closeWithNewline ? "println_fmt(\"]\")" : "print_fmt(\"]\")";
+      return "print_fmt(\"[\"); for (size_t " + idx + " = 0; " + idx + " < " +
+             lenExpr + "; ++" + idx + ") { if (" + idx +
+             " > 0) print_fmt(\", \"); print_fmt(\"{}\", " + elemExpr +
+             "); } " + closeCall + ";";
     };
 
     if (ts.nextSig(arg) < rp) {
-      // Multi-argument print("...", str, ...): rewrite STL string args to
-      // `cls_c_str(&var)` so format printing prints the string contents.
+      // Multi-argument print("...", arg, ...): rewrite STL string args to
+      // `cls_c_str(&var)`, and for print_fmt/println_fmt with sequence
+      // containers (`array`, `vector`, etc.), expand `{}` placeholders inline.
       std::vector<std::pair<size_t, size_t>> spans;
       size_t curStart = lp + 1;
       int p = 0, b = 0, br = 0;
@@ -2265,6 +2300,83 @@ private:
         }
       }
       spans.push_back({curStart, rp});
+
+      bool isFmt =
+          ts.isIdent(i, "print_fmt") || ts.isIdent(i, "println_fmt");
+      bool withNewline = ts.isIdent(i, "println_fmt");
+      if (isFmt && spans.size() >= 2) {
+        size_t fmtTok = ts.nextSig(spans[0].first - 1);
+        if (fmtTok < spans[0].second &&
+            ts[fmtTok].kind == TokKind::StringLit &&
+            ts.nextSig(fmtTok + 1) >= spans[0].second) {
+          const std::string &rawLit = ts[fmtTok].text;
+          if (rawLit.size() >= 2 && rawLit.front() == '"' &&
+              rawLit.back() == '"') {
+            std::string body = rawLit.substr(1, rawLit.size() - 2);
+            std::vector<std::string> chunks;
+            size_t pos = 0;
+            while (true) {
+              size_t found = body.find("{}", pos);
+              if (found == std::string::npos) {
+                chunks.push_back(body.substr(pos));
+                break;
+              }
+              chunks.push_back(body.substr(pos, found - pos));
+              pos = found + 2;
+            }
+            if (chunks.size() == spans.size()) {
+              std::vector<PrintableInfo> infos(spans.size());
+              std::vector<bool> isPrintable(spans.size(), false);
+              bool hasAnySeq = false;
+              for (size_t sIdx = 1; sIdx < spans.size(); ++sIdx) {
+                size_t firstSig = ts.nextSig(spans[sIdx].first - 1);
+                if (firstSig < spans[sIdx].second &&
+                    ts[firstSig].kind == TokKind::Identifier &&
+                    ts.nextSig(firstSig) >= spans[sIdx].second &&
+                    classifyPrintable(ts[firstSig].text, infos[sIdx])) {
+                  isPrintable[sIdx] = true;
+                  if (infos[sIdx].hasSeq)
+                    hasAnySeq = true;
+                }
+              }
+              if (hasAnySeq) {
+                std::string out = "do { ";
+                for (size_t sIdx = 1; sIdx < spans.size(); ++sIdx) {
+                  if (!chunks[sIdx - 1].empty())
+                    out += "print_fmt(\"" + chunks[sIdx - 1] + "\"); ";
+                  size_t firstSig = ts.nextSig(spans[sIdx].first - 1);
+                  if (isPrintable[sIdx] && infos[sIdx].hasSeq) {
+                    out += emitSeqLoop(infos[sIdx], ts[firstSig].text, false) +
+                           " ";
+                  } else if (isPrintable[sIdx] && infos[sIdx].hasCStr) {
+                    std::string recv = infos[sIdx].byRef
+                                           ? ts[firstSig].text
+                                           : ("&" + ts[firstSig].text);
+                    out += "print_fmt(\"{}\", " + infos[sIdx].cls + "_c_str(" +
+                           recv + ")); ";
+                  } else {
+                    out += "print_fmt(\"{}\", " +
+                           joinTokens(ts, spans[sIdx].first,
+                                      spans[sIdx].second) +
+                           "); ";
+                  }
+                }
+                const std::string &tail = chunks.back();
+                if (withNewline)
+                  out += "println_fmt(\"" + tail + "\"); ";
+                else if (!tail.empty())
+                  out += "print_fmt(\"" + tail + "\"); ";
+                out += "} while (0)";
+                emit(out);
+                skipTo_ = rp;
+                changed_ = true;
+                return true;
+              }
+            }
+          }
+        }
+      }
+
       bool rewroteAny = false;
       std::string joinedArgs;
       for (size_t sIdx = 0; sIdx < spans.size(); ++sIdx) {
@@ -2272,14 +2384,13 @@ private:
         size_t s0 = spans[sIdx].first;
         size_t s1 = spans[sIdx].second;
         size_t firstSig = ts.nextSig(s0 - 1);
-        std::string argCls;
+        PrintableInfo info;
         if (firstSig < s1 && ts[firstSig].kind == TokKind::Identifier &&
             ts.nextSig(firstSig) >= s1 &&
-            findClassWithCStr(ts[firstSig].text, argCls)) {
-          std::string recv = isByRefVar(ts[firstSig].text, i)
-                                 ? ts[firstSig].text
-                                 : ("&" + ts[firstSig].text);
-          joinedArgs += argCls + "_c_str(" + recv + ")";
+            classifyPrintable(ts[firstSig].text, info) && info.hasCStr) {
+          std::string recv =
+              info.byRef ? ts[firstSig].text : ("&" + ts[firstSig].text);
+          joinedArgs += info.cls + "_c_str(" + recv + ")";
           rewroteAny = true;
         } else {
           joinedArgs += joinTokens(ts, s0, s1);
@@ -2296,54 +2407,25 @@ private:
     if (ts[arg].kind != TokKind::Identifier)
       return false;
 
-    std::string cls = classOfVar(ts[arg].text, i);
-    if (cls.empty())
-      return false;
-    const ClassInfo *ci = nullptr;
-    for (const ClassInfo &c : classes_) {
-      if (c.name == cls) {
-        ci = &c;
-        break;
-      }
-    }
-    if (ci == nullptr)
+    PrintableInfo info;
+    if (!classifyPrintable(ts[arg].text, info))
       return false;
 
-    bool hasCStr = false;
-    bool hasLen = false;
-    bool hasSize = false;
-    bool hasAt = false;
-    for (const MethodInfo &m : ci->methods) {
-      if (m.name == "c_str") hasCStr = true;
-      else if (m.name == "len") hasLen = true;
-      else if (m.name == "size") hasSize = true;
-      else if (m.name == "at") hasAt = true;
-    }
-
-    std::string recv =
-        isByRefVar(ts[arg].text, i) ? ts[arg].text : ("&" + ts[arg].text);
+    std::string recv = info.byRef ? ts[arg].text : ("&" + ts[arg].text);
     bool withNewline =
         ts[i].text == "println" || ts[i].text == "println_fmt";
 
-    if (hasCStr) {
-      emit(std::string(withNewline ? "println(" : "print(") + cls + "_c_str(" +
-           recv + "))");
+    if (info.hasCStr) {
+      emit(std::string(withNewline ? "println(" : "print(") + info.cls +
+           "_c_str(" + recv + "))");
       skipTo_ = rp;
       changed_ = true;
       return true;
     }
 
-    if ((hasLen || hasSize) && hasAt) {
-      std::string idx = "__cplus_print_i" + std::to_string(rangeCounter_++);
-      std::string lenExpr =
-          cls + "_" + (hasLen ? "len" : "size") + "(" + recv + ")";
-      std::string elemExpr = cls + "_at(" + recv + ", " + idx + ")";
-      std::string closeCall =
-          withNewline ? "println_fmt(\"]\")" : "print_fmt(\"]\")";
-      emit("do { print_fmt(\"[\"); for (size_t " + idx + " = 0; " + idx +
-           " < " + lenExpr + "; ++" + idx + ") { if (" + idx +
-           " > 0) print_fmt(\", \"); print_fmt(\"{}\", " + elemExpr +
-           "); } " + closeCall + "; } while (0)");
+    if (info.hasSeq) {
+      emit("do { " + emitSeqLoop(info, ts[arg].text, withNewline) +
+           " } while (0)");
       skipTo_ = rp;
       changed_ = true;
       return true;
