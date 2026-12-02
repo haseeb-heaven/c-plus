@@ -1,9 +1,166 @@
-/* C+ CTL: dynamic sequence vector<T, [policy]> container header.
- * Backed by vendored CTL vector.
- */
+/* C+ CTL: policy-backed dynamic vector<T, [policy]> implementation. */
 #ifndef CPLUS_CTL_VECTOR_HP
 #define CPLUS_CTL_VECTOR_HP
 
+#ifndef CPLUS_CTL_INTERNAL_RUNTIME
 #include <cplus/cplus.h>
+#endif
+
+#include "stdlib/ctl/runtime.hp"
+
+#define CPLUS_STL_VECTOR_DEFINE(T, TAG, POLICY)                                  \
+  CPLUS_STL_VECTOR_DEFINE_IMPL(T, TAG, POLICY)
+#define CPLUS_STL_VECTOR_DEFINE_IMPL(T, TAG, POLICY)                             \
+  typedef struct TAG##_node {                                                    \
+    struct TAG##_node *prev;                                                     \
+    struct TAG##_node *next;                                                     \
+    size_t size;                                                                 \
+    size_t capacity;                                                             \
+    T values[];                                                                  \
+  } TAG##_node;                                                                  \
+  typedef struct TAG##_state {                                                   \
+    TAG##_node *head;                                                            \
+    TAG##_node *tail;                                                            \
+    size_t total;                                                                \
+    cplus_stl_owner owner;                                                       \
+    int policy;                                                                  \
+    int released;                                                                \
+  } TAG##_state;                                                                 \
+  static TAG##_state *TAG##_rt_create(void) {                                    \
+    error e = error();                                                           \
+    cplus_stl_mark mark = {0};                                                   \
+    TAG##_state *s;                                                              \
+    mark = cplus_stl_enter(POLICY, &e);                                          \
+    if (mark.policy < 0) return (TAG##_state*)0;                                 \
+    s = (TAG##_state*)cplus_stl_alloc(                                           \
+        POLICY, sizeof(TAG##_state), (size_t)_Alignof(TAG##_state), &e);         \
+    if (s == (TAG##_state*)0) {                                                  \
+      if (mark.policy >= 0) cplus_stl_leave(POLICY, mark, &e);                   \
+      return s;                                                                  \
+    }                                                                            \
+    memset(s, 0, sizeof(*s));                                                    \
+    s->policy = POLICY;                                                          \
+    if (cplus_stl_owner_init(&s->owner, POLICY, mark, &e) != STDLIB_OK)          \
+      return (TAG##_state*)0;                                                    \
+    return s;                                                                    \
+  }                                                                              \
+  static TAG##_node *TAG##_node_at(TAG##_state *s, size_t index) {               \
+    TAG##_node *n;                                                               \
+    size_t skip = index;                                                         \
+    if (s == (TAG##_state*)0) return (TAG##_node*)0;                             \
+    for (n = s->head; n != (TAG##_node*)0 && skip >= n->size;                    \
+         n = n->next) skip -= n->size;                                           \
+    return n != (TAG##_node*)0 && skip < n->size ? n : (TAG##_node*)0;           \
+  }                                                                              \
+  static size_t TAG##_rt_size(TAG##_state *s) {                                  \
+    return s == (TAG##_state*)0 ? 0u : s->total;                                 \
+  }                                                                              \
+  static int TAG##_rt_grow(TAG##_state *s) {                                     \
+    size_t cap;                                                                  \
+    TAG##_node *n;                                                               \
+    error e = error();                                                           \
+    if (s->tail != (TAG##_node*)0 && s->tail->capacity > (size_t)-1 / 2u) return -1;\
+    cap = s->tail == (TAG##_node*)0 ? 4u : s->tail->capacity * 2u;               \
+    if (cap > (size_t)-1 / sizeof(T) ||                                          \
+        sizeof(TAG##_node) > (size_t)-1 - cap * sizeof(T)) return -1;            \
+    if (cplus_stl_owner_extend(&s->owner) != STDLIB_OK) return -1;               \
+    n = (TAG##_node*)cplus_stl_alloc(s->policy,                                  \
+        sizeof(TAG##_node) + cap * sizeof(T),                                    \
+        (size_t)_Alignof(TAG##_node), &e);                                       \
+    if (n == (TAG##_node*)0) return -1;                                          \
+    n->prev = s->tail; n->next = (TAG##_node*)0;                                 \
+    n->size = 0u; n->capacity = cap;                                             \
+    if (s->tail == (TAG##_node*)0) s->head = n;                                  \
+    else s->tail->next = n;                                                      \
+    s->tail = n;                                                                 \
+    return 0;                                                                    \
+  }                                                                              \
+  static int TAG##_rt_push(TAG##_state *s, T value) {                            \
+    if (s == (TAG##_state*)0) return -1;                                         \
+    if (s->tail == (TAG##_node*)0 || s->tail->size == s->tail->capacity)         \
+      if (TAG##_rt_grow(s) != 0) return -1;                                      \
+    s->tail->values[s->tail->size++] = value;                                    \
+    s->total++;                                                                  \
+    return 0;                                                                    \
+  }                                                                              \
+  static T TAG##_rt_at(TAG##_state *s, size_t index) {                           \
+    TAG##_node *n = s == (TAG##_state*)0 ? (TAG##_node*)0 : s->head;             \
+    size_t skip = index;                                                         \
+    T empty = {0};                                                               \
+    while (n != (TAG##_node*)0 && skip >= n->size) {                             \
+      skip -= n->size; n = n->next;                                              \
+    }                                                                            \
+    return n == (TAG##_node*)0 ? empty : n->values[skip];                        \
+  }                                                                              \
+  static T TAG##_rt_pop(TAG##_state *s) {                                        \
+    T empty = {0};                                                               \
+    if (s == (TAG##_state*)0 || s->tail == (TAG##_node*)0 ||                     \
+        s->tail->size == 0u) return empty;                                       \
+    s->total--;                                                                  \
+    return s->tail->values[--s->tail->size];                                     \
+  }                                                                              \
+  static void TAG##_rt_set(TAG##_state *s, size_t index, T value) {              \
+    TAG##_node *n = s == (TAG##_state*)0 ? (TAG##_node*)0 : s->head;             \
+    size_t skip = index;                                                         \
+    while (n != (TAG##_node*)0 && skip >= n->size) {                             \
+      skip -= n->size; n = n->next;                                              \
+    }                                                                            \
+    if (n != (TAG##_node*)0) n->values[skip] = value;                            \
+  }                                                                              \
+  static int TAG##_rt_insert(TAG##_state *s, size_t index, T value) {            \
+    size_t i;                                                                    \
+    if (s == (TAG##_state*)0 || index > s->total) return -1;                     \
+    if (TAG##_rt_push(s, value) != 0) return -1;                                 \
+    for (i = s->total; i > index; --i)                                           \
+      TAG##_rt_set(s, i, TAG##_rt_at(s, i - 1u));                                \
+    TAG##_rt_set(s, index, value);                                               \
+    return 0;                                                                    \
+  }                                                                              \
+  static int TAG##_rt_erase(TAG##_state *s, size_t index) {                      \
+    size_t i;                                                                    \
+    if (TAG##_node_at(s, index) == (TAG##_node*)0) return -1;                    \
+    for (i = index; i + 1u < s->total; ++i)                                      \
+      TAG##_rt_set(s, i, TAG##_rt_at(s, i + 1u));                                \
+    s->total--;                                                                  \
+    if (s->tail->size > 0u) s->tail->size--;                                     \
+    while (s->tail != s->head && s->tail->size == 0u) s->tail = s->tail->prev;   \
+    return 0;                                                                    \
+  }                                                                              \
+  static long TAG##_rt_find(TAG##_state *s, T value) {                           \
+    size_t base = 0u;                                                            \
+    TAG##_node *n;                                                               \
+    for (n = s == (TAG##_state*)0 ? (TAG##_node*)0 : s->head;                    \
+         n != (TAG##_node*)0; n = n->next) {                                     \
+      for (size_t i = 0u; i < n->size; ++i)                                      \
+        if (n->values[i] == value) return (long)(base + i);                      \
+      base += n->size;                                                           \
+    }                                                                            \
+    return -1;                                                                   \
+  }                                                                              \
+  static int TAG##_rt_contains(TAG##_state *s, T value) {                        \
+    return TAG##_rt_find(s, value) >= 0;                                         \
+  }                                                                              \
+  static int TAG##_rt_remove(TAG##_state *s, T value) {                          \
+    size_t removed = 0u;                                                         \
+    long index;                                                                  \
+    while ((index = TAG##_rt_find(s, value)) >= 0) {                             \
+      if (TAG##_rt_erase(s, (size_t)index) != 0) break;                          \
+      removed++;                                                                 \
+    }                                                                            \
+    return (int)removed;                                                         \
+  }                                                                              \
+  static void TAG##_rt_clear(TAG##_state *s) {                                   \
+    TAG##_node *n;                                                               \
+    if (s == (TAG##_state*)0) return;                                            \
+    for (n = s->head; n != (TAG##_node*)0; n = n->next) n->size = 0u;            \
+    s->total = 0u;                                                               \
+  }                                                                              \
+  static void TAG##_rt_release(TAG##_state *s) {                                 \
+    error e = error();                                                           \
+    if (s == (TAG##_state*)0 || s->released) return;                             \
+    s->released = 1;                                                             \
+    s->head = (TAG##_node*)0; s->tail = (TAG##_node*)0; s->total = 0u;           \
+    cplus_stl_owner_release(&s->owner, &e);                                      \
+  }
 
 #endif /* CPLUS_CTL_VECTOR_HP */
