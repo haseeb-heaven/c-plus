@@ -1846,7 +1846,15 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
         source.find("stdlib/cplus_stl/template_runtime.hp") ==
             std::string::npos &&
         (usesStlTemplates(source) || usesCplusStlHeader(source))) {
-      source = "#include \"stdlib/cplus_stl/template_runtime.hp\"\n" + source;
+      size_t incPos = source.find("cplus/");
+      size_t lineEnd =
+          incPos != std::string::npos ? source.find('\n', incPos) : std::string::npos;
+      if (lineEnd != std::string::npos) {
+        source.insert(lineEnd + 1,
+                      "#include \"stdlib/cplus_stl/template_runtime.hp\"\n");
+      } else {
+        source = "#include \"stdlib/cplus_stl/template_runtime.hp\"\n" + source;
+      }
     }
     source = preprocessModernHeaders(source, input, diags, opts.mode,
                                      headerGuards, processedHeaders,
