@@ -202,6 +202,26 @@ static int cplus_stl_pool_put(void *ptr) {
     return 1;
 }
 
+/* Issue #258: a scope rewind hands the rewound bump region back to the data
+ * stack.  An available-slot link that lives in that region would therefore be
+ * handed out again as a pointer into reclaimed storage, so unlink every such
+ * slot BEFORE the top moves (and before the rewind poisons the bytes, which
+ * would corrupt the chain itself).  Slots below the restored top belong to an
+ * enclosing scope and stay on the chain. */
+static void cplus_stl_pool_invalidate_from(unsigned char *top) {
+    cplus_stl_pool_slot **link = &cplus_stl_pool_free;
+    if (top == (unsigned char *)0) return;
+    while (*link != (cplus_stl_pool_slot *)0) {
+        cplus_stl_pool_slot *slot = *link;
+        if ((unsigned char *)slot >= top) {
+            *link = slot->next;
+            if (cplus_stl_pool_live > 0u) --cplus_stl_pool_live;
+        } else {
+            link = &slot->next;
+        }
+    }
+}
+
 /* Public internal helpers.  The policy argument is one of the five tags. */
 static void *cplus_stl_alloc(int policy, size_t bytes, size_t align, error *err) {
     cplus_stl_state *st;
@@ -361,6 +381,8 @@ static int cplus_stl_leave(int policy, cplus_stl_mark m, error *err) {
         for (seg = st->tail; seg != m.tail; seg = seg->prev)
             stdlib_arena_do_reset(&seg->arena, err);
     }
+    if (policy == pool)
+        cplus_stl_pool_invalidate_from(m.top);
     stdlib_datastack_retire_rewound(m.top, ds->top);
     stdlib_datastack_poison(m.top, ds->top);
     ds->top = m.top;
