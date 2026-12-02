@@ -1298,6 +1298,39 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
         std::string tail = spelling(tokens, itemStart, braceClose);
         if (!tail.empty()) items.push_back(tail);
 
+        if (tokens[name].text == "array" || tokens[name].text == "inplace_vector") {
+          std::vector<std::string> tplArgs;
+          size_t tStart = open + 1;
+          int tDepth = 0;
+          for (size_t k = open + 1; k < close; ++k) {
+            if (punct(tokens, k, "<") || punct(tokens, k, "(")) ++tDepth;
+            else if (punct(tokens, k, ">") || punct(tokens, k, ")")) --tDepth;
+            else if (punct(tokens, k, ",") && tDepth == 0) {
+              tplArgs.push_back(spelling(tokens, tStart, k));
+              tStart = k + 1;
+            }
+          }
+          tplArgs.push_back(spelling(tokens, tStart, close));
+          if (tplArgs.size() >= 2 && !tplArgs[1].empty()) {
+            bool allDigits = true;
+            for (unsigned char ch : tplArgs[1]) {
+              if (!std::isdigit(ch)) { allDigits = false; break; }
+            }
+            if (allDigits) {
+              size_t fixedCap = std::stoull(tplArgs[1]);
+              if (items.size() > fixedCap) {
+                diags.error("too many initializers for '" + tokens[name].text +
+                            "<..., " + std::to_string(fixedCap) + ">': got " +
+                            std::to_string(items.size()) + ", capacity is " +
+                            std::to_string(fixedCap),
+                            filename, tokens[initial].line,
+                            tokens[initial].column);
+                return false;
+              }
+            }
+          }
+        }
+
         std::string varName = tokens[after].text;
         output.insert(output.end(), tokens.begin() + close + 1,
                       tokens.begin() + equalsIndex);
