@@ -180,3 +180,8 @@ tests/stdlib/scoped_mem/scratch_view_owner
 tests/stdlib/scoped_mem/scratch_view_owner_release
 tests/stdlib/scoped_mem/test_align
 /docs/
+/apps/
+/tools/
+/packaging/
+/scripts/
+/.sonarcloud.properties
