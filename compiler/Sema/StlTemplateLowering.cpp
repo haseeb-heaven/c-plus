@@ -135,8 +135,12 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
       "  bool is_empty(void) { return " + tag + "_size(this->data) == 0u; }\n"
       "  int is_full(void) { return 0; }\n"
       "  int push(" + element + " value) { return " + tag + "_push(this->data, value); }\n"
+      "  int push_back(" + element + " value) { return this->push(value); }\n"
+      "  int push_front(" + element + " value) { return this->insert(0u, value); }\n"
       "  int add(" + element + " value) { return " + tag + "_push(this->data, value); }\n"
       "  " + element + " pop(void) { return " + tag + "_pop(this->data); }\n"
+      "  " + element + " pop_back(void) { return this->pop(); }\n"
+      "  " + element + " pop_front(void) { " + element + " v = this->at(0u); this->erase(0u); return v; }\n"
       "  " + element + " at(size_t index) { return " + tag + "_at(this->data, index); }\n"
       "  " + element + " get(size_t index) { return " + tag + "_at(this->data, index); }\n"
       "  void set(size_t index, " + element + " value) { " + tag + "_set(this->data, index, value); }\n"
@@ -148,6 +152,8 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
       "  int insert(size_t index, " + element + " value) { return " + tag + "_insert(this->data, index, value); }\n"
       "  int erase(size_t index) { return " + tag + "_erase(this->data, index); }\n"
       "  int remove(" + element + " value) { return " + tag + "_remove(this->data, value); }\n"
+      "  int remove_back(void) { if (this->size() == 0u) return 0; this->pop(); return 1; }\n"
+      "  int remove_front(void) { if (this->size() == 0u) return 0; this->erase(0u); return 1; }\n"
       "  int contains(" + element + " value) { return " + tag + "_contains(this->data, value); }\n"
       "  long find(" + element + " value) { return " + tag + "_find(this->data, value); }\n"
       "  void clear(void) { " + tag + "_clear(this->data); }\n"
@@ -301,6 +307,7 @@ std::string renderString(const std::vector<Token> &tokens, size_t begin, size_t 
       "  void trim(void) { cplus_stl_string_trim(this->data); }\n"
       "  int replace(const char *before, const char *after) { long idx = cplus_stl_string_find(this->data, before); if (idx < 0) return 0; cplus_stl_string_replace(this->data, before, after); return 1; }\n"
       "  int remove(const char *text) { long idx = cplus_stl_string_find(this->data, text); if (idx < 0) return 0; cplus_stl_string_remove(this->data, (size_t)idx, strlen(text)); return 1; }\n"
+      "  int remove_back(void) { if (cplus_stl_string_size(this->data) == 0u) return 0; cplus_stl_string_pop(this->data); return 1; }\n"
       "  void erase(size_t index, size_t count) { cplus_stl_string_remove(this->data, index, count); }\n"
       "  cplus_stl_split_result split(void) { return cplus_stl_string_split(this->data, \"\"); }\n"
       "  cplus_stl_split_result split_by(const char *delim) { return cplus_stl_string_split(this->data, delim); }\n"
@@ -746,6 +753,11 @@ std::string renderCtlSequence(const std::vector<Token> &tokens, size_t begin,
     code += "  int push(" + type + " value) { return " + tag + "_impl_push(this->data, value); }\n"
             "  int add(" + type + " value) { return " + tag + "_impl_push(this->data, value); }\n";
     code += "  " + type + " pop(void) { return " + tag + "_impl_pop(this->data); }\n";
+    if (!container.frontOnly) {
+      code += "  int push_back(" + type + " value) { return this->push(value); }\n"
+              "  " + type + " pop_back(void) { return this->pop(); }\n"
+              "  int remove_back(void) { if (" + tag + "_impl_size(this->data) == 0u) return 0; " + tag + "_impl_pop(this->data); return 1; }\n";
+    }
     if (!container.adaptor) {
       if (container.keyed)
         code += "  int insert(" + type + " value) { return " + tag + "_impl_insert(this->data, value); }\n"
@@ -755,6 +767,11 @@ std::string renderCtlSequence(const std::vector<Token> &tokens, size_t begin,
                 "  int erase(size_t index) { return " + tag + "_impl_erase(this->data, index); }\n";
       code += "  int remove(" + type + " value) { return " + tag + "_impl_remove(this->data, value); }\n";
     }
+    if (!container.frontPush && !container.keyed && !container.adaptor) {
+      code += "  int push_front(" + type + " value) { return this->insert(0u, value); }\n"
+              "  " + type + " pop_front(void) { " + type + " v = this->at(0u); this->erase(0u); return v; }\n"
+              "  int remove_front(void) { if (" + tag + "_impl_size(this->data) == 0u) return 0; this->erase(0u); return 1; }\n";
+    }
   } else {
     code += "  void fill(" + type + " value) { if (this->data != (" + tag + "_state*)0) " + ctl + "_fill(&this->data->value, value); }\n";
   }
@@ -762,8 +779,6 @@ std::string renderCtlSequence(const std::vector<Token> &tokens, size_t begin,
     code += "  int push_front(" + type + " value) { return " + tag + "_impl_push_front(this->data, value); }\n"
             "  " + type + " pop_front(void) { return " + tag + "_impl_pop_front(this->data); }\n"
             "  int remove_front(void) { if (" + tag + "_impl_size(this->data) == 0u) return 0; " + tag + "_impl_pop_front(this->data); return 1; }\n";
-    if (!container.frontOnly)
-      code += "  int remove_back(void) { if (" + tag + "_impl_size(this->data) == 0u) return 0; " + tag + "_impl_pop(this->data); return 1; }\n";
   }
   if (container.keyed)
     code += "  " + type + " min(void) { return this->first(); }\n"
