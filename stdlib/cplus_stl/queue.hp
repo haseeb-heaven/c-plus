@@ -1,0 +1,9 @@
+/* C+ STL extension: unified queue<T, [policy], [type::priority]> header.
+ * Backed by vendored CTL queue (FIFO) and priority_queue (binary max-heap).
+ */
+#ifndef CPLUS_STL_QUEUE_HP
+#define CPLUS_STL_QUEUE_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_STL_QUEUE_HP */
