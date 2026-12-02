@@ -1,13 +1,13 @@
-/* C+ STL side by side: unordered_set
+/* C+ STL side by side: unordered set
  *
  * C++:
- *   unordered_set<int> unique_ids{7, 3};
+ *   std::unordered_set<int> unique_ids{7, 3};
  *   unique_ids.insert(7);
  *   bool has_seven = unique_ids.count(7) != 0;
  *   unique_ids.erase(3);
  *
- * C+: the literal C+ template adds arena-backed DataStack nodes.
- *   unordered_set<int, arena> unique_ids;
+ * C+: unified set with arena memory and `unordered` hash variant.
+ *   set<int, arena, unordered> unique_ids;
  *   unique_ids.insert(7);
  *
  * Expected stdout (exact):
@@ -18,7 +18,7 @@
 #include "stdlib/cplus_stl/template_runtime.hp"
 
 int main(void) {
-    unordered_set<int, arena> unique_ids;
+    set<int, arena, unordered> unique_ids;
     unique_ids.insert(7);
     unique_ids.insert(3);
     unique_ids.insert(7);
