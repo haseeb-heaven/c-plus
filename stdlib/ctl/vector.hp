@@ -1,0 +1,9 @@
+/* C+ CTL: dynamic sequence vector<T, [policy]> container header.
+ * Backed by vendored CTL vector.
+ */
+#ifndef CPLUS_CTL_VECTOR_HP
+#define CPLUS_CTL_VECTOR_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_VECTOR_HP */

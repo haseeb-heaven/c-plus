@@ -1,0 +1,9 @@
+/* C+ CTL: stack<T, [policy]> LIFO adaptor header.
+ * Backed by vendored CTL stack.
+ */
+#ifndef CPLUS_CTL_STACK_HP
+#define CPLUS_CTL_STACK_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_STACK_HP */

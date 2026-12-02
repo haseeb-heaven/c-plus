@@ -1,0 +1,9 @@
+/* C+ CTL: double-ended sequence deque<T, [policy]> container header.
+ * Backed by vendored CTL deque.
+ */
+#ifndef CPLUS_CTL_DEQUE_HP
+#define CPLUS_CTL_DEQUE_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_DEQUE_HP */

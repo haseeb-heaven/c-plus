@@ -20,7 +20,10 @@ cplus_rewritten.c
 *.swp
 
 .cache
-.opencode
+.opencode/
+.commandcode/
+.freebuff/
+*.tmp
 .gemini
 .claude
 .agent
@@ -51,9 +54,6 @@ __pycache__/
 
 # Transient test output (binaries + logs). Kept gitignored; do not commit.
 tests/out/
-tests/**/out/
-tests/**/bin/
-demos/**/out/
 
 # Transient perf-runner work directories (binaries/timing logs)
 tests/compiler/agent1/results_perf/work*/
@@ -89,13 +89,9 @@ tests/compiler/full_coverage/out/
 tests/compiler/full_coverage/logs/
 tests/compiler/safety_matrix/__pycache__/
 tests/compiler/optimized_traps/results/*.bin
-tests/compiler/full_coverage/out/
-tests/compiler/full_coverage/logs/
-tests/compiler/optimized_traps/results/*.bin
 tests/compiler/abi_mixed/results/abi_mixed_*/
 tests/compiler/c_apps/results/*.bin
 tests/compiler/c_apps/results/*.clang
-tests/compiler/c_apps/results/*.bin
 
 tests/compiler/cross_compiler/results/*.bin
 tests/compiler/cross_compiler/results/*.rs
@@ -164,7 +160,6 @@ tests/**/results/
 
 # Local scratch / duplicate demo trees (not part of the source tree).
 /demos/
-/out/
 /.cache/
 /scratch/
 
