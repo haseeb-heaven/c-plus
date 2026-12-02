@@ -7,6 +7,14 @@ int main(void) {
     double found = 0.0;
     int hashed_ok = hashed.len() == 2u && hashed.get(2) == 3.5 && hashed.find(1, &found) && found == 1.5 && hashed.contains(2);
 
+    unordered_map<double, int, arena> hashed_fp;
+    hashed_fp.set(-0.0, 11);
+    hashed_fp.set(0.0, 22);
+    int fp_found = 0;
+    bool fp_lookup_ok = hashed_fp.find(-0.0, &fp_found) && fp_found == 22 && hashed_fp.get(-0.0) == 22;
+    bool fp_dup_ok = hashed_fp.size() == 1u && hashed_fp.contains(0.0) && hashed_fp.contains(-0.0) && hashed_fp.get(0.0) == 22;
+    int hashed_fp_ok = hashed_fp.len() == 1u && fp_lookup_ok && fp_dup_ok;
+
     flat_map<int, double, stack> flat;
     flat.set(2, 2.5); flat.set(1, 1.5); flat.set(2, 3.5);
     int flat_ok = flat.len() == 2u && flat.get(2) == 3.5 && flat.first() == 1 && flat.last() == 2;
@@ -32,6 +40,6 @@ int main(void) {
     int text_ok = text.len() == 5u && text.get(1) == 'e' && text.find("ll") == 2 && text.contains("lo") &&
                   text.starts_with("he") && text.ends_with("lo") && !text.starts_with("x") && !text.ends_with("x");
 
-    printf("MAPS hashed=%d flat=%d multi=%d swiss=%d hash=%d view=%d text=%d\n", hashed_ok, flat_ok, multi_ok, swiss_ok, hash_ok, view_ok, text_ok);
+    printf("MAPS hashed=%d hashed_fp=%d flat=%d multi=%d swiss=%d hash=%d view=%d text=%d\n", hashed_ok, hashed_fp_ok, flat_ok, multi_ok, swiss_ok, hash_ok, view_ok, text_ok);
     return 0;
 }

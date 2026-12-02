@@ -1,9 +1,64 @@
-/* C+ CTL: fixed-size array<T, N, [policy]> container header.
- * Backed by vendored CTL array.
- */
+/* C+ CTL: fixed-size array<T, N, [policy]> implementation & checked helpers. */
 #ifndef CPLUS_CTL_ARRAY_HP
 #define CPLUS_CTL_ARRAY_HP
 
+#ifndef CPLUS_CTL_INTERNAL_RUNTIME
 #include <cplus/cplus.h>
+#endif
+
+#include <stddef.h>
+#include <string.h>
+#include "stdlib/ctl/runtime.hp"
+
+extern void cplus_ctl_array_check_bounds(size_t index, size_t capacity);
+extern int cplus_ctl_array_copy_fn(void *dst, size_t dst_cap, const void *src,
+                                   size_t count, size_t elem_size);
+
+static inline void cplus_ctl_array_bounds_check(size_t index, size_t capacity) {
+    cplus_stl_require(index < capacity, "array index out of bounds");
+}
+
+static inline int cplus_ctl_array_copy_checked(void *dst, size_t dst_cap,
+                                               const void *src, size_t count,
+                                               size_t elem_size) {
+    if (dst == (void*)0 || src == (const void*)0 || count > dst_cap) return -1;
+    if (count == 0u || elem_size == 0u) return 0;
+    if (count > (size_t)-1 / elem_size) return -1;
+    memcpy(dst, src, count * elem_size);
+    return 0;
+}
+
+#define CPLUS_CTL_ARRAY_DEFINE(T, N_CAP, TAG)                                  \
+  typedef struct TAG##_array {                                                 \
+    T data[(N_CAP) > 0u ? (N_CAP) : 1u];                                       \
+  } TAG##_array;                                                               \
+  static inline void TAG##_init(TAG##_array *a) {                              \
+    if (a != (TAG##_array*)0) memset(a, 0, sizeof(*a));                        \
+  }                                                                            \
+  static inline size_t TAG##_length(const TAG##_array *a) {                    \
+    (void)a;                                                                   \
+    return (size_t)(N_CAP);                                                    \
+  }                                                                            \
+  static inline T TAG##_at(const TAG##_array *a, size_t index) {               \
+    cplus_stl_require(a != (const TAG##_array*)0, "array null");               \
+    cplus_ctl_array_bounds_check(index, (size_t)(N_CAP));                      \
+    return a->data[index];                                                     \
+  }                                                                            \
+  static inline void TAG##_set(TAG##_array *a, size_t index, T value) {        \
+    cplus_stl_require(a != (TAG##_array*)0, "array null");                     \
+    cplus_ctl_array_bounds_check(index, (size_t)(N_CAP));                      \
+    a->data[index] = value;                                                    \
+  }                                                                            \
+  static inline void TAG##_fill(TAG##_array *a, T value) {                     \
+    size_t i;                                                                  \
+    if (a == (TAG##_array*)0) return;                                          \
+    for (i = 0u; i < (size_t)(N_CAP); ++i) a->data[i] = value;                 \
+  }                                                                            \
+  static inline T TAG##_front(const TAG##_array *a) {                          \
+    return TAG##_at(a, 0u);                                                    \
+  }                                                                            \
+  static inline T TAG##_back(const TAG##_array *a) {                           \
+    return TAG##_at(a, (size_t)(N_CAP) - 1u);                                  \
+  }
 
 #endif /* CPLUS_CTL_ARRAY_HP */

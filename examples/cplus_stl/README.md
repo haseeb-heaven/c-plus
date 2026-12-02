@@ -9,7 +9,7 @@ Simple, readable C+ containers. No `std::`, no heap, no complex C++ names.
 vector<double> numbers;        // default memory
 numbers.push(1.5);
 numbers.push(2.5);
-println(numbers.len(), numbers.at(0));
+println(numbers.length(), numbers.at(0));
 
 string name = "Haseeb";
 name.append(" Heaven");
@@ -39,7 +39,7 @@ Simple names everywhere:
 
 - `push(value)` / `add(value)` — add an element
 - `pop()` — remove and return last/top element
-- `len()` / `size()` / `length()` — element count
+- `length()` / `size()` — element count
 - `is_empty()` / `empty()` — empty check
 - `get(index)` / `at(index)` — read element
 - `set(index, value)` — write element

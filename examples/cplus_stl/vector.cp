@@ -16,7 +16,7 @@ int main(void) {
     readings.push(10.0);
     readings.push(20.0);
     readings.push(30.0);
-    size_t count = readings.len();
+    size_t count = readings.length();
     double middle = readings.at(1);
     double front = readings.front();
     double back = readings.back();
