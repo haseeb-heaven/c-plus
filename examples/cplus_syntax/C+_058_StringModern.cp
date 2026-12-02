@@ -15,8 +15,7 @@ int main(void) {
     int same_text = greeting.compare("Hello, world");
     long world_position = greeting.find("world");
 
-    println("TEXT", greeting.c_str(), "SIZE", text_size,
-            "CMP", same_text, "APPEND", append_ok);
+    println("TEXT", greeting.c_str(), "SIZE", text_size, "CMP", same_text, "APPEND", append_ok);
     println("FIND", world_position);
     return 0;
 }

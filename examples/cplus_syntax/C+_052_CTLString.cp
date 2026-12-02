@@ -26,12 +26,17 @@ class CtlString {
         ctl_noheap_str_append(this->handle, suffix);
     }
 
-    size_t length(void) { return ctl_noheap_str_size(this->handle); }
+    size_t length(void) {
+        return ctl_noheap_str_size(this->handle);
+    }
 
-    const char *c_text(void) { return ctl_noheap_str_c_str(this->handle); }
+    const char *c_text(void) {
+        return ctl_noheap_str_c_str(this->handle);
+    }
 
     void drop(void) {
-        if (this->released) return;
+        if (this->released)
+            return;
         this->released = 1;
         ctl_noheap_str_destroy(this->handle);
         println("STRING dropped", 1);
@@ -47,7 +52,8 @@ static void emit_c_prefix(const char *text) {
 int main(void) {
     error allocation_error = error();
     stdlib_datastack *datastack = stdlib_thread_datastack(&allocation_error);
-    if (datastack == (stdlib_datastack *)0) return 1;
+    if (datastack == (stdlib_datastack *)0)
+        return 1;
     stdlib_scratch_scope reclaim_scope = stdlib_scratch_scope(datastack);
     CtlString greeting = CtlString("abc");
     greeting.append("def");

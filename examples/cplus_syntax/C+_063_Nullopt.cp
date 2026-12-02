@@ -20,15 +20,13 @@ int main(void) {
 
     println("SENTINEL", nullopt, ignored_retry_count.has_value() == nullopt,
             ignored_retry_count.value_or(7));
-    println("TEMPERATURE", measured_temperature.has_value(),
-            measured_temperature.value(), measured_temperature.value_or(0.0),
-            empty_temperature.value_or(0.0));
+    println("TEMPERATURE", measured_temperature.has_value(), measured_temperature.value(),
+            measured_temperature.value_or(0.0), empty_temperature.value_or(0.0));
     println("LABEL", device_label.has_value(), device_label.value(),
             device_label.value_or("unknown"), empty_label.value_or("unknown"));
 
     empty_temperature.reset();
     empty_label.reset();
-    println("RESET", empty_temperature.has_value() == nullopt,
-            empty_label.has_value() == nullopt);
+    println("RESET", empty_temperature.has_value() == nullopt, empty_label.has_value() == nullopt);
     return 0;
 }

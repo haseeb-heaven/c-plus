@@ -14,8 +14,7 @@ int main(void) {
     optional_string user_name = optional_string_present("Haseeb");
     optional_string blank_name = optional_string_absent();
 
-    println("NAME", user_name.has_value(), user_name.value(),
-            user_name.value_or("anonymous"));
+    println("NAME", user_name.has_value(), user_name.value(), user_name.value_or("anonymous"));
     println("BLANK", blank_name.has_value(), blank_name.value_or("anonymous"));
 
     string copied_name = user_name.copy_value();

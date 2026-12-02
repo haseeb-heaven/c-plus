@@ -9,8 +9,7 @@ void vox_sight(float rx, float ry, float *vx, float *vy, float *vz) {
     *vz = sinf(rx - VOX_PI / 2.0f) * m;
 }
 
-void vox_motion(int flying, int sz, int sx, float rx, float ry,
-                float *vx, float *vy, float *vz) {
+void vox_motion(int flying, int sz, int sx, float rx, float ry, float *vx, float *vy, float *vz) {
     *vx = 0.0f;
     *vy = 0.0f;
     *vz = 0.0f;
@@ -33,8 +32,7 @@ void vox_motion(int flying, int sz, int sx, float rx, float ry,
         *vx = cosf(rx + strafe) * m;
         *vy = y;
         *vz = sinf(rx + strafe) * m;
-    }
-    else {
+    } else {
         *vx = cosf(rx + strafe);
         *vy = 0.0f;
         *vz = sinf(rx + strafe);
@@ -95,8 +93,7 @@ static int vox_collide(VoxWorld *w, int height, float *x, float *y, float *z) {
     return result;
 }
 
-void vox_player_move(VoxPlayer *p, VoxWorld *w, float dt,
-                     int sz, int sx, int jump) {
+void vox_player_move(VoxPlayer *p, VoxWorld *w, float dt, int sz, int sx, int jump) {
     float vx = 0.0f;
     float vy = 0.0f;
     float vz = 0.0f;
@@ -104,8 +101,7 @@ void vox_player_move(VoxPlayer *p, VoxWorld *w, float dt,
     if (jump != 0) {
         if (p->flying) {
             vy = 1.0f;
-        }
-        else if (p->vy == 0.0f) {
+        } else if (p->vy == 0.0f) {
             p->vy = 8.0f;
         }
     }
@@ -114,10 +110,9 @@ void vox_player_move(VoxPlayer *p, VoxWorld *w, float dt,
     if (avy < 0.0f) {
         avy = -avy;
     }
-    float magnitude = sqrtf(vx * vx * speed * speed +
-                            (vy * speed + avy * 2.0f) *
-                            (vy * speed + avy * 2.0f) +
-                            vz * vz * speed * speed);
+    float magnitude =
+        sqrtf(vx * vx * speed * speed + (vy * speed + avy * 2.0f) * (vy * speed + avy * 2.0f) +
+              vz * vz * speed * speed);
     int estimate = (int)(magnitude * dt * 8.0f);
     int step = estimate > 8 ? estimate : 8;
     if (step > 64) {
@@ -135,8 +130,7 @@ void vox_player_move(VoxPlayer *p, VoxWorld *w, float dt,
     for (int i = 0; i < step; i++) {
         if (p->flying) {
             dy = 0.0f;
-        }
-        else {
+        } else {
             dy -= ut * 25.0f;
             if (dy < -250.0f) {
                 dy = -250.0f;
@@ -167,8 +161,8 @@ void vox_player_move(VoxPlayer *p, VoxWorld *w, float dt,
     p->vy = dy;
 }
 
-int vox_raycast(VoxWorld *w, float x, float y, float z, float rx, float ry,
-                int previous, VoxBlockHit *out) {
+int vox_raycast(VoxWorld *w, float x, float y, float z, float rx, float ry, int previous,
+                VoxBlockHit *out) {
     float vx = 0.0f;
     float vy = 0.0f;
     float vz = 0.0f;

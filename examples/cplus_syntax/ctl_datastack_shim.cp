@@ -27,18 +27,22 @@ static stdlib_datastack *ctl_ds_stack(void) {
 static void *ctl_ds_take(size_t bytes) {
     error allocation_error = error();
     ctl_ds_header header;
-    void *raw = stdlib_datastack_alloc(ctl_ds_stack(), bytes + CTL_DS_PREFIX,
-                                       16u, &allocation_error);
-    if (raw == (void *)0) return (void *)0;
+    void *raw =
+        stdlib_datastack_alloc(ctl_ds_stack(), bytes + CTL_DS_PREFIX, 16u, &allocation_error);
+    if (raw == (void *)0)
+        return (void *)0;
     header.requested = bytes;
     memcpy(raw, &header, sizeof(header));
     return (void *)((unsigned char *)raw + CTL_DS_PREFIX);
 }
 
-static void *ctl_ds_malloc(size_t bytes) { return ctl_ds_take(bytes); }
+static void *ctl_ds_malloc(size_t bytes) {
+    return ctl_ds_take(bytes);
+}
 
 static void *ctl_ds_calloc(size_t count, size_t size) {
-    if (size != 0 && count > (size_t)-1 / size) return (void *)0;
+    if (size != 0 && count > (size_t)-1 / size)
+        return (void *)0;
     return ctl_ds_take(count * size);
 }
 
@@ -46,11 +50,12 @@ static void *ctl_ds_realloc(void *old_pointer, size_t bytes) {
     ctl_ds_header header;
     void *fresh;
     size_t copy_bytes;
-    if (old_pointer == (void *)0) return ctl_ds_take(bytes);
-    memcpy(&header, (const unsigned char *)old_pointer - CTL_DS_PREFIX,
-           sizeof(header));
+    if (old_pointer == (void *)0)
+        return ctl_ds_take(bytes);
+    memcpy(&header, (const unsigned char *)old_pointer - CTL_DS_PREFIX, sizeof(header));
     fresh = ctl_ds_take(bytes);
-    if (fresh == (void *)0) return (void *)0;
+    if (fresh == (void *)0)
+        return (void *)0;
     copy_bytes = header.requested < bytes ? header.requested : bytes;
     memcpy(fresh, old_pointer, copy_bytes);
     return fresh;
@@ -58,8 +63,13 @@ static void *ctl_ds_realloc(void *old_pointer, size_t bytes) {
 
 /* CTL frees bump blocks one by one; a no-op keeps every byte alive until the
  * enclosing DataStack scope rewinds it in one store. */
-void free(void *pointer) { (void)pointer; }
-static void ctl_ds_free(void *pointer) { (void)pointer; }
+void free(void *pointer) {
+    (void)pointer;
+}
+
+static void ctl_ds_free(void *pointer) {
+    (void)pointer;
+}
 
 /* Route every CTL header allocation call to the DataStack. */
 #define malloc ctl_ds_malloc
@@ -98,7 +108,8 @@ static int key_value_compare(KeyValue *left, KeyValue *right) {
 
 void *ctl_noheap_vec_create(void) {
     vec_int *container = (vec_int *)ctl_ds_take(sizeof(vec_int));
-    if (container == (vec_int *)0) return (void *)0;
+    if (container == (vec_int *)0)
+        return (void *)0;
     *container = vec_int_init();
     return (void *)container;
 }
@@ -115,11 +126,14 @@ int ctl_noheap_vec_at(void *handle, size_t index) {
     return *vec_int_at((vec_int *)handle, index);
 }
 
-void ctl_noheap_vec_destroy(void *handle) { ctl_ds_free(handle); }
+void ctl_noheap_vec_destroy(void *handle) {
+    ctl_ds_free(handle);
+}
 
 void *ctl_noheap_str_create(const char *seed) {
     str *container = (str *)ctl_ds_take(sizeof(str));
-    if (container == (str *)0) return (void *)0;
+    if (container == (str *)0)
+        return (void *)0;
     *container = str_init(seed);
     return (void *)container;
 }
@@ -128,17 +142,22 @@ void ctl_noheap_str_append(void *handle, const char *suffix) {
     str_append((str *)handle, suffix);
 }
 
-size_t ctl_noheap_str_size(void *handle) { return str_size((str *)handle); }
+size_t ctl_noheap_str_size(void *handle) {
+    return str_size((str *)handle);
+}
 
 const char *ctl_noheap_str_c_str(void *handle) {
     return str_c_str((str *)handle);
 }
 
-void ctl_noheap_str_destroy(void *handle) { ctl_ds_free(handle); }
+void ctl_noheap_str_destroy(void *handle) {
+    ctl_ds_free(handle);
+}
 
 void *ctl_noheap_deq_create(void) {
     deq_int *container = (deq_int *)ctl_ds_take(sizeof(deq_int));
-    if (container == (deq_int *)0) return (void *)0;
+    if (container == (deq_int *)0)
+        return (void *)0;
     *container = deq_int_init();
     return (void *)container;
 }
@@ -159,11 +178,14 @@ int ctl_noheap_deq_at(void *handle, size_t index) {
     return *deq_int_at((deq_int *)handle, index);
 }
 
-void ctl_noheap_deq_destroy(void *handle) { ctl_ds_free(handle); }
+void ctl_noheap_deq_destroy(void *handle) {
+    ctl_ds_free(handle);
+}
 
 void *ctl_noheap_map_create(void) {
     map_KeyValue *container = (map_KeyValue *)ctl_ds_take(sizeof(map_KeyValue));
-    if (container == (map_KeyValue *)0) return (void *)0;
+    if (container == (map_KeyValue *)0)
+        return (void *)0;
     *container = map_KeyValue_init(key_value_compare);
     return (void *)container;
 }
@@ -185,9 +207,12 @@ int ctl_noheap_map_get(void *handle, int key, int *out_value) {
     probe.key = key;
     probe.value = 0;
     found = map_KeyValue_find((map_KeyValue *)handle, probe);
-    if (map_KeyValue_it_done(&found)) return -1;
+    if (map_KeyValue_it_done(&found))
+        return -1;
     *out_value = found.ref->value;
     return 0;
 }
 
-void ctl_noheap_map_destroy(void *handle) { ctl_ds_free(handle); }
+void ctl_noheap_map_destroy(void *handle) {
+    ctl_ds_free(handle);
+}
