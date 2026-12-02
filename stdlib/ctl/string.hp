@@ -1,0 +1,9 @@
+/* C+ CTL: dynamic string / string<policy> container header.
+ * Backed by vendored CTL str (short-string optimized dynamic string).
+ */
+#ifndef CPLUS_CTL_STRING_HP
+#define CPLUS_CTL_STRING_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_STRING_HP */

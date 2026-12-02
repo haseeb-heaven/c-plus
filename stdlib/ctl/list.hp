@@ -1,0 +1,9 @@
+/* C+ CTL: linked sequence list<T, [policy], [type::forward|type::doubly]> header.
+ * Backed by vendored CTL list and forward_list.
+ */
+#ifndef CPLUS_CTL_LIST_HP
+#define CPLUS_CTL_LIST_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_LIST_HP */

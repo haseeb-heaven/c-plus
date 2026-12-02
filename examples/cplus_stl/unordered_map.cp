@@ -7,17 +7,17 @@
  *   word_counts.erase("alpha");
  *
  * C+: unified map with arena memory and `unordered` hash variant.
- *   map<const char *, int, arena, unordered> word_counts;
+ *   map<const char *, int, arena, type::unordered> word_counts;
  *   word_counts.insert({"alpha", 1});
  *
  * Expected stdout (exact):
  *   SIZE 2 ALPHA 1 HASBETA 1
  *   AFTER_REMOVE 1 HASALPHA 0
  */
-#include <cplus/map.h>
+#include "stdlib/ctl/map.hp"
 
 int main(void) {
-    map<const char *, int, arena, unordered> word_counts;
+    map<const char *, int, arena, type::unordered> word_counts;
     word_counts.insert({"alpha", 1});
     word_counts.insert({"beta", 2});
     int alpha_count = word_counts.at("alpha");

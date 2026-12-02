@@ -6,23 +6,23 @@
  *   int first_score = scores.at(1);
  *
  * C+: unified map/set with arena policy and `flat` variant.
- *   map<int, int, arena, flat> scores;
- *   set<int, arena, flat> unique_ids;
+ *   map<int, int, arena, type::flat> scores;
+ *   set<int, arena, type::flat> unique_ids;
  *
  * Expected stdout (exact):
  *   MAP 2 KEY1 100
  *   SET 2 HAS10 1
  */
-#include <cplus/map.h>
-#include <cplus/set.h>
+#include "stdlib/ctl/map.hp"
+#include "stdlib/ctl/set.hp"
 
 int main(void) {
-    map<int, int, arena, flat> scores;
+    map<int, int, arena, type::flat> scores;
     scores.insert({1, 100});
     scores.insert({2, 200});
     int first_score = scores.at(1);
 
-    set<int, arena, flat> unique_ids;
+    set<int, arena, type::flat> unique_ids;
     unique_ids.insert(10);
     unique_ids.insert(20);
     int has_ten = unique_ids.contains(10);

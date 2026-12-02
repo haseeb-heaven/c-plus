@@ -35,6 +35,7 @@ typedef enum cplus_stl_policy_tag {
     arena = 0,      /* chained arena segments, stable addresses           */
     stack = 1,      /* pure bump on the thread data stack                 */
     data_stack = 2, /* chained segments, the default                       */
+    datastack = 2,  /* alias for data_stack                               */
     scope = 3,      /* data_stack with a scope mark                        */
     pool = 4        /* fixed-size slots recycled through an available-slot chain        */
 } cplus_stl_policy_tag;

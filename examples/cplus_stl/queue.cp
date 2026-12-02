@@ -15,7 +15,7 @@
  *   SIZE 3 FRONT 10
  *   POPPED 10 REMAIN 2
  */
-#include <cplus/queue.h>
+#include "stdlib/ctl/queue.hp"
 
 int main(void) {
     queue<int, data_stack> pending;

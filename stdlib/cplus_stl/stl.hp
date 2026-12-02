@@ -1,0 +1,9 @@
+/* C+ STL extension: umbrella header for all unified CTL-backed containers.
+ * Exposes array, vector, list, deque, map, set, string, stack, and queue.
+ */
+#ifndef CPLUS_STL_UMBRELLA_HP
+#define CPLUS_STL_UMBRELLA_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_STL_UMBRELLA_HP */
