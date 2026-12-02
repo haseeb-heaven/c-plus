@@ -42,7 +42,72 @@ c+ --version   # C+ 0.3.1
 
 ## ✨ What is C+?
 
-C+ keeps familiar C syntax and adds compiler-assisted safety checks, deterministic resource cleanup, managed allocation, and a growing standard-library layer.
+C+ keeps familiar C syntax and adds compiler-assisted safety checks, deterministic resource cleanup, managed allocation, and a zero-heap CTL/STL standard library alongside checked Safe-C (`*_s`) APIs.
+
+## 🚀 C+ & Safe-C Examples
+
+### Modern C+ CTL / STL (`examples/stdlibs/`)
+
+Zero-heap containers (`array`, `vector`, `string`, `map`, `set`), `print`/`scan` I/O, `try`/`catch`, and deterministic RAII cleanup — no `std::`, no `malloc`/`free`:
+
+```cp
+#include "stdlib/ctl/array.hp"
+#include "stdlib/ctl/vector.hp"
+#include "stdlib/ctl/string.hp"
+#include "stdlib/ctl/map.hp"
+
+int main(void) {
+    array<int, 3, stack> arr = {10, 20, 30};
+    println("Array: {}", arr);                 // Array: [10, 20, 30]
+
+    vector<int, data_stack> nums;
+    nums.push(1);
+    nums.push(2);
+    println("Vector: {} (len={})", nums, nums.length());
+
+    string<arena> name = "Hello";
+    name.append(", C+!");
+    println("Greeting: {}", name);
+
+    map<int, int, arena> scores;
+    scores.insert({1, 95});
+    println("User 1 score: {}", scores.at(1));
+
+    try {
+        size_t idx = 10;
+        println("{}", arr.at(idx));
+    } catch (Exception err) {
+        println("Caught: {}", err.message);
+    }
+    return 0;
+}
+```
+
+### Safe-C `_s` (`examples/safelibs/`)
+
+Drop-in bounds-checked and allocation-tracked C APIs (`stdlib/safe/`):
+
+```c
+#include "stdlib/safe/safe_alloc.h"
+#include "stdlib/safe/safe_string.h"
+#include "stdlib/io.hp"
+
+int main(void) {
+    int *nums = (int *)calloc_s(4, sizeof(int));
+    if (!nums) return 1;
+    nums[0] = 42;
+
+    char buf[32] = {0};
+    strcpy_s(buf, sizeof(buf), "Hello");
+    strcat_s(buf, sizeof(buf), ", SafeLibs!");
+    println("buf='{}' bytes={}", buf, cplus_safe_ptr_size(nums));
+
+    free_s(nums);
+    return 0;
+}
+```
+
+See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/` and `examples/safelibs/`).
 
 ## 🛡️ Safety architecture
 
