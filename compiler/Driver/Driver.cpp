@@ -1830,6 +1830,8 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     std::map<std::string, std::string> processedHeaders;
     HeaderPreprocessState headerState;
     auto usesCplusStlHeader = [](const std::string &src) {
+      if (src.find("stdlib/ctl/") != std::string::npos)
+        return true;
       static constexpr const char *kHeaders[] = {
           "cplus/array.h",            "cplus/vector.h",
           "cplus/deque.h",            "cplus/list.h",

@@ -1,0 +1,9 @@
+/* C+ CTL: umbrella header for all unified CTL-backed containers.
+ * Exposes array, vector, list, deque, map, set, string, stack, and queue.
+ */
+#ifndef CPLUS_CTL_UMBRELLA_HP
+#define CPLUS_CTL_UMBRELLA_HP
+
+#include <cplus/cplus.h>
+
+#endif /* CPLUS_CTL_UMBRELLA_HP */
