@@ -8,6 +8,7 @@
 #include "Sema/NonNullCheck.h"
 #include "Sema/RaiiLowering.h"
 #include "Sema/StaticBoundsCheck.h"
+#include "Sema/StlTemplateLowering.h"
 #include "Sema/AstSafetyCheck.h"
 
 #include "cplus/clog.h"
@@ -1828,6 +1829,12 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     std::vector<TempFile> headerGuards;
     std::map<std::string, std::string> processedHeaders;
     HeaderPreprocessState headerState;
+    if (opts.mode == Mode::Safe &&
+        source.find("stdlib/cplus_stl/template_runtime.hp") ==
+            std::string::npos &&
+        usesStlTemplates(source)) {
+      source = "#include \"stdlib/cplus_stl/template_runtime.hp\"\n" + source;
+    }
     source = preprocessModernHeaders(source, input, diags, opts.mode,
                                      headerGuards, processedHeaders,
                                      headerState);
