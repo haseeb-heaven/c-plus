@@ -29,7 +29,7 @@ static void s3_ck(const char *tag, int cond) {
     s3_checks++;
     if (!cond)
         s3_failures++;
-    print(tag, cond ? 1 : 0);
+    println(tag, cond ? 1 : 0);
 }
 
 /* Refusing allocator: every request fails without aborting. */
@@ -113,15 +113,15 @@ int main(void) {
     n = 99;
     s3_ck("c_traverse_ok", scene3d_traverse(&sc, SCENE3D_ROOT_INDEX, out, 64, &n, &e) == STDLIB_OK);
     s3_ck("c_traverse_count", n == 6u);
-    print("traverse", out[0]); print("traverse", out[1]);
-    print("traverse", out[2]); print("traverse", out[3]);
-    print("traverse", out[4]); print("traverse", out[5]);
+    println("traverse", out[0]); println("traverse", out[1]);
+    println("traverse", out[2]); println("traverse", out[3]);
+    println("traverse", out[4]); println("traverse", out[5]);
     s3_ck("c_traverse_order", out[0] == 0u && out[1] == 1u && out[2] == 3u &&
                               out[3] == 4u && out[4] == 2u && out[5] == 5u);
     n = 99;
     s3_ck("c_subtree_ok", scene3d_traverse(&sc, a, out, 64, &n, &e) == STDLIB_OK);
     s3_ck("c_subtree_count", n == 3u);
-    print("subtree", out[0]); print("subtree", out[1]); print("subtree", out[2]);
+    println("subtree", out[0]); println("subtree", out[1]); println("subtree", out[2]);
     s3_ck("c_subtree_order", out[0] == 1u && out[1] == 3u && out[2] == 4u);
 
     /* ---- D: transform and visibility ------------------------------------ */
@@ -185,9 +185,9 @@ int main(void) {
     n = 99;
     s3_ck("f_traverse_ok", scene3d_traverse(&sc, SCENE3D_ROOT_INDEX, out, 64, &n, &e) == STDLIB_OK);
     s3_ck("f_traverse_count", n == 6u);
-    print("reparent", out[0]); print("reparent", out[1]);
-    print("reparent", out[2]); print("reparent", out[3]);
-    print("reparent", out[4]); print("reparent", out[5]);
+    println("reparent", out[0]); println("reparent", out[1]);
+    println("reparent", out[2]); println("reparent", out[3]);
+    println("reparent", out[4]); println("reparent", out[5]);
     s3_ck("f_traverse_order", out[0] == 0u && out[1] == 1u && out[2] == 3u &&
                               out[3] == 4u && out[4] == 5u && out[5] == 2u);
     s3_ck("f_root_fixed", scene3d_node_reparent(&sc, SCENE3D_ROOT_INDEX, a, &e) == STDLIB_FAIL);
@@ -205,7 +205,7 @@ int main(void) {
     s3_ck("g_count_after", scene3d_count(&sc) == 2u);
     n = 99;
     s3_ck("g_traverse_ok", scene3d_traverse(&sc, SCENE3D_ROOT_INDEX, out, 64, &n, &e) == STDLIB_OK);
-    print("after_remove", out[0]); print("after_remove", out[1]);
+    println("after_remove", out[0]); println("after_remove", out[1]);
     s3_ck("g_traverse_order", n == 2u && out[0] == 0u && out[1] == 2u);
 
     /* ---- H: allocation failure is recoverable and atomic ---------------- */
@@ -283,6 +283,6 @@ int main(void) {
 
     scene3d_drop(&sc);
     s3_ck("z_meta_balance", stdlib_state.meta_live == base_live);
-    print("SCENE3D", s3_checks, s3_failures);
+    println("SCENE3D", s3_checks, s3_failures);
     return s3_failures == 0 ? 0 : 1;
 }
