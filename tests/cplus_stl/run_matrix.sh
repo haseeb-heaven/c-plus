@@ -256,7 +256,7 @@ cat <<'EOF' > "$WORK/runtime_array_oob_at.cp"
 #include "stdlib/ctl/array.hp"
 int main(void) {
     array<int, 5> arr = {10, 20, 30};
-    size_t bad_index = 40;
+    volatile size_t bad_index = 40;
     int value = arr.at(bad_index);
     println("VALUE {}", value);
     return 0;

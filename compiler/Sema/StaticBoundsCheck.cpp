@@ -209,6 +209,7 @@ public:
     // SafeCC-style branch-sensitive dataflow.  Runs last so that all fact
     // collectors (functions, globals, allocations) are already populated.
     checkCfgDataflow();
+    checkStlArrayBounds();
   }
 
 private:
@@ -7358,6 +7359,278 @@ private:
         if (allocPos == kNPos || allocPos >= toks_.size())
           allocPos = sig.bodyClose;
         reportFlowLeak(allocPos, name);
+      }
+    }
+  }
+
+  struct StlArrayInfo { size_t pos, scopeEnd; std::string name; size_t length; };
+  struct StlConstInfo { size_t pos, scopeEnd; std::string name; long long value; };
+
+  static bool parseNonNegIntToken(const Token &t, unsigned long long *out) {
+    if (t.kind != TokKind::Number) return false;
+    char *end = nullptr;
+    unsigned long long v = strtoull(t.text.c_str(), &end, 0);
+    if (end == t.text.c_str()) return false;
+    while (*end == 'u' || *end == 'U' || *end == 'l' || *end == 'L') ++end;
+    if (*end != '\0') return false;
+    *out = v;
+    return true;
+  }
+
+  template <typename T>
+  static const T *findActiveStl(const std::vector<T> &items,
+                                const std::string &name, size_t pos) {
+    const T *best = nullptr;
+    for (const auto &it : items) {
+      if (it.name == name && it.pos < pos &&
+          (it.scopeEnd == kNPos || pos <= it.scopeEnd) &&
+          (!best || it.pos > best->pos))
+        best = &it;
+    }
+    return best;
+  }
+
+  bool evalStlPrimary(const std::vector<size_t> &expr, size_t &k,
+                      size_t refPos, const std::vector<StlArrayInfo> &arrs,
+                      const std::vector<StlConstInfo> &consts,
+                      long long *out) const {
+    if (k >= expr.size()) return false;
+    size_t t = expr[k];
+    if (isPunct(t, "(")) {
+      ++k;
+      if (!evalStlAdd(expr, k, refPos, arrs, consts, out) ||
+          k >= expr.size() || !isPunct(expr[k], ")"))
+        return false;
+      ++k;
+      return true;
+    }
+    unsigned long long uval = 0;
+    if (parseNonNegIntToken(toks_[t], &uval)) {
+      if (uval > static_cast<unsigned long long>(LLONG_MAX)) return false;
+      *out = static_cast<long long>(uval);
+      ++k;
+      return true;
+    }
+    if (toks_[t].kind != TokKind::Identifier) return false;
+    if (k + 4 < expr.size() && isPunct(expr[k + 1], ".") &&
+        (isIdent(expr[k + 2], "length") || isIdent(expr[k + 2], "size") ||
+         isIdent(expr[k + 2], "len") || isIdent(expr[k + 2], "capacity")) &&
+        isPunct(expr[k + 3], "(") && isPunct(expr[k + 4], ")")) {
+      const auto *arr = findActiveStl(arrs, toks_[t].text, refPos);
+      if (!arr || arr->length > static_cast<size_t>(LLONG_MAX)) return false;
+      *out = static_cast<long long>(arr->length);
+      k += 5;
+      return true;
+    }
+    const auto *c = findActiveStl(consts, toks_[t].text, refPos);
+    if (!c) return false;
+    *out = c->value;
+    ++k;
+    return true;
+  }
+
+  bool evalStlUnary(const std::vector<size_t> &expr, size_t &k, size_t refPos,
+                    const std::vector<StlArrayInfo> &arrs,
+                    const std::vector<StlConstInfo> &consts,
+                    long long *out) const {
+    if (k < expr.size() && (isPunct(expr[k], "+") || isPunct(expr[k], "-"))) {
+      bool neg = isPunct(expr[k], "-");
+      ++k;
+      long long v = 0;
+      if (!evalStlUnary(expr, k, refPos, arrs, consts, &v) ||
+          (neg && v == LLONG_MIN))
+        return false;
+      *out = neg ? -v : v;
+      return true;
+    }
+    return evalStlPrimary(expr, k, refPos, arrs, consts, out);
+  }
+
+  bool evalStlMul(const std::vector<size_t> &expr, size_t &k, size_t refPos,
+                  const std::vector<StlArrayInfo> &arrs,
+                  const std::vector<StlConstInfo> &consts,
+                  long long *out) const {
+    long long lhs = 0;
+    if (!evalStlUnary(expr, k, refPos, arrs, consts, &lhs)) return false;
+    while (k < expr.size() && (isPunct(expr[k], "*") ||
+           isPunct(expr[k], "/") || isPunct(expr[k], "%"))) {
+      std::string op = toks_[expr[k++]].text;
+      long long rhs = 0;
+      if (!evalStlUnary(expr, k, refPos, arrs, consts, &rhs)) return false;
+      if ((op == "/" || op == "%") && rhs == 0) return false;
+      if (op == "*") {
+        __int128 p = static_cast<__int128>(lhs) * static_cast<__int128>(rhs);
+        if (p < LLONG_MIN || p > LLONG_MAX) return false;
+        lhs = static_cast<long long>(p);
+      } else {
+        if (lhs == LLONG_MIN && rhs == -1) return false;
+        lhs = (op == "/") ? (lhs / rhs) : (lhs % rhs);
+      }
+    }
+    *out = lhs;
+    return true;
+  }
+
+  bool evalStlAdd(const std::vector<size_t> &expr, size_t &k, size_t refPos,
+                  const std::vector<StlArrayInfo> &arrs,
+                  const std::vector<StlConstInfo> &consts,
+                  long long *out) const {
+    long long lhs = 0;
+    if (!evalStlMul(expr, k, refPos, arrs, consts, &lhs)) return false;
+    while (k < expr.size() && (isPunct(expr[k], "+") || isPunct(expr[k], "-"))) {
+      bool sub = isPunct(expr[k++], "-");
+      long long rhs = 0;
+      if (!evalStlMul(expr, k, refPos, arrs, consts, &rhs)) return false;
+      __int128 res = sub
+          ? static_cast<__int128>(lhs) - static_cast<__int128>(rhs)
+          : static_cast<__int128>(lhs) + static_cast<__int128>(rhs);
+      if (res < LLONG_MIN || res > LLONG_MAX) return false;
+      lhs = static_cast<long long>(res);
+    }
+    *out = lhs;
+    return true;
+  }
+
+  bool evalStlExprRange(size_t beginTok, size_t endTok, size_t refPos,
+                        const std::vector<StlArrayInfo> &arrs,
+                        const std::vector<StlConstInfo> &consts,
+                        long long *out) const {
+    std::vector<size_t> expr;
+    for (size_t i = beginTok; i < endTok; ++i)
+      if (!trivia(i)) expr.push_back(i);
+    size_t k = 0;
+    return !expr.empty() && evalStlAdd(expr, k, refPos, arrs, consts, out) &&
+           k == expr.size();
+  }
+
+  size_t prevSigIn(size_t i, size_t floor) const {
+    while (i > floor) {
+      --i;
+      if (!trivia(i)) return i;
+    }
+    return floor;
+  }
+
+  void checkStlArrayBounds() {
+    std::vector<StlArrayInfo> arrs;
+    for (size_t i = 0; i < toks_.size(); ++i) {
+      if (!isIdent(i, "array")) continue;
+      size_t lt = nextSig(i);
+      if (lt >= toks_.size() || !isPunct(lt, "<")) continue;
+      int depth = 1;
+      std::vector<size_t> commas;
+      size_t gt = kNPos;
+      for (size_t k = lt + 1; k < toks_.size(); ++k) {
+        if (trivia(k)) continue;
+        if (isPunct(k, "<")) ++depth;
+        else if (isPunct(k, ">") && --depth == 0) { gt = k; break; }
+        else if (isPunct(k, ",") && depth == 1) commas.push_back(k);
+      }
+      if (gt == kNPos || commas.empty()) continue;
+      size_t secondEnd = commas.size() > 1 ? commas[1] : gt;
+      size_t lenTok = kNPos;
+      for (size_t k = nextSig(commas[0]); k < secondEnd; ++k) {
+        if (trivia(k)) continue;
+        if (lenTok != kNPos) { lenTok = kNPos; break; }
+        lenTok = k;
+      }
+      unsigned long long lenVal = 0;
+      if (lenTok == kNPos || !parseNonNegIntToken(toks_[lenTok], &lenVal)) continue;
+      size_t nameTok = nextSig(gt);
+      size_t after = nextSig(nameTok);
+      if (nameTok >= toks_.size() || toks_[nameTok].kind != TokKind::Identifier ||
+          after >= toks_.size() ||
+          (!isPunct(after, "=") && !isPunct(after, ";") &&
+           !isPunct(after, ",") && !isPunct(after, "(") && !isPunct(after, "{")))
+        continue;
+      arrs.push_back({nameTok, enclosingScopeEnd(nameTok),
+                      toks_[nameTok].text, static_cast<size_t>(lenVal)});
+    }
+    if (arrs.empty()) return;
+
+    for (const auto &fnEntry : funcs_) {
+      const FuncSig &sig = fnEntry.second;
+      std::set<std::string> nonConst(sig.params.begin(), sig.params.end());
+      for (size_t i = sig.bodyOpen + 1; i < sig.bodyClose; ++i) {
+        if (trivia(i)) continue;
+        if (isIdent(i, "volatile")) {
+          size_t nt = nextSig(i);
+          if (nt < sig.bodyClose && toks_[nt].kind == TokKind::Identifier)
+            nonConst.insert(toks_[nt].text);
+          continue;
+        }
+        if (toks_[i].kind != TokKind::Identifier) continue;
+        size_t nx = nextSig(i), pv = prevSigIn(i, sig.bodyOpen);
+        if ((nx < sig.bodyClose &&
+             (isPunct(nx, "++") || isPunct(nx, "--") || isPunct(nx, "+=") ||
+              isPunct(nx, "-=") || isPunct(nx, "*=") || isPunct(nx, "/=") ||
+              isPunct(nx, "%="))) ||
+            (nx < sig.bodyClose && isPunct(nx, "=") &&
+             (isPunct(pv, ";") || isPunct(pv, "{") || isPunct(pv, "}") ||
+              isPunct(pv, ")") || isPunct(pv, "(") || isPunct(pv, ","))) ||
+            isPunct(pv, "++") || isPunct(pv, "--") || isPunct(pv, "&")) {
+          nonConst.insert(toks_[i].text);
+        }
+      }
+
+      std::vector<StlConstInfo> consts;
+      for (size_t i = sig.bodyOpen + 1; i < sig.bodyClose; ++i) {
+        if (trivia(i) || toks_[i].kind != TokKind::Identifier ||
+            nonConst.count(toks_[i].text) || volatileNames_.count(toks_[i].text))
+          continue;
+        size_t eq = nextSig(i), pv = prevSigIn(i, sig.bodyOpen);
+        if (eq >= sig.bodyClose || !isPunct(eq, "=") ||
+            (toks_[pv].kind != TokKind::Identifier && !isPunct(pv, "*")))
+          continue;
+        size_t semi = eq + 1;
+        for (int d = 0; semi < sig.bodyClose; ++semi) {
+          if (isPunct(semi, "(") || isPunct(semi, "[")) ++d;
+          else if (isPunct(semi, ")") || isPunct(semi, "]")) --d;
+          else if (d == 0 && (isPunct(semi, ";") || isPunct(semi, ","))) break;
+        }
+        long long val = 0;
+        if (semi < sig.bodyClose && isPunct(semi, ";") &&
+            evalStlExprRange(eq + 1, semi, i, arrs, consts, &val)) {
+          consts.push_back({i, enclosingScopeEnd(i), toks_[i].text, val});
+        }
+      }
+
+      for (size_t i = sig.bodyOpen + 1; i < sig.bodyClose; ++i) {
+        if (trivia(i) || toks_[i].kind != TokKind::Identifier) continue;
+        const auto *arr = findActiveStl(arrs, toks_[i].text, i);
+        size_t p1 = nextSig(i);
+        if (!arr || p1 >= sig.bodyClose) continue;
+        size_t argStart = kNPos, argEnd = kNPos;
+        if (isPunct(p1, ".")) {
+          size_t m = nextSig(p1), lp = nextSig(m);
+          if (m >= sig.bodyClose ||
+              (!isIdent(m, "at") && !isIdent(m, "get") && !isIdent(m, "set")) ||
+              lp >= sig.bodyClose || !isPunct(lp, "("))
+            continue;
+          size_t rp = match(lp, "(", ")");
+          if (rp == kNPos || rp >= sig.bodyClose) continue;
+          argStart = lp + 1;
+          argEnd = rp;
+          for (size_t k = argStart, d = 0; k < rp; ++k) {
+            if (isPunct(k, "(") || isPunct(k, "[")) ++d;
+            else if (isPunct(k, ")") || isPunct(k, "]")) --d;
+            else if (d == 0 && isPunct(k, ",")) { argEnd = k; break; }
+          }
+        } else if (isPunct(p1, "[")) {
+          size_t rb = match(p1, "[", "]");
+          if (rb == kNPos || rb >= sig.bodyClose) continue;
+          argStart = p1 + 1;
+          argEnd = rb;
+        } else {
+          continue;
+        }
+        long long idx = 0;
+        if (evalStlExprRange(argStart, argEnd, i, arrs, consts, &idx) &&
+            (idx < 0 || static_cast<unsigned long long>(idx) >= arr->length)) {
+          errorAt(toks_[i], "STL array index " + std::to_string(idx) +
+                                " is out of bounds for '" + arr->name +
+                                "' of length " + std::to_string(arr->length));
+        }
       }
     }
   }
