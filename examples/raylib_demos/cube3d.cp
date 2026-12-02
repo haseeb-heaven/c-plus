@@ -17,12 +17,16 @@ class Scene3D {
     }
 
     void tick(int proof) {
-        if (!proof) UpdateCamera(&this->camera, CAMERA_ORBITAL);
-        else this->camera.position.x = 6.0f + (float)this->frames * 0.5f;
+        if (!proof)
+            UpdateCamera(&this->camera, CAMERA_ORBITAL);
+        else
+            this->camera.position.x = 6.0f + (float)this->frames * 0.5f;
         this->frames++;
     }
 
-    int done(void) { return this->frames > 3; }
+    int done(void) {
+        return this->frames > 3;
+    }
 
     void draw(void) {
         ClearBackground((Color){14, 18, 30, 255});
@@ -41,12 +45,14 @@ int main(void) {
     SetTargetFPS(60);
     Scene3D scene = Scene3D();
     while (!WindowShouldClose()) {
-        if (proof && scene.done()) break;
+        if (proof && scene.done())
+            break;
         scene.tick(proof);
         BeginDrawing();
         scene.draw();
         EndDrawing();
-        if (proof && scene.frames == 3) TakeScreenshot("out/cube3d.png");
+        if (proof && scene.frames == 3)
+            TakeScreenshot("out/cube3d.png");
     }
     print("RAYLIB_3D frames=", scene.frames);
     CloseWindow();
