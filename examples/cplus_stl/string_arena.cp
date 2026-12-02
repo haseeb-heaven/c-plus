@@ -48,7 +48,6 @@ int main(void) {
         name.drop();
         frame.drop();
     }
-    println("REWOUND", (size_t)((*ds).top - (*ds).base) == baseline,
-            "FAILURES", failures);
+    println("REWOUND", (size_t)((*ds).top - (*ds).base) == baseline, "FAILURES", failures);
     return failures == 0 ? 0 : 1;
 }

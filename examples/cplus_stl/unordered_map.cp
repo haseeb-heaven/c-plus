@@ -26,7 +26,6 @@ int main(void) {
     size_t item_count = word_counts.size();
     word_counts.erase("alpha");
     println("SIZE", item_count, "ALPHA", alpha_count, "HASBETA", has_beta);
-    println("AFTER_REMOVE", word_counts.size(), "HASALPHA",
-            word_counts.contains("alpha"));
+    println("AFTER_REMOVE", word_counts.size(), "HASALPHA", word_counts.contains("alpha"));
     return 0;
 }

@@ -13,11 +13,11 @@ int main(void) {
     values.front(&head);
     values.last(&tail);
     values.peek(&peeked);
-    println("VEC size", values.size(), "len", values.len(), "popped", popped,
-            "head", head, "tail", tail, "peek", peeked);
-    println("VEC contains", values.contains(30), "find15", values.find(15),
-            "find99", values.find(99), "empty", values.empty(),
-            "is_full", values.is_full(), "policy", values.policy_id());
+    println("VEC size", values.size(), "len", values.len(), "popped", popped, "head", head, "tail",
+            tail, "peek", peeked);
+    println("VEC contains", values.contains(30), "find15", values.find(15), "find99",
+            values.find(99), "empty", values.empty(), "is_full", values.is_full(), "policy",
+            values.policy_id());
     values.erase(0);
     size_t removed = values.remove(30);
     int drained = 0;
@@ -26,7 +26,6 @@ int main(void) {
         values.pop(&item);
         drained++;
     }
-    println("VEC removed", removed, "drained", drained,
-            "cleared_empty", values.empty());
+    println("VEC removed", removed, "drained", drained, "cleared_empty", values.empty());
     return 0;
 }
