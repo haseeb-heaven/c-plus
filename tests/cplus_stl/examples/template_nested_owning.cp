@@ -137,6 +137,68 @@ int main(void) {
         if (strcmp(first_s.c_str(), "alpha") != 0) return 36;
     }
 
+    /* 6. Issue #272 regressions:
+     *    - repeated set() releases replaced elements & preserves on OOM
+     *    - empty last()/back() fail cleanly without SIZE_MAX underflow
+     *    - map.find(NULL) & OOM preserve caller state
+     *    - map.values(NULL, 0/nonzero) & OOM partial-clone safety
+     */
+    for (int iter = 0; iter < 16; ++iter) {
+        vs.set(0u, s1);
+        vs.set(0u, s3);
+    }
+    cplus_ctl_inject_alloc_failure(1);
+    vs.set(0u, s2);
+    cplus_ctl_inject_alloc_failure(0);
+    {
+        string<arena> kept;
+        kept = vs.at(0u);
+        if (strcmp(kept.c_str(), "gamma") != 0) return 37;
+    }
+
+    {
+        vector<string<arena>, data_stack> empty_vs;
+        int caught_last = 0;
+        int caught_back = 0;
+        try {
+            string<arena> x;
+            x = empty_vs.last();
+            (void)x;
+        } catch (Exception e) {
+            caught_last = (e.code == CPLUS_EXIT_BOUNDS);
+        }
+        try {
+            string<arena> y;
+            y = empty_vs.back();
+            (void)y;
+        } catch (Exception e) {
+            caught_back = (e.code == CPLUS_EXIT_BOUNDS);
+        }
+        if (!caught_last || !caught_back) return 38;
+    }
+
+    {
+        vector<int, stack> *null_out = (vector<int, stack> *)0;
+        if (mv.find(7, null_out) != 0) return 39;
+        cplus_ctl_inject_alloc_failure(1);
+        if (mv.find(7, &found) != 0) return 40;
+        cplus_ctl_inject_alloc_failure(0);
+        if (found.length() == 0u || found.at(0u) != 10) return 41;
+
+        if (mv.values(null_out, 0u) != 0u) return 42;
+        if (mv.values(null_out, 4u) != 0u) return 43;
+    }
+    {
+        vector<int, stack> out_val;
+        cplus_ctl_inject_alloc_failure(1);
+        size_t partial = mv.values(&out_val, 1u);
+        cplus_ctl_inject_alloc_failure(0);
+        if (partial != 0u) return 44;
+        size_t got_n = mv.values(&out_val, 1u);
+        if (got_n != 1u || out_val.length() == 0u)
+            return 45;
+    }
+
     /* Explicit cleanup in reverse order. */
     mvs.drop();
     umv.drop();
