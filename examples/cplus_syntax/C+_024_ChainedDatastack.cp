@@ -18,7 +18,8 @@ int main(void) {
     int stale_after = 0;
     int reused = 0;
 
-    if (stdlib_datastack_chained_init(&chain, 256u, &status) != STDLIB_OK) return 2;
+    if (stdlib_datastack_chained_init(&chain, 256u, &status) != STDLIB_OK)
+        return 2;
     {
         stdlib_datastack_chained_scope frame = stdlib_datastack_chained_scope(&chain);
         first_block = (unsigned char *)stdlib_datastack_chained_alloc(&chain, 128u, 16u, &status);
@@ -35,12 +36,13 @@ int main(void) {
     }
     {
         stdlib_datastack_chained_scope frame = stdlib_datastack_chained_scope(&chain);
-        unsigned char *again = (unsigned char *)stdlib_datastack_chained_alloc(&chain, 128u, 16u, &status);
+        unsigned char *again =
+            (unsigned char *)stdlib_datastack_chained_alloc(&chain, 128u, 16u, &status);
         reused = again == first_block;
         frame.drop();
     }
-    printf("CHAIN spilled=%d live=%d stale=%d reused=%d\n",
-           spilled, live_before, stale_after, reused);
+    printf("CHAIN spilled=%d live=%d stale=%d reused=%d\n", spilled, live_before, stale_after,
+           reused);
     stdlib_datastack_chained_destroy(&chain, &status);
     return 0;
 }
