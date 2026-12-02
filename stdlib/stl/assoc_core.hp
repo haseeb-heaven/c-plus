@@ -50,6 +50,7 @@ static inline void name##_rebuild_guide(name *s) {                          \
 static inline void name##_init(name *s) {                                   \
     size_t bytes = sizeof(K) * STL_ASSOC_CAP;                              \
     error e = error(); (void)e;                                             \
+    if (s == (name *)0) return;                                             \
     s->policy = STL_ASSOC_POLICY(P);                                        \
     s->mode = (MODE); s->multi = (MULTI);                                   \
     s->slots = STL_ASSOC_CAP; s->used = 0u;                                 \
@@ -57,7 +58,10 @@ static inline void name##_init(name *s) {                                   \
     s->next = (int *)0; s->heads = (int *)0; s->guide = (K *)0;            \
     if (s->policy == STL_ASSOC_P_SCOPE) s->mark = stl_assoc_mark();         \
     s->keys = (K *)stl_assoc_alloc_for(s->policy, bytes);                   \
-    if (s->keys == (K *)0) return;                                          \
+    if (s->keys == (K *)0) {                                                \
+        if (s->policy == STL_ASSOC_P_SCOPE) stl_assoc_rewind(s->mark);      \
+        return;                                                             \
+    }                                                                       \
     s->vals = (V *)stl_assoc_alloc_for(s->policy,                           \
                                        sizeof(V) * STL_ASSOC_CAP);          \
     s->state = (unsigned char *)stl_assoc_alloc_for(s->policy,              \
@@ -72,7 +76,18 @@ static inline void name##_init(name *s) {                                   \
     if (s->vals == (V *)0 || s->state == (unsigned char *)0 ||              \
         s->next == (int *)0 || s->heads == (int *)0 ||                      \
         s->guide == (K *)0) {                                               \
-        s->keys = (K *)0; return;                                           \
+        if (s->policy == STL_ASSOC_P_SCOPE) stl_assoc_rewind(s->mark);      \
+        else if (s->policy == STL_ASSOC_P_STACK) {                          \
+            if (s->guide) stl_assoc_free_for(s->policy, s->guide, sizeof(K) * (STL_ASSOC_CAP / STL_ASSOC_BLOCK)); \
+            if (s->heads) stl_assoc_free_for(s->policy, s->heads, sizeof(int) * STL_ASSOC_CAP); \
+            if (s->next)  stl_assoc_free_for(s->policy, s->next,  sizeof(int) * STL_ASSOC_CAP); \
+            if (s->state) stl_assoc_free_for(s->policy, s->state, STL_ASSOC_CAP); \
+            if (s->vals)  stl_assoc_free_for(s->policy, s->vals,  sizeof(V) * STL_ASSOC_CAP); \
+            stl_assoc_free_for(s->policy, s->keys, bytes);                  \
+        }                                                                   \
+        s->keys = (K *)0; s->vals = (V *)0; s->state = (unsigned char *)0; \
+        s->next = (int *)0; s->heads = (int *)0; s->guide = (K *)0;        \
+        return;                                                             \
     }                                                                       \
     { size_t i; for (i = 0u; i < s->slots; i++) {                           \
         s->state[i] = 0u; s->next[i] = -1; s->heads[i] = -1;                \
@@ -96,8 +111,12 @@ static inline void name##_drop(name *s) {                                   \
     }                                                                       \
     s->keys = (K *)0; s->used = 0u;                                         \
 }                                                                           \
-static inline size_t name##_size(const name *s) { return s->used; }         \
-static inline int name##_empty(const name *s) { return s->used == 0u; }    \
+static inline size_t name##_size(const name *s) {                           \
+    return s == (const name *)0 ? 0u : s->used;                             \
+}                                                                           \
+static inline int name##_empty(const name *s) {                             \
+    return s == (const name *)0 || s->used == 0u;                           \
+}                                                                           \
 static inline void name##_clear(name *s) {                                  \
     size_t i;                                                               \
     if (!name##_valid(s)) return;                                           \
