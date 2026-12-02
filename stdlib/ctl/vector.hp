@@ -86,12 +86,17 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     return 0;                                                                    \
   }                                                                              \
   static T TAG##_rt_at(TAG##_state *s, size_t index) {                           \
-    TAG##_node *n = s == (TAG##_state*)0 ? (TAG##_node*)0 : s->head;             \
+    TAG##_node *n;                                                               \
     size_t skip = index;                                                         \
     T empty = {0};                                                               \
+    cplus_stl_require(s != (TAG##_state*)0 && index < s->total,                  \
+                      "vector index out of bounds");                             \
+    if (s == (TAG##_state*)0) return empty;                                      \
+    n = s->head;                                                                 \
     while (n != (TAG##_node*)0 && skip >= n->size) {                             \
       skip -= n->size; n = n->next;                                              \
     }                                                                            \
+    cplus_stl_require(n != (TAG##_node*)0, "vector index out of bounds");        \
     return n == (TAG##_node*)0 ? empty : n->values[skip];                        \
   }                                                                              \
   static T TAG##_rt_pop(TAG##_state *s) {                                        \
@@ -102,18 +107,23 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     return s->tail->values[--s->tail->size];                                     \
   }                                                                              \
   static void TAG##_rt_set(TAG##_state *s, size_t index, T value) {              \
-    TAG##_node *n = s == (TAG##_state*)0 ? (TAG##_node*)0 : s->head;             \
+    TAG##_node *n;                                                               \
     size_t skip = index;                                                         \
+    cplus_stl_require(s != (TAG##_state*)0 && index < s->total,                  \
+                      "vector index out of bounds");                             \
+    if (s == (TAG##_state*)0) return;                                            \
+    n = s->head;                                                                 \
     while (n != (TAG##_node*)0 && skip >= n->size) {                             \
       skip -= n->size; n = n->next;                                              \
     }                                                                            \
+    cplus_stl_require(n != (TAG##_node*)0, "vector index out of bounds");        \
     if (n != (TAG##_node*)0) n->values[skip] = value;                            \
   }                                                                              \
   static int TAG##_rt_insert(TAG##_state *s, size_t index, T value) {            \
     size_t i;                                                                    \
     if (s == (TAG##_state*)0 || index > s->total) return -1;                     \
     if (TAG##_rt_push(s, value) != 0) return -1;                                 \
-    for (i = s->total; i > index; --i)                                           \
+    for (i = s->total - 1u; i > index; --i)                                      \
       TAG##_rt_set(s, i, TAG##_rt_at(s, i - 1u));                                \
     TAG##_rt_set(s, index, value);                                               \
     return 0;                                                                    \

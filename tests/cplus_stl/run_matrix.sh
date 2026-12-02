@@ -112,6 +112,32 @@ run_positive_case() {
   done
 }
 
+# Runtime trap helper: compiles cleanly, runs, and requires non-zero exit + msg.
+run_runtime_trap_case() {
+  case_name=$1
+  src_file=$2
+  expected_err=$3
+  TOTAL=$((TOTAL + 1))
+  out_bin="$WORK/$case_name"
+  if ! "$BIN" "$src_file" -o "$out_bin" >"$WORK/$case_name.log" 2>&1; then
+    echo "FAIL compile ($case_name)"
+    cat "$WORK/$case_name.log"
+    FAIL=$((FAIL + 1))
+    return
+  fi
+  actual=$("$out_bin" 2>&1)
+  rc=$?
+  if [ $rc -eq 0 ]; then
+    echo "FAIL runtime ($case_name): expected trap, exited 0 with '$actual'"
+    FAIL=$((FAIL + 1))
+  elif ! printf '%s\n' "$actual" | grep -q "$expected_err"; then
+    echo "FAIL runtime ($case_name): missing trap message '$expected_err' in '$actual'"
+    FAIL=$((FAIL + 1))
+  else
+    PASS=$((PASS + 1))
+  fi
+}
+
 cat <<'EOF' > "$WORK/array_oob_at.cp"
 #include "stdlib/ctl/array.hp"
 int main(void) {
@@ -215,6 +241,29 @@ int main(void) {
 }
 EOF
 run_positive_case valid_bounds "$WORK/valid_bounds.cp" "BOUNDS_OK"
+
+cat <<'EOF' > "$WORK/runtime_array_oob_at.cp"
+#include "stdlib/ctl/array.hp"
+int main(void) {
+    array<int, 5> arr = {10, 20, 30};
+    size_t bad_index = 40;
+    int value = arr.at(bad_index);
+    println("VALUE {}", value);
+    return 0;
+}
+EOF
+run_runtime_trap_case runtime_array_oob_at "$WORK/runtime_array_oob_at.cp" "out of bounds"
+
+cat <<'EOF' > "$WORK/runtime_vec_oob_at.cp"
+#include "stdlib/ctl/vector.hp"
+int main(void) {
+    vector<int> v = {10, 20};
+    size_t bad_index = 9;
+    int value = v.at(bad_index);
+    return value;
+}
+EOF
+run_runtime_trap_case runtime_vec_oob_at "$WORK/runtime_vec_oob_at.cp" "out of bounds"
 
 # Compile all stdlib/ctl/*.cp modules under -DCPLUS_NO_HEAP and link end-to-end.
 CTL_OBJS=""
