@@ -148,11 +148,19 @@ static void stdlib_datastack_chained_poison_spill(stdlib_arena *a,
     if (a == (stdlib_arena *)0) return;
     b = a->block;
     while (b != (stdlib_arena_block *)0 && b != stop) {
-        stdlib_datastack_poison(b->base, b->base + b->capacity);
-        b = b->prev;
+        {
+            stdlib_arena_block *prev_block = b->prev;
+            stdlib_datastack_poison(b->base, b->base + b->capacity);
+            b = prev_block;
+        }
     }
-    if (b == stop && stop_cursor != (unsigned char *)0 && a->cursor >= stop_cursor)
-        stdlib_datastack_poison(stop_cursor, a->cursor);
+    if (b == stop && stop_cursor != (unsigned char *)0) {
+        if (a->block == stop && a->cursor >= stop_cursor)
+            stdlib_datastack_poison(stop_cursor, a->cursor);
+        else if (stop->base != (unsigned char *)0 &&
+                 stop_cursor < stop->base + stop->capacity)
+            stdlib_datastack_poison(stop_cursor, stop->base + stop->capacity);
+    }
 #else
     (void)a; (void)stop; (void)stop_cursor;
 #endif
@@ -191,14 +199,22 @@ class stdlib_datastack_chained_scope {
         if (c != (stdlib_datastack_chained *)0 && (*c).stack.generation == this->saved_gen) {
             stdlib_datastack_poison(this->saved_top, (*c).stack.top);
             (*c).stack.top = this->saved_top;
-            if ((*c).spill_ready &&
-                (this->saved_arena_gen == 0 ||
-                 (*c).spill.generation == this->saved_arena_gen)) {
+            if ((*c).spill_ready) {
                 error e = error();
-                stdlib_datastack_chained_poison_spill(&(*c).spill,
-                                                      this->saved_block,
-                                                      this->saved_cursor);
-                stdlib_arena_do_reset(&(*c).spill, &e);
+                if (this->saved_arena_gen != 0 &&
+                    this->saved_block != (stdlib_arena_block *)0 &&
+                    this->saved_cursor != (unsigned char *)0) {
+                    stdlib_datastack_chained_poison_spill(&(*c).spill,
+                                                          this->saved_block,
+                                                          this->saved_cursor);
+                    (void)stdlib_arena_rewind_to(&(*c).spill,
+                                                 this->saved_block,
+                                                 this->saved_cursor,
+                                                 this->saved_arena_gen, &e);
+                } else {
+                    /* Spill was not active at scope entry: full reset is safe. */
+                    stdlib_arena_do_reset(&(*c).spill, &e);
+                }
             }
         }
         this->scope_chain = (stdlib_datastack_chained *)0;
