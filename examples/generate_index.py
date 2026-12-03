@@ -358,9 +358,11 @@ boot();
 
 def main() -> None:
     items = collect()
-    payload = json.dumps(items, ensure_ascii=False)
+    # `\u003c` is the same string to JSON.parse but can never spell `</script>`
+    # and close the inline script block early.
+    payload = json.dumps(items, ensure_ascii=False).replace("<", "\\u003c")
     page = PAGE.replace("__DATA__", payload).replace(
-        "__KEYWORDS__", json.dumps(KEYWORDS)
+        "__KEYWORDS__", json.dumps(KEYWORDS).replace("<", "\\u003c")
     )
     OUT.write_text(page, encoding="utf-8")
     total_lines = sum(item["source"].count("\n") for item in items)
