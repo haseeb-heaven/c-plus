@@ -452,7 +452,6 @@ static inline void stdlib_arena_retire_views(stdlib_arena *a) {
 }
 
 static inline void stdlib_arena_do_reset(stdlib_arena *a, error *err) {
-    stdlib_arena_block *b;
     error_reset(err);
     if (a == 0) return;
     stdlib_arena_retire_views(a);
@@ -468,20 +467,76 @@ static inline void stdlib_arena_do_reset(stdlib_arena *a, error *err) {
         memset(a->first_base, 0xDD, poison);
     }
 #endif
-    /* Release spilled blocks above the reset target.  Dropping the chain
-     * here would orphan them: destroy only walks from the current block. */
-    b = a->block;
-    /* Spilled blocks are refused, so the chain never extends above the
-     * first block.  Keep the walk so an externally grown chain is unlinked
-     * without calling an allocator. */
-    while (b != (stdlib_arena_block *)0 && b != a->first_block) {
-        stdlib_arena_block *prev = b->prev;
-        b = prev;
-    }
     a->block = a->first_block;
     a->cursor = a->first_base;
     a->remaining = a->first_capacity;
     a->generation = stdlib_arena_next_generation();
+}
+
+/* Rewind to a previously captured mark.  Blocks above the mark are
+ * unlinked from the live chain; bytes in the mark's block from the saved
+ * cursor onward are retired.  Outer allocations below the mark remain live. */
+static inline int stdlib_arena_rewind_to(stdlib_arena *a,
+                                         stdlib_arena_block *mark_block,
+                                         unsigned char *mark_cursor,
+                                         uint64_t mark_generation,
+                                         error *err) {
+    stdlib_arena_block *b;
+    error_reset(err);
+    if (a == (stdlib_arena *)0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_NULL_POINTER, "arena: NULL arena"),
+               STDLIB_FAIL;
+    (void)mark_generation;
+    if (mark_block == (stdlib_arena_block *)0 || mark_cursor == (unsigned char *)0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_UNSUPPORTED, "arena: invalid rewind mark"),
+               STDLIB_FAIL;
+    /* Retire views in blocks that will be discarded and in the tail of the
+     * mark block.  Do NOT retire views below mark_cursor in mark_block. */
+    b = a->block;
+    while (b != (stdlib_arena_block *)0 && b != mark_block) {
+        if (b->base != (unsigned char *)0)
+            stdlib_view_retire_range((const void *)b->base, b->capacity);
+        b = b->prev;
+    }
+    if (b != mark_block)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_UNSUPPORTED, "arena: rewind mark not found"),
+               STDLIB_FAIL;
+    if (mark_cursor < mark_block->base ||
+        mark_cursor > mark_block->base + mark_block->capacity)
+        return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
+                              CPLUS_EXIT_BOUNDS, "arena: rewind cursor out of range"),
+               STDLIB_FAIL;
+    if (a->cursor >= mark_cursor && a->block == mark_block)
+        stdlib_view_retire_range((const void *)mark_cursor,
+                                 (size_t)(a->cursor - mark_cursor));
+    else if (mark_cursor < mark_block->base + mark_block->capacity)
+        stdlib_view_retire_range((const void *)mark_cursor,
+                                 (size_t)(mark_block->base + mark_block->capacity - mark_cursor));
+
+#ifndef NDEBUG
+    if (a->block == mark_block && a->cursor > mark_cursor)
+        memset(mark_cursor, 0xDD, (size_t)(a->cursor - mark_cursor));
+    else if (mark_cursor < mark_block->base + mark_block->capacity)
+        memset(mark_cursor, 0xDD,
+               (size_t)(mark_block->base + mark_block->capacity - mark_cursor));
+    b = a->block;
+    while (b != (stdlib_arena_block *)0 && b != mark_block) {
+        if (b->base != (unsigned char *)0)
+            memset(b->base, 0xDD, b->capacity);
+        b = b->prev;
+    }
+#endif
+    /* Unlink spilled blocks above the mark.  VM-backed descriptors remain in
+     * the reservation; we only move the live chain pointer back.  Generation is
+     * not bumped: partial rewind invalidates only retired view ranges, and
+     * nested marks below this point remain valid. */
+    a->block = mark_block;
+    a->cursor = mark_cursor;
+    a->remaining = (size_t)(mark_block->base + mark_block->capacity - mark_cursor);
+    return STDLIB_OK;
 }
 
 static inline void stdlib_arena_destroy(stdlib_arena *a, error *err) {
