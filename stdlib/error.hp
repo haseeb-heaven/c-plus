@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cplus/cplus.h"
+#include "stdlib/alloc_policy.hp"
 
 #define STDLIB_OK 0    /* success                     */
 #define STDLIB_EOF 1   /* end of input, not a failure */
@@ -450,14 +451,16 @@ static inline void *stdlib_calloc(size_t count, size_t element_size) {
     void *p;
     size_t total = 0;
     size_t elem;
-    /* Multiplication overflow check avoids variable division entirely. */
-    if (__builtin_mul_overflow(count, element_size, &total) ||
+    /* One overflow rule for every size computation in the library: the shared
+     * helper rejects an unrepresentable product (and a NULL out) before any
+     * multiply happens, then the allocator limit is applied. */
+    if (stdlib_count_size_overflow(count, element_size, &total) ||
         total > STDLIB_ALLOC_LIMIT) {
         stdlib_note(STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
                     "allocation size overflow");
         return NULL;
     }
-    total = (count == 0 || element_size == 0) ? 1u : count * element_size;
+    total = total == (size_t)0 ? (size_t)1 : total;
     elem = element_size > 0 ? element_size : 1u;
     p = stdlib_alloc(total);
     if (p != NULL) {

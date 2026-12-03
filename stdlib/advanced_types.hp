@@ -74,6 +74,10 @@ static int int32_add_checked(int32 left, int32 right, int32 *out) {
     if (out == NULL) return 0;
     return __builtin_add_overflow(left, right, out) == 0 ? 1 : 0;
 }
+static int int32_sub_checked(int32 left, int32 right, int32 *out) {
+    if (out == NULL) return 0;
+    return __builtin_sub_overflow(left, right, out) == 0 ? 1 : 0;
+}
 static int int32_mul_checked(int32 left, int32 right, int32 *out) {
     if (out == NULL) return 0;
     return __builtin_mul_overflow(left, right, out) == 0 ? 1 : 0;
@@ -82,9 +86,37 @@ static int uint32_add_checked(uint32 left, uint32 right, uint32 *out) {
     if (out == NULL) return 0;
     return __builtin_add_overflow(left, right, out) == 0 ? 1 : 0;
 }
+static int uint32_sub_checked(uint32 left, uint32 right, uint32 *out) {
+    if (out == NULL) return 0;
+    return __builtin_sub_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int uint32_mul_checked(uint32 left, uint32 right, uint32 *out) {
+    if (out == NULL) return 0;
+    return __builtin_mul_overflow(left, right, out) == 0 ? 1 : 0;
+}
 static int int64_add_checked(int64 left, int64 right, int64 *out) {
     if (out == NULL) return 0;
     return __builtin_add_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int int64_sub_checked(int64 left, int64 right, int64 *out) {
+    if (out == NULL) return 0;
+    return __builtin_sub_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int int64_mul_checked(int64 left, int64 right, int64 *out) {
+    if (out == NULL) return 0;
+    return __builtin_mul_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int uint64_add_checked(uint64 left, uint64 right, uint64 *out) {
+    if (out == NULL) return 0;
+    return __builtin_add_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int uint64_sub_checked(uint64 left, uint64 right, uint64 *out) {
+    if (out == NULL) return 0;
+    return __builtin_sub_overflow(left, right, out) == 0 ? 1 : 0;
+}
+static int uint64_mul_checked(uint64 left, uint64 right, uint64 *out) {
+    if (out == NULL) return 0;
+    return __builtin_mul_overflow(left, right, out) == 0 ? 1 : 0;
 }
 
 /* --- endian-tagged storage and byte order helpers ------------------------ */
