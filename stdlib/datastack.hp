@@ -228,6 +228,9 @@ static inline void stdlib_datastack_destroy(stdlib_datastack *ds, error *err) {
     error_reset(err);
     if (ds == 0 || ds->base == 0) return;
     if (ds->backing == 1) {
+        /* #278: retire every view registered against the mapping before it is
+         * unmapped, matching the rewind/reset pattern. */
+        stdlib_datastack_retire_rewound(ds->base, ds->base + ds->capacity);
 #if defined(_WIN32)
         (void)VirtualFree(ds->base, 0, MEM_RELEASE);
 #else
