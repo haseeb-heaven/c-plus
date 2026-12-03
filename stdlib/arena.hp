@@ -103,7 +103,8 @@ typedef struct stdlib_arena_handle {
 __attribute__((weak)) uint64_t stdlib_arena_generation_state = 1u;
 
 static inline uint64_t stdlib_arena_next_generation(void) {
-    uint64_t g = stdlib_arena_generation_state++;
+    uint64_t g = __atomic_fetch_add(&stdlib_arena_generation_state, 1u,
+                                    __ATOMIC_RELAXED);
     return g == 0 ? 1u : g;
 }
 
