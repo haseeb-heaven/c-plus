@@ -105,7 +105,14 @@ int main(void) {
         if (stdlib_state.meta_cap != 8u || stdlib_state.meta_lock != 0 ||
             stdlib_meta_find((const void *)&keys[6]) == (stdlib_meta_slot *)0)
             ++failures;
-        free(stdlib_state.meta_tab);
+        /* stdlib_meta_record freed the old table during growth. */
+        full = (stdlib_meta_slot *)0;
+    }
+    if (full != (stdlib_meta_slot *)0) {
+        if (stdlib_state.meta_tab == full)
+            stdlib_state.meta_tab = (stdlib_meta_slot *)0;
+        free(full);
+        full = (stdlib_meta_slot *)0;
     }
 
     /* Restore the process-wide metadata table used by the checked allocator. */

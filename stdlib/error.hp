@@ -335,13 +335,13 @@ static inline stdlib_meta_slot *stdlib_meta_find(const void *p) {
     return NULL;
 }
 
-static inline void stdlib_meta_record(const void *p, size_t byte_size,
-                                      size_t elem_size) {
+static inline int stdlib_meta_record(const void *p, size_t byte_size,
+                                     size_t elem_size) {
     size_t mask, i, n;
     stdlib_meta_slot *existing;
     int recorded = 0;
     if (p == NULL)
-        return;
+        return 0;
     if (elem_size == 0)
         elem_size = 1u;
     stdlib_meta_acquire();
@@ -418,6 +418,7 @@ static inline void stdlib_meta_record(const void *p, size_t byte_size,
     if (!recorded)
         stdlib_note(STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
                     "metadata table: out of memory, block not recorded");
+    return recorded;
 }
 
 static inline void stdlib_meta_forget(const void *p) {
@@ -436,8 +437,7 @@ static inline void stdlib_meta_forget(const void *p) {
     stdlib_meta_release_lock();
 }
 
-/* NULL on failure (limit exceeded, injected, or the allocator refused). */
-static inline void *stdlib_alloc(size_t bytes) {
+static inline void *stdlib_alloc_impl(size_t bytes, size_t elem_size) {
     long seq;
     long at;
     long from;
@@ -458,12 +458,22 @@ static inline void *stdlib_alloc(size_t bytes) {
         return NULL;
     }
     p = cplus_alloc(bytes);
-    if (p != NULL) {
-        stdlib_meta_record(p, bytes, 1u);
-        stdlib_tm_add(STDLIB_TM_ALLOC, 1);
-        stdlib_tm_add(STDLIB_TM_BYTES, (unsigned long long)bytes);
+    if (p == NULL)
+        return NULL;
+    if (!stdlib_meta_record(p, bytes, elem_size == 0 ? 1u : elem_size)) {
+        cplus_release(p);
+        return NULL;
     }
+    stdlib_tm_add(STDLIB_TM_ALLOC, 1);
+    stdlib_tm_add(STDLIB_TM_BYTES, (unsigned long long)bytes);
     return p;
+}
+
+/* NULL on failure (limit exceeded, injected, allocator refused, or metadata
+ * recording failed).  Metadata recording failure releases the fresh block so
+ * callers never observe an untracked checked allocation. */
+static inline void *stdlib_alloc(size_t bytes) {
+    return stdlib_alloc_impl(bytes, 1u);
 }
 
 /* Zeroed array allocation; the count*size product is overflow-checked. */
@@ -482,11 +492,9 @@ static inline void *stdlib_calloc(size_t count, size_t element_size) {
     }
     total = total == (size_t)0 ? (size_t)1 : total;
     elem = element_size > 0 ? element_size : 1u;
-    p = stdlib_alloc(total);
-    if (p != NULL) {
+    p = stdlib_alloc_impl(total, elem);
+    if (p != NULL)
         (memset)(p, 0, total);
-        stdlib_meta_record(p, total, elem);
-    }
     return p;
 }
 
@@ -525,16 +533,15 @@ static inline void *stdlib_realloc(void *ptr, size_t bytes) {
     /* Allocate-copy-release instead of cplus_realloc: the strict alias
      * checker cannot prove the old pointer safe after a realloc call, and
      * stdlib/error.hp is included by nearly every .hp header. Semantics are
-     * identical for callers (new buffer, old contents, old block released). */
-    fresh = cplus_alloc(actual);
+     * identical for callers (new buffer, old contents, old block released).
+     * Replacement allocation goes through the checked path so fail_at/fail_from
+     * injection applies to realloc as it does to alloc. */
+    fresh = stdlib_alloc_impl(actual, elem);
     if (fresh == NULL)
         return NULL;
     (memcpy)(fresh, ptr, old_actual < actual ? old_actual : actual);
     stdlib_meta_forget(ptr);
     cplus_release(ptr);
-    /* stdlib_meta_record bumps the generation even for an in-place resize,
-     * so stale generation tokens are refused after a successful call. */
-    stdlib_meta_record(fresh, actual, elem);
     stdlib_tm_add(STDLIB_TM_GROWTH, 1);
     return fresh;
 }
