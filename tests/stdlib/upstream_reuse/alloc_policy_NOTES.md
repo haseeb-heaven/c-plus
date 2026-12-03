@@ -123,11 +123,22 @@ The full notice and both copyright lines are reproduced in `stdlib/alloc_policy.
 | Upstream | Port | Adaptations (all behaviour-preserving for valid inputs) |
 |---|---|---|
 | `mi_count_size_overflow` (internal.h:493-506) + `mi_mul_overflow` (474-482, 484-489) | `stdlib_count_size_overflow(count, size, &total)` | Mirrors return convention (1 = overflow/reject, 0 = product written), the `count == 1` quick path, and `*total = SIZE_MAX` on overflow. Uses `__builtin_mul_overflow` (the compiler builtin form of mimalloc's `__builtin_umul*`) on GCC/Clang. NULL `total` returns 1 instead of being dereferenced. The portable fallback checks `count > SIZE_MAX / size` **before** multiplying (mimalloc writes the wrapped product first), and short-circuits `size == 0` so no division by zero is possible. No `_mi_error_message`/error callback: rejection is reported by the return value only. |
-| `_mi_align_up` fast branch (internal.h:405-410) | `stdlib_size_class_round_up(size, alignment, &out)` | Same `mask = alignment-1; (size+mask) & ~mask` computation. Returns 0/-1 instead of assuming valid input: rejects NULL out, zero/non-power-of-two alignment, and `size > SIZE_MAX - mask` (mimalloc relies on assert-only preconditions). |
+| `_mi_is_power_of_two` / `_mi_is_aligned` (internal.h) | `stdlib_align_is_power_of_two(alignment)` / `stdlib_is_aligned(value, alignment)` | Same mask test, but an invalid alignment is reported as "not aligned" instead of asserting. Return 1/0 and never allocate. |
+| `_mi_align_up` fast branch (internal.h:405-410) | `stdlib_align_up(size, alignment, &out)` | Same `mask = alignment-1; (size+mask) & ~mask` computation. Returns 0/-1 instead of assuming valid input: rejects NULL out, zero/non-power-of-two alignment, and `size > SIZE_MAX - mask` (mimalloc relies on assert-only preconditions). |
+| `_mi_align_down` (internal.h) | `stdlib_align_down(size, alignment, &out)` | Same `size & ~(alignment-1)` computation. No addition, so it cannot overflow; rejects NULL out and invalid alignment with the out-parameter untouched. |
+| `_mi_align_up` fast branch (internal.h:405-410) | `stdlib_size_class_round_up(size, alignment, &out)` | Kept as the size-class entry point; it now delegates to `stdlib_align_up`, so the power-of-two and overflow rules have a single definition. |
 | `_mi_wsize_from_size` (internal.h:463-466) | `stdlib_size_class_words(size, &words)` | Same `(size + sizeof(uintptr_t) - 1) / sizeof(uintptr_t)` ceiling division. Turns mimalloc's debug assert `size <= SIZE_MAX - sizeof(uintptr_t)` into a real -1 rejection using `SIZE_MAX - (w-1)` (tighter and correct for both `w=4` and `w=8`). Zero maps to zero words. |
 | zero-size rule (alloc.c:133) | `stdlib_size_normalize_zero(size, zero_size, &out)` | Mimalloc substitutes `sizeof(void*)` under padding/guarded mode; this repo's `stdlib_calloc` (error.hp:412) substitutes `1u`. The fallback is therefore an explicit argument so callers can select either policy. Non-zero sizes pass through unchanged. |
 
-No ABI change: the header contains only `static inline` scalar helpers with caller-provided out-parameters, two `<stddef.h>`/`<stdint.h>` includes, an include guard, and comments. No struct, enum, global, exported symbol, allocator state, or existing file was modified. Strict C+ patterns used: all out-param targets explicitly zero-initialized by callers (the strict checker does not model writes through pointers), no pointer arithmetic/subscripts, no divisions by a potentially zero operand, no wrapping operations on any accepted input, and no state mutation. `stdlib_calloc`'s existing independent guard in `stdlib/error.hp` is unchanged and still required for real allocations.
+No ABI change: the header contains only `static inline` scalar helpers with caller-provided out-parameters, two `<stddef.h>`/`<stdint.h>` includes, an include guard, and comments. No struct, enum, global, exported symbol, allocator state, or existing API was changed. Strict C+ patterns used: all out-param targets explicitly zero-initialized by callers (the strict checker does not model writes through pointers), no pointer arithmetic/subscripts, no divisions by a potentially zero operand, no wrapping operations on any accepted input, and no state mutation.
+
+`stdlib/error.hp` now includes this header and routes `stdlib_calloc`'s
+`count * element_size` through `stdlib_count_size_overflow`, so the allocator
+and the standalone helpers share one overflow rule. The existing
+`STDLIB_ALLOC_LIMIT` check and the zero-size `1u` normalization are unchanged.
+`stdlib/advanced_types.hp` adds the matching checked add/sub/mul helpers
+(`int32`/`uint32`/`int64`/`uint64`) that the same pipeline uses; they report
+overflow instead of wrapping.
 
 ## Test
 
@@ -139,6 +150,8 @@ means zero failures. It covers:
 - **Exact fit**: `1024 x 4 = 4096`, `3 x 7 = 21`, with the product carried through the full `count*size -> normalize -> word-round -> align-round` pipeline.
 - **Zero-size normalization**: `0 -> sizeof(void*)` (mimalloc) and `0 -> 1u` (this repo), non-zero and SIZE_MAX pass-through, NULL out-parameter.
 - **Size-class rounding**: 0/1/8/9/21 rounded to 8-byte classes, non-power-of-two and zero alignments rejected, SIZE_MAX wrap rejected, out-parameters untouched on every failure.
+- **Alignment vocabulary**: power-of-two predicate (0/1/2/3/48/64), `is_aligned` for aligned/unaligned/invalid alignments, `align_up` (0/21/24, SIZE_MAX wrap, bad/NULL arguments) and `align_down` (0/21/24, bad/NULL arguments).
+- **Checked arithmetic**: `int32`/`uint32`/`int64`/`uint64` add, subtract and multiply success and overflow boundaries, plus a rejected NULL out-parameter for each family.
 - **Word rounding**: 0/1/exact-word/word+1, and SIZE_MAX rejected with out untouched.
 - **Composed boundary**: `SIZE_MAX/2 x 2` produces `SIZE_MAX-1`, and the subsequent word-rounding step rejects it without wrapping (verifies short-circuiting across helpers).
 
@@ -155,7 +168,7 @@ timeout 30 build/alloc_policy_strict
 ```
 
 Result: build rc 0 **with no compiler warnings**, run rc 0, stdout
-`ALLOC_POLICY 42` / `ALLOC_POLICY_FAILURES 0` (all 42 per-check lines are `1`),
+`ALLOC_POLICY 92` / `ALLOC_POLICY_FAILURES 0` (all 92 per-check lines are `1`),
 stderr empty.
 
 Then UBSan, using the cross-repo runtime-header workaround documented in
@@ -168,13 +181,18 @@ CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include \
 timeout 30 build/alloc_policy_ubsan
 ```
 
-Result: build rc 0, run rc 0, stdout `ALLOC_POLICY 42` /
+Result: build rc 0, run rc 0, stdout `ALLOC_POLICY 92` /
 `ALLOC_POLICY_FAILURES 0`, stderr empty — **no UBSan diagnostic** (`runtime error: ...`) was emitted.
+
+The test is also wired into
+`tests/stdlib/upstream_reuse/run_memory_safety.sh` as
+`run_case alloc_policy 'ALLOC_POLICY_FAILURES 0'`, which builds it in
+`--legacy-c` mode against `build/libc/libcplus_hardened.a` and adds it to the
+`MEMSAFE` case count.
 
 Note: `tests/stdlib/run_stdlib_tests.sh` only globs top-level `tests/stdlib/*.cp`,
 so this subdirectory test is intentionally built/run with the explicit commands
-above rather than by that script. No harness, CMake, or existing test file was
-changed.
+above and the `run_memory_safety.sh` case rather than by that script.
 
 ## Files returned
 
