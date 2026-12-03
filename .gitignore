@@ -181,8 +181,13 @@ tests/stdlib/scoped_mem/scratch_view_owner_release
 tests/stdlib/scoped_mem/test_align
 /docs/
 /apps/
-/tools/
+/tools/*
+# CI-required toolchain verifier.
+!/tools/verify_toolchain.sh
 /packaging/
-/scripts/
+/scripts/*
+# CI-critical build helpers must be tracked even though /scripts is local-only.
+!/scripts/build_safecrt.sh
+!/scripts/build_safe_recover.sh
 /.sonarcloud.properties
 /sonar-project.properties
