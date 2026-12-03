@@ -475,7 +475,10 @@ static inline void *stdlib_pool_op_realloc(void *ctx, void *ptr, size_t old_size
         if (copy_n > 0)
             memcpy(fresh, ptr, copy_n);
         error_reset(&rel_e);
-        stdlib_mem_pool_release_checked(p, ptr, h->generation, &rel_e);
+        if (h != (stdlib_pool_slot_header *)0)
+            stdlib_mem_pool_release_checked(p, ptr, h->generation, &rel_e);
+        else
+            stdlib_mem_pool_release(p, ptr, &rel_e);
         if (rel_e.failed_now()) {
             error free_e = error();
             stdlib_mem_pool_release(p, fresh, &free_e);
