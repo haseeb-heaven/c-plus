@@ -21,7 +21,7 @@ no code is planned until the stated precondition is met.
 | Checked integer arithmetic | **Partial** | `stdlib/advanced_types.hp` (`int32_add_checked`, `int32_mul_checked`, `uint32_add_checked`, `int64_add_checked`); `stdlib/alloc_policy.hp` (`stdlib_count_size_overflow`, `stdlib_size_class_round_up`, `stdlib_size_class_words`); checked allocation in `stdlib/error.hp` (`__builtin_mul_overflow`) | Not every container growth path routes through a named helper; some still use the builtin inline. Consolidating them is mechanical and tracked here, not silently assumed. |
 | Contract checks | **Partial** | Checked operations return `error`/status; `stdlib/ctl_span.hp`, `stdlib/gsl_adapt.hp`, `stdlib/alloc_policy.hp` document and enforce preconditions and return `STDLIB_CATEGORY_BOUNDS` instead of asserting | No dedicated `precondition`/`postcondition` macro. Adding one is a language-surface decision, so it is deferred rather than improvised. |
 | Initialization-state diagnostics | **Partial** | Compiler ownership/safety passes (`compiler/Analysis/OwnershipAnalysis.cpp`, `compiler/Sema/AstSafetyCheck.cpp`); containers fail closed to an empty state after a failed constructor (#274) | No debug-runtime shadow memory. That needs a design for cost and ABI neutrality before code. |
-| Audit STL failure paths | **Done** for associative/nested containers | #272, #273, #274, #275 fixes and regressions (`tests/cplus_stl/examples/template_nested_owning.cp`, `template_issues_273_275.cp`); `tests/cplus_stl/run_memory_audit.sh` → `CPLUS_MEMORY_AUDIT 6 6 0`; `tests/fuzz10k_e2e/run.sh` → `FUZZ10K_E2E 10000 10000 0 0 0 0` | Continue the same audit for any new container; no open defect is claimed here. |
+| Audit STL failure paths | **Done** for associative/nested containers | #272, #273, #274, #275 fixes and regressions (`tests/cplus_stl/examples/template_nested_owning.cp`, `template_issue272_output_tag.cp`, `template_issues_273_275.cp`); `tests/cplus_stl/run_memory_audit.sh` → `CPLUS_MEMORY_AUDIT 8 8 0`; `tests/fuzz10k_e2e/run.sh` → `FUZZ10K_E2E 10000 10000 0 0 0 0` | Continue the same audit for any new container; no open defect is claimed here. |
 | Checked access APIs | **Partial** | `stdlib/cplus_stl_span.hp` (`at` with `error*`), `stdlib/ctl_span.hp` (`ctl_span_at`, `ctl_span_slice`), `stdlib/gsl_adapt.hp` (`at`, `first`, `last`, `subspan`), `stdlib/cplus_stl/inplace_vector.hp` (`at`/`front`/`back` refuse out of range) | `vector`/`map` still expose unchecked paths where the public C+ API is already relied on. Keep unchecked only with explicit preconditions. |
 
 ## Phase 1 — container and view APIs
@@ -56,8 +56,8 @@ Every item above that moves from Partial/Deferred to Done must ship with:
 Current green gates used by this audit:
 
 ```text
-CPLUS_STL_ALL      241 241 0
-CPLUS_MEMORY_AUDIT   6   6 0
+CPLUS_STL_ALL      242 242 0
+CPLUS_MEMORY_AUDIT   8   8 0
 FUZZ10K_E2E      10000 10000 0 0 0 0
 PROOF_SUMMARY    pass=10 fail=0
 ```
