@@ -180,7 +180,13 @@ tests/stdlib/scoped_mem/scratch_view_owner
 tests/stdlib/scoped_mem/scratch_view_owner_release
 tests/stdlib/scoped_mem/test_align
 /docs/
-/apps/
+/apps/*
+# CI-required legacy demo runner and CRT examples referenced by workflows.
+!/apps/legacy_demos/
+!/apps/legacy_demos/run_demos.sh
+!/apps/legacy_examples/
+!/apps/legacy_examples/crt/
+!/apps/legacy_examples/crt/**
 /tools/*
 # CI-required toolchain verifier.
 !/tools/verify_toolchain.sh

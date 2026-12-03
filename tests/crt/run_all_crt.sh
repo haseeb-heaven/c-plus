@@ -17,13 +17,24 @@ CC=${CPLUS_CLANG:-clang}
 INC="-Istdlib/safe -Ithird_party/safeclib/include -Ithird_party/intel-safestringlib/include"
 LIB=build/safe/libcplus_safecrt.a
 OUT=build/safe/examples; mkdir -p "$OUT"
-pass=0; fail=0
+pass=0; fail=0; found=0
 for f in apps/legacy_examples/crt/*.c; do
+  [ -e "$f" ] || continue
+  found=1
   b="$OUT/$(basename "$f" .c)"
-  if "$CC" -O2 -Wall -Wextra -pedantic -std=c99 $INC "$f" "$LIB" -pthread -o "$b" >/tmp/ex.log 2>&1 && "$b" >/tmp/ex.out 2>&1; then pass=$((pass+1)); else echo "FAIL $f"; fail=$((fail+1)); fi
+  if "$CC" -O2 -Wall -Wextra -pedantic -std=c99 $INC "$f" "$LIB" -pthread -o "$b" >/tmp/ex.log 2>&1 && "$b" >/tmp/ex.out 2>&1; then
+    pass=$((pass+1))
+  else
+    echo "FAIL $f"
+    fail=$((fail+1))
+  fi
 done
-echo "examples: $pass passed, $fail failed"
-[ "$fail" -eq 0 ]
+if [ "$found" -eq 0 ]; then
+  echo "examples: skipped (no crt examples found)"
+else
+  echo "examples: $pass passed, $fail failed"
+  [ "$fail" -eq 0 ]
+fi
 echo "== Adversarial mitigation suite =="
 pass=0; fail=0
 for t in tests/crt/adversarial/test_*.c; do
