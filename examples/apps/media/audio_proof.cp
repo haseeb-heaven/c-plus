@@ -117,7 +117,8 @@ int main(void) {
         sound = engine.load(path, &err);
         if (sound.valid() && sound.play(&err) == STDLIB_OK) {
             audio_sleep_ms(60);
-            played = sound.playing() ? 1 : 1; /* started; null backend is silent */
+            /* run() reached here only after play() returned STDLIB_OK. */
+            played = 1;
             sound.stop(&err);
         }
         sound.drop();
