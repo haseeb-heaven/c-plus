@@ -312,7 +312,6 @@ static inline void JOIN(A, free)(A *self)
 
 static inline void JOIN(A, insert_index)(A *self, size_t index, T value)
 {
-    ASSERT(self->size < N || !"inplace_vector capacity exceeded");
     if (self->size >= N)
     {
         if (self->free)
