@@ -62,6 +62,25 @@ for mode in --debug --release; do
     cat "$WORK/nested_${mode#--}.log"
     FAIL=$((FAIL + 1))
   fi
+
+  TOTAL=$((TOTAL + 1))
+  out_tag="$WORK/issue272_output_tag_${mode#--}"
+  if CPLUS_CLANG="$CC" "$BIN" "$ROOT/tests/cplus_stl/examples/template_issue272_output_tag.cp" \
+      --sanitize="$CPLUS_SAN" "$mode" -o "$out_tag" >"$WORK/output_tag_${mode#--}.log" 2>&1; then
+    out=$("$out_tag" 2>&1)
+    rc=$?
+    if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -q "ISSUE272_OUTPUT_TAG_OK"; then
+      PASS=$((PASS + 1))
+    else
+      echo "FAIL run (template_issue272_output_tag $mode): rc=$rc"
+      printf '%s\n' "$out"
+      FAIL=$((FAIL + 1))
+    fi
+  else
+    echo "FAIL compile (template_issue272_output_tag $mode)"
+    cat "$WORK/output_tag_${mode#--}.log"
+    FAIL=$((FAIL + 1))
+  fi
 done
 
 # 2. Safe libraries pure-C strict audit under -O0 and -O2 with ASan + UBSan.

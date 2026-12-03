@@ -238,6 +238,10 @@ std::vector<std::string> cplusIncludeArgs() {
     std::string ctlDir = joinPath(sdkRoot, "third_party/ctl");
     if (llvm::sys::fs::exists(joinPath(ctlDir, "ctl/vector.h")))
       args.push_back("-I" + ctlDir);
+    std::string sdkInc = joinPath(sdkRoot, "include");
+    if (llvm::sys::fs::exists(joinPath(sdkInc, "cplus_libc.h")) &&
+        sdkInc != inc)
+      args.push_back("-I" + sdkInc);
     std::string libcInc = joinPath(sdkRoot, "libc/install-include");
     if (llvm::sys::fs::exists(joinPath(libcInc, "cplus_libc.h")))
       args.push_back("-I" + libcInc);
@@ -2217,16 +2221,16 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     // wrapper symbols reference upstream entries defined in hardened libc.
     if (!extraArgsMentionLib(opts.extraArgs, "cplus_safecrt")) {
       std::string safecrt = safeLibArg(
-          {"safe/libcplus_safecrt.a", "build/safe/libcplus_safecrt.a",
-           "lib/libcplus_safecrt.a"},
+          {"safe/libcplus_safecrt.a", "lib/libcplus_safecrt.a",
+           "build/safe/libcplus_safecrt.a"},
           !strictSafe);
       if (!safecrt.empty())
         linkArgs.push_back(safecrt);
     }
     if (!extraArgsMentionLib(opts.extraArgs, "cplus_hardened")) {
       std::string hardened = safeLibArg(
-          {"libc/libcplus_hardened.a", "build/libc/libcplus_hardened.a",
-           "lib/libcplus_hardened.a"},
+          {"libc/libcplus_hardened.a", "lib/libcplus_hardened.a",
+           "build/libc/libcplus_hardened.a"},
           !strictSafe);
       if (!hardened.empty())
         linkArgs.push_back(hardened);
