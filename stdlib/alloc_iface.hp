@@ -55,10 +55,17 @@ static inline void *stdlib_allocate(const stdlib_allocator *a, size_t size,
          * injected failures; callers observe the NULL result. */
         return p;
     }
+    stdlib_clear_last_error();
     p = a->alloc(a->ctx, size, align);
-    if (p == (void *)0)
-        stdlib_note(STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
-                    "allocator: allocation refused");
+    if (p == (void *)0) {
+        int cat = stdlib_last_error_category();
+        cplus_exit_code code = stdlib_last_error_code();
+        if (cat == STDLIB_CATEGORY_OK) {
+            cat = STDLIB_CATEGORY_MEMORY;
+            code = CPLUS_EXIT_RESOURCE;
+        }
+        error_fail_cat(err, cat, code, "allocator: allocation refused");
+    }
     return p;
 }
 
