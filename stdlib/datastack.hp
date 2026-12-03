@@ -324,6 +324,13 @@ static inline void *stdlib_datastack_realloc(stdlib_datastack *ds, void *ptr,
         new_size > (size_t)-1 - (size_t)STDLIB_ALIGN_DEFAULT)
         return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                               CPLUS_EXIT_UNSUPPORTED, "datastack: invalid realloc"), (void *)0;
+    if (ptr == (void *)0) {
+        if (old_size != 0)
+            return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                  CPLUS_EXIT_BOUNDS, "datastack: implausible realloc"),
+                   (void *)0;
+        return stdlib_datastack_alloc(ds, new_size, align, err);
+    }
     old_slots = stdlib_datastack_slot(old_size);
     new_slots = stdlib_datastack_slot(new_size);
     /* Issue #218: old_size must be backed by bytes already bumped, otherwise
