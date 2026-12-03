@@ -1,0 +1,73 @@
+# C++26-inspired roadmap — status audit for issue #276
+
+Issue [#276](https://github.com/haseeb-heaven/c-plus/issues/276) asks C+ to
+adopt **selected** C++26 language and library ideas that fit the existing
+ownership model, C-compatible source model and native C ABI. It is deliberately
+not a request to clone C++26.
+
+This page is the honest status of every proposed item against the current
+tree. "Done" means the capability exists, is documented and has a checked test.
+"Partial" means a working subset exists and the gap is named. "Deferred" means
+no code is planned until the stated precondition is met.
+
+> Repository guardrail: this tree is in stabilization/bug-fix mode. This
+> audit does **not** add keywords or upstream-ABI changes; anything marked
+> deferred stays deferred until the design constraints below are satisfied.
+
+## Phase 0 — correctness foundations
+
+| Item | Status | Evidence | Remaining gap |
+| --- | --- | --- | --- |
+| Checked integer arithmetic | **Partial** | `stdlib/advanced_types.hp` (`int32_add_checked`, `int32_mul_checked`, `uint32_add_checked`, `int64_add_checked`); `stdlib/alloc_policy.hp` (`stdlib_count_size_overflow`, `stdlib_size_class_round_up`, `stdlib_size_class_words`); checked allocation in `stdlib/error.hp` (`__builtin_mul_overflow`) | Not every container growth path routes through a named helper; some still use the builtin inline. Consolidating them is mechanical and tracked here, not silently assumed. |
+| Contract checks | **Partial** | Checked operations return `error`/status; `stdlib/ctl_span.hp`, `stdlib/gsl_adapt.hp`, `stdlib/alloc_policy.hp` document and enforce preconditions and return `STDLIB_CATEGORY_BOUNDS` instead of asserting | No dedicated `precondition`/`postcondition` macro. Adding one is a language-surface decision, so it is deferred rather than improvised. |
+| Initialization-state diagnostics | **Partial** | Compiler ownership/safety passes (`compiler/Analysis/OwnershipAnalysis.cpp`, `compiler/Sema/AstSafetyCheck.cpp`); containers fail closed to an empty state after a failed constructor (#274) | No debug-runtime shadow memory. That needs a design for cost and ABI neutrality before code. |
+| Audit STL failure paths | **Done** for associative/nested containers | #272, #273, #274, #275 fixes and regressions (`tests/cplus_stl/examples/template_nested_owning.cp`, `template_issues_273_275.cp`); `tests/cplus_stl/run_memory_audit.sh` → `CPLUS_MEMORY_AUDIT 6 6 0`; `tests/fuzz10k_e2e/run.sh` → `FUZZ10K_E2E 10000 10000 0 0 0 0` | Continue the same audit for any new container; no open defect is claimed here. |
+| Checked access APIs | **Partial** | `stdlib/cplus_stl_span.hp` (`at` with `error*`), `stdlib/ctl_span.hp` (`ctl_span_at`, `ctl_span_slice`), `stdlib/gsl_adapt.hp` (`at`, `first`, `last`, `subspan`), `stdlib/cplus_stl/inplace_vector.hp` (`at`/`front`/`back` refuse out of range) | `vector`/`map` still expose unchecked paths where the public C+ API is already relied on. Keep unchecked only with explicit preconditions. |
+
+## Phase 1 — container and view APIs
+
+| Item | Status | Evidence | Remaining gap |
+| --- | --- | --- | --- |
+| Inplace-vector-style container | **Done (bounded scope)** | `stdlib/cplus_stl/inplace_vector.hp` — inline storage, no heap, `is_full()`, capacity 16; exercised by `tests/cplus_stl/examples/template_sequences.cp` and `tests/cplus_stl/run_seq.sh` | The binding is `int`/capacity-16 over CTL `inplace_vec16_int`. A general element-type version would be new codegen surface and is deferred. |
+| Span-style non-owning view | **Done** | `stdlib/ctl_span.hp` (borrow-only `{data,len,elem_size}` plus liveness token), `stdlib/cplus_stl_span.hp` (`span` class) and `stdlib/gsl_adapt.hp` | Lifetime is enforced only for tracked heap storage; `*_init_unsafe` is the explicit caller-managed escape hatch. |
+| Hive-style stable-address container | **Deferred** | — | Iterator-invalidation and reclamation rules must be specified before implementation; the issue itself requires that before code. |
+
+## Phase 2 — research items
+
+| Item | Status | Reason |
+| --- | --- | --- |
+| Concurrent reclamation (hazard pointers / RCU) | **Deferred** | No concurrency layer exists; memory-ordering and reclamation contracts must be written and tested first. |
+| Compile-time metadata / reflection | **Deferred** | Template lowering is still being stabilized (#272–#275); a reflection subsystem before that would multiply the failure surface. |
+| Alignment utilities | **Partial** | `stdlib/alloc_policy.hp` (`stdlib_size_class_round_up`, word rounding) validates power-of-two alignment and overflow; `stdlib/memory.hp` tracks element sizes for checked allocations | No public `align_of`/`is_aligned` vocabulary type. |
+| Modern utility types | **Partial** | `stdlib/optional.hp`, `stdlib/advanced_variant.hp`, `stdlib/advanced_atomic.hp`, `stdlib/error.hp` already cover optional/result-style error handling | Non-owning callable references and a unified `result<T, E>` are not present; adding either is new surface and is deferred. |
+
+## Validation contract for future work
+
+Every item above that moves from Partial/Deferred to Done must ship with:
+
+1. positive and negative compile-time tests;
+2. runtime boundary and invalid-input tests;
+3. allocation-failure injection at each allocation point;
+4. nested-container and repeated construct/mutate/clear/drop cycles;
+5. UBSan (and ASan where the toolchain supports it) runs;
+6. ABI and C-interoperability checks;
+7. a measured memory/performance note against the current implementation.
+
+Current green gates used by this audit:
+
+```text
+CPLUS_STL_ALL      241 241 0
+CPLUS_MEMORY_AUDIT   6   6 0
+FUZZ10K_E2E      10000 10000 0 0 0 0
+PROOF_SUMMARY    pass=10 fail=0
+```
+
+## Design constraints (restated)
+
+- Preserve the native C ABI and existing C source compatibility.
+- Do not silently change container ownership or lifetime semantics.
+- No hidden heap allocation in fixed-capacity or non-owning APIs.
+- Make ownership, borrowing, invalidation and destruction rules explicit.
+- Use explicit status/error results for recoverable failures.
+- Keep debug instrumentation optional where it has material runtime cost.
+- Separate compile-time guarantees from runtime checks and document both.

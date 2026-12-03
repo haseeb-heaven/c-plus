@@ -19,7 +19,7 @@
 
 ---
 
-C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md).
+C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps SDL3 (2D), raylib (3D), stb (images/text), miniaudio (audio) and FFmpeg (video) behind header-only owners. See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md), the [FFI guide](FFI.md) and the [proof-backed examples](examples/apps/README.md) — browse every example with `python3 examples/generate_index.py` → `examples/index.html`.
 
 ## 🆕 New alpha release (`v0.3.1-alpha`) - try it out
 
