@@ -328,35 +328,60 @@ void *seq_inplace_vector_create(void) {
 }
 
 void seq_inplace_vector_push_back(void *h, int v) {
-    inplace_vec16_int_push_back((inplace_vec16_int *)h, v);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    if (c == (inplace_vec16_int *)0 || inplace_vec16_int_size(c) >= 16u)
+        return;
+    inplace_vec16_int_push_back(c, v);
 }
 
 void seq_inplace_vector_pop_back(void *h) {
-    inplace_vec16_int_pop_back((inplace_vec16_int *)h);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    if (c == (inplace_vec16_int *)0 || inplace_vec16_int_size(c) == 0u)
+        return;
+    inplace_vec16_int_pop_back(c);
 }
 
 size_t seq_inplace_vector_size(void *h) {
-    return inplace_vec16_int_size((inplace_vec16_int *)h);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    return c == (inplace_vec16_int *)0 ? 0u : inplace_vec16_int_size(c);
 }
 
 int seq_inplace_vector_at(void *h, size_t i) {
-    return *inplace_vec16_int_at((inplace_vec16_int *)h, i);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    int *slot;
+    if (c == (inplace_vec16_int *)0 || i >= inplace_vec16_int_size(c))
+        return 0;
+    slot = inplace_vec16_int_at(c, i);
+    return slot == (int *)0 ? 0 : *slot;
 }
 
 void seq_inplace_vector_insert(void *h, size_t i, int v) {
-    inplace_vec16_int_insert_index((inplace_vec16_int *)h, i, v);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    if (c == (inplace_vec16_int *)0 || i > inplace_vec16_int_size(c) ||
+        inplace_vec16_int_size(c) >= 16u)
+        return;
+    inplace_vec16_int_insert_index(c, i, v);
 }
 
 void seq_inplace_vector_erase(void *h, size_t i) {
-    inplace_vec16_int_erase_index((inplace_vec16_int *)h, i);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    if (c == (inplace_vec16_int *)0 || i >= inplace_vec16_int_size(c))
+        return;
+    inplace_vec16_int_erase_index(c, i);
 }
 
 void seq_inplace_vector_fill(void *h, int v) {
-    inplace_vec16_int_assign((inplace_vec16_int *)h, 16u, v);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    if (c == (inplace_vec16_int *)0)
+        return;
+    inplace_vec16_int_assign(c, 16u, v);
 }
 
 void seq_inplace_vector_clear(void *h) {
-    inplace_vec16_int_clear((inplace_vec16_int *)h);
+    inplace_vec16_int *c = (inplace_vec16_int *)h;
+    if (c == (inplace_vec16_int *)0)
+        return;
+    inplace_vec16_int_clear(c);
 }
 
 /* ---- bit_vector ----------------------------------------------------------- */

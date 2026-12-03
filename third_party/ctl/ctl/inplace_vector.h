@@ -83,7 +83,7 @@ static inline T JOIN(A, get)(A *self, size_t index)
 
 static inline T *JOIN(A, front)(A *self)
 {
-    return &self->vector[0]; // not bounds-checked
+    return self->size ? &self->vector[0] : NULL;
 }
 
 static inline T *JOIN(A, back)(A *self)
@@ -115,7 +115,7 @@ static inline T *JOIN(I, ref)(I *iter)
 
 static inline size_t JOIN(I, index)(I *iter)
 {
-    return iter->ref - JOIN(A, front)(iter->container);
+    return (size_t)(iter->ref - &iter->container->vector[0]);
 }
 
 static inline int JOIN(I, done)(I *iter)
@@ -155,7 +155,7 @@ static inline void JOIN(I, set_end)(I *iter, I *last)
 
 static inline I *JOIN(I, advance)(I *iter, long i)
 {
-    if (iter->ref + i > iter->end || iter->ref + i < JOIN(A, front)(iter->container))
+    if (iter->ref + i > iter->end || iter->ref + i < &iter->container->vector[0])
         iter->ref = iter->end;
     else
         iter->ref += i;
@@ -164,7 +164,7 @@ static inline I *JOIN(I, advance)(I *iter, long i)
 
 static inline void JOIN(I, advance_end)(I *iter, long n)
 {
-    if (iter->ref + n <= iter->end && iter->ref + n >= JOIN(A, front)(iter->container))
+    if (iter->ref + n <= iter->end && iter->ref + n >= &iter->container->vector[0])
         iter->end += n;
 }
 
@@ -187,6 +187,8 @@ static inline I JOIN(I, iter)(A *self, size_t index)
 {
     static I zero;
     I iter = zero;
+    if (index > self->size)
+        index = self->size;
     iter.ref = &self->vector[index];
     iter.end = &self->vector[self->size];
     iter.container = self;
@@ -317,15 +319,14 @@ static inline void JOIN(A, insert_index)(A *self, size_t index, T value)
             self->free(&value);
         return;
     }
-    if (self->size > 0 && index < self->size)
-    {
-        self->size++;
-        for (size_t i = self->size - 1; i > index; i--)
-            self->vector[i] = self->vector[i - 1];
-        self->vector[index] = value;
-    }
-    else
-        self->vector[self->size++] = value;
+    if (index > self->size)
+        index = self->size;
+    /* Shift the tail up one slot at a time, back to front.  Assignment moves
+     * ownership without duplicating it, so no element is freed here. */
+    for (size_t i = self->size; i > index; i--)
+        self->vector[i] = self->vector[i - 1];
+    self->vector[index] = value;
+    self->size++;
 }
 
 static inline I JOIN(A, erase_index)(A *self, size_t index)
