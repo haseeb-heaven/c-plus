@@ -16,7 +16,7 @@ trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 cd "$ROOT" || exit 2
 
 fail() {
-  echo "CPLUS_STL_TEMPLATES 12 0 12"
+  echo "CPLUS_STL_TEMPLATES 14 0 14"
   exit 1
 }
 
