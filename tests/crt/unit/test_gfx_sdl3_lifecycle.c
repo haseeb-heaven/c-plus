@@ -21,6 +21,13 @@ typedef struct SDL_FRect {
     float w;
     float h;
 } SDL_FRect;
+typedef struct SDL_Surface SDL_Surface;
+typedef struct SDL_Rect {
+    int x;
+    int y;
+    int w;
+    int h;
+} SDL_Rect;
 
 #define SDL_INIT_VIDEO 0x00000020u
 
@@ -34,6 +41,10 @@ int SDL_SetRenderDrawColor(SDL_Renderer *r, uint8_t red, uint8_t green,
                            uint8_t blue, uint8_t alpha);
 int SDL_RenderClear(SDL_Renderer *r);
 int SDL_RenderFillRect(SDL_Renderer *r, const SDL_FRect *rect);
+int SDL_RenderLine(SDL_Renderer *r, float x1, float y1, float x2, float y2);
+SDL_Surface *SDL_RenderReadPixels(SDL_Renderer *r, const SDL_Rect *rect);
+int SDL_SaveBMP(SDL_Surface *surface, const char *file);
+void SDL_DestroySurface(SDL_Surface *surface);
 void SDL_RenderDebugText(SDL_Renderer *r, float x, float y, const char *text);
 void SDL_RenderPresent(SDL_Renderer *r);
 
@@ -159,6 +170,30 @@ int SDL_RenderFillRect(SDL_Renderer *r, const SDL_FRect *rect) {
     (void)rect;
     note_draw(r);
     return 1;
+}
+
+int SDL_RenderLine(SDL_Renderer *r, float x1, float y1, float x2, float y2) {
+    (void)x1; (void)y1; (void)x2; (void)y2;
+    note_draw(r);
+    return 1;
+}
+
+SDL_Surface *SDL_RenderReadPixels(SDL_Renderer *r, const SDL_Rect *rect) {
+    (void)rect;
+    if (!live(r, g_ren_alive)) {
+        ++g_null_draw;
+        return (SDL_Surface *)0;
+    }
+    return (SDL_Surface *)(uintptr_t)1;
+}
+
+int SDL_SaveBMP(SDL_Surface *surface, const char *file) {
+    return (surface != (SDL_Surface *)0 && file != (const char *)0) ? 1 : 0;
+}
+
+void SDL_DestroySurface(SDL_Surface *surface) {
+    if (surface == (SDL_Surface *)0)
+        ++g_bad_destroy;
 }
 
 void SDL_RenderDebugText(SDL_Renderer *r, float x, float y, const char *text) {
