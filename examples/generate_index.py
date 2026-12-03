@@ -8,7 +8,6 @@ the recorded proof output (examples/apps/out/proof.txt).
 """
 from __future__ import annotations
 
-import html
 import json
 import re
 from pathlib import Path
@@ -71,7 +70,7 @@ KEYWORDS = [
 
 
 def description(text: str) -> str:
-    match = re.search(r"/\*(.*?)\*/", text, re.S)
+    match = re.search(r"/\*(.*?)\*/", text, re.DOTALL)
     if not match:
         return ""
     body = match.group(1)
