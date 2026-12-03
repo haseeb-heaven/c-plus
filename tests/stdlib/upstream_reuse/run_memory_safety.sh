@@ -46,6 +46,8 @@ run_case filc_diag 'ALLOC_DIAG 26 0'
 run_case softbound 'SOFTBOUND 51 0'
 run_case gsl_adapt 'GSL_ADAPT 80 0'
 run_case lifetime_adapt 'LIFETIME_ADAPT 25 0'
+# Checked arithmetic + alignment helpers used by the allocator-size pipeline.
+run_case alloc_policy 'ALLOC_POLICY_FAILURES 0'
 
 cases=$((cases + 1))
 if timeout 1200 sh tests/rust_vs_cplus/run_compare.sh >"$OUT/rust_vs_cplus.out" 2>&1 &&
