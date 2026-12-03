@@ -52,8 +52,13 @@ typedef struct stdlib_mem_pool {
 typedef struct stdlib_pool_slot_header {
     stdlib_pool_slab *slab;
     size_t index;
-    uint64_t generation;
+    uint64_t generation; /* current live generation; 0 when slot is free */
 } stdlib_pool_slot_header;
+
+typedef struct stdlib_pool_handle {
+    void *ptr;
+    uint64_t generation;
+} stdlib_pool_handle;
 
 /* Header lives immediately before each slot (power-of-two aligned). */
 #define STDLIB_POOL_HEADER_SIZE \
@@ -182,12 +187,52 @@ static inline int stdlib_mem_pool_add_slab(stdlib_mem_pool *p, error *err) {
     return STDLIB_OK;
 }
 
+static inline int stdlib_mem_pool_alloc_handle(stdlib_mem_pool *p,
+                                                stdlib_pool_handle *out,
+                                                error *err) {
+    unsigned char *slot;
+    stdlib_pool_slot_header *h;
+    uint64_t gen;
+    error_reset(err);
+    if (out != (stdlib_pool_handle *)0) {
+        out->ptr = (void *)0;
+        out->generation = 0;
+    }
+    if (p == 0 || out == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_NULL_POINTER, "pool: NULL argument"),
+               STDLIB_FAIL;
+    if (stdlib_mem_pool_stride(p->slot_size) == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
+                              CPLUS_EXIT_BOUNDS, "pool: invalid slot size"),
+               STDLIB_FAIL;
+    if (p->free_head == (void *)0) {
+        if (stdlib_mem_pool_add_slab(p, err) != STDLIB_OK) return STDLIB_FAIL;
+    }
+    slot = (unsigned char *)p->free_head;
+    h = (stdlib_pool_slot_header *)(void *)(slot - STDLIB_POOL_HEADER_SIZE);
+    p->free_head = h->slab->links[h->index];  /* link lives outside the slot */
+    gen = p->generation + 1u;
+    if (gen == 0u) gen = 1u; /* generation 0 is reserved for free slots */
+    p->generation = gen;
+    h->generation = gen;
+    h->slab->bitmap[h->index] = 1;
+    p->live++;
+    if (p->live > p->peak) p->peak = p->live;
+    memset(slot, 0, p->slot_size);
+    out->ptr = (void *)slot;
+    out->generation = gen;
+    return STDLIB_OK;
+}
+
 static inline void *stdlib_mem_pool_alloc(stdlib_mem_pool *p, error *err) {
     unsigned char *slot;
     stdlib_pool_slot_header *h;
+    uint64_t gen;
     error_reset(err);
-    if (p == 0) return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
-                                      CPLUS_EXIT_NULL_POINTER, "pool: NULL pool"), (void *)0;
+    if (p == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_NULL_POINTER, "pool: NULL pool"), (void *)0;
     if (stdlib_mem_pool_stride(p->slot_size) == 0)
         return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
                               CPLUS_EXIT_BOUNDS, "pool: invalid slot size"), (void *)0;
@@ -196,8 +241,11 @@ static inline void *stdlib_mem_pool_alloc(stdlib_mem_pool *p, error *err) {
     }
     slot = (unsigned char *)p->free_head;
     h = (stdlib_pool_slot_header *)(void *)(slot - STDLIB_POOL_HEADER_SIZE);
-    p->free_head = h->slab->links[h->index];  /* link lives outside the slot */
-    h->generation++;
+    p->free_head = h->slab->links[h->index];
+    gen = p->generation + 1u;
+    if (gen == 0u) gen = 1u;
+    p->generation = gen;
+    h->generation = gen;
     h->slab->bitmap[h->index] = 1;
     p->live++;
     if (p->live > p->peak) p->peak = p->live;
@@ -205,8 +253,8 @@ static inline void *stdlib_mem_pool_alloc(stdlib_mem_pool *p, error *err) {
     return (void *)slot;
 }
 
-static inline void stdlib_mem_pool_release(stdlib_mem_pool *p, void *ptr,
-                                           error *err) {
+static inline void stdlib_mem_pool_release_checked(stdlib_mem_pool *p, void *ptr,
+                                                   uint64_t token, error *err) {
     unsigned char *slot;
     stdlib_pool_slot_header *h;
     size_t i, found = 0;
@@ -240,14 +288,64 @@ static inline void stdlib_mem_pool_release(stdlib_mem_pool *p, void *ptr,
     if (i >= p->slots_per_slab || i != h->index)
         return (void)error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                                     CPLUS_EXIT_OWNERSHIP, "pool: misaligned pointer refused");
-    if (h->slab->bitmap[i] == 0)
+    if (h->slab->bitmap[i] == 0 || h->generation == 0)
         return (void)error_fail_cat(err, STDLIB_CATEGORY_OWNERSHIP,
                                     CPLUS_EXIT_DOUBLE_FREE, "pool: double free refused");
+    if (token == 0 || token != h->generation)
+        return (void)error_fail_cat(err, STDLIB_CATEGORY_OWNERSHIP,
+                                    CPLUS_EXIT_DOUBLE_FREE, "pool: stale handle refused");
     h->slab->bitmap[i] = 0;
+    h->generation = 0;
     p->live--;
     memset(slot, 0, p->slot_size);      /* stale data cannot be observed */
     h->slab->links[i] = p->free_head;  /* never write allocator state into the slot */
     p->free_head = (void *)slot;
+}
+
+static inline void stdlib_mem_pool_release(stdlib_mem_pool *p, void *ptr,
+                                           error *err) {
+    unsigned char *slot;
+    stdlib_pool_slot_header *h;
+    size_t stride, i, found = 0;
+    error e = error();
+    if (p == 0 || ptr == 0) {
+        error_reset(err);
+        return (void)error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                    CPLUS_EXIT_NULL_POINTER, "pool: NULL argument");
+    }
+    stride = stdlib_mem_pool_stride(p->slot_size);
+    if (stride == 0) {
+        error_reset(err);
+        return (void)error_fail_cat(err, STDLIB_CATEGORY_RANGE,
+                                    CPLUS_EXIT_BOUNDS, "pool: invalid slot size");
+    }
+    slot = (unsigned char *)ptr;
+    for (stdlib_pool_slab *s = p->slabs; s != (stdlib_pool_slab *)0; s = s->next) {
+        if (slot >= s->slots + STDLIB_POOL_HEADER_SIZE &&
+            slot < s->slots + STDLIB_POOL_HEADER_SIZE +
+                   stride * p->slots_per_slab &&
+            (((size_t)(slot - (s->slots + STDLIB_POOL_HEADER_SIZE)) %
+              stride) == 0)) { found = 1; break; }
+    }
+    if (!found) {
+        error_reset(err);
+        return (void)error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                    CPLUS_EXIT_OWNERSHIP, "pool: foreign pointer refused");
+    }
+    h = (stdlib_pool_slot_header *)(void *)(slot - STDLIB_POOL_HEADER_SIZE);
+    i = (size_t)(slot - (h->slab->slots + STDLIB_POOL_HEADER_SIZE)) / stride;
+    if (i >= p->slots_per_slab || i != h->index) {
+        error_reset(err);
+        return (void)error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                    CPLUS_EXIT_OWNERSHIP, "pool: misaligned pointer refused");
+    }
+    stdlib_mem_pool_release_checked(p, ptr, h->generation, &e);
+    if (e.failed_now()) {
+        error_reset(err);
+        error_fail_cat(err, e.category(), (cplus_exit_code)e.code(), e.what());
+    } else {
+        error_reset(err);
+    }
 }
 
 static inline void stdlib_mem_pool_destroy(stdlib_mem_pool *p, error *err) {
@@ -270,11 +368,23 @@ static inline void stdlib_mem_pool_destroy(stdlib_mem_pool *p, error *err) {
 static inline void *stdlib_pool_op_alloc(void *ctx, size_t size, size_t align) {
     stdlib_mem_pool *p = (stdlib_mem_pool *)ctx;
     error e = error();
-    (void)align;
-    if (p == 0) { error_fail_cat(&e, STDLIB_CATEGORY_INVALID,
-                                 CPLUS_EXIT_NULL_POINTER, "pool: NULL pool"); return (void *)0; }
-    if (size > p->slot_size) { error_fail_cat(&e, STDLIB_CATEGORY_RANGE,
-                                              CPLUS_EXIT_BOUNDS, "pool: size exceeds slot"); return (void *)0; }
+    if (p == 0) {
+        error_fail_cat(&e, STDLIB_CATEGORY_INVALID,
+                       CPLUS_EXIT_NULL_POINTER, "pool: NULL pool");
+        return (void *)0;
+    }
+    if (align == 0) align = (size_t)STDLIB_ALIGN_DEFAULT;
+    if ((align & (align - 1u)) != 0 || align > (size_t)STDLIB_ALIGN_DEFAULT) {
+        error_fail_cat(&e, STDLIB_CATEGORY_INVALID,
+                       CPLUS_EXIT_UNSUPPORTED,
+                       "pool: unsupported alignment");
+        return (void *)0;
+    }
+    if (size > p->slot_size) {
+        error_fail_cat(&e, STDLIB_CATEGORY_RANGE,
+                       CPLUS_EXIT_BOUNDS, "pool: size exceeds slot");
+        return (void *)0;
+    }
     return stdlib_mem_pool_alloc(p, &e);
 }
 static inline void *stdlib_pool_op_realloc(void *ctx, void *ptr, size_t old_size,
@@ -282,9 +392,19 @@ static inline void *stdlib_pool_op_realloc(void *ctx, void *ptr, size_t old_size
     stdlib_mem_pool *p = (stdlib_mem_pool *)ctx;
     error e = error();
     void *fresh;
-    (void)align;
     if (p == 0) return (void *)0;
-    if (new_size > p->slot_size) return (void *)0;
+    if (align == 0) align = (size_t)STDLIB_ALIGN_DEFAULT;
+    if ((align & (align - 1u)) != 0 || align > (size_t)STDLIB_ALIGN_DEFAULT) {
+        error_fail_cat(&e, STDLIB_CATEGORY_INVALID,
+                       CPLUS_EXIT_UNSUPPORTED,
+                       "pool: unsupported alignment");
+        return (void *)0;
+    }
+    if (new_size > p->slot_size) {
+        error_fail_cat(&e, STDLIB_CATEGORY_RANGE,
+                       CPLUS_EXIT_BOUNDS, "pool: size exceeds slot");
+        return (void *)0;
+    }
     fresh = stdlib_mem_pool_alloc(p, &e);
     if (fresh == (void *)0) return (void *)0;
     if (ptr != (void *)0 && old_size != 0 && old_size <= p->slot_size)

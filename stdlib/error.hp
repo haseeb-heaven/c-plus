@@ -120,6 +120,8 @@ typedef struct stdlib_state_t {
     size_t meta_used;
     size_t meta_live;
     unsigned long long meta_gen;
+    int last_category;
+    int last_code;
 } stdlib_state_t;
 
 /* Weak definition: one shared instance per program, no link-time collision. */
@@ -202,6 +204,8 @@ __attribute__((weak)) __thread int stdlib_error_reporting;
 static inline void stdlib_note(int category, cplus_exit_code code,
                                const char *message) {
     stdlib_error_callback callback;
+    __atomic_store_n(&stdlib_state.last_category, category, __ATOMIC_RELAXED);
+    __atomic_store_n(&stdlib_state.last_code, (int)code, __ATOMIC_RELAXED);
     switch (category) {
     case STDLIB_CATEGORY_MEMORY:
         stdlib_tm_add(STDLIB_TM_ALLOC_FAIL, 1);
@@ -226,6 +230,22 @@ static inline void stdlib_note(int category, cplus_exit_code code,
         callback(category, code, message != NULL ? message : "");
         stdlib_error_reporting = 0;
     }
+}
+
+static inline int stdlib_last_error_category(void) {
+    return __atomic_load_n(&stdlib_state.last_category, __ATOMIC_RELAXED);
+}
+
+static inline cplus_exit_code stdlib_last_error_code(void) {
+    return (cplus_exit_code)__atomic_load_n(&stdlib_state.last_code,
+                                             __ATOMIC_RELAXED);
+}
+
+static inline void stdlib_clear_last_error(void) {
+    __atomic_store_n(&stdlib_state.last_category, STDLIB_CATEGORY_OK,
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&stdlib_state.last_code, (int)CPLUS_EXIT_OK,
+                     __ATOMIC_RELAXED);
 }
 
 /* ---- checked allocator ------------------------------------------------- */
