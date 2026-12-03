@@ -197,6 +197,9 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
   std::string tag = "__cplus_stl_vector_" + identifier(element + "_" + policy);
   std::string storage = stringElem ? "cplus_stl_string_state *"
                         : (vecElem ? (element + "_state *") : element);
+  /* Element wrappers with a `magic` field must be tagged whenever a clone is
+   * stored in them, so a later drop()/find()/values() can release it. */
+  std::string elemMagic = vecElem ? " out.magic = 0x43504C53u;" : "";
   std::string code =
       "CPLUS_STL_VECTOR_DEFINE(" + storage + ", " + tag + ", " + policy + ")\n";
   if (stringElem || vecElem) {
@@ -231,10 +234,10 @@ std::string renderVector(const std::vector<Token> &tokens, size_t begin, size_t 
             "  int push_back(" + element + " value) { return this->push(value); }\n"
             "  int push_front(" + element + " value) { return this->insert(0u, value); }\n"
             "  int add(" + element + " value) { return this->push(value); }\n"
-            "  " + element + " pop(void) { " + element + " out = {0}; if (this->data == (" + tag + "_state*)0 || " + tag + "_size(this->data) == 0u) return out; " + storage + " raw = " + tag + "_at(this->data, " + tag + "_size(this->data) - 1u); if (raw != (" + storage + ")0) { out.data = " + tag + "_elem_clone_standalone(raw); if (out.data == (" + storage + ")0) return out; } (void)" + tag + "_pop(this->data); " + tag + "_elem_release(raw); return out; }\n"
+            "  " + element + " pop(void) { " + element + " out = {0}; if (this->data == (" + tag + "_state*)0 || " + tag + "_size(this->data) == 0u) return out; " + storage + " raw = " + tag + "_at(this->data, " + tag + "_size(this->data) - 1u); if (raw != (" + storage + ")0) { out.data = " + tag + "_elem_clone_standalone(raw); if (out.data == (" + storage + ")0) return out;" + elemMagic + " } (void)" + tag + "_pop(this->data); " + tag + "_elem_release(raw); return out; }\n"
             "  " + element + " pop_back(void) { return this->pop(); }\n"
-            "  " + element + " pop_front(void) { " + element + " out = {0}; if (this->data == (" + tag + "_state*)0 || " + tag + "_size(this->data) == 0u) return out; " + storage + " raw = " + tag + "_at(this->data, 0u); if (raw != (" + storage + ")0) { out.data = " + tag + "_elem_clone_standalone(raw); if (out.data == (" + storage + ")0) return out; } " + tag + "_erase(this->data, 0u); " + tag + "_elem_release(raw); return out; }\n"
-            "  " + element + " at(size_t index) { " + element + " out = {0}; " + storage + " raw = " + tag + "_at(this->data, index); if (raw != (" + storage + ")0) out.data = " + tag + "_elem_clone_standalone(raw); return out; }\n"
+            "  " + element + " pop_front(void) { " + element + " out = {0}; if (this->data == (" + tag + "_state*)0 || " + tag + "_size(this->data) == 0u) return out; " + storage + " raw = " + tag + "_at(this->data, 0u); if (raw != (" + storage + ")0) { out.data = " + tag + "_elem_clone_standalone(raw); if (out.data == (" + storage + ")0) return out;" + elemMagic + " } " + tag + "_erase(this->data, 0u); " + tag + "_elem_release(raw); return out; }\n"
+            "  " + element + " at(size_t index) { " + element + " out = {0}; " + storage + " raw = " + tag + "_at(this->data, index); if (raw != (" + storage + ")0) { out.data = " + tag + "_elem_clone_standalone(raw); if (out.data != (" + storage + ")0) {" + elemMagic + " } } return out; }\n"
             "  " + element + " get(size_t index) { return this->at(index); }\n"
             "  void set(size_t index, " + element + " value) { if (this->data == (" + tag + "_state*)0 || this->data->released) return; " + storage + " old = " + tag + "_at(this->data, index); cplus_stl_mark_node *saved_marks = this->data->owner.marks; if (cplus_stl_owner_extend(&this->data->owner) != STDLIB_OK) return; " + storage + " c = " + tag + "_elem_clone_owned(value.data, this->data->policy); if (c == (" + storage + ")0) { cplus_ctl_owner_rollback(&this->data->owner, saved_marks); return; } " + tag + "_set(this->data, index, c); " + tag + "_elem_release(old); }\n"
             "  " + element + " first(void) { return this->at(0u); }\n"
@@ -636,7 +639,7 @@ std::string renderMap(const std::vector<Token> &tokens, size_t begin, size_t end
     code += "  int set(" + key + " key, " + value + " val) { if (this->released) return 0; cplus_stl_mark_node *saved_marks = this->owner.marks; if (cplus_stl_owner_extend(&this->owner) != STDLIB_OK) return 0; " + storage + " owned = " + value + "_rt_deep_clone_owned_in(val.data, this->policy); if (owned == (" + storage + ")0) { cplus_ctl_owner_rollback(&this->owner, saved_marks); return 0; } " + entry + " v = {key, owned}; " + iterator + " it; cplus_stl_ctl_current = this->policy; it = " + tree + "_" + assign + "(&this->data, v); cplus_stl_ctl_current = -1; if (!(" + inserted + ")) { " + value + "_rt_deep_release(owned); cplus_ctl_owner_rollback(&this->owner, saved_marks); return 0; } return 1; }\n"
             "  int add(" + key + " key, " + value + " val) { return this->set(key, val); }\n"
             "  int insert(" + key + " key, " + value + " val) { return this->set(key, val); }\n"
-            "  " + value + " get(" + key + " key) { " + value + " out = {0}; cplus_stl_require(!this->released, \"map key not found\"); " + storage + " raw = " + tag + "_checked_get(&this->data, key); if (raw != (" + storage + ")0) out.data = " + value + "_rt_deep_clone_in(raw, " + vecValuePolicy + "); return out; }\n"
+            "  " + value + " get(" + key + " key) { " + value + " out = {0}; cplus_stl_require(!this->released, \"map key not found\"); " + storage + " raw = " + tag + "_checked_get(&this->data, key); if (raw != (" + storage + ")0) { out.data = " + value + "_rt_deep_clone_in(raw, " + vecValuePolicy + "); if (out.data != (" + storage + ")0) out.magic = 0x43504C53u; } return out; }\n"
             "  " + value + " at(" + key + " key) { return this->get(key); }\n"
             "  /* Ownership contract: `out` is NULL, a zero-initialised wrapper (magic 0),\n"
             "   * or a live wrapper created by this generator (magic tag).  An unknown\n"
