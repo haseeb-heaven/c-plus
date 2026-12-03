@@ -77,19 +77,22 @@ class inplace_vector {
         return 0;
     }
     int insert(size_t index, int value) {
-        if (index > this->size() || this->is_full()) return -1;
+        if (this->handle == (void *)0 || index > this->size() || this->is_full())
+            return -1;
         seq_inplace_vector_insert(this->handle, index, value);
         return 0;
     }
     int erase(size_t index) {
-        if (index >= this->size()) return -1;
+        if (this->handle == (void *)0 || index >= this->size()) return -1;
         seq_inplace_vector_erase(this->handle, index);
         return 0;
     }
     void fill(int value) {
-        seq_inplace_vector_fill(this->handle, value);
+        if (this->handle != (void *)0) seq_inplace_vector_fill(this->handle, value);
     }
-    void clear(void) { seq_inplace_vector_clear(this->handle); }
+    void clear(void) {
+        if (this->handle != (void *)0) seq_inplace_vector_clear(this->handle);
+    }
 
     long find(int value) {
         size_t index = 0u;

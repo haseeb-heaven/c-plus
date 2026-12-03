@@ -21,7 +21,7 @@ else
 fi
 if [ ! -x "$COMPILER" ]; then
   echo "CPLUS_STL_SEQ FAIL compiler not found: $COMPILER" >&2
-  echo "CPLUS_STL_SEQ 7 0 7"
+  echo "CPLUS_STL_SEQ 8 0 8"
   exit 1
 fi
 case "$COMPILER" in
@@ -45,7 +45,7 @@ if ! "$COMPILER" "$SOURCE_REL/seq_ctl_shim.cp" --legacy-c --sanitize=none \
       -I. -Ithird_party/ctl -c -o "$SHIM_OBJ" >"$WORK_DIR/shim.log" 2>&1; then
   note "CTL shim build failed"
   tail -6 "$WORK_DIR/shim.log" >&2
-  echo "CPLUS_STL_SEQ 7 0 7"
+  echo "CPLUS_STL_SEQ 8 0 8"
   exit 1
 fi
 
@@ -54,11 +54,11 @@ if ! "$COMPILER" stdlib/cplus_stl/seq_runtime.cp --default --sanitize=none \
       -I. -c -o "$RUNTIME_OBJ" >"$WORK_DIR/runtime.log" 2>&1; then
   note "DataStack runtime build failed"
   tail -6 "$WORK_DIR/runtime.log" >&2
-  echo "CPLUS_STL_SEQ 7 0 7"
+  echo "CPLUS_STL_SEQ 8 0 8"
   exit 1
 fi
 
-for name in vector array deque list forward_list inplace_vector bit_vector; do
+for name in vector array deque list forward_list inplace_vector inplace_harden bit_vector; do
   total=$((total + 1))
   src="$SOURCE_REL/seq_$name.cp"
   exp="$GOLDEN_DIR/seq_$name.out"
