@@ -4,7 +4,7 @@
 *
 *   Demonstrates:
 *     raylib               - real 3D window, Camera3D, DrawCube, DrawPlane
-*     cplus/cplus.h        - C+ print() and checked program structure
+*     stdlib/io.hp         - C+ print() and checked program structure
 *     generated SFX        - step/bump/win tones (no asset files)
 *
 *   The maze layout is original; the 3D rendering follows raylib's official
