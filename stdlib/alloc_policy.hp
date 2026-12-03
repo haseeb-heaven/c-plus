@@ -97,6 +97,24 @@ static inline int stdlib_count_size_overflow(size_t count, size_t size,
 #endif
 }
 
+/* Alignment predicates (mimalloc `_mi_is_power_of_two` / `_mi_is_aligned`).
+ *
+ * `stdlib_align_is_power_of_two` reports whether `alignment` is a non-zero
+ * power of two, which is the only form the rounding helpers accept.
+ * `stdlib_is_aligned` reports whether `value` is already a multiple of a valid
+ * power-of-two `alignment`; an invalid alignment is never "aligned".
+ * Both return 1 for true and 0 for false and never allocate. */
+static inline int stdlib_align_is_power_of_two(size_t alignment) {
+    return alignment != (size_t)0 &&
+           (alignment & (alignment - (size_t)1)) == (size_t)0;
+}
+
+static inline int stdlib_is_aligned(size_t value, size_t alignment) {
+    if (!stdlib_align_is_power_of_two(alignment))
+        return 0;
+    return (value & (alignment - (size_t)1)) == (size_t)0;
+}
+
 /* Round `size` UP to a multiple of `alignment` (mimalloc `_mi_align_up`).
  *
  * 0 on success with *out = smallest multiple of `alignment` >= `size`;
@@ -106,18 +124,39 @@ static inline int stdlib_count_size_overflow(size_t count, size_t size,
  * port makes both preconditions explicit and reports them as failures.  Only
  * the branch-free mask form is used, so no division is needed in the fast
  * path. */
-static inline int stdlib_size_class_round_up(size_t size, size_t alignment,
-                                             size_t *out) {
+static inline int stdlib_align_up(size_t size, size_t alignment,
+                                  size_t *out) {
     size_t mask;
-    if (out == (size_t *)0 || alignment == (size_t)0)
-        return -1;
-    if ((alignment & (alignment - (size_t)1)) != 0)
+    if (out == (size_t *)0 || !stdlib_align_is_power_of_two(alignment))
         return -1;
     mask = alignment - (size_t)1;
     if (size > SIZE_MAX - mask)
         return -1;
     *out = (size + mask) & ~mask;
     return 0;
+}
+
+/* Round `size` DOWN to a multiple of `alignment` (mimalloc `_mi_align_down`).
+ *
+ * 0 on success with *out = largest multiple of `alignment` <= `size`;
+ * -1 (out untouched) if `out == NULL` or `alignment` is not a non-zero power
+ * of two.  No addition is performed, so this cannot overflow. */
+static inline int stdlib_align_down(size_t size, size_t alignment,
+                                    size_t *out) {
+    if (out == (size_t *)0 || !stdlib_align_is_power_of_two(alignment))
+        return -1;
+    *out = size & ~(alignment - (size_t)1);
+    return 0;
+}
+
+/* Round `size` UP to a multiple of `alignment` (mimalloc `_mi_align_up`).
+ *
+ * Kept as the size-class entry point for existing callers; it now delegates to
+ * stdlib_align_up so the power-of-two and overflow rules have one definition.
+ * 0 on success, -1 on invalid argument or overflow (out untouched). */
+static inline int stdlib_size_class_round_up(size_t size, size_t alignment,
+                                             size_t *out) {
+    return stdlib_align_up(size, alignment, out);
 }
 
 /* Round `size` UP to whole machine words (mimalloc `_mi_wsize_from_size`).
