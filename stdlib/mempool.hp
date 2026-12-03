@@ -187,6 +187,54 @@ static inline int stdlib_mem_pool_add_slab(stdlib_mem_pool *p, error *err) {
     return STDLIB_OK;
 }
 
+static inline int stdlib_mem_pool_lookup_live(stdlib_mem_pool *p, void *ptr,
+                                               stdlib_pool_slot_header **hout,
+                                               size_t *iout, error *err) {
+    unsigned char *slot;
+    stdlib_pool_slot_header *h;
+    size_t i, found = 0;
+    size_t stride;
+    if (hout) *hout = (stdlib_pool_slot_header *)0;
+    if (iout) *iout = 0;
+    if (p == 0 || ptr == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_NULL_POINTER, "pool: NULL argument"),
+               STDLIB_FAIL;
+    stride = stdlib_mem_pool_stride(p->slot_size);
+    if (stride == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
+                              CPLUS_EXIT_BOUNDS, "pool: invalid slot size"),
+               STDLIB_FAIL;
+    slot = (unsigned char *)ptr;
+    {
+        stdlib_pool_slab *s;
+        for (s = p->slabs; s != (stdlib_pool_slab *)0; s = s->next) {
+            if (slot >= s->slots + STDLIB_POOL_HEADER_SIZE &&
+                slot < s->slots + STDLIB_POOL_HEADER_SIZE +
+                       stride * p->slots_per_slab &&
+                (((size_t)(slot - (s->slots + STDLIB_POOL_HEADER_SIZE)) %
+                  stride) == 0)) { found = 1; break; }
+        }
+    }
+    if (!found)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_OWNERSHIP, "pool: foreign pointer refused"),
+               STDLIB_FAIL;
+    h = (stdlib_pool_slot_header *)(void *)(slot - STDLIB_POOL_HEADER_SIZE);
+    i = (size_t)(slot - (h->slab->slots + STDLIB_POOL_HEADER_SIZE)) / stride;
+    if (i >= p->slots_per_slab || i != h->index)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_OWNERSHIP, "pool: misaligned pointer refused"),
+               STDLIB_FAIL;
+    if (h->slab->bitmap[i] == 0 || h->generation == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_OWNERSHIP,
+                              CPLUS_EXIT_DOUBLE_FREE, "pool: double free refused"),
+               STDLIB_FAIL;
+    if (hout) *hout = h;
+    if (iout) *iout = i;
+    return STDLIB_OK;
+}
+
 static inline int stdlib_mem_pool_alloc_handle(stdlib_mem_pool *p,
                                                 stdlib_pool_handle *out,
                                                 error *err) {
@@ -391,6 +439,9 @@ static inline void *stdlib_pool_op_realloc(void *ctx, void *ptr, size_t old_size
                                            size_t new_size, size_t align) {
     stdlib_mem_pool *p = (stdlib_mem_pool *)ctx;
     error e = error();
+    error rel_e = error();
+    stdlib_pool_slot_header *h = (stdlib_pool_slot_header *)0;
+    size_t idx = 0;
     void *fresh;
     if (p == 0) return (void *)0;
     if (align == 0) align = (size_t)STDLIB_ALIGN_DEFAULT;
@@ -405,13 +456,26 @@ static inline void *stdlib_pool_op_realloc(void *ctx, void *ptr, size_t old_size
                        CPLUS_EXIT_BOUNDS, "pool: size exceeds slot");
         return (void *)0;
     }
+    if (ptr != (void *)0) {
+        if (old_size > p->slot_size) {
+            error_fail_cat(&e, STDLIB_CATEGORY_RANGE,
+                           CPLUS_EXIT_BOUNDS, "pool: old size exceeds slot");
+            return (void *)0;
+        }
+        if (stdlib_mem_pool_lookup_live(p, ptr, &h, &idx, &rel_e) != STDLIB_OK) {
+            error_fail_cat(&e, rel_e.category(),
+                           (cplus_exit_code)rel_e.code(), rel_e.what());
+            return (void *)0;
+        }
+    }
     fresh = stdlib_mem_pool_alloc(p, &e);
     if (fresh == (void *)0) return (void *)0;
-    if (ptr != (void *)0 && old_size != 0 && old_size <= p->slot_size)
-        memcpy(fresh, ptr, old_size);
     if (ptr != (void *)0) {
-        error rel_e = error();
-        stdlib_mem_pool_release(p, ptr, &rel_e);
+        size_t copy_n = old_size < new_size ? old_size : new_size;
+        if (copy_n > 0)
+            memcpy(fresh, ptr, copy_n);
+        error_reset(&rel_e);
+        stdlib_mem_pool_release_checked(p, ptr, h->generation, &rel_e);
         if (rel_e.failed_now()) {
             error free_e = error();
             stdlib_mem_pool_release(p, fresh, &free_e);

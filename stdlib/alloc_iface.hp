@@ -91,7 +91,7 @@ static inline void *stdlib_reallocate(const stdlib_allocator *a, void *ptr,
                               CPLUS_EXIT_UNSUPPORTED,
                               "allocator: invalid size/alignment"),
                (void *)0;
-    if (a == 0 || a->realloc == 0) {
+    if (a == 0) {
         if (align > (size_t)STDLIB_ALIGN_DEFAULT)
             return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                                   CPLUS_EXIT_UNSUPPORTED,
@@ -117,10 +117,53 @@ static inline void *stdlib_reallocate(const stdlib_allocator *a, void *ptr,
         }
         return p;
     }
-    p = a->realloc(a->ctx, ptr, old_size, new_size, align);
-    if (p == (void *)0)
-        error_fail_cat(err, STDLIB_CATEGORY_MEMORY, CPLUS_EXIT_RESOURCE,
-                       "allocator: realloc refused");
+    if (a->realloc != 0) {
+        stdlib_clear_last_error();
+        p = a->realloc(a->ctx, ptr, old_size, new_size, align);
+        if (p == (void *)0) {
+            int cat = stdlib_last_error_category();
+            cplus_exit_code code = stdlib_last_error_code();
+            if (cat == STDLIB_CATEGORY_OK) {
+                cat = STDLIB_CATEGORY_MEMORY;
+                code = CPLUS_EXIT_RESOURCE;
+            }
+            error_fail_cat(err, cat, code, "allocator: realloc refused");
+        }
+        return p;
+    }
+    if (a->alloc == 0)
+        return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                              CPLUS_EXIT_UNSUPPORTED,
+                              "allocator: realloc unsupported"),
+               (void *)0;
+    /* Custom allocator without realloc: allocate through the same allocator,
+     * copy, and release through the same allocator to preserve ownership. */
+    stdlib_clear_last_error();
+    p = a->alloc(a->ctx, new_size, align);
+    if (p == (void *)0) {
+        int cat = stdlib_last_error_category();
+        cplus_exit_code code = stdlib_last_error_code();
+        if (cat == STDLIB_CATEGORY_OK) {
+            cat = STDLIB_CATEGORY_MEMORY;
+            code = CPLUS_EXIT_RESOURCE;
+        }
+        error_fail_cat(err, cat, code, "allocator: realloc refused");
+        return (void *)0;
+    }
+    if (ptr != (void *)0 && old_size != 0) {
+        size_t copy_n = old_size < new_size ? old_size : new_size;
+        memcpy(p, ptr, copy_n);
+    }
+    if (ptr != (void *)0) {
+        if (a->release != 0) a->release(a->ctx, ptr, old_size);
+        else {
+            a->release(a->ctx, p, new_size);
+            return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                  CPLUS_EXIT_UNSUPPORTED,
+                                  "allocator: realloc requires release"),
+                   (void *)0;
+        }
+    }
     return p;
 }
 
