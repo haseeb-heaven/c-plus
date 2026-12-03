@@ -111,7 +111,6 @@ add_library(cplus_core STATIC
   compiler/Sema/NonNullCheck.cpp
   compiler/Sema/AstSafetyCheck.cpp
   compiler/Sema/TypeChecker.cpp
-  runtime/CPlusRuntime.cpp
   compiler/Driver/Driver.cpp)
 
 target_include_directories(cplus_core PUBLIC

@@ -19,7 +19,7 @@
 
 ---
 
-C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md).
+C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps SDL3 (2D), raylib (3D), stb (images/text), miniaudio (audio) and FFmpeg (video) behind header-only owners. See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md), the [FFI guide](FFI.md) and the [proof-backed examples](examples/apps/README.md) — browse every example with `python3 examples/generate_index.py` → `examples/index.html`.
 
 ## 🆕 New alpha release (`v0.3.1-alpha`) - try it out
 
@@ -350,7 +350,7 @@ if (stdlib_view_validate(view, token) == 0) {
 - **Compile-time + runtime safety:** proven bounds/lifetime diagnostics before execution, then runtime guards and a live-pointer table after it.
 - **Not Rust-style safety:** borrow checking would need pointer/layout changes and break the C ABI. C+ uses GooseLang-style side tables and scoped arenas instead.
 - **No heap by default:** datastack arenas bump-allocate and rewind with one store; RAII `drop()` is deterministic. No GC, no malloc on the hot path.
-- **Fast where it counts:** measured bump allocation `23-30 ns/op` vs checked heap `206-328 ns/op`. Guards have a cost (`--release --sanitize=none` opts out); see [benchmarks](proof/benchmarks/README.md).
+- **Fast where it counts:** measured datastack bump allocation `22 ns/op` vs checked heap `75 ns/op` (and `49 ns/op` vs `19.43 ns/op` raw in small hardened-allocator loops). Guards have a cost (`--release --sanitize=none` opts out); see [Benchmarks](#-benchmarks-and-proof-measured-this-host).
 
 ## Comparison: C+ vs C3, Fil-C, Zig
 
@@ -359,14 +359,14 @@ if (stdlib_view_validate(view, token) == 0) {
 | Runtime safety | guards + live table, no GC | opt-in bounds/checks | invisible capabilities (side tables) + GC | optional safety checks (disablable) |
 | Compile-time | proven diagnostics, STRICT gate | contracts, contracts in types | LLVM-based static checks | comptime, compile-time evaluation |
 | RAII | deterministic `class` + `drop()` | `defer`, scoped | GC-managed | `defer`/`errdefer` (manual) |
-| Speed (this host) | 2.743 ns/iter (heavy, c+ release) | NOT_TESTED | NOT_TESTED | 3.121 ns/iter (heavy) |
+| Speed (this host, 200M heavy) | 1.200 ns/iter (`c+ --release --sanitize=none`) | 1.215 ns/iter (`c3c -O3`) | NOT_TESTED | 1.216 ns/iter (`ReleaseFast`) |
 | Safety model | heap-free datastacks + guards | modern C-like, contracts | capability pointers, unchanged `sizeof(T*)` | manual ownership + optional checks |
 | C source preserved | yes (`.cp`, `LEGACY` keeps bytes) | no (new syntax) | yes (compiles C) | no (new syntax) |
 | C ABI preserved | yes (`sizeof`/`alignof` fixed) | C interop only | yes (8-byte pointers) | C interop only |
 | Parameters/generics | `Vec(T)`/`Slice(T)` + C wrappers | generics | C macros | `comptime` generics |
 
-C3/Fil-C binaries are absent here, so speed is `NOT_TESTED` - never fabricated.
-Full data: [benchmarks](proof/benchmarks/README.md).
+Fil-C is Linux-only / absent on this macOS host, so its speed is `NOT_TESTED` - never fabricated.
+Full cross-language & runtime tables below.
 
 ## 📚 Examples index
 
@@ -427,21 +427,55 @@ int main(void) {
 
 ### Measured benchmarks (`v0.3.1-alpha`, macOS arm64)
 
-Real end-to-end medians measured with `benchmarks/run_bench.sh` (`CPLUS_BENCH_RUNS=3`) and `benchmarks/run_modern_allocators.sh`:
+Real end-to-end medians measured on Apple Silicon arm64 with `run_bench.sh` (`CPLUS_BENCH_RUNS=3`) and `run_modern_allocators.sh`:
 
 | Benchmark | `c+ --release` (safe) | `c+ --release --legacy-c` | `clang -O2` | Safe vs C | Legacy vs C |
 |---|---|---|---|---|---|
-| `alloc_churn` | `0.2292s` | `0.1685s` | `0.0292s` | `7.84x` | `5.77x` |
-| `bounds_sum` | `0.0742s` | `0.0312s` | `0.0311s` | `2.38x` | `1.00x` |
-| `function_call` | `0.1242s` | `0.1190s` | `0.1246s` | `1.00x` | `0.96x` |
-| `integer_compute` | `0.1039s` | `0.0963s` | `0.0989s` | `1.05x` | `0.97x` |
-| `method_dispatch` | `0.1057s` | `0.0141s` | `0.0162s` | `6.53x` | `0.87x` |
-| `pointer_chase` | `0.1334s` | `0.0551s` | `0.0540s` | `2.47x` | `1.02x` |
-| `raii_loop` | `0.0451s` | `0.0187s` | `0.0177s` | `2.55x` | `1.06x` |
-| `parallel_scale` | `0.0189s` | `0.0204s` | `0.0212s` | `0.89x` | `0.96x` |
+| `alloc_churn` | `0.2409s` | `0.1624s` | `0.0282s` | `8.55x` | `5.76x` |
+| `bounds_sum` | `0.0732s` | `0.0301s` | `0.0299s` | `2.44x` | `1.01x` |
+| `complex_workload` (scale=100) | `53.1718s` | `39.5518s` | `7.2780s` | `7.31x` | `5.43x` |
+| `function_call` | `0.1209s` | `0.1224s` | `0.1194s` | `1.01x` | `1.03x` |
+| `integer_compute` | `0.0960s` | `0.0944s` | `0.0945s` | `1.02x` | `1.00x` |
+| `method_dispatch` | `0.1060s` | `0.0098s` | `0.0099s` | `10.68x` | `0.99x` |
+| `parallel_scale` | `0.0160s` | `0.0175s` | `0.0152s` | `1.05x` | `1.15x` |
+| `pointer_chase` | `0.1303s` | `0.0524s` | `0.0524s` | `2.48x` | `1.00x` |
+| `raii_loop` | `0.0436s` | `0.0116s` | `0.0119s` | `3.66x` | `0.97x` |
 
-Allocator microbenchmark (`benchmarks/run_modern_allocators.sh`, 7 runs after warmup):
-- `BENCH_MEDIAN heap=1239000 arena=11809000 scratch=1042000 (ns/2000 rounds)` (`scratch=1.19x` vs `heap`)
+Allocator microbenchmark (`run_modern_allocators.sh`, 7 runs after warmup):
+- `BENCH_MEDIAN heap=1155000 arena=11216000 scratch=1031000 (ns/2000 rounds)` (`scratch=1.12x` vs `heap`)
+
+Container comparison (`tests/stdlib/bench_compare.sh` workloads, `checksum=20000120000`):
+- `plain_safe`: `vector=4.945 ms`, `string=1.740 ms` | `cplus_safe`: `vector=15.872 ms`, `string=23.802 ms`
+- `plain_fast`: `vector=0.844 ms`, `string=1.391 ms` | `cplus_fast`: `vector=1.528 ms`, `string=3.264 ms`
+
+#### Cross-language benchmark matrix (macOS arm64, checksum-verified)
+
+Identical integer-mix + 2-field struct loop anchored on runtime `argc` (`N = base + (argc - 1)` to prevent compile-time folding), 1 warmup + 5 timed runs median (checksum `16776346274400` at 2M; `1677765674676096` at 200M):
+
+| Language / Mode | Compile (200M) | 2M median | 200M heavy median | 200M ns/iter | Checksum verified |
+|---|---:|---:|---:|---:|---|
+| C++ (`clang++ -std=c++20 -O2`) | `0.351s` | `0.002471s` | `0.124594s` | `0.623` | yes |
+| Rust (`rustc -C opt-level=3`) | `0.111s` | `0.002189s` | `0.126158s` | `0.631` | yes |
+| C (`/usr/bin/clang -O2`) | `0.054s` | `0.004207s` | `0.237110s` | `1.186` | yes |
+| C+ (`--release --sanitize=none`) | `0.115s` | `0.004014s` | `0.239915s` | `1.200` | yes |
+| C+ (`--release --legacy-c --sanitize=none`) | `0.083s` | `0.002772s` | `0.240214s` | `1.201` | yes |
+| C+ (`--release` safe guards) | `0.288s` | `0.002760s` | `0.240465s` | `1.202` | yes |
+| C3 (`c3c -O3`) | `0.844s` | `0.004187s` | `0.242978s` | `1.215` | yes |
+| Zig (`zig -O ReleaseFast`) | `4.283s` | `0.002736s` | `0.243235s` | `1.216` | yes |
+| Go (`go build`) | `0.127s` | `0.002710s` | `0.246528s` | `1.233` | yes |
+| Zig (`zig -O ReleaseSafe`) | `6.124s` | `0.004373s` | `0.246672s` | `1.233` | yes |
+| Goose (`goose build -O2`) | `0.097s` | `0.003907s` | `0.247499s` | `1.237` | yes |
+| C3 (`c3c -O1` safe) | `0.515s` | `0.002509s` | `0.265369s` | `1.327` | yes |
+| Fil-C | — | `NOT_TESTED` | `NOT_TESTED` | `NOT_TESTED` | Linux-only (absent) |
+
+Paired C+ vs Rust (`cplus_vs_rust/run_benchmark.py`, 5 samples after warmup, identical stdout):
+
+| Workload | `c+ --release --sanitize=none` | `rustc -O` | Ratio (`C+ / Rust`) | Peak RSS (`C+` / `Rust`) |
+|---|---:|---:|---:|---|
+| `bounds_sum` | `0.1768s` | `0.0062s` | `28.46x` | `1680 / 1840 KiB` |
+| `call_chain` | `0.1876s` | `0.1934s` | `0.97x` | `1648 / 1824 KiB` |
+| `lcg` | `0.1884s` | `0.1900s` | `0.99x` | `1648 / 1840 KiB` |
+| `struct_sum` | `0.0355s` | `0.0165s` | `2.15x` | `1680 / 1840 KiB` |
 
 ## GUI demos - real libraries, real C ABI
 
@@ -540,9 +574,18 @@ the modern C+ stdlibs and Safe-C `_s` wrappers are completely optional. Full pol
 
 Both C++-syntax (`std::vector<int, arena>`, `std::map<K, V, arena>`, `std::set`,
 `std::string`) and Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`) are
-packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`214/214`).
+packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`242/242`).
 See [STL specification](docs/cplus/STL_EXTENSION_SPEC.md) and
 [memory model notes](docs/cplus/STL_EXTENSION_MEMORY.md).
+
+Nested owning wrappers (`vector<string>`, `vector<vector<T>>`,
+`map<K, vector<T>>`) transfer ownership on every accessor: `get()`, `at()`,
+`pop()`, `pop_front()` and `find()`/`values()` return deep clones owned by the
+caller, and `drop()` releases them. Every live wrapper carries the internal
+tag `0x43504C53`; a zero-initialised `{0}` wrapper is accepted, an unknown tag
+is rejected before its `data` is read, and a live output wrapper is released
+only after the replacement clone succeeds. The regression for this contract is
+`tests/cplus_stl/examples/template_issue272_output_tag.cp`.
 
 ## 🧪 Verify
 
@@ -566,47 +609,34 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE).
 
 All workloads are checksum-verified (`c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). Identical checksums across all builds guarantee no computation was eliminated.
 
-### Hardened allocator (`benchmarks/stdlib/allocator/run.sh`)
+### Hardened allocator (`allocator_bench`)
 
 Measured with `allocator_bench --runs 11 --warmup 2 --seed 314159265` (200k ops; 4k large):
 
 | Workload | Raw libc (`ns/op`) | Tracked (`ns/op`) | Query (`ns/op`) |
 |---|---:|---:|---:|
-| `alloc` | 5.19 | 821.01 | 831.72 |
-| `free` | 7.41 | 983.02 | 984.18 |
-| `realloc` | 50.43 | 62.32 | 81.09 |
-| `small` | 17.95 | 54.60 | 66.65 |
-| `large` | 102.75 | 124.25 | 140.25 |
-| `grow` | 491.27 | 513.41 | 525.06 |
+| `alloc` | 5.19 | 859.44 | 843.72 |
+| `free` | 7.44 | 1009.29 | 1010.35 |
+| `realloc` | 52.45 | 65.66 | 84.96 |
+| `small` | 19.43 | 49.16 | 63.61 |
+| `large` | 103.75 | 127.00 | 142.50 |
+| `grow` | 490.09 | 513.45 | 527.91 |
 
-### Microbenchmarks and complex workload (`v0.3.0-alpha`, macOS arm64, `CPLUS_BENCH_RUNS=3` median)
+### Complex 6-phase workload & scoped datastack (macOS arm64, `CPLUS_BENCH_RUNS=3` median)
 
-Measured with `benchmarks/run_bench.sh` against `/usr/bin/clang -O2`:
-
-| Benchmark | `c+ safe` | `c+ legacy` | `clang -O2` | Safe / C | Legacy / C |
-|---|---:|---:|---:|---:|---:|
-| `integer_compute` | 0.0962 s | 0.0950 s | 0.0947 s | 1.02x | 1.00x |
-| `function_call` | 0.1190 s | 0.1174 s | 0.1173 s | 1.02x | 1.00x |
-| `parallel_scale` | 0.0196 s | 0.0207 s | 0.0201 s | 0.98x | 1.03x |
-| `bounds_sum` | 0.0757 s | 0.0296 s | 0.0300 s | 2.52x | 0.98x |
-| `pointer_chase` | 0.1290 s | 0.0525 s | 0.0554 s | 2.33x | 0.95x |
-| `raii_loop` | 0.0429 s | 0.0157 s | 0.0144 s | 2.98x | 1.09x |
-| `method_dispatch` | 0.1003 s | 0.0124 s | 0.0130 s | 7.73x | 0.96x |
-| `alloc_churn` | 0.2216 s | 0.4198 s | 0.0306 s | 7.25x | 13.73x |
-
-Measured with `CPLUS_BENCH_SCALE=5 CPLUS_BENCH_RUNS=3 python3 benchmarks/run_complex_bench.py` (all 6 phase checksums verified identical across all three builds):
+Measured with `CPLUS_BENCH_SCALE=5 CPLUS_BENCH_RUNS=3 python3 run_complex_bench.py` (all 6 phase checksums verified identical across all three builds):
 
 | Phase | `c+ safe` (ns) | `c+ legacy` (ns) | `clang -O2` (ns) |
 |---|---:|---:|---:|
-| `matrix` | 2,583,840,000 | 2,819,786,000 | 395,763,000 |
-| `hash` | 551,000 | 907,000 | 107,000 |
-| `sort` | 99,000 | 98,000 | 79,000 |
-| `arena` | 29,696,000 | 28,604,000 | 6,228,000 |
-| `primes` | 61,000 | 62,000 | 66,000 |
-| `bubble` | 909,000 | 1,000,000 | 117,000 |
-| **TOTAL** | **2,615,122,000** | **2,850,488,000** | **402,732,000** |
+| `matrix` | 2,598,049,000 | 1,927,280,000 | 376,250,000 |
+| `hash` | 520,000 | 498,000 | 98,000 |
+| `sort` | 102,000 | 92,000 | 81,000 |
+| `arena` | 29,688,000 | 21,680,000 | 6,150,000 |
+| `primes` | 61,000 | 66,000 | 62,000 |
+| `bubble` | 915,000 | 684,000 | 109,000 |
+| **TOTAL** | **2,629,956,000** | **1,950,537,000** | **382,771,000** |
 
-Datastack bump (`benchmarks/scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): **103 ns/op** vs checked heap **225 ns/op**, one-store scope release (`830,000 ns`).
+Datastack bump (`scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): **22 ns/op** vs checked heap **75 ns/op**, one-store scope release (`73,000 ns`).
 
 ### Evidence gates (`v0.3.0-alpha`)
 

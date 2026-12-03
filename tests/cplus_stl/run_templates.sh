@@ -16,7 +16,7 @@ trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 cd "$ROOT" || exit 2
 
 fail() {
-  echo "CPLUS_STL_TEMPLATES 12 0 12"
+  echo "CPLUS_STL_TEMPLATES 15 0 15"
   exit 1
 }
 
@@ -35,6 +35,7 @@ if grep -nEw 'malloc|calloc|realloc|free' \
       tests/cplus_stl/examples/template_ctl_oom.cp \
       tests/cplus_stl/examples/template_nested_reject.cp \
       tests/cplus_stl/examples/template_nested_owning.cp \
+      tests/cplus_stl/examples/template_issue272_output_tag.cp \
       tests/cplus_stl/examples/template_issues_273_275.cp >"$WORK/audit.log"; then
   cat "$WORK/audit.log" >&2
   fail
@@ -138,7 +139,8 @@ if [ "$ctl_oom_status" -ne 107 ] || \
   cat "$WORK/ctl_oom_run.log" >&2
   fail
 fi
-for name in sequences forward_list sets maps bits bits_oom nested_owning issues_273_275; do
+for name in sequences forward_list sets maps bits bits_oom nested_owning \
+            issue272_output_tag issues_273_275; do
   src="tests/cplus_stl/examples/template_$name.cp"
   bin="$WORK/template_$name"
   if ! "$COMPILER" "$src" --default -I. -Ithird_party/ctl \
@@ -159,6 +161,7 @@ actual=$(printf '%s\n' "$(cat "$WORK/sequences.out")" \
   "$(cat "$WORK/forward_list.out")" "$(cat "$WORK/sets.out")" \
   "$(cat "$WORK/maps.out")" "$(cat "$WORK/bits.out")" \
   "$(cat "$WORK/bits_oom.out")" "$(cat "$WORK/nested_owning.out")" \
+  "$(cat "$WORK/issue272_output_tag.out")" \
   "$(cat "$WORK/issues_273_275.out")")
 expected='TEMPLATE_SEQUENCES fixed=1 deque=1 list=1 inplace=1 stack=1 queue=1 priority=1 hive=1
 FORWARD 1
@@ -167,6 +170,7 @@ MAPS hashed=1 hashed_fp=1 flat=1 multi=1 swiss=1 hash=1 view=1 text=1
 BITS 1
 BITS_OOM 1 push=1 insert=1 len=64
 NESTED_OWNING_OK
+ISSUE272_OUTPUT_TAG_OK
 ISSUES_273_275_OK'
 if [ "$actual" != "$expected" ] || \
       [ -s "$WORK/sequences.run.log" ] || \
@@ -176,12 +180,14 @@ if [ "$actual" != "$expected" ] || \
       [ -s "$WORK/bits.run.log" ] || \
       [ -s "$WORK/bits_oom.run.log" ] || \
       [ -s "$WORK/nested_owning.run.log" ] || \
+      [ -s "$WORK/issue272_output_tag.run.log" ] || \
       [ -s "$WORK/issues_273_275.run.log" ]; then
   printf 'expected:\n%s\nactual:\n%s\n' "$expected" "$actual" >&2
   cat "$WORK/sequences.run.log" "$WORK/forward_list.run.log" \
       "$WORK/sets.run.log" "$WORK/maps.run.log" "$WORK/bits.run.log" \
       "$WORK/bits_oom.run.log" "$WORK/nested_owning.run.log" \
+      "$WORK/issue272_output_tag.run.log" \
       "$WORK/issues_273_275.run.log" >&2
   fail
 fi
-echo "CPLUS_STL_TEMPLATES 14 14 0"
+echo "CPLUS_STL_TEMPLATES 15 15 0"
