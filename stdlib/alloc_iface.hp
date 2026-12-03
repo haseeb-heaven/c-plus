@@ -49,10 +49,21 @@ static inline void *stdlib_allocate(const stdlib_allocator *a, size_t size,
                (void *)0;
     if (a == 0 || a->alloc == 0) {
         /* Default: checked heap via stdlib_alloc so failure injection and
-         * generation metadata stay active (cplus_alloc alone bypasses them). */
+         * generation metadata stay active (cplus_alloc alone bypasses them).
+         * The checked heap guarantees max_align_t/16-byte alignment only. */
+        if (align > (size_t)STDLIB_ALIGN_DEFAULT)
+            return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                  CPLUS_EXIT_UNSUPPORTED,
+                                  "allocator: unsupported alignment"),
+                   (void *)0;
         p = stdlib_alloc(size);
-        /* stdlib_alloc already reported via stdlib_note on refusal, including
-         * injected failures; callers observe the NULL result. */
+        if (p != (void *)0 && (((uintptr_t)p & (uintptr_t)(align - 1u)) != 0u)) {
+            stdlib_release(p);
+            return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                  CPLUS_EXIT_UNSUPPORTED,
+                                  "allocator: alignment not satisfied"),
+                   (void *)0;
+        }
         return p;
     }
     stdlib_clear_last_error();
@@ -81,8 +92,29 @@ static inline void *stdlib_reallocate(const stdlib_allocator *a, void *ptr,
                               "allocator: invalid size/alignment"),
                (void *)0;
     if (a == 0 || a->realloc == 0) {
-        p = stdlib_realloc(ptr, new_size);
-        /* stdlib_realloc reports refusals itself. */
+        if (align > (size_t)STDLIB_ALIGN_DEFAULT)
+            return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                  CPLUS_EXIT_UNSUPPORTED,
+                                  "allocator: unsupported alignment"),
+                   (void *)0;
+        /* The checked heap may not satisfy >default alignment, and a raw
+         * stdlib_realloc() would also return the same address.  Reallocate via
+         * a fresh aligned checked block to preserve alignment and be explicit. */
+        p = stdlib_alloc(new_size);
+        if (p == (void *)0)
+            return (void *)0;
+        if (((uintptr_t)p & (uintptr_t)(align - 1u)) != 0u) {
+            stdlib_release(p);
+            return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
+                                  CPLUS_EXIT_UNSUPPORTED,
+                                  "allocator: alignment not satisfied"),
+                   (void *)0;
+        }
+        if (ptr != (void *)0 && old_size != 0) {
+            size_t copy_n = old_size < new_size ? old_size : new_size;
+            memcpy(p, ptr, copy_n);
+            stdlib_release(ptr);
+        }
         return p;
     }
     p = a->realloc(a->ctx, ptr, old_size, new_size, align);

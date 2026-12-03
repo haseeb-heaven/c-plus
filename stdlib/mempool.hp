@@ -409,7 +409,18 @@ static inline void *stdlib_pool_op_realloc(void *ctx, void *ptr, size_t old_size
     if (fresh == (void *)0) return (void *)0;
     if (ptr != (void *)0 && old_size != 0 && old_size <= p->slot_size)
         memcpy(fresh, ptr, old_size);
-    stdlib_mem_pool_release(p, ptr, &e);
+    if (ptr != (void *)0) {
+        error rel_e = error();
+        stdlib_mem_pool_release(p, ptr, &rel_e);
+        if (rel_e.failed_now()) {
+            error free_e = error();
+            stdlib_mem_pool_release(p, fresh, &free_e);
+            (void)free_e;
+            error_fail_cat(&e, rel_e.category(),
+                           (cplus_exit_code)rel_e.code(), rel_e.what());
+            return (void *)0;
+        }
+    }
     return fresh;
 }
 static inline void stdlib_pool_op_release(void *ctx, void *ptr, size_t size) {
