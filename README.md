@@ -574,9 +574,18 @@ the modern C+ stdlibs and Safe-C `_s` wrappers are completely optional. Full pol
 
 Both C++-syntax (`std::vector<int, arena>`, `std::map<K, V, arena>`, `std::set`,
 `std::string`) and Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`) are
-packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`214/214`).
+packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`242/242`).
 See [STL specification](docs/cplus/STL_EXTENSION_SPEC.md) and
 [memory model notes](docs/cplus/STL_EXTENSION_MEMORY.md).
+
+Nested owning wrappers (`vector<string>`, `vector<vector<T>>`,
+`map<K, vector<T>>`) transfer ownership on every accessor: `get()`, `at()`,
+`pop()`, `pop_front()` and `find()`/`values()` return deep clones owned by the
+caller, and `drop()` releases them. Every live wrapper carries the internal
+tag `0x43504C53`; a zero-initialised `{0}` wrapper is accepted, an unknown tag
+is rejected before its `data` is read, and a live output wrapper is released
+only after the replacement clone succeeds. The regression for this contract is
+`tests/cplus_stl/examples/template_issue272_output_tag.cp`.
 
 ## 🧪 Verify
 
