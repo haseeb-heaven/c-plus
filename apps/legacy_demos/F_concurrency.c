@@ -59,9 +59,9 @@ static void *worker(void *arg) {
 int main(void) {
     Mutex mutex = Mutex_open();
     pthread_t a, b, c;
-    pthread_create(&a, NULL, worker, &mutex);
-    pthread_create(&b, NULL, worker, &mutex);
-    pthread_create(&c, NULL, worker, &mutex);
+    if (pthread_create(&a, NULL, worker, &mutex) != 0) return 1;
+    if (pthread_create(&b, NULL, worker, &mutex) != 0) return 1;
+    if (pthread_create(&c, NULL, worker, &mutex) != 0) return 1;
     pthread_join(a, NULL);
     pthread_join(b, NULL);
     pthread_join(c, NULL);

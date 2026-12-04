@@ -355,19 +355,20 @@ public:
                                         llvm::SmallVectorImpl<OutputContract> &out) {
     out.clear();
     // Conservative, per-API contracts. Do not mark every address-taken arg.
-    // The output argument is written by the call (storage initialized). We mark
-    // only that argument, not all address-taken args. Success/failure validity
-    // is not modeled here.
+    // POSIX pthread_*: output is initialized only on successful return (0).
+    // On failure the output may be left uninitialized (pthread_create thread ID).
     if (name == "pthread_create") {
-      out.push_back({0, false, false});
+      out.push_back({0, false, true});
       return true;
     }
     if (name == "pthread_mutex_init" || name == "pthread_cond_init") {
-      out.push_back({0, false, false});
+      out.push_back({0, false, true});
       return true;
     }
+    // checked_add style APIs: bool/nonzero return indicates success and
+    // output written; failure means output may be uninitialized.
     if (name == "checked_add" || name == "cplus_checked_add") {
-      out.push_back({2, false, false});
+      out.push_back({2, false, true});
       return true;
     }
     return false;
@@ -412,9 +413,10 @@ public:
         const Expr *a = uo->getSubExpr()->IgnoreParenImpCasts();
         if (const auto *ref = dyn_cast<DeclRefExpr>(a))
           if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
-            // Never seed entry-init from fallible/success-dependent contracts.
             if (contractOut && !requiresSuccess)
               addrTaken_.insert(vd);
+            else if (contractOut && requiresSuccess)
+              successOutputAddrTaken_.insert(vd);
             else
               nonOutputAddrTaken_.insert(vd);
           }
@@ -486,6 +488,9 @@ public:
   const std::set<const VarDecl *> &nonOutputAddrTaken() const {
     return nonOutputAddrTaken_;
   }
+  const std::set<const VarDecl *> &successOutputAddrTaken() const {
+    return successOutputAddrTaken_;
+  }
   const std::set<const VarDecl *> &nullWrittenVars() const {
     return nullWrittenVars_;
   }
@@ -495,6 +500,7 @@ private:
   std::vector<const VarDecl *> vars_;
   std::set<const VarDecl *> addrTaken_;
   std::set<const VarDecl *> nonOutputAddrTaken_;
+  std::set<const VarDecl *> successOutputAddrTaken_;
   std::set<const VarDecl *> nullWrittenVars_;
 };
 
@@ -829,115 +835,217 @@ static void checkNullOutParamDerefs(const CFG &cfg, const CfgReportFn &report) {
   }
 }
 
+static bool isPthreadOrCheckedSuccessCall(const CallExpr *call) {
+  if (!call) return false;
+  const FunctionDecl *fd = call->getDirectCallee();
+  llvm::StringRef name = fd ? fd->getName() : llvm::StringRef();
+  llvm::SmallVector<LocalCollector::OutputContract, 2> contracts;
+  if (!LocalCollector::getDefiniteOutputContract(name, contracts))
+    return false;
+  if (contracts.empty() || !contracts[0].requiresSuccess) return false;
+  return name == "pthread_create" || name == "pthread_mutex_init" ||
+         name == "pthread_cond_init" || name == "checked_add" ||
+         name == "cplus_checked_add";
+}
+static bool successIsZeroReturn(llvm::StringRef name) {
+  return name == "pthread_create" || name == "pthread_mutex_init" ||
+         name == "pthread_cond_init";
+}
+static bool successIsNonZeroReturn(llvm::StringRef name) {
+  return name == "checked_add" || name == "cplus_checked_add";
+}
+
 class DefInitWalker {
 public:
   DefInitWalker(ASTContext &ctx, const std::set<const VarDecl *> &tracked,
                 std::set<const VarDecl *> &init, CfgReportFn report,
-                std::set<const Stmt *> &reported)
+                std::set<const Stmt *> &reported,
+                std::map<const VarDecl *, const CallExpr *> &pendingResult)
       : ctx_(ctx), tracked_(tracked), init_(init), report_(report),
-        reported_(reported) {}
+        reported_(reported), pendingResult_(pendingResult) {}
 
   void walk(const Stmt *s) {
-    if (!s)
-      return;
-    if (isa<UnaryExprOrTypeTraitExpr>(s))
-      return; // sizeof etc. does not evaluate its operand
+    if (!s) return;
+    if (isa<UnaryExprOrTypeTraitExpr>(s)) return;
 
-    if (const auto *bo = dyn_cast<BinaryOperator>(s)) {
-      if (bo->isAssignmentOp()) {
-        // Compound assignments (+=, -=, ...) READ the previous value before
-        // writing, so the LHS must be checked for initialization first.
-        if (bo->isCompoundAssignmentOp())
-          walk(bo->getLHS());
-        walk(bo->getRHS());
-        markInitialized(bo->getLHS());
-        return;
-      }
-      walk(bo->getLHS());
-      walk(bo->getRHS());
-      return;
-    }
-    if (const auto *uo = dyn_cast<UnaryOperator>(s)) {
-      if (uo->isIncrementOp() || uo->isDecrementOp()) {
-        // ++/-- both read and write; the read is checked by the caller's
-        // DeclRefExpr handling, then the value is initialized.
-        walk(uo->getSubExpr());
-        markInitialized(uo->getSubExpr());
-        return;
-      }
-      if (uo->getOpcode() == UO_AddrOf)
-        return; // taking an address alone does not initialize
-      walk(uo->getSubExpr());
-      return;
-    }
-    if (const auto *call = dyn_cast<CallExpr>(s)) {
-      // Writing functions initialise their output buffer through `&var`.
-      const FunctionDecl *fd = call->getDirectCallee();
-      llvm::StringRef calleeName = fd ? fd->getName() : llvm::StringRef();
-      {
-        llvm::SmallVector<LocalCollector::OutputContract, 2> contracts;
-        if (LocalCollector::getDefiniteOutputContract(calleeName, contracts)) {
-          for (const auto &c : contracts) {
-            if (c.requiresSuccess) continue; // needs proven success path
-            if (c.argIndex >= call->getNumArgs()) continue;
-            const Expr *arg = call->getArg(c.argIndex)->IgnoreParenCasts();
-            if (c.byValue) {
-              markInitialized(arg);
-            } else if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
-              if (uo->getOpcode() == UO_AddrOf)
-                markInitialized(uo->getSubExpr());
+    if (const auto *ds = dyn_cast<DeclStmt>(s)) {
+      for (const Decl *d : ds->decls()) {
+        if (const auto *vd = dyn_cast<VarDecl>(d)) {
+          if (const Expr *initExpr = vd->getInit()) {
+            const CallExpr *call = directCallOf(initExpr);
+            if (call && isPthreadOrCheckedSuccessCall(call)) {
+              walkCallArgsSkippingOutputs(call);
+              handleCall(call, /*provenSuccess=*/false);
+              pendingResult_[vd] = call;
+              if (tracked_.count(vd)) init_.insert(vd);
+            } else {
+              pendingResult_.erase(vd);
+              walk(initExpr);
+              if (tracked_.count(vd)) init_.insert(vd);
             }
           }
         }
       }
-      // Maybe-output/fallible functions (scanf/sscanf/getline/scan) do not
-      // guarantee initialization on failure/partial success; do not mark.
-      // Raw bounded-copy APIs also write through their first argument.
-      std::string n = calleeName.str();
-      bool rawWriter = n.find("memcpy") != std::string::npos ||
-                       n.find("memmove") != std::string::npos ||
-                       n == "memset" || n.find("strcpy") != std::string::npos ||
-                       n.find("va_start") != std::string::npos ||
-                       n.find("printf") != std::string::npos;
-      if (rawWriter && call->getNumArgs() >= 1) {
-        const Expr *arg = call->getArg(0)->IgnoreParenCasts();
-        if (n.find("va_start") != std::string::npos) {
-          markInitialized(arg); // __builtin_va_start takes the lvalue directly
-        } else if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
-          if (uo->getOpcode() == UO_AddrOf)
-            markInitialized(uo->getSubExpr());
-        }
-      }
-      for (const Stmt *child : s->children())
-        walk(child);
       return;
     }
-    if (const auto *ds = dyn_cast<DeclStmt>(s)) {
-      for (const Decl *d : ds->decls())
-        if (const auto *vd = dyn_cast<VarDecl>(d)) {
-          if (vd->hasInit()) {
-            walk(vd->getInit());
-            if (tracked_.count(vd))
-              init_.insert(vd);
+
+    // Control-flow statements are handled by CFG edges; only walk condition.
+    if (const auto *is = dyn_cast<IfStmt>(s)) { if (is->getCond()) walk(is->getCond()); return; }
+    if (const auto *ws = dyn_cast<WhileStmt>(s)) { if (ws->getCond()) walk(ws->getCond()); return; }
+    if (const auto *fs = dyn_cast<ForStmt>(s)) {
+      if (fs->getInit()) walk(fs->getInit());
+      if (fs->getCond()) walk(fs->getCond());
+      if (fs->getInc()) walk(fs->getInc());
+      return;
+    }
+    if (const auto *dos = dyn_cast<DoStmt>(s)) { if (dos->getCond()) walk(dos->getCond()); return; }
+    if (const auto *cs = dyn_cast<SwitchStmt>(s)) { if (cs->getCond()) walk(cs->getCond()); return; }
+
+    if (const auto *bo = dyn_cast<BinaryOperator>(s)) {
+      if (bo->getOpcode() == BO_Assign) {
+        if (const auto *lhs = dyn_cast<DeclRefExpr>(bo->getLHS()->IgnoreParenImpCasts())) {
+          if (const auto *vd = dyn_cast<VarDecl>(lhs->getDecl())) {
+            const CallExpr *call = directCallOf(bo->getRHS());
+            if (call && isPthreadOrCheckedSuccessCall(call)) {
+              walkCallArgsSkippingOutputs(call);
+              handleCall(call, /*provenSuccess=*/false);
+              pendingResult_[vd] = call;
+              if (tracked_.count(vd)) init_.insert(vd);
+              return;
+            }
           }
         }
+      }
+      if (bo->isAssignmentOp()) {
+        if (bo->isCompoundAssignmentOp()) walk(bo->getLHS());
+        walk(bo->getRHS());
+        // Any assignment to a tracked result var invalidates prior pending call mapping,
+        // unless it was the handled success-call assignment above.
+        if (const auto *lhs = dyn_cast<DeclRefExpr>(bo->getLHS()->IgnoreParenImpCasts())) {
+          if (const auto *vd = dyn_cast<VarDecl>(lhs->getDecl()))
+            pendingResult_.erase(vd);
+        }
+        markInitialized(bo->getLHS());
+        return;
+      }
+      walk(bo->getLHS()); walk(bo->getRHS()); return;
+    }
+
+    if (const auto *uo = dyn_cast<UnaryOperator>(s)) {
+      if (uo->isIncrementOp() || uo->isDecrementOp()) {
+        walk(uo->getSubExpr());
+        markInitialized(uo->getSubExpr());
+        return;
+      }
+      walk(uo->getSubExpr());
       return;
     }
+
+    if (const auto *call = dyn_cast<CallExpr>(s)) {
+      walkCallArgsSkippingOutputs(call);
+      handleCall(call, /*provenSuccess=*/false);
+      return;
+    }
+
     if (const auto *dr = dyn_cast<DeclRefExpr>(s)) {
       if (const auto *vd = dyn_cast<VarDecl>(dr->getDecl())) {
-        if (tracked_.count(vd) && !init_.count(vd) &&
-            reported_.insert(dr).second)
+        if (tracked_.count(vd) && !init_.count(vd) && reported_.insert(dr).second)
           report_(dr->getBeginLoc(),
                   "variable '" + vd->getNameAsString() +
                       "' is uninitialized (read before it is initialized)");
       }
       return;
     }
-    for (const Stmt *child : s->children())
-      walk(child);
+    for (const Stmt *child : s->children()) walk(child);
   }
 
 private:
+  void walkCallArgsSkippingOutputs(const CallExpr *call) {
+    const FunctionDecl *fd = call->getDirectCallee();
+    llvm::StringRef calleeName = fd ? fd->getName() : llvm::StringRef();
+    llvm::SmallVector<LocalCollector::OutputContract, 2> contracts;
+    bool hasContracts = LocalCollector::getDefiniteOutputContract(calleeName, contracts);
+    std::string n = calleeName.str();
+    bool rawWriter = n.find("memcpy") != std::string::npos ||
+                     n.find("memmove") != std::string::npos || n == "memset" ||
+                     n.find("strcpy") != std::string::npos ||
+                     n.find("va_start") != std::string::npos ||
+                     n.find("printf") != std::string::npos;
+    for (unsigned i = 0; i < call->getNumArgs(); ++i) {
+      const Expr *arg = call->getArg(i);
+      if (hasContracts) {
+        bool isOutput = false;
+        for (const auto &c : contracts) {
+          if (c.argIndex == (int)i) { isOutput = true; break; }
+        }
+        if (isOutput) {
+          const Expr *stripped = arg->IgnoreParenCasts();
+          if (const auto *uo = dyn_cast<UnaryOperator>(stripped)) {
+            if (uo->getOpcode() == UO_AddrOf) continue;
+          }
+          continue;
+        }
+      }
+      if (rawWriter && i == 0) {
+        const Expr *stripped = arg->IgnoreParenCasts();
+        if (n.find("va_start") != std::string::npos) continue;
+        if (const auto *uo = dyn_cast<UnaryOperator>(stripped)) {
+          if (uo->getOpcode() == UO_AddrOf) continue;
+        }
+      }
+      walk(arg);
+    }
+  }
+
+  void handleCall(const CallExpr *call, bool provenSuccess) {
+    const FunctionDecl *fd = call->getDirectCallee();
+    llvm::StringRef calleeName = fd ? fd->getName() : llvm::StringRef();
+    llvm::SmallVector<LocalCollector::OutputContract, 2> contracts;
+    if (LocalCollector::getDefiniteOutputContract(calleeName, contracts)) {
+      for (const auto &c : contracts) {
+        if (c.requiresSuccess && !provenSuccess) continue;
+        if (c.argIndex >= call->getNumArgs()) continue;
+        const Expr *arg = call->getArg(c.argIndex)->IgnoreParenCasts();
+        if (c.byValue) markInitialized(arg);
+        else if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
+          if (uo->getOpcode() == UO_AddrOf) markInitialized(uo->getSubExpr());
+        }
+      }
+    }
+    std::string n = calleeName.str();
+    bool rawWriter = n.find("memcpy") != std::string::npos ||
+                     n.find("memmove") != std::string::npos || n == "memset" ||
+                     n.find("strcpy") != std::string::npos ||
+                     n.find("va_start") != std::string::npos ||
+                     n.find("printf") != std::string::npos;
+    if (rawWriter && call->getNumArgs() >= 1) {
+      const Expr *arg = call->getArg(0)->IgnoreParenCasts();
+      if (n.find("va_start") != std::string::npos) markInitialized(arg);
+      else if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
+        if (uo->getOpcode() == UO_AddrOf) markInitialized(uo->getSubExpr());
+      }
+    }
+  }
+
+  static bool isZeroLiteral(const Expr *e) {
+    if (!e) return false;
+    e = e->IgnoreParenImpCasts();
+    if (const auto *il = dyn_cast<IntegerLiteral>(e)) return il->getValue() == 0;
+    if (const auto *bl = dyn_cast<CXXBoolLiteralExpr>(e)) return !bl->getValue();
+    return false;
+  }
+  static const CallExpr *directCallOf(const Expr *e) {
+    if (!e) return nullptr;
+    e = e->IgnoreParenImpCasts();
+    return dyn_cast<CallExpr>(e);
+  }
+  static const VarDecl *varOf(const Expr *e) {
+    if (!e) return nullptr;
+    e = e->IgnoreParenImpCasts();
+    if (const auto *dr = dyn_cast<DeclRefExpr>(e)) return dyn_cast<VarDecl>(dr->getDecl());
+    return nullptr;
+  }
+
   void markInitialized(const Expr *e) {
     e = e->IgnoreParenImpCasts();
     if (const auto *dr = dyn_cast<DeclRefExpr>(e))
@@ -951,6 +1059,7 @@ private:
   std::set<const VarDecl *> &init_;
   CfgReportFn report_;
   std::set<const Stmt *> &reported_;
+  std::map<const VarDecl *, const CallExpr *> &pendingResult_;
 };
 
 /// A deliberately small integer constant folder used ONLY to decide whether
@@ -1159,6 +1268,12 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
   collector.TraverseStmt(fd->getBody());
   std::set<const VarDecl *> tracked(collector.vars().begin(),
                                     collector.vars().end());
+  std::set<const VarDecl *> successOutputVars;
+  for (const VarDecl *vd : collector.successOutputAddrTaken())
+    if (tracked.count(vd)) successOutputVars.insert(vd);
+  std::set<const VarDecl *> upstreamTracked;
+  for (const VarDecl *vd : tracked)
+    if (!successOutputVars.count(vd)) upstreamTracked.insert(vd);
   if (tracked.empty())
     return;
 
@@ -1289,9 +1404,10 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
 
   clang::AnalysisDeclContext ac(nullptr, fd);
   ConstIntFolder folder(fd);
-  UpstreamUninitHandler handler(tracked, report, upstreamReported, &folder);
+  UpstreamUninitHandler handler(upstreamTracked, report, upstreamReported, &folder);
   clang::UninitVariablesAnalysisStats stats{};
-  clang::runUninitializedVariablesAnalysis(*fd, *cfg, ac, handler, stats);
+  if (!upstreamTracked.empty())
+    clang::runUninitializedVariablesAnalysis(*fd, *cfg, ac, handler, stats);
 
   // Arrays and records are outside upstream's uninit analysis, so run the
   // subobject pass for them. Variables upstream already reported are skipped as
@@ -1317,11 +1433,11 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
   // introducing new diagnostics for correct code.
   std::set<const VarDecl *> needsPolicyPass;
   for (const VarDecl *vd : collector.nonOutputAddrTaken())
-    // Aggregates are handled by the subobject pass, which knows that writing
-    // one element/field does not initialise the whole object. The scalar policy
-    // worklist reasons only about whole VarDecls and would mis-handle them.
     if (tracked.count(vd) && !aggregates.count(vd) && !entryInit.count(vd) &&
         !upstreamReported.count(vd))
+      needsPolicyPass.insert(vd);
+  for (const VarDecl *vd : successOutputVars)
+    if (tracked.count(vd) && !entryInit.count(vd) && !upstreamReported.count(vd))
       needsPolicyPass.insert(vd);
   if (needsPolicyPass.empty())
     return;
@@ -1332,6 +1448,7 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
     if (b)
       blocks[b->getBlockID()] = b;
   std::vector<std::set<const VarDecl *>> in(n);
+  std::vector<std::map<const VarDecl *, const CallExpr *>> pendingIn(n);
   std::vector<bool> reached(n, false);
   std::set<const Stmt *> reportedStmts;
 
@@ -1348,30 +1465,175 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
     if (!block)
       continue;
     std::set<const VarDecl *> cur = in[id];
+    std::map<const VarDecl *, const CallExpr *> pendingResult = pendingIn[id];
     for (const CFGElement &el : *block) {
       std::optional<CFGStmt> stmt = el.getAs<CFGStmt>();
       if (!stmt)
         continue;
-      DefInitWalker walker(ctx, needsPolicyPass, cur, report, reportedStmts);
+      DefInitWalker walker(ctx, needsPolicyPass, cur, report, reportedStmts, pendingResult);
       walker.walk(stmt->getStmt());
     }
+
+    // Handle success-dependent output initialization on CFG edges.
+    auto isZeroLit = [](const Expr *e)->bool{
+      if (!e) return false; e=e->IgnoreParenImpCasts();
+      if (const auto *il=dyn_cast<IntegerLiteral>(e)) return il->getValue()==0;
+      if (const auto *bl=dyn_cast<CXXBoolLiteralExpr>(e)) return !bl->getValue();
+      return false;
+    };
+    auto directCall = [](const Expr *e)->const CallExpr*{
+      if (!e) return nullptr; e=e->IgnoreParenImpCasts(); return dyn_cast<CallExpr>(e);
+    };
+    auto varOfExpr = [](const Expr *e)->const VarDecl*{
+      if (!e) return nullptr; e=e->IgnoreParenImpCasts();
+      if (const auto *dr=dyn_cast<DeclRefExpr>(e)) return dyn_cast<VarDecl>(dr->getDecl());
+      if (const auto *bo=dyn_cast<BinaryOperator>(e)) {
+        if (bo->getOpcode()==BO_Assign)
+          if (const auto *dr=dyn_cast<DeclRefExpr>(bo->getLHS()->IgnoreParenImpCasts()))
+            return dyn_cast<VarDecl>(dr->getDecl());
+      }
+      return nullptr;
+    };
+    auto successCallFromCond = [&](const Expr *cond, bool &successWhenTrue)->const CallExpr*{
+      successWhenTrue=false;
+      if (!cond) return nullptr;
+      cond = cond->IgnoreParenImpCasts();
+      if (const auto *bo = dyn_cast<BinaryOperator>(cond)) {
+        if (bo->getOpcode()==BO_EQ || bo->getOpcode()==BO_NE) {
+          bool eq = bo->getOpcode()==BO_EQ;
+          const Expr *lhs=bo->getLHS(); const Expr *rhs=bo->getRHS();
+          const CallExpr *call = directCall(lhs); const Expr *other=rhs;
+          if (!call) { call = directCall(rhs); other=lhs; }
+          if (call && isZeroLit(other) && isPthreadOrCheckedSuccessCall(call)) {
+            llvm::StringRef name = call->getDirectCallee()->getName();
+            if (successIsZeroReturn(name)) successWhenTrue = eq;
+            else if (successIsNonZeroReturn(name)) successWhenTrue = !eq;
+            else return nullptr;
+            return call;
+          }
+          const VarDecl *vd = varOfExpr(lhs); other=rhs;
+          if (!vd) { vd = varOfExpr(rhs); other=lhs; }
+          if (vd && isZeroLit(other)) {
+            auto it=pendingResult.find(vd);
+            if (it!=pendingResult.end()) {
+              const CallExpr *c2 = it->second;
+              llvm::StringRef name = c2->getDirectCallee()->getName();
+              if (successIsZeroReturn(name)) successWhenTrue = eq;
+              else if (successIsNonZeroReturn(name)) successWhenTrue = !eq;
+              else return nullptr;
+              return c2;
+            }
+          }
+        }
+      }
+      if (const auto *uo = dyn_cast<UnaryOperator>(cond)) {
+        if (uo->getOpcode()==UO_LNot) {
+          const CallExpr *call = directCall(uo->getSubExpr());
+          if (call && isPthreadOrCheckedSuccessCall(call)) {
+            llvm::StringRef name = call->getDirectCallee()->getName();
+            if (successIsZeroReturn(name)) successWhenTrue = true; // !rc means rc==0
+            else if (successIsNonZeroReturn(name)) successWhenTrue = false; // !ok means failure
+            else return nullptr;
+            return call;
+          }
+          const VarDecl *vd = varOfExpr(uo->getSubExpr());
+          if (vd) { auto it=pendingResult.find(vd); if (it!=pendingResult.end()) {
+            const CallExpr *c2 = it->second; llvm::StringRef name=c2->getDirectCallee()->getName();
+            if (successIsZeroReturn(name)) successWhenTrue = true;
+            else if (successIsNonZeroReturn(name)) successWhenTrue = false;
+            else return nullptr;
+            return c2; } }
+        }
+      }
+      const CallExpr *call = directCall(cond);
+      if (call && isPthreadOrCheckedSuccessCall(call)) {
+        llvm::StringRef name = call->getDirectCallee()->getName();
+        if (successIsZeroReturn(name)) successWhenTrue = false; // if (pthread_create()) means nonzero/failure
+        else if (successIsNonZeroReturn(name)) successWhenTrue = true; // if (checked_add()) means success
+        else return nullptr;
+        return call;
+      }
+      const VarDecl *vd = varOfExpr(cond);
+      if (vd) { auto it=pendingResult.find(vd); if (it!=pendingResult.end()) {
+        const CallExpr *c2 = it->second; llvm::StringRef name=c2->getDirectCallee()->getName();
+        if (successIsZeroReturn(name)) successWhenTrue = false;
+        else if (successIsNonZeroReturn(name)) successWhenTrue = true;
+        else return nullptr;
+        return c2; } }
+      return nullptr;
+    };
+    auto applySuccess = [&](std::set<const VarDecl *> &outSet, const CallExpr *call){
+      if (!call) return;
+      llvm::SmallVector<LocalCollector::OutputContract,2> contracts;
+      const FunctionDecl *fd = call->getDirectCallee();
+      llvm::StringRef name = fd?fd->getName():llvm::StringRef();
+      if (!LocalCollector::getDefiniteOutputContract(name, contracts)) return;
+      for (const auto &c: contracts) {
+        if (!c.requiresSuccess) continue;
+        if (c.argIndex >= (int)call->getNumArgs()) continue;
+        const Expr *arg = call->getArg(c.argIndex)->IgnoreParenCasts();
+        if (c.byValue) {
+          if (const auto *dr=dyn_cast<DeclRefExpr>(arg->IgnoreParenImpCasts()))
+            if (const auto *vd=dyn_cast<VarDecl>(dr->getDecl())) if (needsPolicyPass.count(vd) || successOutputVars.count(vd)) outSet.insert(vd);
+        } else if (const auto *uo=dyn_cast<UnaryOperator>(arg)) {
+          if (uo->getOpcode()==UO_AddrOf) {
+            if (const auto *dr=dyn_cast<DeclRefExpr>(uo->getSubExpr()->IgnoreParenImpCasts()))
+              if (const auto *vd=dyn_cast<VarDecl>(dr->getDecl())) if (needsPolicyPass.count(vd) || successOutputVars.count(vd)) outSet.insert(vd);
+          }
+        }
+      }
+    };
+
+    const Stmt *term = block->getTerminatorStmt();
+    const Expr *condExpr = nullptr;
+    if (const auto *is = dyn_cast_or_null<IfStmt>(term)) condExpr = is->getCond();
+    else if (const auto *ws = dyn_cast_or_null<WhileStmt>(term)) condExpr = ws->getCond();
+    else if (const auto *fs = dyn_cast_or_null<ForStmt>(term)) condExpr = fs->getCond();
+    else if (const auto *ds = dyn_cast_or_null<DoStmt>(term)) condExpr = ds->getCond();
+    else if (const auto *co = dyn_cast_or_null<ConditionalOperator>(term)) condExpr = co->getCond();
+    else if (const auto *bo = dyn_cast_or_null<BinaryOperator>(term)) {
+      if (bo->isLogicalOp()) condExpr = bo;
+    }
+    bool successWhenTrue=false;
+    const CallExpr *succCall = condExpr ? successCallFromCond(condExpr, successWhenTrue) : nullptr;
+    bool hasSuccessEdge = succCall && isPthreadOrCheckedSuccessCall(succCall);
+
+    // Determine which successor is "true" branch. For if/while/for/do/condop, CFG stores
+    // true successor first? Clang: succs are {then/true, else/false} for IfStmt; for loops
+    // true is body, false is exit.
+    unsigned succIdx = 0;
     for (const CFGBlock *succ : block->succs()) {
-      if (!succ)
-        continue;
+      if (!succ) { succIdx++; continue; }
+      std::set<const VarDecl *> outSet = cur;
+      std::map<const VarDecl *, const CallExpr *> outPending = pendingResult;
+      if (hasSuccessEdge && block->succ_size() == 2) {
+        bool isTrueSucc = (succIdx == 0);
+        bool successOnThisEdge = (isTrueSucc && successWhenTrue) || (!isTrueSucc && !successWhenTrue);
+        if (successOnThisEdge) applySuccess(outSet, succCall);
+      }
       const size_t sid = succ->getBlockID();
       if (!reached[sid]) {
-        in[sid] = cur;
+        in[sid] = outSet;
+        pendingIn[sid] = outPending;
         reached[sid] = true;
         work.push_back(sid);
       } else {
         std::set<const VarDecl *> merged;
-        std::set_intersection(in[sid].begin(), in[sid].end(), cur.begin(),
-                              cur.end(), std::inserter(merged, merged.begin()));
-        if (merged != in[sid]) {
+        std::set_intersection(in[sid].begin(), in[sid].end(), outSet.begin(),
+                              outSet.end(), std::inserter(merged, merged.begin()));
+        std::map<const VarDecl *, const CallExpr *> mergedPending;
+        for (const auto &kv : pendingIn[sid]) {
+          auto it = outPending.find(kv.first);
+          if (it != outPending.end() && it->second == kv.second)
+            mergedPending.insert(kv);
+        }
+        if (merged != in[sid] || mergedPending != pendingIn[sid]) {
           in[sid] = merged;
+          pendingIn[sid] = mergedPending;
           work.push_back(sid);
         }
       }
+      succIdx++;
     }
   }
 }
