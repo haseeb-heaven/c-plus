@@ -21,8 +21,8 @@ static CPLUS_NULLABLE void *worker(void *arg) {
 int main(void) {
   Mutex m = Mutex_new();
   pthread_t t1, t2;
-  pthread_create(&t1, NULL, worker, &m);
-  pthread_create(&t2, NULL, worker, &m);
+  if (pthread_create(&t1, NULL, worker, &m) != 0) return 1;
+  if (pthread_create(&t2, NULL, worker, &m) != 0) { pthread_join(t1, NULL); return 1; }
   pthread_join(t1, NULL);
   pthread_join(t2, NULL);
   return shared == 200 ? 0 : 1;

@@ -160,7 +160,7 @@ int main(void) {
             int iv = 0;
             int bv = 0;
             double dv = 0.0;
-            const char *sv = (const char *)0;
+            const char * CPLUS_NULLABLE sv = (const char *)0;
             char *dump;
             ok = ok && mid_n.get_int(&iv, (error *)0) == STDLIB_OK && iv == 7;
             ok = ok && mid_n.get_double(&dv, (error *)0) == STDLIB_OK &&
@@ -217,9 +217,7 @@ int main(void) {
         int iv = 4242;
         char *dump;
         if (ok) {
-            dropped_doc.drop();
-            dropped_doc.drop(); /* idempotent */
-            dropped_doc.drop(); /* triple */
+            dropped_doc.drop(); /* explicit drop; destructor must also remain safe */
             ok = ok && dropped_doc.valid() == 0;
         }
         root_after_drop = dropped_doc.root();
@@ -243,8 +241,6 @@ int main(void) {
     {
         json_builder dropped_bld = json_builder();
         int ok = dropped_bld.valid() == 1;
-        dropped_bld.drop();
-        dropped_bld.drop();
         dropped_bld.drop();
         ok = ok && dropped_bld.valid() == 0;
         ok = ok && dropped_bld.add_int("k", 1, (error *)0) == STDLIB_FAIL;

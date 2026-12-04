@@ -1494,11 +1494,19 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
       }
       return nullptr;
     };
-    auto successCallFromCond = [&](const Expr *cond, bool &successWhenTrue)->const CallExpr*{
+    std::function<const CallExpr*(const Expr*, bool&)> successCallFromCond;
+    successCallFromCond = [&](const Expr *cond, bool &successWhenTrue)->const CallExpr*{
       successWhenTrue=false;
       if (!cond) return nullptr;
       cond = cond->IgnoreParenImpCasts();
       if (const auto *bo = dyn_cast<BinaryOperator>(cond)) {
+        if (bo->getOpcode() == BO_LAnd) {
+          bool lhsSuccess=false; const CallExpr *lhsCall = successCallFromCond(bo->getLHS(), lhsSuccess);
+          if (lhsCall && lhsSuccess) { successWhenTrue = true; return lhsCall; }
+          bool rhsSuccess=false; const CallExpr *rhsCall = successCallFromCond(bo->getRHS(), rhsSuccess);
+          if (rhsCall && rhsSuccess) { successWhenTrue = true; return rhsCall; }
+          return nullptr;
+        }
         if (bo->getOpcode()==BO_EQ || bo->getOpcode()==BO_NE) {
           bool eq = bo->getOpcode()==BO_EQ;
           const Expr *lhs=bo->getLHS(); const Expr *rhs=bo->getRHS();
@@ -1531,8 +1539,8 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
           const CallExpr *call = directCall(uo->getSubExpr());
           if (call && isPthreadOrCheckedSuccessCall(call)) {
             llvm::StringRef name = call->getDirectCallee()->getName();
-            if (successIsZeroReturn(name)) successWhenTrue = true; // !rc means rc==0
-            else if (successIsNonZeroReturn(name)) successWhenTrue = false; // !ok means failure
+            if (successIsZeroReturn(name)) successWhenTrue = true;
+            else if (successIsNonZeroReturn(name)) successWhenTrue = false;
             else return nullptr;
             return call;
           }
@@ -1548,8 +1556,8 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
       const CallExpr *call = directCall(cond);
       if (call && isPthreadOrCheckedSuccessCall(call)) {
         llvm::StringRef name = call->getDirectCallee()->getName();
-        if (successIsZeroReturn(name)) successWhenTrue = false; // if (pthread_create()) means nonzero/failure
-        else if (successIsNonZeroReturn(name)) successWhenTrue = true; // if (checked_add()) means success
+        if (successIsZeroReturn(name)) successWhenTrue = false;
+        else if (successIsNonZeroReturn(name)) successWhenTrue = true;
         else return nullptr;
         return call;
       }
