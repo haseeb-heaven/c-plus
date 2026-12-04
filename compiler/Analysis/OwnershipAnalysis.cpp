@@ -344,13 +344,34 @@ public:
     return kOutputs.count(name) != 0;
   }
 
-  // Functions whose successful call contract initializes the output object.
-  // Keep this list narrow and conservative.
+  struct OutputContract {
+    unsigned argIndex;
+    bool byValue;
+    bool requiresSuccess; // true: only definite on proven success path
+  };
+
+  static bool getDefiniteOutputContract(llvm::StringRef name,
+                                        llvm::SmallVectorImpl<OutputContract> &out) {
+    out.clear();
+    // Conservative, per-API contracts. Do not mark every address-taken arg.
+    if (name == "pthread_create") {
+      out.push_back({0, false, true});
+      return true;
+    }
+    if (name == "pthread_mutex_init" || name == "pthread_cond_init") {
+      out.push_back({0, false, true});
+      return true;
+    }
+    if (name == "checked_add" || name == "cplus_checked_add") {
+      out.push_back({2, false, true});
+      return true;
+    }
+    return false;
+  }
+
   static bool isDefiniteOutputFunction(llvm::StringRef name) {
-    static const std::set<llvm::StringRef> kOutputs = {
-        "pthread_mutex_init", "pthread_cond_init", "pthread_create",
-        "checked_add", "cplus_checked_add"};
-    return kOutputs.count(name) != 0;
+    llvm::SmallVector<OutputContract, 2> contracts;
+    return getDefiniteOutputContract(name, contracts);
   }
 
   bool VisitCallExpr(CallExpr *call) {
@@ -370,20 +391,25 @@ public:
     // must NOT be treated as a definite output contract: we cannot prove it
     // writes through the pointer. Only explicitly recognized APIs may seed
     // definite initialization.
-    const bool isDefiniteOutput = isDefiniteOutputFunction(calleeName);
+    llvm::SmallVector<OutputContract, 2> contracts;
+    const bool hasContract = getDefiniteOutputContract(calleeName, contracts);
     const bool isMaybeOutput = isMaybeOutputFunction(calleeName);
-    // By-value scalars are initialised only by the exact C+ scan helpers.
-    // An opaque/indirect call must never make `int x; fn(x); return x;` clean.
     bool byValueOutput = calleeName == "cplus_scan_one" ||
                          calleeName == "cplus_scan_value";
-    for (const Expr *arg : call->arguments()) {
-      const Expr *a = arg->IgnoreParenCasts();
-      const auto *uo = dyn_cast<UnaryOperator>(a);
+    for (unsigned i = 0; i < call->getNumArgs(); ++i) {
+      const Expr *arg = call->getArg(i)->IgnoreParenCasts();
+      const auto *uo = dyn_cast<UnaryOperator>(arg);
+      bool contractOut = false;
+      bool requiresSuccess = false;
+      for (const auto &c : contracts) {
+        if (c.argIndex == i && !c.byValue) { contractOut = true; requiresSuccess = c.requiresSuccess; break; }
+      }
       if (uo && uo->getOpcode() == UO_AddrOf) {
-        a = uo->getSubExpr()->IgnoreParenImpCasts();
+        const Expr *a = uo->getSubExpr()->IgnoreParenImpCasts();
         if (const auto *ref = dyn_cast<DeclRefExpr>(a))
           if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
-            if (isDefiniteOutput)
+            // Never seed entry-init from fallible/success-dependent contracts.
+            if (contractOut && !requiresSuccess)
               addrTaken_.insert(vd);
             else
               nonOutputAddrTaken_.insert(vd);
@@ -392,11 +418,16 @@ public:
       }
       if (!byValueOutput)
         continue;
-      if (const auto *ref = dyn_cast<DeclRefExpr>(a))
+      bool byValueContractOut = false;
+      bool byValueReqSuccess = false;
+      for (const auto &c : contracts) {
+        if (c.argIndex == i && c.byValue) { byValueContractOut = true; byValueReqSuccess = c.requiresSuccess; break; }
+      }
+      if (const auto *ref = dyn_cast<DeclRefExpr>(arg))
         if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
-          if (isDefiniteOutput)
+          if (byValueContractOut && !byValueReqSuccess)
             addrTaken_.insert(vd);
-          else if (isMaybeOutput)
+          else if (isMaybeOutput || byValueContractOut)
             nonOutputAddrTaken_.insert(vd);
         }
     }
@@ -839,15 +870,20 @@ public:
       // Writing functions initialise their output buffer through `&var`.
       const FunctionDecl *fd = call->getDirectCallee();
       llvm::StringRef calleeName = fd ? fd->getName() : llvm::StringRef();
-      if (LocalCollector::isDefiniteOutputFunction(calleeName)) {
-        // Output pointers may appear at any argument position (e.g.
-        // checked_add(a, b, &out)). Mark every address-of argument as
-        // initialized through the call's contract.
-        for (const Expr *argument : call->arguments()) {
-          const Expr *arg = argument->IgnoreParenCasts();
-          if (const auto *uo = dyn_cast<UnaryOperator>(arg))
-            if (uo->getOpcode() == UO_AddrOf)
-              markInitialized(uo->getSubExpr());
+      {
+        llvm::SmallVector<LocalCollector::OutputContract, 2> contracts;
+        if (LocalCollector::getDefiniteOutputContract(calleeName, contracts)) {
+          for (const auto &c : contracts) {
+            if (c.requiresSuccess) continue; // needs proven success path
+            if (c.argIndex >= call->getNumArgs()) continue;
+            const Expr *arg = call->getArg(c.argIndex)->IgnoreParenCasts();
+            if (c.byValue) {
+              markInitialized(arg);
+            } else if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
+              if (uo->getOpcode() == UO_AddrOf)
+                markInitialized(uo->getSubExpr());
+            }
+          }
         }
       }
       // Maybe-output/fallible functions (scanf/sscanf/getline/scan) do not
