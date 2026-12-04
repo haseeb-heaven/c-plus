@@ -329,14 +329,27 @@ public:
   // read. Taking an address for an arbitrary call (or storing it) does NOT
   // initialize it.
   static bool isOutputFunction(llvm::StringRef name) {
+    return isDefiniteOutputFunction(name) || isMaybeOutputFunction(name);
+  }
+
+  // Functions that may write through output pointers, but can fail or perform
+  // partial writes depending on runtime/input. These must NOT be treated as
+  // definite initialization without a success proof at the call site.
+  static bool isMaybeOutputFunction(llvm::StringRef name) {
     static const std::set<llvm::StringRef> kOutputs = {
-        "scanf",         "scanf_s",       "__isoc99_scanf",
-        "sscanf",        "sscanf_s",      "fscanf",
-        "fscanf_s",      "vscanf",        "vsscanf",
-        "vfscanf",       "getline",       "pthread_mutex_init",
-        "pthread_cond_init", "pthread_create", "scan",
-        "cplus_scan_one", "cplus_scan_value", "cplus_scan_value_at",
-        "checked_add",   "cplus_checked_add"};
+        "scanf",    "scanf_s",   "__isoc99_scanf", "sscanf", "sscanf_s",
+        "fscanf",   "fscanf_s",  "vscanf",         "vsscanf", "vfscanf",
+        "getline",  "scan",      "cplus_scan_one", "cplus_scan_value",
+        "cplus_scan_value_at"};
+    return kOutputs.count(name) != 0;
+  }
+
+  // Functions whose successful call contract initializes the output object.
+  // Keep this list narrow and conservative.
+  static bool isDefiniteOutputFunction(llvm::StringRef name) {
+    static const std::set<llvm::StringRef> kOutputs = {
+        "pthread_mutex_init", "pthread_cond_init", "pthread_create",
+        "checked_add", "cplus_checked_add"};
     return kOutputs.count(name) != 0;
   }
 
@@ -354,7 +367,9 @@ public:
     // see cannot be assumed to initialize `&x`. The policy worklist below
     // diagnoses the escape instead of seeding it as initialized.
     bool unknownMacroCall = calleeName.empty() && !callee;
-    const bool isOutput = isOutputFunction(calleeName) || unknownMacroCall;
+    const bool isDefiniteOutput =
+        isDefiniteOutputFunction(calleeName) || unknownMacroCall;
+    const bool isMaybeOutput = isMaybeOutputFunction(calleeName);
     // By-value scalars are initialised only by the exact C+ scan helpers.
     // An opaque/indirect call must never make `int x; fn(x); return x;` clean.
     bool byValueOutput = calleeName == "cplus_scan_one" ||
@@ -366,11 +381,7 @@ public:
         a = uo->getSubExpr()->IgnoreParenImpCasts();
         if (const auto *ref = dyn_cast<DeclRefExpr>(a))
           if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
-            // C+ policy: only a whitelist of output functions initialises a
-            // variable through `&v`. An opaque callee does not. Record the
-            // latter separately so Clang's address-taken suppression can be
-            // compensated for without seeding the whitelist as initialised.
-            if (isOutput)
+            if (isDefiniteOutput)
               addrTaken_.insert(vd);
             else
               nonOutputAddrTaken_.insert(vd);
@@ -380,8 +391,12 @@ public:
       if (!byValueOutput)
         continue;
       if (const auto *ref = dyn_cast<DeclRefExpr>(a))
-        if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl()))
-          addrTaken_.insert(vd);
+        if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
+          if (isDefiniteOutput)
+            addrTaken_.insert(vd);
+          else if (isMaybeOutput)
+            nonOutputAddrTaken_.insert(vd);
+        }
     }
 
     // Model `sscanf("0", "%p", &p)`: parsing the literal "0" with %p writes a
@@ -821,7 +836,8 @@ public:
     if (const auto *call = dyn_cast<CallExpr>(s)) {
       // Writing functions initialise their output buffer through `&var`.
       const FunctionDecl *fd = call->getDirectCallee();
-      if (fd && LocalCollector::isOutputFunction(fd->getName())) {
+      llvm::StringRef calleeName = fd ? fd->getName() : llvm::StringRef();
+      if (LocalCollector::isDefiniteOutputFunction(calleeName)) {
         // Output pointers may appear at any argument position (e.g.
         // checked_add(a, b, &out)). Mark every address-of argument as
         // initialized through the call's contract.
@@ -832,8 +848,10 @@ public:
               markInitialized(uo->getSubExpr());
         }
       }
+      // Maybe-output/fallible functions (scanf/sscanf/getline/scan) do not
+      // guarantee initialization on failure/partial success; do not mark.
       // Raw bounded-copy APIs also write through their first argument.
-      std::string n = fd ? fd->getName().str() : std::string();
+      std::string n = calleeName.str();
       bool rawWriter = n.find("memcpy") != std::string::npos ||
                        n.find("memmove") != std::string::npos ||
                        n == "memset" || n.find("strcpy") != std::string::npos ||
@@ -1107,9 +1125,8 @@ void checkDefiniteInitialization(ASTContext &ctx, FunctionDecl *fd,
   for (const ParmVarDecl *p : fd->parameters())
     if (tracked.count(p))
       entryInit.insert(p);
-  // Variables passed by address to output parameters (scanf, pthread_create,
-  // ...) are treated as initialized on entry; Clang's own warnings cover
-  // genuinely uninitialized direct reads.
+  // Only definite output contracts seed entry initialization. Fallible or
+  // conditional output calls are modeled at the actual call site.
   for (const VarDecl *vd : collector.addrTaken())
     if (tracked.count(vd))
       entryInit.insert(vd);
