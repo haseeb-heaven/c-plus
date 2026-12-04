@@ -133,6 +133,8 @@ private:
         const Token &t = toks_[j];
         if (t.text == "*") p.pointer = true;
         if (isMark(t)) p.nullable = true;
+        if (t.kind == TokKind::Identifier && isPointerTypedef(t.text))
+          p.pointer = true;
         if (t.kind == TokKind::Identifier && !isTypeName(t.text) &&
             !isMark(t) && !(j > start && isTagWord(toks_[j - 1].text)))
           p.name = t.text;
