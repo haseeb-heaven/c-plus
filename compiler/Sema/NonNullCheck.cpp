@@ -174,8 +174,10 @@ private:
       FuncInfo f;
       f.name = name;
       f.nullableReturn = nullable;
-      for (size_t q = s; q + 1 < lp; ++q)
+      for (size_t q = s; q + 1 < lp; ++q) {
         if (toks_[q].text == "*") f.ptrReturn = true;
+        if (toks_[q].kind == TokKind::Identifier && isPointerTypedef(toks_[q].text)) f.ptrReturn = true;
+      }
       f.params = parseParams(lp + 1, rp);
       if (rp + 1 < toks_.size() && toks_[rp + 1].text == "{") f.bodyOpen = rp + 1;
       funcs_[name] = f;
