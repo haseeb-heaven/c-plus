@@ -366,9 +366,11 @@ public:
     // whether a parameter is a const (read-only) pointer, and a body we cannot
     // see cannot be assumed to initialize `&x`. The policy worklist below
     // diagnoses the escape instead of seeding it as initialized.
-    bool unknownMacroCall = calleeName.empty() && !callee;
-    const bool isDefiniteOutput =
-        isDefiniteOutputFunction(calleeName) || unknownMacroCall;
+    // An unresolved/indirect callee (function pointer, cast, complex expr)
+    // must NOT be treated as a definite output contract: we cannot prove it
+    // writes through the pointer. Only explicitly recognized APIs may seed
+    // definite initialization.
+    const bool isDefiniteOutput = isDefiniteOutputFunction(calleeName);
     const bool isMaybeOutput = isMaybeOutputFunction(calleeName);
     // By-value scalars are initialised only by the exact C+ scan helpers.
     // An opaque/indirect call must never make `int x; fn(x); return x;` clean.
