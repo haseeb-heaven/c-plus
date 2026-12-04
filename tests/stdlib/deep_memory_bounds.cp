@@ -437,7 +437,10 @@ static void mb_parity_scenario(int enable_logging, long *out, int n) {
     out[k++] = (long)e.code();
 
     error_reset(&e);
-    rc = stdlib_mem_set((void *)0, 0, 0, 1, 0, &e);
+    {
+        void *CPLUS_NULLABLE nilp = (void *)0;
+        rc = stdlib_mem_set(nilp, 0, 0, 1, 0, &e);
+    }
     out[k++] = (long)rc;
     out[k++] = (long)e.failed_now();
     out[k++] = (long)e.category();
