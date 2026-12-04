@@ -355,16 +355,19 @@ public:
                                         llvm::SmallVectorImpl<OutputContract> &out) {
     out.clear();
     // Conservative, per-API contracts. Do not mark every address-taken arg.
+    // The output argument is written by the call (storage initialized). We mark
+    // only that argument, not all address-taken args. Success/failure validity
+    // is not modeled here.
     if (name == "pthread_create") {
-      out.push_back({0, false, true});
+      out.push_back({0, false, false});
       return true;
     }
     if (name == "pthread_mutex_init" || name == "pthread_cond_init") {
-      out.push_back({0, false, true});
+      out.push_back({0, false, false});
       return true;
     }
     if (name == "checked_add" || name == "cplus_checked_add") {
-      out.push_back({2, false, true});
+      out.push_back({2, false, false});
       return true;
     }
     return false;

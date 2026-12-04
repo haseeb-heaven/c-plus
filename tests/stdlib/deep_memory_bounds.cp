@@ -82,12 +82,15 @@ static int mb_all_byte(const unsigned char *p, size_t n, unsigned char v) {
 static void mb_queries(void) {
     error e = error();
     size_t cnt = 99;
-    void *p = stdlib_alloc(32);
+    void *CPLUS_NULLABLE p = stdlib_alloc(32);
     void *arr = stdlib_calloc(8, 4);
 
-    mb_check("q_cap_null", stdlib_mem_capacity((void *)0) == 0);
-    mb_check("q_count_null",
-             stdlib_mem_count((void *)0, 0, &cnt) == -1 && cnt == 0);
+    {
+        void *CPLUS_NULLABLE nilp = (void *)0;
+        mb_check("q_cap_null", stdlib_mem_capacity(nilp) == 0);
+        mb_check("q_count_null",
+                 stdlib_mem_count(nilp, 0, &cnt) == -1 && cnt == 0);
+    }
     mb_err("q_count_null_error", &e, 0, STDLIB_CATEGORY_OK, CPLUS_EXIT_OK);
 
     if (p == (void *)0 || arr == (void *)0) {
@@ -147,7 +150,7 @@ static void mb_zero_size(void) {
     /* stdlib_alloc(0) records a 1-byte minimum; a 1-byte write fits, a 2-byte
      * write does not. */
     {
-        void *z = stdlib_alloc(0);
+        void *CPLUS_NULLABLE z = stdlib_alloc(0);
         mb_check("z_alloc_zero_tracked", z != (void *)0);
         if (z != (void *)0) {
             mb_check("z_alloc_zero_cap1", stdlib_mem_capacity(z) == 1);
@@ -228,17 +231,20 @@ static void mb_bounds_and_null(void) {
     mb_check("o_off_gt_cap", rc == STDLIB_FAIL);
 
     /* NULL destination/source are refused (never dereferenced) */
-    rc = stdlib_mem_copy((void *)0, 0, src, 0, 1, 0, &e);
-    mb_check("n_dst_null",
-             rc == STDLIB_FAIL && e.category() == STDLIB_CATEGORY_INVALID &&
-                 e.code() == (int)CPLUS_EXIT_NULL_POINTER);
-    rc = stdlib_mem_copy(dst, 0, (void *)0, 0, 1, 0, &e);
-    mb_check("n_src_null",
-             rc == STDLIB_FAIL && e.category() == STDLIB_CATEGORY_INVALID);
-    rc = stdlib_mem_set((void *)0, 0, 0, 1, 0, &e);
-    mb_check("n_set_null", rc == STDLIB_FAIL);
-    rc = stdlib_mem_borrow((void *)0, 0, 1, 0, &e);
-    mb_check("n_borrow_null", rc == STDLIB_FAIL);
+    {
+        void *CPLUS_NULLABLE nilp = (void *)0;
+        rc = stdlib_mem_copy(nilp, 0, src, 0, 1, 0, &e);
+        mb_check("n_dst_null",
+                 rc == STDLIB_FAIL && e.category() == STDLIB_CATEGORY_INVALID &&
+                     e.code() == (int)CPLUS_EXIT_NULL_POINTER);
+        rc = stdlib_mem_copy(dst, 0, nilp, 0, 1, 0, &e);
+        mb_check("n_src_null",
+                 rc == STDLIB_FAIL && e.category() == STDLIB_CATEGORY_INVALID);
+        rc = stdlib_mem_set(nilp, 0, 0, 1, 0, &e);
+        mb_check("n_set_null", rc == STDLIB_FAIL);
+        rc = stdlib_mem_borrow(nilp, 0, 1, 0, &e);
+        mb_check("n_borrow_null", rc == STDLIB_FAIL);
+    }
 
     /* Documented limitation: a raw stack pointer has no metadata and is
      * refused rather than trusted. */
@@ -304,9 +310,9 @@ static void mb_interior(void) {
 
 static void mb_generation_and_ownership(void) {
     error e = error();
-    void *p = stdlib_alloc(16);
-    void *q = (void *)0;
-    void *bad = (void *)0;
+    void *CPLUS_NULLABLE p = stdlib_alloc(16);
+    void *CPLUS_NULLABLE q = (void *)0;
+    void *CPLUS_NULLABLE bad = (void *)0;
     unsigned long long tok;
     unsigned long long tok2;
 
@@ -362,8 +368,8 @@ static void mb_cleanup(void) {
     error e = error();
     stdlib_telemetry_stats before;
     stdlib_telemetry_stats after;
-    void *p = stdlib_alloc(8);
-    void *nil = (void *)0;
+    void *CPLUS_NULLABLE p = stdlib_alloc(8);
+    void *CPLUS_NULLABLE nil = (void *)0;
 
     if (p == (void *)0) {
         mb_check("c_alloc_ok", 0);

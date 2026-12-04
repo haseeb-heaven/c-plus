@@ -66,9 +66,10 @@ static int arena_spill_huge(void *unused) {
 
 int main(void) {
     int fails = 0;
-    if (!child_refused(ds_init_huge, (void *)0)) fails++;
-    if (!child_refused(arena_init_huge, (void *)0)) fails++;
-    if (!child_refused(arena_spill_huge, (void *)0)) fails++;
+    int dummy = 0;
+    if (!child_refused(ds_init_huge, &dummy)) fails++;
+    if (!child_refused(arena_init_huge, &dummy)) fails++;
+    if (!child_refused(arena_spill_huge, &dummy)) fails++;
     println("C5_ALLOC_CEILING", fails);
     return fails ? 1 : 0;
 }
