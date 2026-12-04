@@ -7336,9 +7336,47 @@ private:
         // token-level flow pass does not model that, so do not report it as a
         // definite leak (avoids false positives on valid managed code).
         bool inLoop = false;
-        for (size_t k = sig.bodyOpen; k < allocPos && k < toks_.size(); ++k)
-          if (isIdent(k, "for") || isIdent(k, "while") || isIdent(k, "do"))
-            inLoop = true;
+        for (size_t k = sig.bodyOpen; k < allocPos && k < toks_.size(); ++k) {
+          if (!(isIdent(k, "for") || isIdent(k, "while") || isIdent(k, "do")))
+            continue;
+          size_t parenOpen = k + 1;
+          while (parenOpen < allocPos && !isPunct(parenOpen, "("))
+            ++parenOpen;
+          if (parenOpen >= allocPos || !isPunct(parenOpen, "("))
+            continue;
+          size_t parenClose = match(parenOpen, "(", ")");
+          if (parenClose == kNPos || parenClose >= allocPos)
+            continue;
+          size_t bodyStart = parenClose + 1;
+          while (bodyStart < allocPos && trivia(bodyStart))
+            ++bodyStart;
+          if (bodyStart >= allocPos)
+            continue;
+          if (isIdent(k, "do")) {
+            // do { ... } while (...);
+            if (!isPunct(bodyStart, "{"))
+              continue;
+            size_t bodyClose = match(bodyStart, "{", "}");
+            if (bodyClose != kNPos && allocPos > bodyStart && allocPos < bodyClose) {
+              inLoop = true;
+              break;
+            }
+            continue;
+          }
+          if (isPunct(bodyStart, "{")) {
+            size_t bodyClose = match(bodyStart, "{", "}");
+            if (bodyClose != kNPos && allocPos > bodyStart && allocPos < bodyClose) {
+              inLoop = true;
+              break;
+            }
+          } else {
+            size_t bodyEnd = stmtEnd(bodyStart);
+            if (bodyEnd != kNPos && allocPos >= bodyStart && allocPos <= bodyEnd) {
+              inLoop = true;
+              break;
+            }
+          }
+        }
         if (inLoop)
           continue;
         /* A `managed T *p = ...` declaration is lowered with RAII cleanup by
