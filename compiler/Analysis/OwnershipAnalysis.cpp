@@ -261,19 +261,20 @@ static bool isCompilerHelperEffectName(llvm::StringRef name) {
 /// declared contract; scalar-only externs (e.g. `int ext_add(int,int)`) are
 /// pure by construction and must stay accepted in STRICT.
 static bool hasPointerEffectSignature(const clang::FunctionDecl *fd) {
-  // Aggregates can carry pointers too; a record with any pointer field is as
-  // unverifiable as a direct pointer parameter. Limit recursion to one level
-  // of nested records (with a visited set) so recursive types terminate.
+  // Aggregates/arrays can carry pointers at arbitrary nesting depth.
+  // Inspect recursively with cycle detection on record types; do not apply an
+  // arbitrary depth limit and do not skip array element types.
   std::set<const clang::RecordType *> seen;
-  std::function<bool(clang::QualType, unsigned)> carriesPointer =
-      [&](clang::QualType t, unsigned depth) -> bool {
+  std::function<bool(clang::QualType)> carriesPointer =
+      [&](clang::QualType t) -> bool {
     if (t.isNull())
       return false;
+    t = t.getCanonicalType();
     if (t->isPointerType() || t->isFunctionPointerType() ||
         t->isMemberPointerType())
       return true;
-    if (depth > 2)
-      return false;
+    if (const auto *at = dyn_cast_or_null<clang::ArrayType>(t.getTypePtr()))
+      return carriesPointer(at->getElementType());
     const clang::Type *ty = t->getUnqualifiedDesugaredType();
     if (const auto *rt = dyn_cast_or_null<clang::RecordType>(ty)) {
       if (!seen.insert(rt).second)
@@ -284,7 +285,7 @@ static bool hasPointerEffectSignature(const clang::FunctionDecl *fd) {
       if (const clang::RecordDecl *def = rd->getDefinition())
         rd = def;
       for (const clang::FieldDecl *fld : rd->fields())
-        if (carriesPointer(fld->getType(), depth + 1))
+        if (carriesPointer(fld->getType()))
           return true;
     }
     return false;
@@ -293,10 +294,10 @@ static bool hasPointerEffectSignature(const clang::FunctionDecl *fd) {
   // arguments without a declared contract; they must stay unverified.
   if (fd->isVariadic() || !fd->hasWrittenPrototype())
     return true;
-  if (carriesPointer(fd->getReturnType(), 0))
+  if (carriesPointer(fd->getReturnType()))
     return true;
   for (const clang::ParmVarDecl *p : fd->parameters())
-    if (carriesPointer(p->getType(), 0))
+    if (carriesPointer(p->getType()))
       return true;
   return false;
 }
