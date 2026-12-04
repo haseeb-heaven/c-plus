@@ -64,10 +64,18 @@ static int test_datastack_realloc_null(void) {
     if (stdlib_datastack_init(&ds, 4096u, &e) != STDLIB_OK) {
         printf("FAIL ds init\n"); return 1;
     }
-    p = (unsigned char *)stdlib_datastack_realloc(&ds, (void *)0, 0u, 32u, 16u, &e);
-    if (p == (unsigned char *)0) { printf("FAIL ds null realloc\n"); return 1; }
+    p = (unsigned char *)stdlib_datastack_realloc(&ds, (void *)0, 0u, 32u, 0u, &e);
+    if (p == (unsigned char *)0) { printf("FAIL ds null realloc align0\n"); return 1; }
+    if (((uintptr_t)p & (uintptr_t)(STDLIB_ALIGN_DEFAULT - 1u)) != 0u) {
+        printf("FAIL ds null realloc align0 misaligned\n"); return 1;
+    }
     p[0] = 0x7C;
     if (p[0] != 0x7Cu) { printf("FAIL ds write\n"); return 1; }
+
+    error_reset(&e);
+    p = (unsigned char *)stdlib_datastack_realloc(&ds, (void *)0, 0u, 32u, 16u, &e);
+    if (p == (unsigned char *)0) { printf("FAIL ds null realloc align16\n"); return 1; }
+    if (((uintptr_t)p & 15u) != 0u) { printf("FAIL ds null realloc align16 misaligned\n"); return 1; }
 
     error_reset(&e);
     p = (unsigned char *)stdlib_datastack_realloc(&ds, (void *)0, 8u, 16u, 16u, &e);
