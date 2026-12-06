@@ -21,7 +21,8 @@ for t in test regression; do
     cases=$((cases + 1))
     if ! timeout 300 ./build/c+ build "$D/$t.cp" --legacy-c --no-werror --sanitize=none \
           -I. -Istdlib/safe -Ithird_party/nuklear -Ithird_party/exceptions4c \
-          -o "$D/$t" -- build/ext/libnuklear.a build/safe/libcplus_safecrt.a \
+          $(pkg-config --cflags --libs sdl3) \
+          -o "$D/$t" -- build/ext/libnuklear.a build/ext/libstb.a build/safe/libcplus_safecrt.a \
           build/libc/libcplus_hardened.a >"$D/$t.build.log" 2>&1; then
         fail=$((fail + 1)); echo "NK_CPP_TEST FAIL build $t"; tail -6 "$D/$t.build.log"; continue
     fi

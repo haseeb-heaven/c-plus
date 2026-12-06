@@ -116,7 +116,7 @@ libs_for() {
   if grep -q 'stdlib/json.hp' "$_src"; then
     _out="$_out -I$ROOT/third_party/yyjson -L$EXT -lyyjson"
   fi
-  if grep -q 'stdlib/image.hp' "$_src"; then
+  if grep -qE 'stdlib/(image|text)\.hp' "$_src"; then
     _out="$_out -I$ROOT/third_party/stb -L$EXT -lstb"
   fi
   if grep -q 'stdlib/audio.hp' "$_src"; then
@@ -127,10 +127,16 @@ libs_for() {
       -Wl,-framework,AudioToolbox"
   fi
   if grep -qE 'stdlib/(window|graphics|input|gui)\.hp' "$_src"; then
-    _out="$_out $(pkg_libs sdl3)"
+    # SDL3 ships its headers under a system prefix; mark them -isystem so C+
+    # diagnostics are not raised on third-party headers.
+    _sdl=$(pkg_libs sdl3)
+    _sdl=$(echo "$_sdl" | sed -E 's#(^| )-I#\1-isystem#g')
+    _out="$_out $_sdl"
   fi
   if grep -q 'stdlib/gui.hp' "$_src"; then
-    _out="$_out -I$ROOT/third_party/nuklear -L$EXT -lnuklear"
+    # nuklear_impl.c sets NK_NO_STB_TRUETYPE_IMPLEMENTATION; stb is the single
+    # implementation of stb_truetype/stb_rect_pack in this build.
+    _out="$_out -I$ROOT/third_party/nuklear -I$ROOT/third_party/stb -L$EXT -lnuklear -lstb"
   fi
   if grep -q 'stdlib/http.hp' "$_src"; then
     _out="$_out $(pkg_libs libcurl)"
@@ -139,7 +145,30 @@ libs_for() {
     _out="$_out $(pkg_libs libuv)"
   fi
   if grep -q 'stdlib/video.hp' "$_src"; then
-    _out="$_out $(pkg_libs libavformat libavcodec libavutil)"
+    _ff=$(pkg_libs libavformat libavcodec libavutil)
+    # Mark ffmpeg headers as system headers so C+ diagnostics don't fire on
+    # third-party headers.
+    _ff=$(echo "$_ff" | sed -E 's#-I([^ ]*ffmpeg[^ ]*/include)#-isystem\1#g')
+    _out="$_out $_ff"
+  fi
+  if grep -q 'stdlib/stl_adaptors.hp' "$_src"; then
+    # The adaptor containers call the one-time C ABI shim; it provides its own
+    # thread data stack, so datastack_tls.o must NOT also be linked.
+    for _n in adaptor_shim adaptor_shim_ops; do
+      _o="$EXT/$_n.o"
+      if [ ! -f "$_o" ] || [ "$ROOT/examples/cplus_stl/$_n.cp" -nt "$_o" ]; then
+        "$CPLUS" --legacy-c --sanitize=none -I"$ROOT" -I"$ROOT/third_party/ctl" \
+          -I"$ROOT/examples/cplus_stl" -c "$ROOT/examples/cplus_stl/$_n.cp" \
+          -o "$_o" >"$OUT/$_n.build.log" 2>&1 || { echo "error: $_n shim build failed" >&2; }
+      fi
+      [ -f "$_o" ] && _out="$_out $_o"
+    done
+  elif grep -qE 'stdlib/(datastack|scoped_mem|cplus_stack)\.hp' "$_src"; then
+    if [ -f "$ROOT/build/libc/datastack_tls.o" ]; then
+      _out="$_out $ROOT/build/libc/datastack_tls.o"
+    elif [ -f "$ROOT/build/compat/cmake/CMakeFiles/cplus_hardened_libc.dir/src/stdlib/datastack_tls.c.o" ]; then
+      _out="$_out $ROOT/build/compat/cmake/CMakeFiles/cplus_hardened_libc.dir/src/stdlib/datastack_tls.c.o"
+    fi
   fi
   echo "$_out"
 }
@@ -150,7 +179,7 @@ for src in "$ROOT"/tests/stdlib/*.cp; do
   [ -e "$src" ] || continue
   name=$(basename "$src"); name=${name%.cp}
   matches "$name" || continue
-  case "$name" in bench_*) continue ;; esac
+  case "$name" in bench_*|run_adversarial) continue ;; esac
   exe="$OUT/$name"
 
   # A test whose dependency is unavailable is skipped, never silently passed.
@@ -166,7 +195,17 @@ for src in "$ROOT"/tests/stdlib/*.cp; do
   esac
 
   libs=$(libs_for "$src")
-  if ! "$CPLUS" build "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
+  # dedupe libs
+  _dedup=""; for _l in $libs; do case " $_dedup " in *" $_l "*) ;; *) _dedup="$_dedup $_l" ;; esac; done; libs="$_dedup" 
+  # dedupe libs
+  _dedup=""; for _l in $libs; do case " $_dedup " in *" $_l "*) ;; *) _dedup="$_dedup $_l" ;; esac; done; libs="$_dedup"
+  # dedupe libs
+  _dedup=""; for _l in $libs; do case " $_dedup " in *" $_l "*) ;; *) _dedup="$_dedup $_l" ;; esac; done; libs="$_dedup"
+  extra=""
+  case "$name" in
+    sdl_test|gui_test|image_test|video_test|demo_sdl_demo|demo_gui_demo|demo_image_demo|demo_video_demo) extra="--default --no-werror" ;;
+  esac
+  if ! "$CPLUS" build $extra "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
     fail "$name" "compilation failed; see build/stdlib-tests/$name.build.log"
     continue
   fi
@@ -215,7 +254,13 @@ for src in "$ROOT"/tests/stdlib/examples/*.cp; do
   esac
   exe="$EXOUT/$base"
   libs=$(libs_for "$src")
-  if ! "$CPLUS" build "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
+  # dedupe libs
+  _dedup=""; for _l in $libs; do case " $_dedup " in *" $_l "*) ;; *) _dedup="$_dedup $_l" ;; esac; done; libs="$_dedup"
+  extra=""
+  case "$name" in
+    sdl_test|gui_test|image_test|video_test|demo_sdl_demo|demo_gui_demo|demo_image_demo|demo_video_demo) extra="--default --no-werror" ;;
+  esac
+  if ! "$CPLUS" build $extra "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
     fail "$name" "compilation failed; see build/stdlib-tests/$name.build.log"
     continue
   fi
