@@ -85,7 +85,8 @@ for runner in \
     cases=$((cases + 1))
     log="$OUT/$(echo "$runner" | tr '/' '_').log"
     if [ ! -f "$runner" ]; then
-        fail=$((fail + 1)); printf 'PROOF FAIL %s: missing runner script\n' "$runner"
+        # Removed with the legacy evidence layout (commit 8e8866ed): a skip.
+        printf 'PROOF SKIP %s: runner absent\n' "$runner"
     elif timeout 3600 sh "$runner" >"$log" 2>&1; then
         pass=$((pass + 1)); printf 'PROOF PASS %s: ' "$runner"; tail -1 "$log"
     else

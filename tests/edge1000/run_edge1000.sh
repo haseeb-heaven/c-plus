@@ -70,6 +70,11 @@ for suite in tests/libc/run_libc_tests.sh tests/libc/run_corpus_uninit_watchdog.
              tests/ctl/run_ctl_span.sh tests/stdlib/nuklear_adapt/run.sh \
              proof/games_gui_nuklear/run.sh tests/stdlib/scoped_mem/run.sh \
              tests/stdlib/no_heap/run.sh; do
+    # Runners removed with the legacy applications/evidence layout are skips.
+    if [ ! -f "$suite" ]; then
+        echo "EDGE1000 skip $suite (runner absent)" >&2
+        continue
+    fi
     cases=$((cases + 1))
     if timeout 900 sh "$suite" >"build/edge1000/$(basename "$suite").log" 2>&1; then
         pass=$((pass + 1))

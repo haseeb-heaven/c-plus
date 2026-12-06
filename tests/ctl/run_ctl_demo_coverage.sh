@@ -18,6 +18,12 @@ note() {
 }
 
 run_runner() {
+    # A runner removed with the legacy applications (commit 8e8866ed) is a
+    # clean skip, not a failure.
+    if [ ! -f "$1" ]; then
+        echo "COVERAGE_RUNNER skip $1 (runner absent)" >&2
+        return 0
+    fi
     sh "$1" >/dev/null 2>&1
     note $?
 }

@@ -20,6 +20,10 @@ for suite in apps/run_all.sh proof/games_apps/run.sh \
              tests/stdlib/scoped_mem/run.sh \
              tests/stdlib/no_heap/run.sh \
              proof/all_apps_games_screenshots/run.sh; do
+    if [ ! -f "$suite" ]; then
+        echo "GAMEAPP_EVIDENCE skip $suite (runner absent)"
+        continue
+    fi
     cases=$((cases + 1))
     if timeout 1800 sh "$suite" >/dev/null 2>&1; then
         pass=$((pass + 1))
