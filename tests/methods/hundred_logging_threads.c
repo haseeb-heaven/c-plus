@@ -1941,7 +1941,6 @@ static void *visibility_worker(void *p) {
     simple_arg *a = (simple_arg *)p;
     cplus_libc_log_set_enabled(1);
     cplus_libc_log("visible", "x");
-    cplus_libc_log_set_enabled(0);
     (void)a->id;
     return NULL;
 }
