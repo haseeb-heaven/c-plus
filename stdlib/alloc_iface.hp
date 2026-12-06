@@ -91,7 +91,7 @@ static inline void *stdlib_reallocate(const stdlib_allocator *a, void *ptr,
                               CPLUS_EXIT_UNSUPPORTED,
                               "allocator: invalid size/alignment"),
                (void *)0;
-    if (a == 0) {
+    if (a == 0 || a->alloc == 0) {
         if (align > (size_t)STDLIB_ALIGN_DEFAULT)
             return error_fail_cat(err, STDLIB_CATEGORY_INVALID,
                                   CPLUS_EXIT_UNSUPPORTED,
@@ -169,7 +169,7 @@ static inline void *stdlib_reallocate(const stdlib_allocator *a, void *ptr,
 static inline void stdlib_deallocate(const stdlib_allocator *a, void *ptr,
                                      size_t size) {
     if (ptr == (void *)0) return;
-    if (a == 0) { stdlib_release(ptr); return; }
+    if (a == 0 || a->alloc == 0) { stdlib_release(ptr); return; }
     if (a->release != 0) { a->release(a->ctx, ptr, size); return; }
     /* Custom allocator without release callback: never cross allocator
      * ownership by sending its pointer to the checked heap.  This is a

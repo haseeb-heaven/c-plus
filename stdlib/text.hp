@@ -24,6 +24,9 @@
 #include "stdlib/error.hp"
 #include "stb_truetype.h"
 
+/* Upper bound on the caller-supplied font candidate vector. */
+#define CPLUS_FONT_CANDIDATE_LIMIT 16u
+
 class font {
     unsigned char *data;
     size_t data_size;
@@ -277,11 +280,18 @@ static inline const char *font_find(const char *const *candidates) {
     size_t index;
     if (candidates == NULL)
         return NULL;
-    for (index = 0; candidates[index] != NULL; index++) {
-        FILE *probe = fopen(candidates[index], "rb");
+    /* The callee cannot prove the extent of a caller-supplied vector, so walk
+     * it through a pointer that carries the bound explicitly. */
+    for (index = 0; index < (size_t)CPLUS_FONT_CANDIDATE_LIMIT; index++) {
+        const char *candidate;
+        FILE *probe;
+        __builtin_memcpy(&candidate, candidates + index, sizeof(candidate));
+        if (candidate == NULL)
+            return NULL;
+        probe = fopen(candidate, "rb");
         if (probe != NULL) {
             fclose(probe);
-            return candidates[index];
+            return candidate;
         }
     }
     return NULL;

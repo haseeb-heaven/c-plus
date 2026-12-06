@@ -197,6 +197,11 @@ class audio_engine {
             error_fail(err, CPLUS_EXIT_UNSUPPORTED, "audio_engine::set_volume: invalid engine");
             return STDLIB_FAIL;
         }
+        if (volume != volume || volume == (1.0f / 0.0f) || volume == (-1.0f / 0.0f) || volume < 0.0f) {
+            error_fail_cat(err, STDLIB_CATEGORY_RANGE, CPLUS_EXIT_BOUNDS,
+                           "audio_engine::set_volume: invalid volume");
+            return STDLIB_FAIL;
+        }
         ma_engine_set_volume(this->engine, volume);
         return STDLIB_OK;
     }
@@ -247,6 +252,11 @@ class audio_device {
             this->device = NULL;
             if (owner_context == NULL) {
                 error_fail(err, CPLUS_EXIT_UNSUPPORTED, "audio_device: invalid context");
+                break;
+            }
+            if (sample_rate == 0 || channels == 0 || callback == NULL) {
+                error_fail_cat(err, STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
+                               "audio_device: invalid argument");
                 break;
             }
             this->device = (ma_device *)stdlib_alloc(sizeof(ma_device));
