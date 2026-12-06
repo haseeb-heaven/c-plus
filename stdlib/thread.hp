@@ -63,7 +63,7 @@ class mutex {
 class guard {
     mutex *owner;
 
-    guard(mutex *owner) {
+    guard(mutex * CPLUS_NULLABLE owner) {
         this->owner = owner;
         if (owner != NULL)
             mutex_lock(owner);

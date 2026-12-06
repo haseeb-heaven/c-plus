@@ -462,7 +462,7 @@ class json_builder {
      * the prebuilt value through the low-level yyjson_mut_obj_add instead.
      * The key copy lives in the document's arena and is released by drop(),
      * so no extra builder-owned storage or destructor work is required. */
-    int add_pair(const char *key, yyjson_mut_val *value, error *err,
+    int add_pair(const char * CPLUS_NULLABLE key, yyjson_mut_val *value, error *err,
                  const char *failure_message) {
         yyjson_mut_val *owned_key = yyjson_mut_strcpy(this->document, key);
         if (owned_key == NULL || value == NULL ||
@@ -474,7 +474,7 @@ class json_builder {
         return STDLIB_OK;
     }
 
-    int add_int(const char *key, int value, error *err) {
+    int add_int(const char * CPLUS_NULLABLE key, int value, error *err) {
         error_reset(err);
         if (!this->valid() || key == NULL) {
             error_fail_cat(err, STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
@@ -485,7 +485,7 @@ class json_builder {
                               "json_builder::add_int failed");
     }
 
-    int add_double(const char *key, double value, error *err) {
+    int add_double(const char * CPLUS_NULLABLE key, double value, error *err) {
         error_reset(err);
         if (!this->valid() || key == NULL) {
             error_fail_cat(err, STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
@@ -501,7 +501,7 @@ class json_builder {
                               "json_builder::add_double failed");
     }
 
-    int add_bool(const char *key, int value, error *err) {
+    int add_bool(const char * CPLUS_NULLABLE key, int value, error *err) {
         error_reset(err);
         if (!this->valid() || key == NULL) {
             error_fail_cat(err, STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
@@ -514,7 +514,7 @@ class json_builder {
 
     /* Copies the value, so the caller keeps ownership of its buffer; the key
      * is copied by add_pair, so the caller keeps ownership of that too. */
-    int add_string(const char *key, const char *value, error *err) {
+    int add_string(const char * CPLUS_NULLABLE key, const char * CPLUS_NULLABLE value, error *err) {
         error_reset(err);
         if (!this->valid() || key == NULL || value == NULL) {
             error_fail_cat(err, STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
