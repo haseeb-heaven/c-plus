@@ -95,6 +95,19 @@ for src in "$ROOT"/tests/cases/*.c "$ROOT"/tests/cases/*.cp; do
   pass "$name"
 done
 
+# --- compile-time positive tests ------------------------------------------
+
+for src in "$ROOT"/tests/compile_pass/*.c "$ROOT"/tests/compile_pass/*.cp; do
+  [ -e "$src" ] || continue
+  name=$(basename "$src"); name=${name%.c}; name=${name%.cp}
+  matches "$name" || continue
+  if "$CPLUS" check "$src" >"$OUT/$name.log" 2>&1; then
+    pass "$name"
+  else
+    fail "$name" "expected compilation to succeed, but it failed; see tests/out/$name.log"
+  fi
+done
+
 # --- compile-time negative tests ------------------------------------------
 
 for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
