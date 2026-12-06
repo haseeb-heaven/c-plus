@@ -13,6 +13,8 @@
 #include <unistd.h>
 #include "cplus/cplus.h"
 #include "stdlib/ctl_span.hp"
+
+static const ctl_span * CPLUS_NULLABLE g_null_span = (const ctl_span * CPLUS_NULLABLE)0;
 #include "stdlib/error.hp"
 #include "stdlib/gameeng.hp"
 #include "stdlib/gsl_adapt.hp"
@@ -114,7 +116,7 @@ int main(void) {
             ck(ctl_span_backing_live(&view) == 1, "ctl_span_backing_live");
             stdlib_release(cells);
         }
-        ck(ctl_span_backing_live((ctl_span *)0) == 0,
+        ck(ctl_span_backing_live(g_null_span) == 0,
            "ctl_span_backing_live(null)");
     }
 
@@ -127,7 +129,7 @@ int main(void) {
         stdlib_datastack_chained chain;
         if (stdlib_datastack_init(ds, 4096u, &err) == STDLIB_OK) {
             stdlib_scoped_scope scope = stdlib_scoped_scope(ds);
-            unsigned char *used = (unsigned char *)0;
+            unsigned char * CPLUS_NULLABLE used = (unsigned char * CPLUS_NULLABLE)0;
             size_t before = (size_t)(ds->top - ds->base);
             used = (unsigned char *)stdlib_scoped_alloc(ds, 16u, &err);
             ck(used != (unsigned char *)0, "stdlib_scoped_alloc");

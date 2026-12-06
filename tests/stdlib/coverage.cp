@@ -92,7 +92,13 @@ static const InfoHeader g_info_headers[] = {
      "nk_context; neither is present in the closure build"},
     {"nuklear_cpp.hp",
      "requires a live Nuklear context plus the exceptions4c TRY/CATCH block "
-     "around nk_init; not reproducible in the headless closure"}
+     "around nk_init; not reproducible in the headless closure"},
+    {"gfx_microui.hp",
+     "requires a live Microui/SDL3 backend; no window or rect packer exists in "
+     "the headless closure, so the backend constructor cannot run"},
+    {"gfx_nuklear.hp",
+     "requires a live Nuklear/SDL3 backend; same headless limitation as the "
+     "other Nuklear adapters"}
 };
 #define N_INFO_HEADERS ((int)(sizeof(g_info_headers) / sizeof(g_info_headers[0])))
 
@@ -498,11 +504,11 @@ static double report_header(const char *path) {
             else
                 snprintf(shown, sizeof(shown), "%s", n);
             slen = strlen(shown);
-            if (mlen > 0 && mlen + 2 < sizeof(missing)) {
+            if (mlen > 0 && mlen + 2 < MAX_PATH_LEN) {
                 missing[mlen++] = ',';
                 missing[mlen++] = ' ';
             }
-            if (mlen + slen >= sizeof(missing)) slen = sizeof(missing) - mlen - 1;
+            { size_t _cap = MAX_PATH_LEN; if (mlen + slen >= _cap) slen = _cap - mlen - 1; }
             if (slen > 0) {
                 memcpy(missing + mlen, shown, slen);
                 mlen += slen;
@@ -540,11 +546,11 @@ int main(int argc, char **argv) {
     /* Python locates ROOT from __file__.  Accept an optional repository root
      * argument; otherwise run from the repository root. */
     if (argc > 1) {
-        char *root = NULL;
+        char *root = (char *)argv;
         /* Read argv[1] into a local via memcpy: argv is a pointer parameter
          * with unverifiable extent, so a direct subscript is rejected. */
-        __builtin_memcpy(&root, argv + 1, sizeof(root));
-        if (chdir(root) != 0) {
+        if (argc > 1) __builtin_memcpy(&root, argv + 1, sizeof(root));
+        if (argc > 1 && root != (char *)0 && chdir(root) != 0) {
             fprintf(stderr, "coverage: cannot chdir to %s\n", root);
             return 2;
         }
