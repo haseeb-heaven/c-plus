@@ -95,7 +95,7 @@ typedef struct mesh3d {
 /* 1 only when the float is neither infinity nor NaN (IEEE-754 exponent is
  * not all ones).  Avoids <math.h> and its checker-hostile inline functions. */
 static inline int mesh3d_finite(float v) {
-    uint32_t bits;
+    uint32_t bits = 0u;
     memcpy(&bits, &v, sizeof(bits));
     return ((bits >> 23) & 0xFFu) != 0xFFu;
 }

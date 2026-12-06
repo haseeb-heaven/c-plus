@@ -9,6 +9,9 @@
 #define NK_INCLUDE_DEFAULT_FONT
 #define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #define NK_INCLUDE_COMMAND_USERDATA
+/* stb_truetype is implemented once in third_party/stb/stb_impl.c */
+#define NK_NO_STB_TRUETYPE_IMPLEMENTATION
+#define NK_NO_STB_RECT_PACK_IMPLEMENTATION
 #define NK_IMPLEMENTATION
 #include "nuklear.h"
 #include <SDL3/SDL.h>
