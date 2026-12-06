@@ -43,7 +43,7 @@ int main(void) {
     canary.start(lr_canary_cb, 0, 0, (void *)0, &err);
     victim.start(lr_victim_cb, 100000, 0, (void *)0, &err);
     victim.drop();
-    print("lifetime-no-dispatch", lr_canary_ticks == 0,
+    println("lifetime-no-dispatch", lr_canary_ticks == 0,
           lr_victim_ticks == 0, victim.valid() == 0);
     if (lr_canary_ticks != 0 || lr_victim_ticks != 0 || victim.valid())
         rc = 1;
@@ -63,17 +63,17 @@ int main(void) {
         return 4;
     survivor.start(lr_loop_first_cb, 1, 0, (void *)0, &err);
     second.drop();
-    print("lifetime-loop-first", second.valid() == 0,
+    println("lifetime-loop-first", second.valid() == 0,
           survivor.valid() == 0, survivor.is_active() == 0);
     if (second.valid() || survivor.valid() || survivor.is_active())
         rc = 1;
-    print("lifetime-fail-closed",
+    println("lifetime-fail-closed",
           survivor.stop(&err) == STDLIB_FAIL,
           survivor.start(lr_loop_first_cb, 1, 0, (void *)0, &err) ==
               STDLIB_FAIL,
           err.failed_now());
     survivor.drop();
-    print("lifetime-drop-after-loop", survivor.valid() == 0,
+    println("lifetime-drop-after-loop", survivor.valid() == 0,
           lr_loop_first_ticks == 0);
     if (survivor.valid())
         rc = 1;

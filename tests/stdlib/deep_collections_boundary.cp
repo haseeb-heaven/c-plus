@@ -33,6 +33,8 @@
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/collections.hp"
+static int * CPLUS_NULLABLE g_null_int = (int * CPLUS_NULLABLE)0;
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
 
 static int bd_checks = 0;
 static int bd_failed = 0;
@@ -437,32 +439,32 @@ int main(void) {
         zok = zok && zt.remove("zz") == -1 && zt.size() == 2 &&
               zt.get("zz", &zo) == -1 && zo == 99;
 
-        zok = zok && zm.get(1, NULL) == -1 && zt.get("a", NULL) == -1;
+        zok = zok && zm.get(1, g_null_int) == -1 && zt.get("a", g_null_int) == -1;
         bd_check("bd_missing_maps", zok && zm.size() == 2 && zt.size() == 2);
 
         zd.push_back(1);
         zo = 99;
-        zok = zd.pop_front(NULL) == -1 && zd.pop_back(NULL) == -1 &&
-              zd.at_checked(0, NULL) == -1 &&
+        zok = zd.pop_front(g_null_int) == -1 && zd.pop_back(g_null_int) == -1 &&
+              zd.at_checked(0, g_null_int) == -1 &&
               zd.at_checked(999, &zo) == -1 && zo == 99 && zd.size() == 1;
         bd_check("bd_nullout_deque", zok);
 
         zl.push_back(1);
         zo = 99;
-        zok = zl.pop_front(NULL) == -1 && zl.pop_back(NULL) == -1 &&
-              zl.at_checked(0, NULL) == -1 &&
+        zok = zl.pop_front(g_null_int) == -1 && zl.pop_back(g_null_int) == -1 &&
+              zl.at_checked(0, g_null_int) == -1 &&
               zl.at_checked(999, &zo) == -1 && zo == 99 && zl.size() == 1;
         bd_check("bd_nullout_list", zok);
 
         zk.push(1);
         zo = 99;
-        zok = zk.pop(NULL) == -1 && zk.top_checked(NULL) == -1 &&
+        zok = zk.pop(g_null_int) == -1 && zk.top_checked(g_null_int) == -1 &&
               zo == 99 && zk.size() == 1;
         bd_check("bd_nullout_stack", zok);
 
         zq.push(1);
         zo = 99;
-        zok = zq.pop(NULL) == -1 && zq.front_checked(NULL) == -1 &&
+        zok = zq.pop(g_null_int) == -1 && zq.front_checked(g_null_int) == -1 &&
               zo == 99 && zq.size() == 1;
         bd_check("bd_nullout_queue", zok);
     }
@@ -855,28 +857,28 @@ int main(void) {
         queue iq = queue();
         int io = 77, iok;
 
-        iok = it.put(NULL, 1) == -1 && it.size() == 0 &&
-              it.get(NULL, &io) == -1 && io == 77 &&
-              it.get("x", NULL) == -1 &&
-              it.contains(NULL) == 0 && it.remove(NULL) == -1;
+        iok = it.put(g_null_cstr, 1) == -1 && it.size() == 0 &&
+              it.get(g_null_cstr, &io) == -1 && io == 77 &&
+              it.get("x", g_null_int) == -1 &&
+              it.contains(g_null_cstr) == 0 && it.remove(g_null_cstr) == -1;
         bd_check("bd_invalid_strmap", iok);
 
         idd.push_back(5);
         iok = idd.at_checked(SIZE_MAX, &io) == -1 && io == 77 &&
-              idd.at_checked(0, NULL) == -1 && idd.size() == 1;
+              idd.at_checked(0, g_null_int) == -1 && idd.size() == 1;
         bd_check("bd_invalid_deque", iok);
 
         il.push_back(5);
         iok = il.at_checked(SIZE_MAX, &io) == -1 && io == 77 &&
-              il.at_checked(0, NULL) == -1 && il.size() == 1;
+              il.at_checked(0, g_null_int) == -1 && il.size() == 1;
         bd_check("bd_invalid_list", iok);
 
         ik.push(5);
-        iok = ik.top_checked(NULL) == -1 && ik.pop(NULL) == -1 && ik.size() == 1;
+        iok = ik.top_checked(g_null_int) == -1 && ik.pop(g_null_int) == -1 && ik.size() == 1;
         bd_check("bd_invalid_stack", iok);
 
         iq.push(5);
-        iok = iq.front_checked(NULL) == -1 && iq.pop(NULL) == -1 && iq.size() == 1;
+        iok = iq.front_checked(g_null_int) == -1 && iq.pop(g_null_int) == -1 && iq.size() == 1;
         bd_check("bd_invalid_queue", iok);
     }
 

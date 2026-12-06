@@ -92,6 +92,6 @@ int main(void) {
         close(ready[1]);
     }
     /* Reaching this line at all proves SIGPIPE did not kill the process. */
-    print("net-write-survived", 1, net_ok, net_result, err.failed_now());
+    println("net-write-survived", 1, net_ok, net_result, err.failed_now());
     return net_ok ? 0 : 1;
 }

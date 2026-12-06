@@ -13,22 +13,22 @@ int main(void) {
 
     string s = string("hello");
     int appended = s.append(" world");
-    print("str", s.size(), s.c_str(), appended, s.equals("hello world"),
+    println("str", s.size(), s.c_str(), appended, s.equals("hello world"),
           s.compare("hello world"), s.find("world"));
 
     char slice[8];
     s.substr(6, 5, slice, sizeof(slice));
-    print("slice", slice, s.count_fields(' '));
+    println("slice", slice, s.count_fields(' '));
     char field0[8];
     char field1[8];
     s.field(' ', 0, field0, sizeof(field0));
     s.field(' ', 1, field1, sizeof(field1));
-    print("fields", field0, field1, s.field(' ', 5, field0, sizeof(field0)));
+    println("fields", field0, field1, s.field(' ', 5, field0, sizeof(field0)));
 
     string_view view = s.to_view();
-    print("view", view.size(), view.equals("hello world"));
+    println("view", view.size(), view.equals("hello world"));
     s.reserve(128);
-    print("capacity", s.capacity());
+    println("capacity", s.capacity());
 
     vector v = vector();
     int i;
@@ -41,9 +41,9 @@ int main(void) {
     int bad = v.at_checked(99, &got);
     int last = -1;
     v.pop_back(&last);
-    print("vec", v.size(), v.capacity(), ok, got, bad, last);
+    println("vec", v.size(), v.capacity(), ok, got, bad, last);
     v.clear();
-    print("vec-clear", v.size(), v.pop_back(&last));
+    println("vec-clear", v.size(), v.pop_back(&last));
 
     file out = file("/tmp/cplus_foundation.txt", "w");
     if (!out.is_open())
@@ -57,20 +57,20 @@ int main(void) {
         return 12;
     char line[32];
     int rd = in.read_line(line, sizeof(line), &err);
-    print("file", rd, line);
+    println("file", rd, line);
 
     file missing = file("/nonexistent/cplus/dir/x.txt", "r");
-    print("missing", missing.is_open());
+    println("missing", missing.is_open());
 
     file std_out = file_borrow(stdout);
-    print("borrowed", std_out.is_open());
+    println("borrowed", std_out.is_open());
 
     mutex m = mutex();
     if (!m.is_valid())
         return 13;
     {
         guard g = guard(&m);
-        print("guard", g.holds());
+        println("guard", g.holds());
     }
 
     int count = 0;
@@ -83,6 +83,6 @@ int main(void) {
     int c = read_double(&ratio, &err);
     int d = read_float(&small, &err);
     int e = read_line(text, sizeof(text), &err);
-    print("input", a, count, b, total, c, ratio, d, small, e, text);
+    println("input", a, count, b, total, c, ratio, d, small, e, text);
     return 0;
 }

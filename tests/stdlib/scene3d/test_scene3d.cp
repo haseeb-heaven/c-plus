@@ -33,11 +33,11 @@ static void s3_ck(const char *tag, int cond) {
 }
 
 /* Refusing allocator: every request fails without aborting. */
-static void *s3_refuse_alloc(void *ctx, size_t size, size_t align) {
+static void * CPLUS_NULLABLE s3_refuse_alloc(void *ctx, size_t size, size_t align) {
     (void)ctx; (void)size; (void)align;
     return (void *)0;
 }
-static void *s3_refuse_realloc(void *ctx, void *ptr, size_t old_size,
+static void * CPLUS_NULLABLE s3_refuse_realloc(void *ctx, void *ptr, size_t old_size,
                                size_t new_size, size_t align) {
     (void)ctx; (void)ptr; (void)old_size; (void)new_size; (void)align;
     return (void *)0;

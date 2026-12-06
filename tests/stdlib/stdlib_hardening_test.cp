@@ -6,6 +6,9 @@
 #include "stdlib/error.hp"
 #include "stdlib/io.hp"
 #include "stdlib/json.hp"
+
+static char * CPLUS_NULLABLE g_null_buf = (char * CPLUS_NULLABLE)0;
+static const char * CPLUS_NULLABLE g_null_key = (const char * CPLUS_NULLABLE)0;
 #include "stdlib/log.hp"
 #include "stdlib/net.hp"
 #include "stdlib/string.hp"
@@ -28,7 +31,7 @@ int main(void) {
     int r4 = read_int(&tok_val, &err);
     int r5 = read_int(NULL, &err);
     int r5_cat = err.category();
-    print("io", r1 == STDLIB_OK && tiny_buf[0] == '\0',
+    println("io", r1 == STDLIB_OK && tiny_buf[0] == '\0',
           r2 == STDLIB_FAIL && r2_cat == STDLIB_CATEGORY_BOUNDS,
           r3 == STDLIB_FAIL && r3_cat == STDLIB_CATEGORY_RANGE,
           r4 == STDLIB_OK && tok_val == 42,
@@ -43,7 +46,7 @@ int main(void) {
     int nr_cat = err.category();
     int nw = bad_conn.write("hi", 2, &err);
     int nw_cat = err.category();
-    print("net", !bad_neg.is_valid(), !bad_high.is_valid(),
+    println("net", !bad_neg.is_valid(), !bad_high.is_valid(),
           nr == STDLIB_FAIL && nr_cat == STDLIB_CATEGORY_INVALID,
           nw == STDLIB_FAIL && nw_cat == STDLIB_CATEGORY_INVALID);
 
@@ -55,18 +58,18 @@ int main(void) {
     memset(long_msg, 'A', sizeof(long_msg) - 1);
     long_msg[sizeof(long_msg) - 1] = '\0';
     int lw = devnull.write(LOG_INFO, long_msg, NULL, NULL, 0, "f.cp", 1, &err);
-    print("log", devnull.valid(), lw == STDLIB_FAIL,
+    println("log", devnull.valid(), lw == STDLIB_FAIL,
           err.category() == STDLIB_CATEGORY_BOUNDS);
 
     /* 4. time.hp: null buffer, max uint64 timestamp in valid buffer, tiny buffer errors. */
     char tbuf[4];
     char full_tbuf[32];
-    int tnull = time_format_iso8601(1000000000ULL, NULL, 32, &err);
+    int tnull = time_format_iso8601(1000000000ULL, g_null_buf, 32, &err);
     int tnull_cat = err.category();
     int tmax = time_format_iso8601(18446744073709551615ULL, full_tbuf, sizeof(full_tbuf), &err);
     int tsmall = time_format_iso8601(1000000000ULL, tbuf, sizeof(tbuf), &err);
     int tsmall_cat = err.category();
-    print("time", tnull == STDLIB_FAIL && tnull_cat == STDLIB_CATEGORY_INVALID && tmax == STDLIB_OK,
+    println("time", tnull == STDLIB_FAIL && tnull_cat == STDLIB_CATEGORY_INVALID && tmax == STDLIB_OK,
           tsmall == STDLIB_FAIL && tsmall_cat == STDLIB_CATEGORY_BOUNDS);
 
     /* 5. json.hp: float/overflow rejected by get_int; NULL key & NAN rejected. */
@@ -82,11 +85,11 @@ int main(void) {
     int jb_cat = err.category();
     int jok = vok.get_int(&out_i, &err);
     json_builder b = json_builder();
-    int bnull = b.add_int(NULL, 1, &err);
+    int bnull = b.add_int(g_null_key, 1, &err);
     int bnull_cat = err.category();
     int bnan = b.add_double("x", NAN, &err);
     int bnan_cat = err.category();
-    print("json", jf == STDLIB_FAIL && jf_cat == STDLIB_CATEGORY_INVALID,
+    println("json", jf == STDLIB_FAIL && jf_cat == STDLIB_CATEGORY_INVALID,
           jb == STDLIB_FAIL && jb_cat == STDLIB_CATEGORY_RANGE,
           jok == STDLIB_OK && out_i == 7,
           bnull == STDLIB_FAIL && bnull_cat == STDLIB_CATEGORY_INVALID,

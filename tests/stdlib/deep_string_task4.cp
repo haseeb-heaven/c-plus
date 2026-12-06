@@ -38,6 +38,7 @@
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/string.hp"
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
 
 static int t4_checks = 0;
 static int t4_failures = 0;
@@ -373,10 +374,10 @@ static void t4_view(void) {
     t4_ck(t4_view.size() == 6, "t4_view_size");
     t4_ck(t4_view.data() == t4_owner.c_str(), "t4_view_data_identity");
     t4_ck(t4_view.equals("abcdef") == 1, "t4_view_equals");
-    t4_ck(t4_view.equals(NULL) == 0, "t4_view_equals_null");
+    t4_ck(t4_view.equals(g_null_cstr) == 0, "t4_view_equals_null");
 
     t4_empty = string_view(NULL, 0);
-    t4_ck(t4_empty.equals(NULL) == 0, "t4_view_empty_equals_null");
+    t4_ck(t4_empty.equals(g_null_cstr) == 0, "t4_view_empty_equals_null");
 
     /* is_valid_utf8 over explicit byte arrays with explicit lengths. */
     t4_valid = string_view(t4_valid_bytes, 5);

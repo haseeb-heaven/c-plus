@@ -16,8 +16,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "cplus/cplus.h"
+
+static int * CPLUS_NULLABLE g_null_int = (int * CPLUS_NULLABLE)0;
 #include "stdlib/error.hp"
 #include "stdlib/vector.hp"
+
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
 
 static int g_failures = 0;
 static int g_cb_calls = 0;
@@ -81,7 +85,7 @@ int main(void) {
             memcmp(err.what(), msg, STDLIB_ERROR_SIZE - 1) != 0)
             all_ok = 0;
 
-        err.set(CPLUS_EXIT_BOUNDS, NULL);
+        err.set(CPLUS_EXIT_BOUNDS, g_null_cstr);
         if (strlen(err.what()) != 0)
             all_ok = 0;
         report("E1_truncation", all_ok, "S");
@@ -341,7 +345,7 @@ int main(void) {
         if (!s2.stale() || s2.valid())
             all_ok = 0;
         s2 = v.view();
-        v.erase(0, NULL);
+        v.erase(0, g_null_int);
         if (!s2.stale() || s2.valid())
             all_ok = 0;
         s2 = v.view();

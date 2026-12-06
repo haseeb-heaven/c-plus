@@ -21,6 +21,7 @@
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/io.hp"
+static char * CPLUS_NULLABLE g_null_buf = (char * CPLUS_NULLABLE)0;
 
 int main(void) {
     error err = error();
@@ -58,7 +59,7 @@ int main(void) {
 
     /* RECOVERABLE-FAILURE: null destination and zero size are refused before
      * any stream access (category INVALID). */
-    st = read_line(NULL, 1, &err);
+    st = read_line(g_null_buf, 1, &err);
     ok = (st == STDLIB_FAIL && err.code() == CPLUS_EXIT_IO &&
           err.category() == STDLIB_CATEGORY_INVALID);
     all = all && ok;

@@ -15,6 +15,8 @@
  * note on this white-box cast; it is test-only and does not alter the API.
  */
 #include "stdlib/thread.hp"
+
+static mutex * CPLUS_NULLABLE g_null_mutex = (mutex * CPLUS_NULLABLE)0;
 #include <unistd.h>
 #include <sys/wait.h>
 #include <stdio.h>
@@ -38,6 +40,13 @@ static void to_errorcheck(mutex *m) {
     pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_ERRORCHECK);
     pthread_mutex_init(pm, &attr);
     pthread_mutexattr_destroy(&attr);
+}
+
+static void child_double_unlock(mutex *m) {
+    mutex_lock(m);
+    mutex_unlock(m);
+    mutex_unlock(m); /* defect simulation: second unlock must trap */
+    _Exit(0);
 }
 
 int main(void) {
@@ -91,7 +100,7 @@ int main(void) {
 
     /* 5. explicitly constructed NULL-owner guard. */
     {
-        guard n = guard(NULL);
+        guard n = guard(g_null_mutex);
         check("null_holds", n.holds(), 0);
         n.unlock();
         check("null_after", n.holds(), 0);
@@ -114,10 +123,7 @@ int main(void) {
         fflush(stdout); /* child must not inherit a dirty stdout buffer */
         pid_t pid = fork();
         if (pid == 0) {
-            cm.lock();
-            cm.unlock();
-            cm.unlock(); /* defect simulation: second unlock must trap */
-            _Exit(0);
+            child_double_unlock(&cm);
         }
         int status = 0;
         waitpid(pid, &status, 0);

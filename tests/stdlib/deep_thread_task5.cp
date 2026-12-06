@@ -33,6 +33,8 @@
  */
 #include "cplus/cplus.h"
 #include "stdlib/thread.hp"
+
+static mutex * CPLUS_NULLABLE g_null_mutex = (mutex * CPLUS_NULLABLE)0;
 #include <fcntl.h>
 #include <stdio.h>
 
@@ -225,7 +227,7 @@ int main(void) {
             t5_zero_guard.drop();
         }
         {
-            guard t5_null_guard = guard(NULL);
+            guard t5_null_guard = guard(g_null_mutex);
             t5_check("t5_null_guard_holds", !t5_null_guard.holds());
             t5_null_guard.unlock();
             t5_null_guard.drop();

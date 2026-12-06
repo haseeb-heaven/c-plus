@@ -6,7 +6,7 @@
 
 int main(void) {
     error err = error();
-    unsigned char src[4 * 3 * 3];
+    unsigned char src[36]; /* 4*3*3 */
     int x;
     int y;
     for (y = 0; y < 3; y++) {

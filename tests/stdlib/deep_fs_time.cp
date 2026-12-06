@@ -24,6 +24,7 @@
 #include "stdlib/file.hp"
 #include "stdlib/fs.hp"
 #include "stdlib/time.hp"
+static char * CPLUS_NULLABLE g_null_buf = (char * CPLUS_NULLABLE)0;
 
 static int g_checks = 0;
 static int g_failures = 0;
@@ -258,7 +259,7 @@ static void test_time(void) {
            "time.buffer-roomy-no-overrun");
 
     /* NULL buffer is RECOVERABLE INVALID; NULL error pointer is tolerated. */
-    rc = time_format_iso8601(1000000000ULL, NULL, 32, &err);
+    rc = time_format_iso8601(1000000000ULL, g_null_buf, 32, &err);
     expect(rc == STDLIB_FAIL && err.category() == STDLIB_CATEGORY_INVALID,
            "time.null-buffer");
     expect(time_format_iso8601(1000000000ULL, buf, sizeof(buf), NULL) == STDLIB_OK,

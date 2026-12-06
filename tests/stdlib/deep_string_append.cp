@@ -24,6 +24,7 @@
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/string.hp"
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
 
 static int failures = 0;
 static int checks = 0;
@@ -85,7 +86,7 @@ static void success(void) {
     int all_x;
 
     /* NULL constructor argument is documented as empty. */
-    a = string(NULL);
+    a = string(g_null_cstr);
     ck(a.valid() == 1, "ctor-null-valid");
     ck(a.size() == 0 && a.capacity() == 1, "ctor-null-size-cap");
     ck(strcmp(a.c_str(), "") == 0, "ctor-null-cstr");

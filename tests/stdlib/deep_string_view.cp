@@ -25,6 +25,7 @@
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/string.hp"
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
 
 static int failures = 0;
 static int checks = 0;
@@ -141,20 +142,20 @@ static void recoverable(void) {
     ck(zero.data() == (const char *)0, "view-zero-data");
     ck(zero.equals("") == 1 && zero.equals("x") == 0,
        "view-zero-equals");
-    ck(zero.equals(NULL) == 0, "view-zero-equals-null");
+    ck(zero.equals(g_null_cstr) == 0, "view-zero-equals-null");
     ck(zero.is_valid_utf8() == 1, "view-zero-utf8");
 
     null_with_len = string_view(NULL, 3);
     ck(null_with_len.size() == 3, "view-null-len-size");
     ck(null_with_len.equals("abc") == 0, "view-null-len-equals");
-    ck(null_with_len.equals(NULL) == 0, "view-null-len-equals-null");
+    ck(null_with_len.equals(g_null_cstr) == 0, "view-null-len-equals-null");
     ck(null_with_len.is_valid_utf8() == 0,
        "view-null-len-utf8-rejected");
 
     /* NULL argument on a populated view. */
     s = string("abc");
     v = s.to_view();
-    ck(v.equals(NULL) == 0, "view-populated-equals-null");
+    ck(v.equals(g_null_cstr) == 0, "view-populated-equals-null");
 
     /* View of an invalid string (failed constructor) is an empty window. */
     stdlib_alloc_fail_at(1);

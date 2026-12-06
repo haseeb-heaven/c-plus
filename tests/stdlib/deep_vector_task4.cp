@@ -34,6 +34,7 @@
 #include "stdlib/error.hp"
 #include "stdlib/vector.hp"
 #include "stdlib/string.hp"
+static int * CPLUS_NULLABLE g_null_int = (int * CPLUS_NULLABLE)0;
 
 static int task4_checks = 0;
 static int task4_failures = 0;
@@ -152,7 +153,7 @@ int main(void) {
             era_ok = 0;
 
         /* out == NULL is accepted (value discarded). */
-        if (era_v.erase(0, NULL) != 0)
+        if (era_v.erase(0, g_null_int) != 0)
             era_ok = 0;
         if (era_v.size() != 2 ||
             era_v.at_checked(0, &t4_out) != 0 || t4_out != 30 ||
@@ -174,7 +175,7 @@ int main(void) {
         t4_out = -1;
         if (era_v.erase(era_v.size(), &t4_out) != -1 || t4_out != -1)
             era_ok = 0;
-        if (era_v.erase(99, NULL) != -1)
+        if (era_v.erase(99, g_null_int) != -1)
             era_ok = 0;
         if (era_v.size() != 1 ||
             era_v.at_checked(0, &t4_out) != 0 || t4_out != 30)
@@ -443,11 +444,11 @@ int main(void) {
         bad_v.push_back(22);
 
         /* at_checked(bigindex, NULL): NULL out wins, recoverable -1. */
-        if (bad_v.at_checked(99, NULL) != -1)
+        if (bad_v.at_checked(99, g_null_int) != -1)
             bad_ok = 0;
         /* pop_back(NULL) always refused; drain the vector, then confirm a
          * non-NULL out on an actually empty vector is also refused. */
-        if (bad_v.pop_back(NULL) != -1)
+        if (bad_v.pop_back(g_null_int) != -1)
             bad_ok = 0;
         if (bad_v.pop_back(&t4_out) != 0 || t4_out != 22)
             bad_ok = 0;
@@ -469,7 +470,7 @@ int main(void) {
         bad_s = bad_v.view();
         if (bad_s.size() != 2 || !bad_s.valid())
             bad_ok = 0;
-        if (bad_s.at_checked(0, NULL) != -1)
+        if (bad_s.at_checked(0, g_null_int) != -1)
             bad_ok = 0;
         t4_out = 4242;
         if (bad_s.at_checked(2, &t4_out) != -1 || t4_out != 4242)
@@ -521,7 +522,7 @@ int main(void) {
             stale_ok = 0;
 
         /* Mutate the owner (erase bumps generation) -> both slices stale. */
-        stale_v.erase(0, NULL);
+        stale_v.erase(0, g_null_int);
         if (stale_parent.stale() != 1 || stale_parent.valid() != 0)
             stale_ok = 0;
         if (stale_child.stale() != 1 || stale_child.valid() != 0)
@@ -592,7 +593,7 @@ int main(void) {
             view_s.drop();
             if (view_s.valid() != 0 || view_s.c_str()[0] != '\0')
                 vd_ok = 0;
-            if (view_v.data() != (int *)0 || view_v.size() != view_size)
+            if (view_v.data() != (const char *)0 || view_v.size() != view_size)
                 vd_ok = 0;
             t4("T4_STALE_VIEW_DROP", vd_ok);
         }

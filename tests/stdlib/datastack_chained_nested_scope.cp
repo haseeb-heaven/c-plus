@@ -7,8 +7,8 @@
 int main(void) {
     error e = error();
     stdlib_datastack_chained c;
-    unsigned char *outer = (unsigned char *)0;
-    unsigned char *inner = (unsigned char *)0;
+    unsigned char * CPLUS_NULLABLE outer = (unsigned char * CPLUS_NULLABLE)0;
+    unsigned char * CPLUS_NULLABLE inner = (unsigned char * CPLUS_NULLABLE)0;
     size_t outer_len = 256u * 1024u;
 
     if (stdlib_datastack_chained_init(&c, 4096u, &e) != STDLIB_OK) {

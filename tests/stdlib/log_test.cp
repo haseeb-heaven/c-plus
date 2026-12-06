@@ -23,7 +23,7 @@ int main(void) {
 
     {
         log_sink sink = log_open_file(path, LOG_INFO, &err);
-        print("open", sink.valid(), sink.level() == LOG_INFO);
+        println("open", sink.valid(), sink.level() == LOG_INFO);
         if (!sink.valid())
             return 1;
 
@@ -36,10 +36,10 @@ int main(void) {
         sink.write(LOG_ERROR, "failed", keys, values, 2, "t.c", 7, &err);
         sink.set_level(LOG_DEBUG);
         sink.info("via method", &err);
-        print("sink-api", sink.native() != NULL, sink.level() == LOG_DEBUG);
+        println("sink-api", sink.native() != NULL, sink.level() == LOG_DEBUG);
         sink.warn("warned", &err);
         sink.failure("errored", &err);
-        print("write-status", err.ok());
+        println("write-status", err.ok());
     }                                               /* RAII closes the file */
 
     FILE *reader = fopen(path, "r");
@@ -55,30 +55,30 @@ int main(void) {
         }
         fclose(reader);
     }
-    print("lines", seen, "filtered", filtered, "fields", fields, "error-lines",
+    println("lines", seen, "filtered", filtered, "fields", fields, "error-lines",
           located);
 
-    print("level-name", strcmp(log_level_name(LOG_WARN), "WARN") == 0,
+    println("level-name", strcmp(log_level_name(LOG_WARN), "WARN") == 0,
           strcmp(log_level_name(99), "UNKNOWN") == 0);
-    print("level-parse", log_level_parse("debug", &err) == LOG_DEBUG,
+    println("level-parse", log_level_parse("debug", &err) == LOG_DEBUG,
           log_level_parse("nonsense", &err) == -1,
           err.category() == STDLIB_CATEGORY_INVALID);
 
     int stderr_fd = fileno(stderr);
     {
         log_sink borrowed = log_stderr(LOG_WARN);
-        print("borrowed", borrowed.valid(), borrowed.write(LOG_INFO, "quiet",
+        println("borrowed", borrowed.valid(), borrowed.write(LOG_INFO, "quiet",
                                                            NULL, NULL, 0, NULL,
                                                            0, &err) == STDLIB_OK);
     }                                               /* drop must not close it */
-    print("stderr-open", fcntl(stderr_fd, F_GETFD) != -1);
+    println("stderr-open", fcntl(stderr_fd, F_GETFD) != -1);
 
     log_sink console = log_stdout(LOG_FATAL);
-    print("stdout-sink", console.valid(), console.enabled(LOG_FATAL));
+    println("stdout-sink", console.valid(), console.enabled(LOG_FATAL));
     log_sink missing = log_open_file("/nonexistent/dir/x.log", LOG_INFO, &err);
-    print("open-fail", missing.valid() == 0, err.category() == STDLIB_CATEGORY_IO);
+    println("open-fail", missing.valid() == 0, err.category() == STDLIB_CATEGORY_IO);
     log_sink zero;
-    print("zero-sink", zero.valid() == 0);
+    println("zero-sink", zero.valid() == 0);
     zero.drop();
     zero.drop();                                    /* double drop is inert */
     unlink(path);

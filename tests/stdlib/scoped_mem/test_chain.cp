@@ -7,10 +7,10 @@
 int main(void) {
     error e = error();
     stdlib_datastack_chained c;
-    unsigned char *a = (unsigned char *)0;
-    unsigned char *b = (unsigned char *)0;
-    unsigned char *d = (unsigned char *)0;
-    unsigned char *saved = (unsigned char *)0;
+    unsigned char * CPLUS_NULLABLE a = (unsigned char * CPLUS_NULLABLE)0;
+    unsigned char * CPLUS_NULLABLE b = (unsigned char * CPLUS_NULLABLE)0;
+    unsigned char * CPLUS_NULLABLE d = (unsigned char * CPLUS_NULLABLE)0;
+    unsigned char * CPLUS_NULLABLE saved = (unsigned char * CPLUS_NULLABLE)0;
     size_t i;
     size_t blocks;
     int fails = 0;

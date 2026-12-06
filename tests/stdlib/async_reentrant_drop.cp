@@ -34,12 +34,12 @@ int main(void) {
         loop reentrant = loop(&err);
         timer trigger = timer(reentrant.native(), &err);
         if (!reentrant.valid() || !trigger.valid()) {
-            print("reentrant-setup", 0);
+            println("reentrant-setup", 0);
             return 1;
         }
         trigger.start(ard_drop_loop_cb, 0, 0, (void *)&reentrant, &err);
         rc = reentrant.run(UV_RUN_DEFAULT, &err);
-        print("reentrant-run", rc == STDLIB_OK, err.failed_now() == 0,
+        println("reentrant-run", rc == STDLIB_OK, err.failed_now() == 0,
               ard_callbacks == 1, reentrant.valid() == 0);
         if (rc != STDLIB_OK || err.failed_now() || ard_callbacks != 1 ||
             reentrant.valid())
@@ -52,9 +52,9 @@ int main(void) {
          * loop's reference went away in the callback and the timer's went
          * away above.  The shared token must have reached zero exactly once. */
         stdlib_telemetry_snapshot(&after);
-        print("reentrant-counts", after.alloc_count - before.alloc_count,
+        println("reentrant-counts", after.alloc_count - before.alloc_count,
               after.free_count - before.free_count);
-        print("reentrant-refs",
+        println("reentrant-refs",
               after.alloc_count - before.alloc_count ==
                   after.free_count - before.free_count);
         if (after.alloc_count - before.alloc_count !=
