@@ -1512,11 +1512,16 @@ withoutLinkerFlags(const std::vector<std::string> &args) {
     llvm::StringRef a = args[i];
     if (a == "-L" || a == "-l" || a == "-framework" ||
         a == "-weak_framework" || a == "-isystem" || a == "-include" ||
-        a == "-imacros") {
+        a == "-imacros" || a == "-x" || a == "--language") {
       if (i + 1 < args.size())
         ++i;
       continue;
     }
+    // -xc / -xc++ / -xobjective-c (joined) and --language=c
+    if (a.starts_with("--language=")) continue;
+    if (a.size() > 2 && a[0] == '-' && a[1] == 'x' &&
+        std::isalpha(static_cast<unsigned char>(a[2])))
+      continue;
     // Linker inputs passed as plain file paths (static archives, shared
     // objects and object files) must not reach a -c compile step. Otherwise
     // a c+ build invocation hands a multi-megabyte archive to Clang as C
@@ -2214,8 +2219,18 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   // failed with "undefined reference to __cplus_checked_mul_i64" for any
   // instrumented arithmetic inside libuser.a, even though libcplus_runtime.a
   // defines it.
-  for (const auto &a : opts.extraArgs)
-    linkArgs.push_back(a);
+  //
+  // Strip only language-selection flags (-x/--language). Linker inputs
+  // (.a/.o/-l/...) must be preserved here (unlike compile-only steps).
+  for (size_t i = 0; i < opts.extraArgs.size(); ++i) {
+    llvm::StringRef a = opts.extraArgs[i];
+    if (a == "-x" || a == "--language") { if (i + 1 < opts.extraArgs.size()) ++i; continue; }
+    if (a.starts_with("--language=")) continue;
+    if (a.size() > 2 && a[0] == '-' && a[1] == 'x' &&
+        std::isalpha(static_cast<unsigned char>(a[2])))
+      continue;
+    linkArgs.push_back(opts.extraArgs[i]);
+  }
   if (needsSafeLibs) {
     // Link libcplus_safecrt.a before libcplus_hardened.a because SafeCRT
     // wrapper symbols reference upstream entries defined in hardened libc.

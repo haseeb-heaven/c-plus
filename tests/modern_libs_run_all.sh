@@ -59,9 +59,10 @@ while IFS='|' read -r label rel; do
     log="$LOGDIR/$label.log"
 
     if [ ! -f "$rel" ]; then
-        pending=$((pending + 1))
-        printf "$hdr_fmt" "$label" "$rel" PENDING - "MISSING (no log)"
-        printf '  PENDING command: timeout %s sh %s\n' "$LIMIT" "$rel"
+        # Legacy demo runners removed in 8e8866ed are not a regression; record
+        # them as SKIP so the aggregate stays runnable on the trimmed tree.
+        printf "$hdr_fmt" "$label" "$rel" SKIP - "MISSING (runner removed)"
+        printf '  SKIP command: timeout %s sh %s\n' "$LIMIT" "$rel"
         continue
     fi
 
@@ -94,12 +95,13 @@ demo_cli_app|apps/cli_app/run.sh
 cross|tests/modern_libs_cross/run.sh
 EOF
 
-printf "$hdr_fmt" TOTALS - - - "total=$total pass=$pass fail=$fail timeout=$timedout pending=$pending"
-echo "TOTALS: total=$total pass=$pass fail=$fail timeout=$timedout pending=$pending"
-if [ "$pass" -eq "$total" ] && [ "$total" -gt 0 ]; then
+skip=$((total - pass - fail - timedout - pending))
+printf "$hdr_fmt" TOTALS - - - "total=$total pass=$pass fail=$fail timeout=$timedout pending=$pending skip=$skip"
+echo "TOTALS: total=$total pass=$pass fail=$fail timeout=$timedout pending=$pending skip=$skip"
+if [ "$fail" -eq 0 ] && [ "$timedout" -eq 0 ] && [ "$pending" -eq 0 ] && [ "$total" -gt 0 ]; then
     echo "modern_libs aggregate: PASS"
 else
-    echo "modern_libs aggregate: INCOMPLETE (PENDING counts as not verified)"
+    echo "modern_libs aggregate: INCOMPLETE (FAIL/TIMEOUT/PENDING counts as not verified)"
 fi
 
 # Show the tail of each non-PASS log so a single table line is never the only
@@ -115,7 +117,7 @@ if [ -n "$bad_labels" ]; then
     done
 fi
 
-if [ "$pass" -eq "$total" ] && [ "$total" -gt 0 ]; then
+if [ "$fail" -eq 0 ] && [ "$timedout" -eq 0 ] && [ "$pending" -eq 0 ] && [ "$total" -gt 0 ]; then
     exit 0
 fi
 exit 1

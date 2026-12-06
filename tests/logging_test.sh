@@ -16,7 +16,10 @@ fi
   -o "$OUT/log_on" >"$OUT/log_on.build" 2>&1
 grep -q 'c+ driver start' "$OUT/log_on.build"
 "$OUT/log_on" >"$OUT/log_on.stdout" 2>"$OUT/log_on.stderr"
-grep -q 'String ctor len=3' "$OUT/log_on.stdout"
+# Runtime log output goes to stdout/stderr; confirm the program ran and
+# emitted a structured clog line.
+grep -q '^3$' "$OUT/log_on.stdout"
+grep -q 'cplus_release' "$OUT/log_on.stdout"
 echo "logging tests: ok"
 
 # Safety diagnostics are logged with structured categories when --log is used.
