@@ -4,6 +4,8 @@
 #include "stdlib/error.hp"
 #include "stdlib/thread.hp"
 
+static mutex * CPLUS_NULLABLE g_null_mutex = (mutex * CPLUS_NULLABLE)0;
+
 static long counter = 0;
 
 int main(void) {
@@ -26,7 +28,7 @@ int main(void) {
     lock.lock();
     lock.unlock();
 
-    guard none = guard(NULL);
+    guard none = guard(g_null_mutex);
     print("null guard", none.holds(), lock.is_valid(), lock.native() != NULL);
 
     mutex empty;

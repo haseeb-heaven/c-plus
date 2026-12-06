@@ -137,12 +137,12 @@ int main(void) {
                  ctx.valid() && eng.valid() && eng.native() == ahs_engine_native &&
                  dev.valid() && dev.device == ahs_device_native &&
                  snd.valid() && snd.sound == ahs_sound_native;
-        print("audio-heap-stable", stable);
+        println("audio-heap-stable", stable);
         if (!stable)
             return 2;
 
         got = dec.read(frames, 16, &err);
-        print("audio-heap-decode", got == 16u, err.failed_now() == 0);
+        println("audio-heap-decode", got == 16u, err.failed_now() == 0);
         if (got != 16u || err.failed_now())
             return 3;
 
@@ -150,16 +150,16 @@ int main(void) {
             return 4;
         audio_sleep_ms(40);
         (void)dev.stop(&err);
-        print("audio-heap-device", ahs_callbacks > 0);
+        println("audio-heap-device", ahs_callbacks > 0);
 
         {
             int play_rc = snd.play(&err);
             if (play_rc == STDLIB_OK) {
                 audio_sleep_ms(20);
-                print("audio-heap-play", snd.playing());
+                println("audio-heap-play", snd.playing());
                 (void)snd.stop(&err);
             } else {
-                print("audio-heap-play", 0);
+                println("audio-heap-play", 0);
             }
         }
 
@@ -175,10 +175,10 @@ int main(void) {
         ctx.drop();
         dec.drop();
         dec.drop();
-        print("audio-heap-dropped", !snd.valid() && !dev.valid() &&
+        println("audio-heap-dropped", !snd.valid() && !dev.valid() &&
               !eng.valid() && !ctx.valid() && !dec.valid());
         stdlib_telemetry_snapshot(&after);
-        print("audio-heap-accounting",
+        println("audio-heap-accounting",
               after.alloc_count - before.alloc_count ==
                   after.free_count - before.free_count);
         return (ahs_callbacks > 0 &&

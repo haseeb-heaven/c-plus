@@ -53,7 +53,7 @@ static void check_clear_owned(void) {
     cap = text.capacity();
     ck(before.is_live() == 1 && before.data() == text.c_str());
     ck(before.equals("secret") == 1 && before.is_valid_utf8() == 1);
-    print("clear-live", (int)before.is_live(), (int)text.size(), (int)cap);
+    println("clear-live", (int)before.is_live(), (int)text.size(), (int)cap);
 
     text.clear();
     ck(text.valid() == 1 && text.size() == 0u && text.capacity() == cap);
@@ -61,7 +61,7 @@ static void check_clear_owned(void) {
     ck(before.is_live() == 0 && before.data() == (const char *)0);
     ck(before.equals("secret") == 0 && before.is_valid_utf8() == 0);
     ck(stdlib_view_validate(old_ptr, old_token) == 0);
-    print("clear-stale", (int)before.is_live(),
+    println("clear-stale", (int)before.is_live(),
           (int)(before.data() == (const char *)0),
           (int)before.equals("secret"),
           (int)stdlib_view_validate(old_ptr, old_token));
@@ -70,7 +70,7 @@ static void check_clear_owned(void) {
     ck(after.is_live() == 1 && after.data() == text.c_str());
     ck(after.size() == 0u && after.equals("") == 1 &&
        after.is_valid_utf8() == 1);
-    print("clear-fresh", (int)after.is_live(), (int)after.size(),
+    println("clear-fresh", (int)after.is_live(), (int)after.size(),
           (int)after.equals(""), (int)after.is_valid_utf8());
 
     /* The cleared buffer is reused in place; the stale view stays stale and
@@ -78,7 +78,7 @@ static void check_clear_owned(void) {
     ck(text.append("new") == 0 && text.equals("new") == 1);
     ck(before.is_live() == 0 && before.equals("secret") == 0);
     ck(after.is_live() == 1 && after.size() == 0u && after.equals("") == 1);
-    print("clear-reuse", (int)before.is_live(), (int)text.size(),
+    println("clear-reuse", (int)before.is_live(), (int)text.size(),
           (int)after.size(), (int)after.is_live());
 }
 
@@ -96,7 +96,7 @@ static void check_clear_repeat(void) {
     repeated.clear();
     ck(first.is_live() == 0 && second.is_live() == 0);
     ck(second.data() == (const char *)0 && repeated.size() == 0u);
-    print("clear-repeat", (int)first.is_live(), (int)second.is_live(),
+    println("clear-repeat", (int)first.is_live(), (int)second.is_live(),
           (int)repeated.size());
 }
 
@@ -137,7 +137,7 @@ static void check_clear_allocator(void) {
     stdlib_telemetry_snapshot(&after_stats);
     heap_delta = (int)(after_stats.alloc_count - before_stats.alloc_count);
     ck(heap_delta == 0);
-    print("clear-alloc", heap_delta, alloc_ops - alloc_before,
+    println("clear-alloc", heap_delta, alloc_ops - alloc_before,
           release_ops - release_before, (int)bound.valid());
     stdlib_telemetry_set_enabled(0);
     (void)clear_error;
@@ -155,7 +155,7 @@ static void check_clear_inert(void) {
     ck(dropped.valid() == 0 && dropped.size() == 0u);
     ck(dropped_view.is_live() == 0 &&
        dropped_view.data() == (const char *)0);
-    print("clear-inert", (int)dropped.valid(), (int)dropped_view.is_live());
+    println("clear-inert", (int)dropped.valid(), (int)dropped_view.is_live());
 }
 
 int main(void) {
@@ -164,6 +164,6 @@ int main(void) {
     check_clear_repeat();
     check_clear_allocator();
     check_clear_inert();
-    print("string-clear-view", checks, failures);
+    println("string-clear-view", checks, failures);
     return failures == 0 ? 0 : 1;
 }

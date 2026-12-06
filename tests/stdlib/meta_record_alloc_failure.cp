@@ -7,7 +7,7 @@
 
 static int g_hook_calls;
 
-static void *oom_calloc(size_t count, size_t size) {
+static void * CPLUS_NULLABLE oom_calloc(size_t count, size_t size) {
     (void)count;
     (void)size;
     ++g_hook_calls;

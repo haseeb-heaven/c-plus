@@ -4,6 +4,8 @@
 #include "stdlib/error.hp"
 #include "stdlib/json.hp"
 
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
+
 /* Issue #57 regression: json_builder must copy keys into document-owned
  * storage, not retain the caller's raw pointer. Every key below lives only
  * in jk_add_transients' stack frame; once it returns the keys are dead, and
@@ -40,7 +42,7 @@ int main(void) {
 
     json doc = json(text, &err);
     if (!doc.valid()) {
-        print("parse-failed", err.what());
+        println("parse-failed", err.what());
         return 1;
     }
 
@@ -51,7 +53,7 @@ int main(void) {
     json_view ok_ref = root.member("ok");
     json_view tags_ref = root.member("tags");
 
-    const char *name = NULL;
+    const char * CPLUS_NULLABLE name = g_null_cstr;
     int stars = -1;
     double ratio = 0;
     int ok = 0;
@@ -59,30 +61,30 @@ int main(void) {
     int got_stars = stars_ref.get_int(&stars, &err);
     int got_ratio = ratio_ref.get_double(&ratio, &err);
     int got_ok = ok_ref.get_bool(&ok, &err);
-    print("read", got_name, name, got_stars, stars, got_ratio, ratio, got_ok, ok);
+    println("read", got_name, name, got_stars, stars, got_ratio, ratio, got_ok, ok);
 
     size_t tags = tags_ref.size();
     json_view first = tags_ref.at(0);
-    const char *first_tag = NULL;
+    const char * CPLUS_NULLABLE first_tag = g_null_cstr;
     first.get_string(&first_tag, &err);
-    print("array", tags, first_tag, tags_ref.valid(), tags_ref.is_array(),
+    println("array", tags, first_tag, tags_ref.valid(), tags_ref.is_array(),
           root.is_object(), stars_ref.is_number(), name_ref.is_string(),
           ok_ref.is_bool());
 
     json_view missing = root.member("nope");
     int missing_hit = missing.get_int(&stars, &err);
-    print("missing", missing.valid(), missing_hit);
+    println("missing", missing.valid(), missing_hit);
 
     json file_doc = json_parse_file("tests/stdlib/data/sample.json", &err);
     json_view file_root = file_doc.root();
     json_view project = file_root.member("project");
-    const char *project_name = NULL;
+    const char * CPLUS_NULLABLE project_name = g_null_cstr;
     project.get_string(&project_name, &err);
-    print("file", file_doc.valid(), project_name);
+    println("file", file_doc.valid(), project_name);
 
     size_t length = 0;
     char *dump = root.write(&length);
-    print("dump", dump, length);
+    println("dump", dump, length);
     json_free(dump);
 
     json_builder builder = json_builder();
@@ -91,7 +93,7 @@ int main(void) {
     builder.add_double("version", 0.1, &err);
     builder.add_bool("safe", 1, &err);
     char *built = builder.write(&length);
-    print("built", built, builder.valid());
+    println("built", built, builder.valid());
     json_free(built);
 
     /* Serialise only after every key's stack frame is gone and clobbered. */
@@ -101,11 +103,11 @@ int main(void) {
     jk_add_transients(&key_builder, &err);
     jk_reuse_stack();
     key_dump = key_builder.write(&key_length);
-    print("builder_key_lifetime", key_dump, key_length);
+    println("builder_key_lifetime", key_dump, key_length);
     json_free(key_dump);
     key_builder.drop();
 
     json bad = json("{not json", &err);
-    print("bad", bad.valid(), err.failed_now(), err.what());
+    println("bad", bad.valid(), err.failed_now(), err.what());
     return 0;
 }

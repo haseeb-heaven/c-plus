@@ -22,6 +22,10 @@
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/json.hp"
+static int * CPLUS_NULLABLE g_null_int = (int * CPLUS_NULLABLE)0;
+static double * CPLUS_NULLABLE g_null_dbl = (double * CPLUS_NULLABLE)0;
+static const char ** CPLUS_NULLABLE g_null_cstrs = (const char ** CPLUS_NULLABLE)0;
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
 
 static int g_checks = 0;
 static int g_failed = 0;
@@ -218,22 +222,22 @@ int main(void) {
 
     /* NULL output pointers: all four getters refuse with INVALID. */
     v = root.member("n");
-    rc = v.get_int((int *)0, &err);
+    rc = v.get_int(g_null_int, &err);
     check("t_null_out_int", rc == STDLIB_FAIL &&
                                 err.category() == STDLIB_CATEGORY_INVALID);
-    rc = v.get_double((double *)0, &err);
+    rc = v.get_double(g_null_dbl, &err);
     check("t_null_out_dbl", rc == STDLIB_FAIL &&
                                 err.category() == STDLIB_CATEGORY_INVALID);
-    rc = v.get_bool((int *)0, &err);
+    rc = v.get_bool(g_null_int, &err);
     check("t_null_out_bool", rc == STDLIB_FAIL &&
                                  err.category() == STDLIB_CATEGORY_INVALID);
     v = root.member("s");
-    rc = v.get_string((const char **)0, &err);
+    rc = v.get_string(g_null_cstrs, &err);
     check("t_null_out_str", rc == STDLIB_FAIL &&
                                 err.category() == STDLIB_CATEGORY_INVALID);
 
     /* NULL key / missing key both produce an invalid, safe-to-use view. */
-    bad_view = root.member((const char *)0);
+    bad_view = root.member(g_null_cstr);
     check("t_null_key", bad_view.valid() == 0 && bad_view.size() == 0);
     missing = root.member("absent");
     iv = 4242;
@@ -303,10 +307,10 @@ int main(void) {
     rc = builder.add_double("inf", INFINITY, &err);
     check("t_add_inf", rc == STDLIB_FAIL &&
                            err.category() == STDLIB_CATEGORY_RANGE);
-    rc = builder.add_string((const char *)0, "v", &err);
+    rc = builder.add_string(g_null_cstr, "v", &err);
     check("t_add_null_key", rc == STDLIB_FAIL &&
                                 err.category() == STDLIB_CATEGORY_INVALID);
-    rc = builder.add_string("k", (const char *)0, &err);
+    rc = builder.add_string("k", g_null_cstr, &err);
     check("t_add_null_value", rc == STDLIB_FAIL &&
                                   err.category() == STDLIB_CATEGORY_INVALID);
 

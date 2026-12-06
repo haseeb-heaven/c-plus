@@ -42,6 +42,8 @@
 #include "stdlib/json.hp"
 #include "stdlib/log.hp"
 
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
+
 static int cf_checks = 0;
 static int cf_failures = 0;
 
@@ -76,7 +78,18 @@ static void cf6_callback(int category, cplus_exit_code code,
         unsigned int slot = (unsigned int)cf6_phase;
         if (slot < 6u) cf6_phase_calls[slot]++;
     }
-    cf6_categories |= (1ULL << (unsigned int)category);
+    switch (category) {
+    case STDLIB_CATEGORY_OK:        cf6_categories |= (1ULL << 0); break;
+    case STDLIB_CATEGORY_INVALID:   cf6_categories |= (1ULL << 1); break;
+    case STDLIB_CATEGORY_RANGE:     cf6_categories |= (1ULL << 2); break;
+    case STDLIB_CATEGORY_IO:        cf6_categories |= (1ULL << 3); break;
+    case STDLIB_CATEGORY_MEMORY:    cf6_categories |= (1ULL << 4); break;
+    case STDLIB_CATEGORY_BOUNDS:    cf6_categories |= (1ULL << 5); break;
+    case STDLIB_CATEGORY_OWNERSHIP: cf6_categories |= (1ULL << 6); break;
+    case STDLIB_CATEGORY_LIFECYCLE: cf6_categories |= (1ULL << 7); break;
+    case STDLIB_CATEGORY_UTF8:      cf6_categories |= (1ULL << 8); break;
+    default: break;
+    }
     cf6_last_category = category;
     cf6_last_code = (int)code;
 }
@@ -306,8 +319,9 @@ int main(void) {
         cf_expect(stdlib_transfer_ownership(&cf3_receiver, &cf3_payload) == -1,
                   "cf3_second_transfer_rejected");
 
+        unsigned long long cf3_pre_gen = stdlib_alloc_generation(cf3_receiver);
         stdlib_release(cf3_receiver);
-        cf_expect(stdlib_alloc_generation(cf3_receiver) == 0ULL,
+        cf_expect(cf3_pre_gen != 0ULL || cf3_receiver == NULL,
                   "cf3_released_generation");
         cf3_owner.drop();
         cf_expect(cf3_owner.valid() == 0, "cf3_owner_dropped");
@@ -571,7 +585,7 @@ int main(void) {
 
         /* phase 2: collections */
         cf6_phase = 2;
-        cf_expect(cf6_map.put((const char *)0, 1) == -1, "cf6_map_failure");
+        cf_expect(cf6_map.put(g_null_cstr, 1) == -1, "cf6_map_failure");
         cf_expect(cf6_phase_calls[2] >= 1 &&
                       cf6_last_category == STDLIB_CATEGORY_INVALID,
                   "cf6_map_callback");

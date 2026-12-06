@@ -6,7 +6,7 @@
 
 int main(void) {
     error err = error();
-    unsigned char pixels[8 * 8 * 3];
+    unsigned char pixels[192]; /* 8*8*3 */
     int x;
     int y;
     for (y = 0; y < 8; y++) {

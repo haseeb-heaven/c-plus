@@ -7,6 +7,13 @@
 #include "stdlib/alloc_iface.hp"
 #include "stdlib/widgets.hp"
 
+static const stdlib_allocator * CPLUS_NULLABLE g_null_alloc = (const stdlib_allocator * CPLUS_NULLABLE)0;
+static const stdlib_window * CPLUS_NULLABLE g_null_cwin = (const stdlib_window * CPLUS_NULLABLE)0;
+static stdlib_window * CPLUS_NULLABLE g_null_win = (stdlib_window * CPLUS_NULLABLE)0;
+static size_t * CPLUS_NULLABLE g_null_size = (size_t * CPLUS_NULLABLE)0;
+static int * CPLUS_NULLABLE g_null_int = (int * CPLUS_NULLABLE)0;
+static stdlib_widget * CPLUS_NULLABLE g_null_widget = (stdlib_widget * CPLUS_NULLABLE)0;
+
 static int checks = 0;
 static int failed = 0;
 
@@ -26,7 +33,7 @@ int main(void) {
     char serial[256];
 
     stdlib_set_error_callback((stdlib_error_callback)0);
-    ck(stdlib_window_init(&w, (const stdlib_allocator *)0, 0, 0, 120, 80, 2,
+    ck(stdlib_window_init(&w, g_null_alloc, 0, 0, 120, 80, 2,
                           &e) == STDLIB_OK,
        "init");
     if (!e.ok()) {
@@ -77,7 +84,7 @@ int main(void) {
        "lookup_missing_no_error");
     index = 99u;
     found = -1;
-    ck(stdlib_widget_index_by_id((const stdlib_window *)0, 1, &index, &found,
+    ck(stdlib_widget_index_by_id(g_null_cwin, 1, &index, &found,
                                  &e) == STDLIB_FAIL &&
            found == -1 && index == 99u && e.failed_now() == 1,
        "lookup_invalid_window");
@@ -86,20 +93,20 @@ int main(void) {
        "lookup_invalid_category");
 
     /* Optional outputs do not change the status distinction. */
-    ck(stdlib_widget_index_by_id(&w, 1, (size_t *)0, (int *)0, &e) == STDLIB_OK &&
+    ck(stdlib_widget_index_by_id(&w, 1, g_null_size, g_null_int, &e) == STDLIB_OK &&
            e.ok(),
        "lookup_null_outputs_found");
-    ck(stdlib_widget_index_by_id(&w, 987, (size_t *)0, (int *)0, &e) == STDLIB_OK &&
+    ck(stdlib_widget_index_by_id(&w, 987, g_null_size, g_null_int, &e) == STDLIB_OK &&
            e.ok(),
        "lookup_null_outputs_missing");
 
     /* find_by_id returns NULL for both miss and error, but only the invalid
      * window populates err. */
-    ck(stdlib_widget_find_by_id(&w, 3, &e) == &w.items[2] && e.ok(),
-       "find_found");
+    { stdlib_widget *_wf = stdlib_widget_find_by_id(&w, 3, &e); ck(_wf != g_null_widget && _wf->id == 3 && e.ok(),
+       "find_found"); }
     ck(stdlib_widget_find_by_id(&w, 987, &e) == (stdlib_widget *)0 && e.ok(),
        "find_missing_no_error");
-    ck(stdlib_widget_find_by_id((stdlib_window *)0, 1, &e) ==
+    ck(stdlib_widget_find_by_id(g_null_win, 1, &e) ==
            (stdlib_widget *)0 && e.failed_now() == 1,
        "find_invalid_window");
 

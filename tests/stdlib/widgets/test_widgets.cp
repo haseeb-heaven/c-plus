@@ -65,7 +65,7 @@ typedef struct count_ctx {
     int fail_next;
 } count_ctx;
 
-static void *cnt_alloc(void *ctx, size_t size, size_t align) {
+static void * CPLUS_NULLABLE cnt_alloc(void *ctx, size_t size, size_t align) {
     count_ctx *c = (count_ctx *)ctx;
     (void)align;
     c->allocs++;
@@ -74,7 +74,7 @@ static void *cnt_alloc(void *ctx, size_t size, size_t align) {
     return malloc(size);
 }
 
-static void *cnt_realloc(void *ctx, void *ptr, size_t old_size,
+static void * CPLUS_NULLABLE cnt_realloc(void *ctx, void *ptr, size_t old_size,
                          size_t new_size, size_t align) {
     count_ctx *c = (count_ctx *)ctx;
     (void)old_size;

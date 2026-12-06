@@ -16,11 +16,11 @@ int main(void) {
     size_t live_before = stdlib_state.meta_live;
     int a;
     int b;
-    print("tomb-shared", meta_a_tomb() == meta_b_tomb(),
+    println("tomb-shared", meta_a_tomb() == meta_b_tomb(),
           STDLIB_META_TOMB == meta_a_tomb());
     a = meta_a_churn();
     b = meta_b_alloc_and_verify();
-    print("cross-tu-meta", a == 0, b == 0,
+    println("cross-tu-meta", a == 0, b == 0,
           stdlib_state.meta_live == live_before);
     return (a == 0 && b == 0 &&
             stdlib_state.meta_live == live_before &&

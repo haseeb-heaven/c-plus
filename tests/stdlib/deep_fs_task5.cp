@@ -51,6 +51,8 @@
 #include <sys/syslimits.h>
 #include <unistd.h>
 #include "cplus/cplus.h"
+
+static char * CPLUS_NULLABLE g_null_buf = (char * CPLUS_NULLABLE)0;
 #include "stdlib/error.hp"
 #include "stdlib/fs.hp"
 #include "stdlib/time.hp"
@@ -390,7 +392,7 @@ int main(void) {
     /* NULL buffer and zero size: INVALID, then a valid call clears the record. */
     memset(buf2, 'Z', sizeof(buf2));
     buf2[sizeof(buf2) - 1] = '\0';
-    rc = time_format_iso8601(1000000000ULL, NULL, 32, &err);
+    rc = time_format_iso8601(1000000000ULL, g_null_buf, 32, &err);
     int terr_ok = (rc == STDLIB_FAIL &&
                    err.category() == STDLIB_CATEGORY_INVALID &&
                    err.code() == CPLUS_EXIT_UNSUPPORTED && err.what()[0] != '\0');

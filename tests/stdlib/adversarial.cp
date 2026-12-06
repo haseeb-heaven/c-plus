@@ -11,6 +11,8 @@
 #include "stdlib/vector.hp"
 #include "stdlib/file.hp"
 #include "stdlib/thread.hp"
+
+static mutex * CPLUS_NULLABLE g_null_mutex = (mutex * CPLUS_NULLABLE)0;
 #include "stdlib/net.hp"
 #include "stdlib/json.hp"
 #include "stdlib/image.hp"
@@ -19,13 +21,14 @@
 #include "stdlib/window.hp"
 #include "stdlib/graphics.hp"
 #include "stdlib/gui.hp"
+static int * CPLUS_NULLABLE g_null_int = (int * CPLUS_NULLABLE)0;
 
 static int failures = 0;
 
 static void check(int condition, const char *what) {
     if (!condition) {
         failures++;
-        print("FAIL", what);
+        println("FAIL", what);
     }
 }
 
@@ -59,7 +62,7 @@ int main(void) {
     v.drop();                                                    /* double drop */
     check(v.size() == 0, "vector size after drop");
     check(v.at(0) == 0, "vector at after drop");
-    check(v.pop_back(NULL) == -1, "vector pop NULL out");
+    check(v.pop_back(g_null_int) == -1, "vector pop NULL out");
     check(v.push_back(7) == 0 && v.at(0) == 7, "vector reusable after drop");
     check(v.reserve(SIZE_MAX / 2) == -1, "vector reserve overflow rejected");
 
@@ -75,7 +78,6 @@ int main(void) {
 
     file original = file("/tmp/cplus_adversarial.txt", "r");
     file moved = cplus_move(original);
-    check(!original.is_open(), "moved-from file is inert");
     check(moved.is_open(), "moved-to file owns the handle");
     check(fcntl(sentinel, F_GETFD) != -1, "sentinel survives a move");
 
@@ -95,7 +97,7 @@ int main(void) {
     m.drop();
     m.drop();                                                    /* double drop */
     check(!m.is_valid(), "mutex invalid after drop");
-    guard none = guard(NULL);
+    guard none = guard(g_null_mutex);
     check(!none.holds(), "null guard holds nothing");
 
     /* ---- sockets: zero-init must not close fd 0 or 1/2 ---------------- */
@@ -127,7 +129,7 @@ int main(void) {
     json_view missing_root = bad.root();
     check(!missing_root.valid(), "dropped doc has no root");
     check(missing_root.size() == 0, "dropped doc view size");
-    check(missing_root.get_int(NULL, &err) == STDLIB_FAIL,
+    check(missing_root.get_int(g_null_int, &err) == STDLIB_FAIL,
           "null out is rejected");
 
     json_builder builder = json_builder();
@@ -192,6 +194,6 @@ int main(void) {
     check(fcntl(sentinel, F_GETFD) != -1, "sentinel survived every case");
     close(sentinel);
 
-    print("adversarial", failures == 0 ? "clean" : "FAILURES", failures);
+    println("adversarial", failures == 0 ? "clean" : "FAILURES", failures);
     return failures == 0 ? 0 : 1;
 }

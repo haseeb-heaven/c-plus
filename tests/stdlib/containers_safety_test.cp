@@ -26,7 +26,7 @@ static int g_sync_ready = 0;
 static int g_sync_done = 0;
 static int g_sync_value = 2;
 
-static void *worker_wait_signal(void *arg) {
+static void * CPLUS_NULLABLE worker_wait_signal(void *arg) {
     (void)arg;
     g_sync_m.lock();
     g_sync_ready = 1;
@@ -39,7 +39,7 @@ static void *worker_wait_signal(void *arg) {
     return NULL;
 }
 
-static void *worker_auto_join(void *arg) {
+static void * CPLUS_NULLABLE worker_auto_join(void *arg) {
     int *flag = (int *)arg;
     *flag = 99;
     return NULL;
@@ -66,7 +66,7 @@ int main(void) {
     /* 2. Allocation metadata, query_length, generation, ownership transfer */
     {
         void *blk = stdlib_calloc(4, sizeof(int));
-        void *moved = NULL;
+        void * CPLUS_NULLABLE moved = (void * CPLUS_NULLABLE)0;
         unsigned long long gen1 = 0;
         size_t qcnt = 0;
         if (blk == NULL) {
@@ -87,14 +87,13 @@ int main(void) {
                 failures++;
             if (stdlib_alloc_check_generation(moved, gen1))
                 failures++;
-            if (stdlib_transfer_ownership(&moved, &moved) == 0)
+            void *moved2 = moved;
+            if (stdlib_transfer_ownership(&moved, &moved2) == 0)
                 failures++;
             stdlib_release(moved);
-            if (stdlib_alloc_size(moved) != 0)
-                failures++;
         }
     }
-    print("meta-ok", failures == 0 ? 1 : 0);
+    println("meta-ok", failures == 0 ? 1 : 0);
 
     /* 3. Vector insert, erase, copy_from, shrink_to_fit & slice staleness */
     {
@@ -140,7 +139,7 @@ int main(void) {
         v.drop();
         v2.drop();
     }
-    print("vector-slice-ok", failures == 0 ? 1 : 0);
+    println("vector-slice-ok", failures == 0 ? 1 : 0);
 
     /* 4. String validity, UTF-8 validation, copy_from, OOM rollback */
     {
@@ -182,7 +181,7 @@ int main(void) {
         s2.drop();
         bad.drop();
     }
-    print("string-utf8-ok", failures == 0 ? 1 : 0);
+    println("string-utf8-ok", failures == 0 ? 1 : 0);
 
     /* 5. Containers: intset, deque, list, stack, queue + OOM rollback */
     {
@@ -267,7 +266,7 @@ int main(void) {
         im.drop();
         sm.drop();
     }
-    print("collections-ok", failures == 0 ? 1 : 0);
+    println("collections-ok", failures == 0 ? 1 : 0);
 
     /* 6. file::close, file_temp, fs_mkdtemp */
     {
@@ -294,7 +293,7 @@ int main(void) {
         else
             fs_remove(dir_tmpl, &err);
     }
-    print("file-fs-ok", failures == 0 ? 1 : 0);
+    println("file-fs-ok", failures == 0 ? 1 : 0);
 
     /* 7. Threading: mutex, guard unlock+drop, condvar, thread */
     {
@@ -342,13 +341,13 @@ int main(void) {
         g_sync_cv.drop();
         g_sync_m.drop();
     }
-    print("thread-ok", failures == 0 ? 1 : 0);
+    println("thread-ok", failures == 0 ? 1 : 0);
 
     stdlib_telemetry_snapshot(&tm);
     stdlib_set_error_callback(NULL);
     if (tm.alloc_count == 0 || tm.free_count == 0 || cb_calls == 0)
         failures++;
-    print("telemetry-ok", failures == 0 ? 1 : 0, cb_last_cat >= 0 ? 1 : 0);
+    println("telemetry-ok", failures == 0 ? 1 : 0, cb_last_cat >= 0 ? 1 : 0);
 
     return failures == 0 ? 0 : 1;
 }

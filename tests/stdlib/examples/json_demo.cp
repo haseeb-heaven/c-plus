@@ -4,6 +4,8 @@
 #include "stdlib/error.hp"
 #include "stdlib/json.hp"
 
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
+
 int main(void) {
     error err = error();
     const char *text =
@@ -17,7 +19,7 @@ int main(void) {
     json_view root = doc.root();
     json_view project_ref = root.member("project");
     json_view stars_ref = root.member("stars");
-    const char *project = NULL;
+    const char * CPLUS_NULLABLE project = g_null_cstr;
     int stars = 0;
     project_ref.get_string(&project, &err);
     stars_ref.get_int(&stars, &err);
@@ -28,7 +30,7 @@ int main(void) {
     size_t i;
     for (i = 0; i < total; i++) {
         json_view tag = tags.at(i);
-        const char *value = NULL;
+        const char * CPLUS_NULLABLE value = g_null_cstr;
         tag.get_string(&value, &err);
         print(" tag", i, value);
     }

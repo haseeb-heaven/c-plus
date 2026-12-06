@@ -19,45 +19,45 @@ int main(void) {
     int st;
 
     st = read_line(line, sizeof(line), &err);
-    print("ws", st, strlen(line), line[0] == ' ');
+    println("ws", st, strlen(line), line[0] == ' ');
 
     st = read_line(line, sizeof(line), &err);
-    print("spaces", st, strcmp(line, "a b  c") == 0);
+    println("spaces", st, strcmp(line, "a b  c") == 0);
 
     st = read_line(line, sizeof(line), &err);
-    print("toolong", st, err.category() == STDLIB_CATEGORY_BOUNDS,
+    println("toolong", st, err.category() == STDLIB_CATEGORY_BOUNDS,
           strlen(line) == 0);
     st = read_line(line, sizeof(line), &err);
-    print("aligned", st, strcmp(line, "next") == 0);
+    println("aligned", st, strcmp(line, "next") == 0);
 
     st = read_int(&i, &err);
-    print("neg", st, i, err.category() == STDLIB_CATEGORY_OK);
+    println("neg", st, i, err.category() == STDLIB_CATEGORY_OK);
     st = read_int(&i, &err);
-    print("max", st, i == 2147483647);
+    println("max", st, i == 2147483647);
     st = read_int(&i, &err);
-    print("min", st, i == (-2147483647 - 1));
+    println("min", st, i == (-2147483647 - 1));
     st = read_long(&l, &err);
-    print("lmax", st, l == 9223372036854775807L);
+    println("lmax", st, l == 9223372036854775807L);
 
     st = read_int(&i, &err);
-    print("garbage", st, err.category() == STDLIB_CATEGORY_INVALID);
+    println("garbage", st, err.category() == STDLIB_CATEGORY_INVALID);
     st = read_int(&i, &err);
-    print("overflow", st, err.category() == STDLIB_CATEGORY_RANGE);
+    println("overflow", st, err.category() == STDLIB_CATEGORY_RANGE);
 
     st = read_float(&f, &err);
-    print("inf", st, err.category() == STDLIB_CATEGORY_RANGE);
+    println("inf", st, err.category() == STDLIB_CATEGORY_RANGE);
     st = read_double(&d, &err);
-    print("nan", st, err.category() == STDLIB_CATEGORY_RANGE);
+    println("nan", st, err.category() == STDLIB_CATEGORY_RANGE);
     st = read_float(&f, &err);
-    print("floatbig", st, err.category() == STDLIB_CATEGORY_RANGE);
+    println("floatbig", st, err.category() == STDLIB_CATEGORY_RANGE);
     st = read_double(&d, &err);
-    print("finite", st, d > 3.13 && d < 3.15);
+    println("finite", st, d > 3.13 && d < 3.15);
 
     st = read_int(&i, &err);
-    print("plus", st, i == 5);
+    println("plus", st, i == 5);
 
     st = read_line(line, sizeof(line), &err);
     st = read_int(&i, &err);
-    print("eof", st, err.category() == STDLIB_CATEGORY_OK);
+    println("eof", st, err.category() == STDLIB_CATEGORY_OK);
     return 0;
 }

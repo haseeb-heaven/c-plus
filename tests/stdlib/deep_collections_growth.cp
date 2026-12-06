@@ -22,6 +22,7 @@
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/collections.hp"
+static const char * CPLUS_NULLABLE g_null_cstr = (const char * CPLUS_NULLABLE)0;
 
 static int g_checks = 0;
 static int g_failed = 0;
@@ -146,9 +147,9 @@ int main(void) {
     }
 
     /* ---- 4. strmap: NULL and empty-string keys ---------------------------- */
-    check("s_null_put", s.put(NULL, 1) == -1 && s.size() == 0 && s.valid() == 0);
-    check("s_null_queries", s.get(NULL, &v) == -1 && s.contains(NULL) == 0 &&
-                                s.remove(NULL) == -1);
+    check("s_null_put", s.put(g_null_cstr, 1) == -1 && s.size() == 0 && s.valid() == 0);
+    check("s_null_queries", s.get(g_null_cstr, &v) == -1 && s.contains(g_null_cstr) == 0 &&
+                                s.remove(g_null_cstr) == -1);
     check("s_empty_put", s.put("", 7) == 0 && s.size() == 1 &&
                              s.get("", &v) == 0 && v == 7);
     check("s_empty_overwrite", s.put("", 8) == 0 && s.size() == 1 &&

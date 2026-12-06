@@ -16,12 +16,12 @@ int main(void) {
         if (status == STDLIB_EOF)
             break;
         if (status != STDLIB_OK) {
-            print("rejected", err.category(), err.what());
+            println("rejected", err.category(), err.what());
             continue;
         }
         accepted++;
         total += value;
     }
-    print("accepted", accepted, "total", total);
+    println("accepted", accepted, "total", total);
     return accepted == 2 ? 0 : 1;
 }

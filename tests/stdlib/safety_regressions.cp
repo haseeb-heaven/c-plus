@@ -29,14 +29,14 @@ int main(void) {
     /* Grow until the buffer is exactly full, then self-append again. */
     if (a.append(a.c_str()) != 0)
         failures++;
-    print("self-append", a.size(), a.equals("abababab"));
+    println("self-append", a.size(), a.equals("abababab"));
 
     /* Appending a suffix of the same string must survive reallocation. */
     string b = string("xyz");
     b.reserve(4);                                   /* exactly full after "xyz" */
     if (b.append(b.c_str() + 1) != 0)
         failures++;
-    print("suffix-append", b.c_str(), b.equals("xyzyz") ? 1 : 0);
+    println("suffix-append", b.c_str(), b.equals("xyzyz") ? 1 : 0);
 
     /* 2. The client must keep its own copy of the header list. */
     http global = http(&err);
@@ -48,7 +48,7 @@ int main(void) {
             failures++;
     }                                               /* headers dropped here */
     /* The client must still own its copied lines after the source died. */
-    print("http-headers-lifetime", client.header_lines() == 1, client.valid());
+    println("http-headers-lifetime", client.header_lines() == 1, client.valid());
     if (client.header_lines() != 1)
         failures++;
 
@@ -62,7 +62,7 @@ int main(void) {
         }
         t.drop();                                   /* close is async */
         l.run(UV_RUN_NOWAIT, &err);                 /* must not touch freed memory */
-        print("timer-lifetime", t.valid() == 0, l.valid());
+        println("timer-lifetime", t.valid() == 0, l.valid());
     }
 
     /* 4. File and socket validation. */
@@ -96,13 +96,13 @@ int main(void) {
             char *chunk = (char *)cplus_alloc(1 << 20);
             memset(chunk, 'z', 1 << 20);
             int st = sink.write(chunk, 1 << 20, &err);
-            print("no-silent-partial-write", st == STDLIB_FAIL, err.failed_now());
+            println("no-silent-partial-write", st == STDLIB_FAIL, err.failed_now());
             sink.drop();
             cplus_release(chunk);
             close(fds[0]);
         }
     }
 
-    print("safety-regressions", failures == 0 ? "clean" : "FAILURES", failures);
+    println("safety-regressions", failures == 0 ? "clean" : "FAILURES", failures);
     return failures == 0 ? 0 : 1;
 }

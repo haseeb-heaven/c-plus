@@ -8,6 +8,8 @@
 #include "stdlib/file.hp"
 #include "stdlib/thread.hp"
 
+static mutex * CPLUS_NULLABLE g_null_mutex = (mutex * CPLUS_NULLABLE)0;
+
 int main(void) {
     error err = error();
     int failures = 0;
@@ -35,7 +37,7 @@ int main(void) {
         failures++;
     if (s.find("zz") != -1)
         failures++;
-    print("strings-ok", failures, s.count_fields('-'), s.compare("a-b"));
+    println("strings-ok", failures, s.count_fields('-'), s.compare("a-b"));
 
     file missing = file("/nonexistent/cplus/definitely/missing.txt", "r");
     if (missing.is_open())
@@ -44,26 +46,26 @@ int main(void) {
         failures++;
     if (!err.failed_now())
         failures++;
-    print("file-error", failures, err.code());
+    println("file-error", failures, err.code());
 
     int wr = missing.write("x");
     int bytes = missing.write_bytes("x", 1, &err);
     if (wr != 0 || bytes != STDLIB_FAIL || !err.failed_now())
         failures++;
-    print("bad-handle-write", failures, wr, bytes);
+    println("bad-handle-write", failures, wr, bytes);
 
     err.set(CPLUS_EXIT_IO, "synthetic");
-    if (!err.failed_now() || err.code() != (int)CPLUS_EXIT_IO || !err.ok() == 0)
+    if (!err.failed_now() || err.code() != (int)CPLUS_EXIT_IO || err.ok() != 0)
         failures++;
     error_reset(&err);
     if (err.failed_now() || err.ok() != 1)
         failures++;
-    print("error-methods", failures, err.ok(), err.code());
+    println("error-methods", failures, err.ok(), err.code());
 
-    guard no_owner = guard(NULL);
+    guard no_owner = guard(g_null_mutex);
     if (no_owner.holds())
         failures++;
-    print("guard-null", failures, no_owner.holds());
+    println("guard-null", failures, no_owner.holds());
 
     return failures == 0 ? 0 : 1;
 }

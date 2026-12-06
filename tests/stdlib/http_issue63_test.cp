@@ -107,7 +107,7 @@ static int listener_on(int *port_out) {
 }
 
 static int pipe_bytes(int fd) {
-    char byte;
+    char byte = 0;
     int count = 0;
     while (read(fd, &byte, 1u) == 1)
         count++;

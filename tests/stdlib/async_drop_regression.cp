@@ -53,7 +53,7 @@ int main(void) {
     canary.start(r_canary_cb, 0, 0, (void *)0, &err);
     victim.start(r_noop_cb, 100000, 0, (void *)0, &err);
     victim.drop();
-    print("drop-no-dispatch", r_canary_ticks == 0, victim.valid() == 0);
+    println("drop-no-dispatch", r_canary_ticks == 0, victim.valid() == 0);
     if (r_canary_ticks != 0)
         rc = 1;
     canary.stop(&err);
@@ -77,7 +77,7 @@ int main(void) {
     dropper.start(r_dropper_cb, 0, 0, (void *)&held, &err);
     if (loop_b.run(UV_RUN_DEFAULT, &err) != STDLIB_OK)
         return 7;
-    print("drop-no-reentry", r_idle_ticks == 1, r_nested_dispatch == 0,
+    println("drop-no-reentry", r_idle_ticks == 1, r_nested_dispatch == 0,
           held.valid() == 0);
     if (r_idle_ticks != 1 || r_nested_dispatch != 0)
         rc = 1;

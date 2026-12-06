@@ -26,7 +26,7 @@ static void counting_release(void *ctx, void *ptr, size_t size) {
     cplus_release(ptr);
 }
 
-static void *refusing_alloc(void *ctx, size_t size, size_t align) {
+static void * CPLUS_NULLABLE refusing_alloc(void *ctx, size_t size, size_t align) {
     (void)ctx;
     (void)size;
     (void)align;
