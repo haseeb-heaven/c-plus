@@ -765,7 +765,7 @@ class deque {
         return 0;
     }
 
-    int pop_back(int *out) {
+    int pop_back(int * CPLUS_NULLABLE out) {
         if (out == NULL || this->used == 0)
             return -1;
         size_t idx = this->head + this->used - 1;
@@ -776,7 +776,7 @@ class deque {
         return 0;
     }
 
-    int at_checked(size_t index, int *out) {
+    int at_checked(size_t index, int * CPLUS_NULLABLE out) {
         if (out == NULL)
             return -1;
         if (index >= this->used) {
@@ -879,7 +879,7 @@ class list {
         return 0;
     }
 
-    int pop_back(int *out) {
+    int pop_back(int * CPLUS_NULLABLE out) {
         list_node *node;
         if (out == NULL || this->last == NULL)
             return -1;
@@ -896,7 +896,7 @@ class list {
     }
 
     /* O(n) positional read. */
-    int at_checked(size_t index, int *out) {
+    int at_checked(size_t index, int * CPLUS_NULLABLE out) {
         list_node *node;
         size_t i;
         if (out == NULL)
@@ -979,7 +979,7 @@ class stack {
         return 0;
     }
 
-    int top_checked(int *out) {
+    int top_checked(int * CPLUS_NULLABLE out) {
         if (out == NULL || this->used == 0)
             return -1;
         *out = this->items[this->used - 1];
@@ -1058,7 +1058,7 @@ class queue {
         return 0;
     }
 
-    int front_checked(int *out) {
+    int front_checked(int * CPLUS_NULLABLE out) {
         if (out == NULL || this->used == 0)
             return -1;
         *out = this->items[this->head];

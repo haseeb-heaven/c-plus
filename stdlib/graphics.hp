@@ -89,10 +89,7 @@ class surface {
             at = pixels +
                  (size_t)y * (size_t)this->handle->pitch +
                  (size_t)x * (size_t)bytes_per_pixel;
-            out[0] = at[0];
-            out[1] = at[1];
-            out[2] = at[2];
-            out[3] = at[3];
+            memcpy(out, at, 4u);
             if (locked)
                 SDL_UnlockSurface(this->handle);
         }

@@ -98,7 +98,7 @@ class image {
             error_fail(err, CPLUS_EXIT_UNSUPPORTED, "image::write_png: empty image");
             return STDLIB_FAIL;
         }
-        if (this->cols > INT_MAX / this->channels_in_use) {
+        if ((size_t)this->cols > stdlib_safe_div((size_t)INT_MAX, (size_t)this->channels_in_use)) {
             error_fail_cat(err, STDLIB_CATEGORY_BOUNDS, CPLUS_EXIT_BOUNDS,
                            "image::write_png: stride overflow");
             return STDLIB_FAIL;
@@ -153,8 +153,8 @@ static inline image image_from_pixels(const unsigned char *source, int width,
         return out;
     }
     /* Checked arithmetic: the byte count must not wrap size_t. */
-    if ((size_t)width > SIZE_MAX / (size_t)channels ||
-        (size_t)width * (size_t)channels > SIZE_MAX / (size_t)height) {
+    if ((size_t)width > stdlib_safe_div(SIZE_MAX, (size_t)channels) ||
+        (size_t)width * (size_t)channels > stdlib_safe_div(SIZE_MAX, (size_t)height)) {
         error_fail(err, CPLUS_EXIT_BOUNDS, "image_from_pixels: size overflow");
         return out;
     }

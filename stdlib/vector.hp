@@ -148,7 +148,7 @@ class slice {
     }
 
     /* 0 on success, -1 when the index is outside the slice or it is stale. */
-    int at_checked(size_t index, int *out) {
+    int at_checked(size_t index, int * CPLUS_NULLABLE out) {
         if (out == NULL)
             return -1;
         if (this->borrowed_items == NULL || index >= this->count || this->stale()) {
@@ -299,7 +299,7 @@ class vector {
     }
 
     /* Checked access: 0 on success, -1 when the index is out of range. */
-    int at_checked(size_t index, int *out) {
+    int at_checked(size_t index, int * CPLUS_NULLABLE out) {
         if (out == NULL)
             return -1;
         if (index >= this->used) {
@@ -312,7 +312,7 @@ class vector {
     }
 
     /* Remove the last element into out: 0 on success, -1 when empty. */
-    int pop_back(int *out) {
+    int pop_back(int * CPLUS_NULLABLE out) {
         if (out == NULL)
             return -1;
         if (this->used == 0)
@@ -354,7 +354,7 @@ class vector {
     }
 
     /* Remove the element at `index`; the value goes to *out when out != NULL. */
-    int erase(size_t index, int *out) {
+    int erase(size_t index, int * CPLUS_NULLABLE out) {
         size_t i;
         if (index >= this->used)
             return -1;
