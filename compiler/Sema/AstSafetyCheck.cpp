@@ -7440,10 +7440,23 @@ public:
                             vn.find("format") != std::string::npos ||
                             vn.find("fmt") != std::string::npos;
               }
-            if (forwarded)
+            // A va_list-forwarding wrapper (vsnprintf/vfprintf/...) that passes
+            // through its own format parameter is the canonical safe pattern;
+            // warn (not hard error) only for non-va_list forwarding, and stay
+            // silent for the va_list form to avoid false positives in loggers.
+            bool vaForward = (name == "vsnprintf" || name == "vsnprintf_s" ||
+                              name == "vsprintf" || name == "vsprintf_s" ||
+                              name == "vfprintf" || name == "vfprintf_s" ||
+                              name == "vprintf" || name == "vprintf_s" ||
+                              name == "vscanf" || name == "vfscanf" ||
+                              name == "vsscanf");
+            if (forwarded && vaForward) {
+              /* legitimate va_list format forwarding */
+            } else if (forwarded) {
               warnAt(call->getBeginLoc(), msg);
-            else
+            } else {
               report(call->getBeginLoc(), msg);
+            }
           } else if (const auto *lit = dyn_cast<StringLiteral>(fmt)) {
             // %n writes through a vararg pointer with no way for the compiler
             // to prove the target is valid; it is banned in safe C+.

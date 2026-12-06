@@ -517,9 +517,11 @@ static inline void clog_signal_log(const char *message) {
 static size_t clog_safe_strlen(const char *str, size_t max_len) {
   if (!str)
     return 0;
+  const char *p = str;
   size_t len = 0;
-  while (len < max_len && str[len] != '\0') {
-    len++;
+  while (len < max_len && *p != '\0') {
+    ++p;
+    ++len;
   }
   return len;
 }
@@ -528,16 +530,18 @@ static void clog_safe_strcpy(char *dest, const char *src, size_t dest_size) {
   if (!dest || dest_size == 0)
     return;
   if (!src) {
-    dest[0] = '\0';
+    *dest = '\0';
     return;
   }
 
+  char *d = dest;
+  const char *s = src;
   size_t i = 0;
-  while (i < dest_size - 1 && src[i] != '\0') {
-    dest[i] = src[i];
-    i++;
+  while (i < dest_size - 1 && *s != '\0') {
+    *d++ = *s++;
+    ++i;
   }
-  dest[i] = '\0';
+  *d = '\0';
 }
 
 static void clog_safe_strcat(char *dest, const char *src, size_t dest_size) {
@@ -549,13 +553,14 @@ static void clog_safe_strcat(char *dest, const char *src, size_t dest_size) {
     return;
 
   size_t remaining = dest_size - dest_len - 1;
+  char *d = dest + dest_len;
+  const char *s = src;
   size_t i = 0;
-
-  while (i < remaining && src[i] != '\0') {
-    dest[dest_len + i] = src[i];
-    i++;
+  while (i < remaining && *s != '\0') {
+    *d++ = *s++;
+    ++i;
   }
-  dest[dest_len + i] = '\0';
+  *d = '\0';
 }
 
 static const char *clog_basename(const char *path) {
