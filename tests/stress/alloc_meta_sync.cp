@@ -124,9 +124,21 @@ int main(void) {
             pthread_join(th[t], (void **)0);
 
     int all_ok = start_ok && (atomic_load(&mm_meta_fail) == 0);
-    for (unsigned t = 0; t < MM_THREADS; ++t)
-        if (started[t] && args[t].rc != 0)
+    /* Every clean thread folds the SAME deterministic sequence of requested
+     * sizes into its checksum, so each thread's sum must equal a value that
+     * depends only on its id.  A torn size record (metadata race) would make
+     * cplus_alloc_bytes() disagree with `want`, which either fails the thread
+     * or diverges this sum -- so compare against the recomputed expectation. */
+    for (unsigned t = 0; t < MM_THREADS; ++t) {
+        unsigned long long expect =
+            0x1234567890abcdefULL ^ (unsigned long long)t;
+        for (int i = 0; i < MM_ITER; ++i) {
+            size_t want = 16u + (size_t)((i * 7 + (int)t) % 200);
+            expect = (expect ^ (unsigned long long)want) * 0x100000001b3ULL;
+        }
+        if (started[t] && (args[t].rc != 0 || args[t].sum != expect))
             all_ok = 0;
+    }
 
     size_t end_cap = 0, end_live = 0, end_tomb = 0;
     cplus_live_table_stats(&end_cap, &end_live, &end_tomb);

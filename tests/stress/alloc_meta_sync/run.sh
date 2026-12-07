@@ -48,19 +48,38 @@ fi
 # 2. ThreadSanitizer, when the compiler's runtime works on this host.
 ALT=${CPLUS_SAN_CLANG:-/opt/homebrew/opt/llvm/bin/clang}
 SAN_NOTE="tsan not run"
+TSAN_LOG="$OUT/alloc_meta_sync_tsan.run.log"
+TSAN_BUILD_LOG="$OUT/alloc_meta_sync_tsan.build.log"
 if [ -x "$ALT" ]; then
+    # Build first; a build failure is the only "not tested" case.
     if run_bounded 180 env CPLUS_CLANG="$ALT" "$CPLUS" build "$SRC" \
           --sanitize=thread --no-werror -I. -o "$OUT/alloc_meta_sync_tsan" -pthread \
-          >"$OUT/alloc_meta_sync_tsan.build.log" 2>&1 \
-       && run_bounded 240 "$OUT/alloc_meta_sync_tsan" \
-          >"$OUT/alloc_meta_sync_tsan.run.log" 2>&1; then
-        if grep -qiE 'WARNING: ThreadSanitizer|data race' "$OUT/alloc_meta_sync_tsan.run.log"; then
-            printf 'ALLOC_META_SYNC FAIL tsan race (see %s/alloc_meta_sync_tsan.run.log)\n' "$OUT"
+          >"$TSAN_BUILD_LOG" 2>&1; then
+        # Run without short-circuiting on the exit code: a detected data race
+        # makes TSan abort with a NONZERO exit and writes the report to the log,
+        # so the log must be inspected for every outcome.  A nonzero exit with
+        # no race report (e.g. the host sanitizer runtime aborts at startup)
+        # is the only "not tested" case.
+        : > "$TSAN_LOG"
+        run_bounded 240 "$OUT/alloc_meta_sync_tsan" >"$TSAN_LOG" 2>&1
+        trc=$?
+        if grep -qiE 'WARNING: ThreadSanitizer|data race' "$TSAN_LOG"; then
+            printf 'ALLOC_META_SYNC FAIL tsan race (exit %d; see %s)\n' \
+                "$trc" "$TSAN_LOG"
             exit 1
         fi
-        SAN_NOTE="tsan clean"
+        if [ "$trc" -eq 0 ]; then
+            SAN_NOTE="tsan clean"
+        elif grep -qiE 'CHECK failed|Interceptors are not working|loaded too late|Sanitizer' "$TSAN_LOG"; then
+            SAN_NOTE="tsan NOT_TESTED (runtime unavailable/host-blocked, exit $trc)"
+        else
+            # Nonzero exit with no race and no runtime error: a real failure.
+            printf 'ALLOC_META_SYNC FAIL tsan run exited %d with no race report (see %s)\n' \
+                "$trc" "$TSAN_LOG"
+            exit 1
+        fi
     else
-        SAN_NOTE="tsan NOT_TESTED (runtime unavailable/host-blocked)"
+        SAN_NOTE="tsan NOT_TESTED (build failed/host-blocked)"
     fi
 fi
 
