@@ -1141,12 +1141,20 @@ public:
   }
 
   static bool isReleaseName(const std::string &n) {
-    // Public code allocates and frees through the checked `_s` API
-    // (malloc_s/calloc_s/realloc_s/free_s and the checked variants); the
-    // `cplus_*` allocator is a private backend detail.  Lifetime tracking must
-    // therefore treat every safe release as a release, exactly like libc free.
-    return n == "free" || n == "cplus_release" || n == "free_s" ||
-           n == "free_checked_s" || n == "free_checked_generation_s";
+    // Public code allocates with the checked `_s` API; the `cplus_*` allocator
+    // is a private backend detail.  `free_s(ptr)` returns void, so a second
+    // call -- or a dereference after it -- is unambiguously a bug and is
+    // tracked statically like libc free().
+    //
+    // The `free_checked*` variants are deliberately NOT static releases: they
+    // return a status the caller inspects (CPLUS_SAFE_OK / CPLUS_SAFE_EINVAL)
+    // and exist precisely so a double/invalid free is reported at RUN time
+    // instead of being rejected at compile time.  Treating them as a static
+    // release would reject the very programs that exercise that runtime
+    // refusal (see tests/integration/app.cp).  Compile-time double-free/UAF
+    // coverage stays on free_s(); runtime refusal coverage stays on
+    // free_checked_s().
+    return n == "free" || n == "cplus_release" || n == "free_s";
   }
 
   /// C+ exposes a managed realloc as `cplus_realloc`; it has the same
@@ -7962,42 +7970,75 @@ public:
         if (const auto *deref = dyn_cast<DeclRefExpr>(arg0)) {
           std::string pointer = deref->getDecl()->getName().str();
           SourceManager &sm = ctx_.getSourceManager();
-          auto fileID = sm.getFileID(call->getBeginLoc());
+          // `realloc` may be a macro (stdlib/safe/safe_c.h redirects it to
+          // realloc_s), so the call location is a macro location that maps
+          // into the header.  Scan the EXPANSION location to read the real
+          // call site in the user's file.
+          SourceLocation callLoc = sm.getExpansionLoc(call->getBeginLoc());
+          auto fileID = sm.getFileID(callLoc);
           bool invalid = false;
           StringRef buffer = sm.getBufferData(fileID, &invalid);
           if (!invalid) {
-            unsigned offset = sm.getFileOffset(call->getBeginLoc());
+            unsigned offset = sm.getFileOffset(callLoc);
             std::string before(buffer.data(), offset);
-            // The realloc assignment text ends just before the call.
-            // `before` ends at the `realloc` token, so it contains
-            // `... = ` but not the call text itself.
-            size_t assign = before.rfind(pointer + " = ");
-            if (assign == std::string::npos)
-              assign = before.rfind(pointer + "=");
-            if (assign != std::string::npos) {
-              // Take the preceding source line: `tokens_backup = tokens;`
-              size_t lineEnd = before.rfind('\n', assign - 1);
-              if (lineEnd == std::string::npos) lineEnd = 0;
-              size_t lineStart = before.rfind('\n', lineEnd - 1);
-              std::string prior = (lineStart == std::string::npos)
-                                      ? before.substr(0, lineEnd)
-                                      : before.substr(lineStart + 1, lineEnd - lineStart - 1);
-              size_t eq = prior.find('=');
-              if (eq != std::string::npos) {
-                std::string alias = prior.substr(0, eq);
-                std::string rhs = prior.substr(eq + 1);
-                auto trim = [](std::string &s) {
-                  size_t a = s.find_first_not_of(" \t");
-                  size_t b = s.find_last_not_of(" \t");
-                  s = (a == std::string::npos) ? "" : s.substr(a, b - a + 1);
-                };
-                trim(alias); trim(rhs);
-                if (!rhs.empty() && rhs.back() == ';') rhs.pop_back();
-                trim(rhs);
-                if (!alias.empty() && rhs == pointer && alias != pointer &&
-                    alias.find_first_of(" {}()") == std::string::npos) {
-                  size_t freed = buffer.find("free(" + alias + ")", offset);
-                  if (freed != StringRef::npos) savedAliasHandlesRealloc = true;
+            // The assignment target is the identifier immediately before the
+            // last `=` that precedes the realloc call.  When it differs from
+            // the reallocated pointer (`grown = realloc(p, n)`), the old
+            // pointer is preserved on failure, so this is the canonical safe
+            // pattern and the in-place alias warning does not apply.
+            size_t lastEq = before.rfind('=');
+            if (lastEq != std::string::npos) {
+              size_t e = lastEq;
+              while (e > 0 && (before[e - 1] == ' ' || before[e - 1] == '\t'))
+                --e;
+              size_t b = e;
+              auto isIdChar = [](char c) {
+                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                       (c >= '0' && c <= '9') || c == '_';
+              };
+              while (b > 0 && isIdChar(before[b - 1]))
+                --b;
+              std::string target = before.substr(b, e - b);
+              if (!target.empty() && target != pointer &&
+                  target.find_first_of(" (){}[]") == std::string::npos)
+                savedAliasHandlesRealloc = true; // distinct target is safe
+            }
+          }
+          // The legacy saved-alias form: `saved = p; p = realloc(p, n);
+          // if (!p) free(saved);`.  Suppress only when the saved alias is
+          // actually freed, so the failure path is explicitly handled.
+          if (!savedAliasHandlesRealloc) {
+            if (!invalid) {
+              unsigned offset = sm.getFileOffset(callLoc);
+              std::string before(buffer.data(), offset);
+              size_t assign = before.rfind(pointer + " = ");
+              if (assign == std::string::npos)
+                assign = before.rfind(pointer + "=");
+              if (assign != std::string::npos) {
+                // Take the preceding source line: `tokens_backup = tokens;`
+                size_t lineEnd = before.rfind('\n', assign - 1);
+                if (lineEnd == std::string::npos) lineEnd = 0;
+                size_t lineStart = before.rfind('\n', lineEnd - 1);
+                std::string prior = (lineStart == std::string::npos)
+                                        ? before.substr(0, lineEnd)
+                                        : before.substr(lineStart + 1, lineEnd - lineStart - 1);
+                size_t eq = prior.find('=');
+                if (eq != std::string::npos) {
+                  std::string alias = prior.substr(0, eq);
+                  std::string rhs = prior.substr(eq + 1);
+                  auto trim = [](std::string &s) {
+                    size_t a = s.find_first_not_of(" \t");
+                    size_t b2 = s.find_last_not_of(" \t");
+                    s = (a == std::string::npos) ? "" : s.substr(a, b2 - a + 1);
+                  };
+                  trim(alias); trim(rhs);
+                  if (!rhs.empty() && rhs.back() == ';') rhs.pop_back();
+                  trim(rhs);
+                  if (!alias.empty() && rhs == pointer && alias != pointer &&
+                      alias.find_first_of(" {}()") == std::string::npos) {
+                    size_t freed = buffer.find("free(" + alias + ")", offset);
+                    if (freed != StringRef::npos) savedAliasHandlesRealloc = true;
+                  }
                 }
               }
             }
