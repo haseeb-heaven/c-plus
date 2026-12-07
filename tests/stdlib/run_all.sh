@@ -15,6 +15,8 @@ step "adversarial breaker v3"
 sh tests/stress/cplus_breaker_v3/run.sh || fail=1
 step "stress pack"
 bash tests/stress/cplus_stress_10/run_10.sh || fail=1
+step "allocator metadata sync (concurrency + TSan)"
+sh tests/stress/alloc_meta_sync/run.sh || fail=1
 step "breaker probes"
 sh tests/cp_breaker.sh || fail=1
 step "fuzz targets"
