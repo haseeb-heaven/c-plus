@@ -4996,120 +4996,205 @@ public:
   // each global slot across the whole body, in source order, and report only
   // when the last write still leaves a frame-local address in the slot.
   void reportGlobalStoreEscapes(FunctionDecl *fd) {
-    struct SlotWrite {
-      const VarDecl *lastUncond = nullptr; // value of last UNCONDITIONAL write
-      const VarDecl *lastAny = nullptr;    // value of last write (any path)
-      SourceLocation loc;                  // location of the dangling write
+    // Abstract "does this global slot currently (possibly) hold a frame-local
+    // address?" state per slot.  This is a sound MAY-analysis: every join
+    // (if/else, loop, switch, ?:) takes the UNION of both sides, so a slot is
+    // flagged if ANY reachable path can leave a frame-local in it.  Every
+    // `return` (and the function's implicit fallthrough exit) is checked, so a
+    // branch that returns while the global still points at a local is caught
+    // even if a later clear would have run on the other path.
+    struct SlotInfo {
+      bool canBeLocal = false;      // currently may hold a frame-local
+      const VarDecl *local = nullptr; // the local (if any) for the message
+      SourceLocation loc;           // where that local was stored
     };
-    std::map<std::string, SlotWrite> state;
-    struct Finder : RecursiveASTVisitor<Finder> {
-      const SafetyVisitor &owner;
-      std::map<std::string, SlotWrite> &state;
-      SourceManager &sm;
-      int condDepth = 0; // >0 inside if/else/?:/loop body
-      Finder(const SafetyVisitor &o, std::map<std::string, SlotWrite> &w,
-             SourceManager &s)
-          : owner(o), state(w), sm(s) {}
-      // Branching constructs: assignments inside them are conditional, so a
-      // "clear" written there does not prove the slot is cleared on every
-      // return path.
-      bool TraverseIfStmt(clang::IfStmt *s) {
-        ++condDepth;
-        RecursiveASTVisitor::TraverseIfStmt(s);
-        --condDepth;
-        return true;
+    using Env = std::map<std::string, SlotInfo>;
+    Env env;
+
+    auto joinInto = [](Env &dst, const Env &src) {
+      for (const auto &kv : src) {
+        SlotInfo &d = dst[kv.first];
+        if (kv.second.canBeLocal && !d.canBeLocal) {
+          d.canBeLocal = true;
+          d.local = kv.second.local;
+          d.loc = kv.second.loc;
+        } else if (kv.second.canBeLocal && d.canBeLocal) {
+          // both may be local; keep whichever local we recorded
+          if (!d.local)
+            d.local = kv.second.local;
+          if (!d.loc.isValid())
+            d.loc = kv.second.loc;
+        }
       }
-      bool TraverseConditionalOperator(clang::ConditionalOperator *c) {
-        ++condDepth;
-        RecursiveASTVisitor::TraverseConditionalOperator(c);
-        --condDepth;
-        return true;
+    };
+
+    // Slot key for an assignment LHS, or empty when it targets a non-global or
+    // a non-pointer slot.
+    auto slotKeyOf = [&](const Expr *lhsE, const Expr *rhsForType) -> std::string {
+      lhsE = lhsE->IgnoreParenCasts();
+      if (const auto *lref = dyn_cast<DeclRefExpr>(lhsE)) {
+        if (const auto *lvd = dyn_cast<VarDecl>(lref->getDecl()))
+          if (lvd->hasGlobalStorage() &&
+              lvd->getTLSKind() == VarDecl::TLS_None &&
+              lvd->getType()->isPointerType())
+            return lvd->getNameAsString();
+      } else if (const auto *me = dyn_cast<MemberExpr>(lhsE)) {
+        if (!me->isArrow()) {
+          const Expr *base = me->getBase()->IgnoreParenCasts();
+          if (const auto *bref = dyn_cast<DeclRefExpr>(base))
+            if (const auto *bvd = dyn_cast<VarDecl>(bref->getDecl()))
+              if (bvd->hasGlobalStorage() &&
+                  bvd->getTLSKind() == VarDecl::TLS_None &&
+                  me->getType()->isPointerType()) {
+                if (const auto *mfd = dyn_cast<FieldDecl>(me->getMemberDecl()))
+                  return bvd->getNameAsString() + "." + mfd->getNameAsString();
+              }
+        }
       }
-      bool TraverseForStmt(clang::ForStmt *s) {
-        ++condDepth;
-        RecursiveASTVisitor::TraverseForStmt(s);
-        --condDepth;
-        return true;
+      (void)rhsForType;
+      return std::string();
+    };
+
+    // Report every slot that may currently hold a frame-local at an exit.
+    std::set<std::string> reported;
+    auto checkExit = [&](const Env &e) {
+      for (const auto &kv : e) {
+        if (!kv.second.canBeLocal || !kv.second.local)
+          continue;
+        if (!reported.insert(kv.first).second)
+          continue;
+        reportNamed(
+            kv.second.loc, "CPLUS-LIFETIME",
+            "address of automatic local '" +
+                kv.second.local->getNameAsString() +
+                "' may still be stored in global '" + kv.first +
+                "' when the function returns; it dangles",
+            "clear the global on every return path, heap-allocate the object, "
+            "or store an owned copy -- do not let a frame-local address "
+            "outlive its frame",
+            true);
       }
-      bool TraverseWhileStmt(clang::WhileStmt *s) {
-        ++condDepth;
-        RecursiveASTVisitor::TraverseWhileStmt(s);
-        --condDepth;
-        return true;
-      }
-      bool TraverseDoStmt(clang::DoStmt *s) {
-        ++condDepth;
-        RecursiveASTVisitor::TraverseDoStmt(s);
-        --condDepth;
-        return true;
-      }
-      bool TraverseSwitchStmt(clang::SwitchStmt *s) {
-        ++condDepth;
-        RecursiveASTVisitor::TraverseSwitchStmt(s);
-        --condDepth;
-        return true;
-      }
-      bool VisitBinaryOperator(BinaryOperator *op) {
-        if (!op->isAssignmentOp())
+    };
+
+    std::function<void(const Stmt *, Env &)> walk;
+    auto applyAssignments = [&](const Stmt *s, Env &e) {
+      // Apply every assignment in `s`, in source order, updating the may-state.
+      struct A : RecursiveASTVisitor<A> {
+        const SafetyVisitor &owner;
+        decltype(slotKeyOf) &keyOf;
+        Env &e;
+        A(const SafetyVisitor &o, decltype(slotKeyOf) &k, Env &env)
+            : owner(o), keyOf(k), e(env) {}
+        bool VisitBinaryOperator(BinaryOperator *op) {
+          if (!op->isAssignmentOp())
+            return true;
+          std::string key = keyOf(op->getLHS(), op->getRHS());
+          if (key.empty())
+            return true;
+          const VarDecl *local = owner.automaticLocalOfAddress(op->getRHS());
+          SlotInfo &si = e[key];
+          if (local) {
+            si.canBeLocal = true;
+            si.local = local;
+            si.loc = op->getBeginLoc();
+          } else {
+            // A plain (non-local-address) store replaces the previous value:
+            // this slot no longer holds a frame-local on this path.
+            si.canBeLocal = false;
+            si.local = nullptr;
+            si.loc = SourceLocation();
+          }
           return true;
-        const Expr *lhsE = op->getLHS()->IgnoreParenCasts();
-        std::string key;
-        if (const auto *lref = dyn_cast<DeclRefExpr>(lhsE)) {
-          if (const auto *lvd = dyn_cast<VarDecl>(lref->getDecl()))
-            if (lvd->hasGlobalStorage() &&
-                lvd->getTLSKind() == VarDecl::TLS_None &&
-                lvd->getType()->isPointerType())
-              key = lvd->getNameAsString();
-        } else if (const auto *me = dyn_cast<MemberExpr>(lhsE)) {
-          if (!me->isArrow()) {
-            const Expr *base = me->getBase()->IgnoreParenCasts();
-            if (const auto *bref = dyn_cast<DeclRefExpr>(base))
-              if (const auto *bvd = dyn_cast<VarDecl>(bref->getDecl()))
-                if (bvd->hasGlobalStorage() &&
-                    bvd->getTLSKind() == VarDecl::TLS_None &&
-                    me->getType()->isPointerType()) {
-                  const auto *mfd = dyn_cast<FieldDecl>(me->getMemberDecl());
-                  if (mfd)
-                    key = bvd->getNameAsString() + "." +
-                          mfd->getNameAsString();
-                }
+        }
+      } a(*this, slotKeyOf, e);
+      a.TraverseStmt(const_cast<Stmt *>(s));
+    };
+
+    walk = [&](const Stmt *s, Env &e) {
+      if (!s)
+        return;
+      if (const auto *cs = dyn_cast<CompoundStmt>(s)) {
+        for (const Stmt *child : cs->body())
+          walk(child, e);
+        return;
+      }
+      if (const auto *is = dyn_cast<IfStmt>(s)) {
+        // Condition may itself assign.
+        applyAssignments(is->getCond(), e);
+        Env thenEnv = e, elseEnv = e;
+        if (const Stmt *t = is->getThen())
+          walk(t, thenEnv);
+        if (const Stmt *f = is->getElse())
+          walk(f, elseEnv);
+        // join: may hold a local if either branch does
+        Env merged = thenEnv;
+        joinInto(merged, elseEnv);
+        e = merged;
+        return;
+      }
+      if (const auto *ls = dyn_cast<clang::ForStmt>(s)) {
+        applyAssignments(ls->getInit(), e);
+        // zero-iteration path keeps e; body may mutate -> union with body run
+        Env bodyEnv = e;
+        walk(ls->getBody(), bodyEnv);
+        joinInto(e, bodyEnv);
+        applyAssignments(ls->getCond(), e);
+        applyAssignments(ls->getInc(), e);
+        return;
+      }
+      if (const auto *ws = dyn_cast<clang::WhileStmt>(s)) {
+        applyAssignments(ws->getCond(), e);
+        Env bodyEnv = e;
+        walk(ws->getBody(), bodyEnv);
+        joinInto(e, bodyEnv);
+        return;
+      }
+      if (const auto *ds = dyn_cast<clang::DoStmt>(s)) {
+        Env bodyEnv = e;
+        walk(ds->getBody(), bodyEnv);
+        joinInto(e, bodyEnv);
+        applyAssignments(ds->getCond(), e);
+        return;
+      }
+      if (const auto *ss = dyn_cast<clang::SwitchStmt>(s)) {
+        applyAssignments(ss->getCond(), e);
+        // Conservatively: every case may or may not run -> union them all with
+        // the entry state.
+        Env merged = e;
+        if (const Stmt *body = ss->getBody()) {
+          if (const auto *cs = dyn_cast<CompoundStmt>(body)) {
+            for (const Stmt *c : cs->body()) {
+              Env caseEnv = e;
+              walk(c, caseEnv);
+              joinInto(merged, caseEnv);
+            }
+          } else {
+            Env caseEnv = e;
+            walk(body, caseEnv);
+            joinInto(merged, caseEnv);
           }
         }
-        if (key.empty())
-          return true;
-        const VarDecl *local = owner.automaticLocalOfAddress(op->getRHS());
-        SlotWrite &w = state[key];
-        w.lastAny = local;
-        if (condDepth == 0) {
-          w.lastUncond = local;
-          // Remember where the last unconditional dangling write happened.
-          if (local)
-            w.loc = op->getBeginLoc();
-        }
-        return true;
+        e = merged;
+        return;
       }
-    } f(*this, state, ctx_.getSourceManager());
-    f.TraverseStmt(fd->getBody());
-    for (const auto &kv : state) {
-      // The slot escapes if the last UNCONDITIONAL write still leaves a
-      // frame-local address.  A conditional clear (inside if/?:/loop) does NOT
-      // guarantee the slot is cleared on every return path, so it cannot
-      // suppress the report.  If every write was conditional, fall back to the
-      // last write of any kind.
-      const VarDecl *dangling =
-          kv.second.lastUncond ? kv.second.lastUncond : kv.second.lastAny;
-      if (!dangling)
-        continue;
-      reportNamed(
-          kv.second.loc, "CPLUS-LIFETIME",
-          "address of automatic local '" + dangling->getNameAsString() +
-              "' may still be stored in global '" + kv.first +
-              "' when the function returns; it dangles",
-          "clear the global on every return path, heap-allocate the object, or "
-          "store an owned copy -- do not let a frame-local address outlive its "
-          "frame",
-          true);
-    }
+      if (const auto *rs = dyn_cast<clang::ReturnStmt>(s)) {
+        // Any assignments inside the return expression (rare) apply first.
+        applyAssignments(rs->getRetValue(), e);
+        checkExit(e);
+        return;
+      }
+      if (isa<clang::BreakStmt>(s) || isa<clang::ContinueStmt>(s) ||
+          isa<clang::GotoStmt>(s)) {
+        return; // handled conservatively by the enclosing struct's join
+      }
+      // Default: any other statement (decl, expression, label) -> apply the
+      // assignments it contains, in order.
+      applyAssignments(s, e);
+    };
+
+    walk(fd->getBody(), env);
+    // Implicit fallthrough exit (void functions / end of body).
+    checkExit(env);
   }
 
   // Conservatively record functions whose every return yields a null
@@ -7495,12 +7580,19 @@ public:
         // related pointers (e.g. `stdlib_transfer_ownership(&dst, &src)`) and
         // performs its own validity/alias handling.  Exclusivity would be a
         // false positive there; only user helpers that merely write through
-        // each pointer are subject to it.
+        // each pointer are subject to it.  Match this narrowly -- a contract
+        // that transfers ownership, or the exact known transfer entry points --
+        // NOT any name containing "transfer" (a helper like
+        // `transfer_and_update` that merely writes through aliases must still
+        // be checked).
         FunctionEffect cfx = libcEffect(target);
         bool ownershipMove =
             !cfx.ownershipTransferArgs.empty() ||
-            target.find("transfer_ownership") != std::string::npos ||
-            target.find("transfer") != std::string::npos;
+            target == "stdlib_transfer_ownership" ||
+            target == "cplus_safe_transfer_ownership" ||
+            target == "cplus_safe_transfer_ownership_generation" ||
+            target == "stdlib_pool_transfer" ||
+            target == "cplus_move";
         if (ownershipMove)
           continue;
         std::map<std::string, unsigned> borrowed;
