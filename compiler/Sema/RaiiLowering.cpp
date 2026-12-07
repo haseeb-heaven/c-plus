@@ -1952,6 +1952,50 @@ private:
       if (isNullConst(sig[0]) && isIdent(sig[2], name.c_str()))
         return true;
     }
+    // `p == (T *)0`, `(T *)0 == p`, and NULL casts: the null operand is a
+    // constant wrapped in a cast (and/or parentheses).  Comparing a pointer
+    // against a cast null constant IS a null check, so it must suppress the
+    // leak-on-return report exactly like `!p` / `p == 0`.  Parse the RHS/LHS
+    // operand of the comparison and strip any cast/paren punctuation down to a
+    // single null constant token.
+    auto stripNullOperand = [&](size_t a, size_t b) -> bool {
+      // Accept the operand as a null constant if its LAST token is NULL/0 and
+      // every preceding token is cast/paren punctuation or a type qualifier.
+      if (a >= b)
+        return false;
+      size_t last = sig[b - 1];
+      if (!isNullConst(last))
+        return false;
+      for (size_t k = a; k + 1 < b; ++k) {
+        size_t tk = sig[k];
+        bool ok = isPunct(tk, "(") || isPunct(tk, ")") || isPunct(tk, "*") ||
+                  isPunct(tk, "[") || isPunct(tk, "]");
+        if (!ok && toks_[tk].kind == TokKind::Identifier) {
+          const std::string &w = toks_[tk].text;
+          ok = (w == "const" || w == "volatile" || w == "unsigned" ||
+                w == "signed" || w == "void" || w == "char" || w == "short" ||
+                w == "int" || w == "long" || w == "float" || w == "double" ||
+                w == "size_t" || w == "uintptr_t" || w == "intptr_t");
+        }
+        if (!ok)
+          return false;
+      }
+      return true;
+    };
+    if (sig.size() >= 3) {
+      for (size_t k = 0; k + 1 < sig.size(); ++k) {
+        if (!isPunct(sig[k], "=="))
+          continue;
+        // tokens [0, k) vs [k+1, end)
+        bool lhsIsName = (k == 1 && isIdent(sig[0], name.c_str()));
+        bool rhsIsName = (k + 2 == sig.size() &&
+                          isIdent(sig[k + 1], name.c_str()));
+        if (lhsIsName && stripNullOperand(k + 1, sig.size()))
+          return true;
+        if (rhsIsName && stripNullOperand(0, k))
+          return true;
+      }
+    }
     return false;
   }
 
