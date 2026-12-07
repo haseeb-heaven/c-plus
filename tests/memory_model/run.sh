@@ -38,41 +38,47 @@ else
     tail -12 "$LOG"
 fi
 
-# 2. Bump-vs-heap benchmark verifier. BENCH_SCOPED_OK is this gate's marker for
-#    the sub-gate; require the verifier's zero-failure summary and BENCH_OK.
-cases=$((cases + 1))
-LOG=$OUT/scoped_bump.log
-if timeout 900 sh benchmarks/scoped_bump/run.sh >"$LOG" 2>&1 \
-   && grep -Eq '^BENCH_SCOPED [0-9]+ [0-9]+ 0$' "$LOG" \
-   && grep -qF 'BENCH_SCOPED PASS BENCH_OK' "$LOG"; then
-    pass=$((pass + 1))
-    printf 'BENCH_SCOPED_OK %s\n' "$(grep -m1 '^BENCH_SCOPED [0-9]' "$LOG")"
+# 2. Bump-vs-heap benchmark verifier (removed with legacy benchmarks in 8e8866ed).
+if [ -f benchmarks/scoped_bump/run.sh ]; then
+  cases=$((cases + 1))
+  LOG=$OUT/scoped_bump.log
+  if timeout 900 sh benchmarks/scoped_bump/run.sh >"$LOG" 2>&1 \
+     && grep -Eq '^BENCH_SCOPED [0-9]+ [0-9]+ 0$' "$LOG" \
+     && grep -qF 'BENCH_SCOPED PASS BENCH_OK' "$LOG"; then
+      pass=$((pass + 1))
+      printf 'BENCH_SCOPED_OK %s\n' "$(grep -m1 '^BENCH_SCOPED [0-9]' "$LOG")"
+  else
+      fail=$((fail + 1))
+      printf 'BENCH_SCOPED_FAIL\n'
+      tail -12 "$LOG"
+  fi
 else
-    fail=$((fail + 1))
-    printf 'BENCH_SCOPED_FAIL\n'
-    tail -12 "$LOG"
+  printf 'BENCH_SCOPED_SKIP missing benchmarks/scoped_bump/run.sh (removed 8e8866ed)\n'
 fi
 
-# 3. Goose arena proof. Rewrite only the scale literal with sed into /tmp (no
-#    Python), then require the PHASE arena line and its decimal checksum.
-cases=$((cases + 1))
-LOG=$OUT/goose_arena.log
-GOOSE_SRC=/tmp/memory_model_portable_scale1_$$.goose
-sed 's/var scale: i64 = 100;/var scale: i64 = 1;/' \
-    benchmarks/six_way/portable.goose >"$GOOSE_SRC"
-arena_sum=
-if grep -qF 'var scale: i64 = 1;' "$GOOSE_SRC" \
-   && PATH=$GOOSE_PATH timeout 900 goose run "$GOOSE_SRC" >"$LOG" 2>&1; then
-    arena_sum=$(awk '/^PHASE arena$/{getline; print; exit}' "$LOG")
-fi
-rm -f "$GOOSE_SRC"
-if printf '%s' "$arena_sum" | grep -Eq '^[0-9]+$'; then
-    pass=$((pass + 1))
-    printf 'GOOSE_ARENA_OK PHASE arena %s\n' "$arena_sum"
+# 3. Goose arena proof (portable.goose removed with legacy benchmarks in 8e8866ed).
+if [ -f benchmarks/six_way/portable.goose ]; then
+  cases=$((cases + 1))
+  LOG=$OUT/goose_arena.log
+  GOOSE_SRC=/tmp/memory_model_portable_scale1_$$.goose
+  sed 's/var scale: i64 = 100;/var scale: i64 = 1;/' \
+      benchmarks/six_way/portable.goose >"$GOOSE_SRC"
+  arena_sum=
+  if grep -qF 'var scale: i64 = 1;' "$GOOSE_SRC" \
+     && PATH=$GOOSE_PATH timeout 900 goose run "$GOOSE_SRC" >"$LOG" 2>&1; then
+      arena_sum=$(awk '/^PHASE arena$/{getline; print; exit}' "$LOG")
+  fi
+  rm -f "$GOOSE_SRC"
+  if printf '%s' "$arena_sum" | grep -Eq '^[0-9]+$'; then
+      pass=$((pass + 1))
+      printf 'GOOSE_ARENA_OK PHASE arena %s\n' "$arena_sum"
+  else
+      fail=$((fail + 1))
+      printf 'GOOSE_ARENA_FAIL\n'
+      tail -20 "$LOG"
+  fi
 else
-    fail=$((fail + 1))
-    printf 'GOOSE_ARENA_FAIL\n'
-    tail -20 "$LOG"
+  printf 'GOOSE_ARENA_SKIP missing benchmarks/six_way/portable.goose (removed 8e8866ed)\n'
 fi
 
 printf 'MEMORY_MODEL_TEST %d %d %d\n' "$cases" "$pass" "$fail"
