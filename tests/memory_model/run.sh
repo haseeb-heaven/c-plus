@@ -38,7 +38,13 @@ else
     tail -12 "$LOG"
 fi
 
-# 2. Bump-vs-heap benchmark verifier (removed with legacy benchmarks in 8e8866ed).
+# 2. Equivalent coverage for the legacy bump-vs-heap benchmark removed in
+#    8e8866ed.  The removed benchmark gated on wall-clock buckets, which are
+#    flaky and are not evidence; this deterministic test asserts the same
+#    memory-model properties instead: N scoped bump allocations succeed,
+#    are distinct/aligned/zero-initialised, the scratch scope releases them in
+#    one top-restore, the space is reusable, the heap path works for parity,
+#    and an over-large request is refused rather than overflowing.
 if [ -f benchmarks/scoped_bump/run.sh ]; then
   cases=$((cases + 1))
   LOG=$OUT/scoped_bump.log
@@ -53,7 +59,22 @@ if [ -f benchmarks/scoped_bump/run.sh ]; then
       tail -12 "$LOG"
   fi
 else
-  printf 'BENCH_SCOPED_SKIP missing benchmarks/scoped_bump/run.sh (removed 8e8866ed)\n'
+  cases=$((cases + 1))
+  LOG=$OUT/mm_equivalence.log
+  EXE=$OUT/mm_equivalence
+  if timeout 300 "$CPLUS" build tests/memory_model/mm_equivalence.cp \
+        --default --no-werror --sanitize=none -I. -o "$EXE" -- \
+        build/libc/libcplus_hardened.a >"$LOG" 2>&1 \
+     && timeout 120 "$EXE" >>"$LOG" 2>&1 \
+     && grep -Eq '^MM_PROP [0-9]+ [0-9]+ 0$' "$LOG"; then
+      pass=$((pass + 1))
+      printf 'BENCH_EQUIV_OK %s (replaces removed benchmark)\n' \
+        "$(grep -m1 '^MM_PROP ' "$LOG")"
+  else
+      fail=$((fail + 1))
+      printf 'BENCH_EQUIV_FAIL\n'
+      tail -20 "$LOG"
+  fi
 fi
 
 # 3. Goose arena proof (portable.goose removed with legacy benchmarks in 8e8866ed).
@@ -79,6 +100,26 @@ if [ -f benchmarks/six_way/portable.goose ]; then
   fi
 else
   printf 'GOOSE_ARENA_SKIP missing benchmarks/six_way/portable.goose (removed 8e8866ed)\n'
+  # Equivalent coverage: the removed goose file computed a deterministic
+  # checksum over arena-style memory ("PHASE arena").  This asserts the same
+  # property with the real C+ arena API: deterministic checksum, reclaim via
+  # reset, and identical checksum on reuse.  No wall-clock gate.
+  cases=$((cases + 1))
+  LOG=$OUT/arena_equivalence.log
+  EXE=$OUT/arena_equivalence
+  if timeout 300 "$CPLUS" build tests/memory_model/arena_equivalence.cp \
+        --default --no-werror --sanitize=none -I. -o "$EXE" -- \
+        build/libc/libcplus_hardened.a >"$LOG" 2>&1 \
+     && timeout 120 "$EXE" >>"$LOG" 2>&1 \
+     && grep -Eq '^ARENA_PROP [0-9]+ [0-9]+ 0( [0-9]+)?$' "$LOG"; then
+      pass=$((pass + 1))
+      printf 'ARENA_EQUIV_OK %s (replaces removed arena proof)\n' \
+        "$(grep -m1 '^ARENA_PROP ' "$LOG")"
+  else
+      fail=$((fail + 1))
+      printf 'ARENA_EQUIV_FAIL\n'
+      tail -20 "$LOG"
+  fi
 fi
 
 printf 'MEMORY_MODEL_TEST %d %d %d\n' "$cases" "$pass" "$fail"
