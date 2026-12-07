@@ -297,11 +297,11 @@ printf("%c\n", message[offset]);
 **3. Use after free**
 
 ```c
-#include "cplus/cplus.h"
+#include "stdlib/safe/safe_c.h"
 
-int *item = cplus_new(int);
+int *item = (int *)malloc_s(sizeof(int));
 
-cplus_release(item);
+free_s(item);
 *item = 3;   /* [CPLUS-LIFETIME] use-after-free refused */
 ```
 

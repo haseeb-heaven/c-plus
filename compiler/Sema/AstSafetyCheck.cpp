@@ -1141,14 +1141,30 @@ public:
   }
 
   static bool isReleaseName(const std::string &n) {
-    return n == "free" || n == "cplus_release";
+    // Public code allocates and frees through the checked `_s` API
+    // (malloc_s/calloc_s/realloc_s/free_s and the checked variants); the
+    // `cplus_*` allocator is a private backend detail.  Lifetime tracking must
+    // therefore treat every safe release as a release, exactly like libc free.
+    return n == "free" || n == "cplus_release" || n == "free_s" ||
+           n == "free_checked_s" || n == "free_checked_generation_s";
   }
 
   /// C+ exposes a managed realloc as `cplus_realloc`; it has the same
   /// success-only ownership semantics as libc `realloc` and must use the same
   /// state machine (stale source/alias invalidation on success only).
   static bool isReallocName(const std::string &n) {
-    return n == "realloc" || n == "cplus_realloc";
+    // Public code reallocates through the checked `_s` API; it has the same
+    // success-only ownership semantics as libc realloc (old pointer invalid
+    // after success), so it must be tracked identically.
+    return n == "realloc" || n == "cplus_realloc" || n == "realloc_s";
+  }
+
+  /// Allocation entry points whose result is a fresh tracked heap block.  The
+  /// `_s` variants are the public safe API; `cplus_*` are the private backend.
+  static bool isAllocName(const std::string &n) {
+    return n == "malloc" || n == "malloc_s" || n == "calloc" ||
+           n == "calloc_s" || isReallocName(n) || n == "cplus_alloc" ||
+           n == "cplus_zalloc" || n == "cplus_alloc_array";
   }
 
   /// Compiler-runtime / rewriter helpers and standard allocators have known
@@ -2652,7 +2668,9 @@ public:
     if (!call || !call->getDirectCallee() || call->getNumArgs() < 1)
       return;
     std::string callee = call->getDirectCallee()->getNameAsString();
-    if (callee != "malloc" && callee != "calloc" && !isReallocName(callee) &&
+    bool isCallocLike = callee == "calloc" || callee == "calloc_s";
+    if (callee != "malloc" && callee != "malloc_s" && !isCallocLike &&
+        !isReallocName(callee) &&
         callee != "cplus_alloc" && callee != "cplus_zalloc" &&
         callee != "cplus_alloc_array")
       return;
@@ -2717,9 +2735,9 @@ public:
     if (!evalByteCount(arg, bytes)) {
         return;
     }
-    // calloc(count, size) and the lowered cplus_alloc_array(count, sizeof(T))
-    // allocate count * size bytes, not just count.
-    if ((callee == "calloc" || callee == "cplus_alloc_array") &&
+    // calloc(count, size), calloc_s(count, size) and the lowered
+    // cplus_alloc_array(count, sizeof(T)) allocate count * size bytes.
+    if ((isCallocLike || callee == "cplus_alloc_array") &&
         call->getNumArgs() >= 2) {
       long long elem = 1;
       if (evalByteCount(call->getArg(1)->IgnoreParenImpCasts(), elem) &&
@@ -2728,7 +2746,7 @@ public:
     }
     HeapAllocState st;
     st.bytes = bytes;
-    st.zeroInit = (callee == "calloc" || callee == "cplus_zalloc");
+    st.zeroInit = (isCallocLike || callee == "cplus_zalloc");
     st.decl = vd;
     st.origin = ExtentOrigin::Heap;
     heapAllocs_[vd->getNameAsString()] = st;
@@ -7132,7 +7150,7 @@ public:
     // Summaries are built in the collector so the STRICT pass sees forward
     // references, two-level relays and resolved function-pointer/callback
     // calls.  `paramIndexOf` follows local aliases and `p + 0`.
-    if ((name == "free" || name == "cplus_release") && call->getNumArgs() >= 1) {
+    if (isReleaseName(name) && call->getNumArgs() >= 1) {
       int slot = paramIndexOf(call->getArg(0));
       if (slot >= 0)
         userFrees_[currentFunction_].insert(slot);
@@ -7248,8 +7266,9 @@ public:
       recordFreeSite(call);
     // A released pointer must not cross a function boundary: the callee may
     // dereference it and no single-TU summary is needed to see the risk.
-    // free/realloc are handled by their own release/double-free checks.
-    if (report_ && name != "free" && name != "cplus_release" &&
+    // Release/realloc calls are handled by their own release/double-free
+    // checks below (including the `_s` safe API).
+    if (report_ && !isReleaseName(name) &&
         !isReallocName(name) && name != "cplus_check_live") {
       for (const Expr *arg : call->arguments()) {
         std::string an = castedVarName(arg);
@@ -7777,7 +7796,7 @@ public:
                                             "' cannot cross a move");
         }
       }
-      if ((baseName == "free" || baseName == "cplus_release") && call->getNumArgs() >= 1) {
+      if (isReleaseName(baseName) && call->getNumArgs() >= 1) {
         const Expr *arg0 = call->getArg(0)->IgnoreParenImpCasts();
         if (const auto *pref = dyn_cast<DeclRefExpr>(arg0))
           if (const auto *parm = dyn_cast<ParmVarDecl>(pref->getDecl()))
@@ -7789,8 +7808,7 @@ public:
                "use-after-free: liveness check on released pointer '" +
                    ptrVar->getNameAsString() + "'");
 
-      bool isAllocatorFree = (baseName == "free" ||
-                              baseName == "cplus_release");
+      bool isAllocatorFree = isReleaseName(baseName);
       if (isAllocatorFree && call->getNumArgs() >= 1) {
         checkInvalidFree(call->getBeginLoc(), call->getArg(0), baseName);
         // Exact field lvalue: record its release even when the argument is
