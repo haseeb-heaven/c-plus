@@ -1960,7 +1960,11 @@ private:
     // single null constant token.
     auto stripNullOperand = [&](size_t a, size_t b) -> bool {
       // Accept the operand as a null constant if its LAST token is NULL/0 and
-      // every preceding token is cast/paren punctuation or a type qualifier.
+      // every preceding token is cast/paren punctuation or a type name.  A
+      // type name may be a builtin keyword OR a user typedef (e.g.
+      // `p == (handle_t)0`), so accept any identifier token other than the
+      // guarded variable itself.  The last token is already proven to be a
+      // null constant, so an identifier here can only be part of a cast.
       if (a >= b)
         return false;
       size_t last = sig[b - 1];
@@ -1970,13 +1974,8 @@ private:
         size_t tk = sig[k];
         bool ok = isPunct(tk, "(") || isPunct(tk, ")") || isPunct(tk, "*") ||
                   isPunct(tk, "[") || isPunct(tk, "]");
-        if (!ok && toks_[tk].kind == TokKind::Identifier) {
-          const std::string &w = toks_[tk].text;
-          ok = (w == "const" || w == "volatile" || w == "unsigned" ||
-                w == "signed" || w == "void" || w == "char" || w == "short" ||
-                w == "int" || w == "long" || w == "float" || w == "double" ||
-                w == "size_t" || w == "uintptr_t" || w == "intptr_t");
-        }
+        if (!ok && toks_[tk].kind == TokKind::Identifier)
+          ok = (toks_[tk].text != name);
         if (!ok)
           return false;
       }
