@@ -5083,8 +5083,34 @@ public:
         const SafetyVisitor &owner;
         decltype(slotKeyOf) &keyOf;
         Env &e;
+        // >0 when the current assignment sits inside a short-circuit
+        // (`&&`/`||`) operand or a `?:` arm, i.e. it may not execute.  A clear
+        // there must be treated as "MAYBE cleared": the slot may still hold the
+        // frame-local on the path where the operand/arm is skipped.
+        int maybeDepth = 0;
         A(const SafetyVisitor &o, decltype(slotKeyOf) &k, Env &env)
             : owner(o), keyOf(k), e(env) {}
+        bool TraverseBinaryOperator(BinaryOperator *op) {
+          if (op->getOpcode() == BO_LAnd || op->getOpcode() == BO_LOr) {
+            // Left operand always runs; only the right operand is conditional.
+            TraverseStmt(op->getLHS());
+            ++maybeDepth;
+            TraverseStmt(op->getRHS());
+            --maybeDepth;
+            return true;
+          }
+          RecursiveASTVisitor::TraverseBinaryOperator(op);
+          return true;
+        }
+        bool TraverseConditionalOperator(ConditionalOperator *co) {
+          // Condition always runs; only the two arms are conditional.
+          TraverseStmt(co->getCond());
+          ++maybeDepth;
+          TraverseStmt(co->getTrueExpr());
+          TraverseStmt(co->getFalseExpr());
+          --maybeDepth;
+          return true;
+        }
         bool VisitBinaryOperator(BinaryOperator *op) {
           if (!op->isAssignmentOp())
             return true;
@@ -5097,6 +5123,9 @@ public:
             si.canBeLocal = true;
             si.local = local;
             si.loc = op->getBeginLoc();
+          } else if (maybeDepth > 0) {
+            // Conditional clear: the slot MAY still hold the local on the path
+            // that skips this operand.  Keep canBeLocal as-is (union).
           } else {
             // A plain (non-local-address) store replaces the previous value:
             // this slot no longer holds a frame-local on this path.
@@ -8316,9 +8345,20 @@ public:
                 while (b > 0 && isIdChar(before[b - 1]))
                   --b;
                 std::string target = before.substr(b, e - b);
-                if (!target.empty() && target != pointer &&
+                // The distinct target is only safe if it does NOT alias the
+                // reallocated pointer.  `q = realloc(p, n)` where `q` aliases
+                // `p` still frees p's old block on success and leaves the p
+                // alias dangling -- so the warning must stay in that case.
+                bool aliases = false;
+                if (!target.empty() && target != pointer) {
+                  auto tg = aliasGroups_.find(target);
+                  if (tg != aliasGroups_.end() &&
+                      tg->second.count(pointer))
+                    aliases = true;
+                }
+                if (!target.empty() && !aliases && target != pointer &&
                     target.find_first_of(" (){}[]") == std::string::npos)
-                  savedAliasHandlesRealloc = true; // distinct target is safe
+                  savedAliasHandlesRealloc = true; // distinct, non-aliasing target
               }
             }
           }
