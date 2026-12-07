@@ -375,6 +375,7 @@ public:
   }
   void setStrict(bool strict) { strict_ = strict; }
   void setRecordArithmeticSites(bool v) { recordArithmeticSites_ = v; }
+  void setRecordPtrSites(bool v) { recordPtrSites_ = v; }
   std::vector<CheckedArithmeticSite> takeArithmeticSites() {
     return std::move(arithmeticSites_);
   }
@@ -2408,7 +2409,7 @@ public:
   /// provable element count.  Only side-effect-free operands are rewritten so
   /// the guard never evaluates an expression twice.
   void maybeRecordCheckedPointer(const BinaryOperator *op) {
-    if (!recordArithmeticSites_ || !report_ || !op) {
+    if (!recordPtrSites_ || !report_ || !op) {
       return;
     }
     const auto opc = op->getOpcode();
@@ -2432,7 +2433,37 @@ public:
       e = e->IgnoreParenImpCasts();
       return isa<DeclRefExpr>(e) || isa<IntegerLiteral>(e);
     };
-    if (!simple(ptrE) || !simple(idxE))
+    // The guard binds each operand exactly once (CPLUS_PTR_BODY stores I in a
+    // local), so a *side-effect-free* compound index such as `p + (n + 9)` or
+    // `p + (int)off` can be rewritten safely too.  Requiring a bare
+    // DeclRefExpr/IntegerLiteral here let `p + (argc + 9)` skip the bounds
+    // check entirely -- an out-of-bounds pointer formed by arithmetic that the
+    // `p[i]` form would have caught.  Accept any operand that contains no
+    // call, assignment, increment/decrement, or volatile access.
+    std::function<bool(const Expr *)> pure = [&](const Expr *e) -> bool {
+      if (!e)
+        return false;
+      e = e->IgnoreParenImpCasts();
+      if (isa<IntegerLiteral>(e) || isa<DeclRefExpr>(e))
+        return !e->getType().isVolatileQualified();
+      if (const auto *c = dyn_cast<CastExpr>(e))
+        return pure(c->getSubExpr());
+      if (const auto *u = dyn_cast<UnaryOperator>(e))
+        return (u->getOpcode() == UO_Minus || u->getOpcode() == UO_Plus ||
+                u->getOpcode() == UO_LNot || u->getOpcode() == UO_Not) &&
+               pure(u->getSubExpr()) && !u->getType().isVolatileQualified();
+      if (const auto *b = dyn_cast<BinaryOperator>(e)) {
+        // Pure arithmetic/comparison/logical operators only; never assignment
+        // or comma (side effects), and never a pointer operand.
+        if (b->getType()->isPointerType())
+          return false;
+        return pure(b->getLHS()) && pure(b->getRHS()) &&
+               !b->getType().isVolatileQualified();
+      }
+      return false;
+    };
+    auto operandOk = [&](const Expr *e) { return simple(e) || pure(e); };
+    if (!operandOk(ptrE) || !operandOk(idxE))
       return;
     SourceLocation b = op->getBeginLoc(), e = op->getEndLoc();
     if (b.isInvalid() || e.isInvalid() || b.isMacroID() || e.isMacroID() ||
@@ -2533,7 +2564,7 @@ public:
   /// pointer ABI is unchanged: the generated C wraps the call in an ordinary
   /// function that returns the same pointer.
   void recordAllocSite(const CallExpr *call, long long bytes) {
-    if (!recordArithmeticSites_ || !report_ || !call || bytes <= 0)
+    if (!recordPtrSites_ || !report_ || !call || bytes <= 0)
       return;
     SourceLocation b = call->getBeginLoc(), e = call->getEndLoc();
     if (b.isInvalid() || e.isInvalid() || b.isMacroID() || e.isMacroID() ||
@@ -2572,7 +2603,7 @@ public:
   /// Record a raw `free(p)` call so the instrumenter can route it through the
   /// runtime side table before the real deallocation.
   void recordFreeSite(const CallExpr *call) {
-    if (!recordArithmeticSites_ || !report_ || !call ||
+    if (!recordPtrSites_ || !report_ || !call ||
         call->getNumArgs() < 1)
       return;
     SourceLocation b = call->getBeginLoc(), e = call->getEndLoc();
@@ -9043,6 +9074,13 @@ private:
   bool report_;
   bool strict_ = false;
   bool recordArithmeticSites_ = false;
+  /// Pointer-formation / alloc / free site recording.  This is INDEPENDENT of
+  /// recordArithmeticSites_: the backend's signed-overflow sanitizer makes the
+  /// native integer guards redundant, but it says nothing about pointer
+  /// bounds, heap extent, or double-free tracking.  Those sites must be
+  /// recorded whenever we are in the reporting pass, or `*(p + n)` bounds and
+  /// heap registration silently vanish under the default (UBSan) build.
+  bool recordPtrSites_ = false;
   std::vector<CheckedArithmeticSite> arithmeticSites_;
   // Size expressions already emitted as checked allocation extents; prevents
   // a duplicate Op::Mul guard on the same `n * sizeof(T)` expression.
@@ -9514,6 +9552,9 @@ void checkAstSafety(const std::string &loweredC, const std::string &filename,
   SafetyVisitor check(ast->getASTContext(), diags, filename, true);
   check.setStrict(strict);
   check.setRecordArithmeticSites(needNativeArithmetic);
+  // Pointer/alloc/free site recording is NOT covered by the signed-overflow
+  // sanitizer, so it is unconditional in the reporting pass.
+  check.setRecordPtrSites(true);
   check.setHandlers(collect.handlers());
   check.setGlobals(collect.nonVolatileGlobals());
   check.setDestructors(collect.destructors());
