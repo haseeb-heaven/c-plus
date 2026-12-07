@@ -364,8 +364,10 @@ int main(void) {
 
     Assets assets = Assets();
     Enemy *enemies = (Enemy *)calloc_s((size_t)ENEMY_COUNT, sizeof(Enemy));
-    if (enemies == (Enemy *)0)
+    if (enemies == (Enemy *)0) {
+        CloseWindow();
         return 1;
+    }
     initEnemies(enemies);
     Game game = Game();
 
