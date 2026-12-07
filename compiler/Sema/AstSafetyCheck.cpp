@@ -7444,26 +7444,64 @@ public:
     // STRICT can diagnose the provable case without changing ABI.
     if (report_) {
       for (const auto &target : calleeNames(call, callee)) {
+        // An explicit ownership-transfer function intentionally takes several
+        // related pointers (e.g. `stdlib_transfer_ownership(&dst, &src)`) and
+        // performs its own validity/alias handling.  Exclusivity would be a
+        // false positive there; only user helpers that merely write through
+        // each pointer are subject to it.
+        FunctionEffect cfx = libcEffect(target);
+        bool ownershipMove =
+            !cfx.ownershipTransferArgs.empty() ||
+            target.find("transfer_ownership") != std::string::npos ||
+            target.find("transfer") != std::string::npos;
+        if (ownershipMove)
+          continue;
         std::map<std::string, unsigned> borrowed;
         bool reported = false;
         for (unsigned i = 0; i < call->getNumArgs() && !reported; ++i) {
           if (!paramWriteSlots_.count({target, i}))
             continue;
           const Expr *arg = call->getArg(i)->IgnoreParenImpCasts();
-          const auto *uo = dyn_cast<UnaryOperator>(arg);
-          if (!uo || uo->getOpcode() != UO_AddrOf)
+          // The written-through object is named either by `&x` (address of a
+          // value) or by a pointer argument `p` (the callee writes *p).
+          // Canonicalise both through aliasGroups_ so two arguments that name
+          // the same owner through a helper or a copy (`q = p`) collapse to one
+          // key: the call then mutably aliases the same object (P0.2).
+          std::string ownerVar;
+          bool isPointerArg = false;
+          if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
+            if (uo->getOpcode() == UO_AddrOf) {
+              const auto *ref = dyn_cast<DeclRefExpr>(
+                  uo->getSubExpr()->IgnoreParenImpCasts());
+              if (ref)
+                ownerVar = ref->getDecl()->getNameAsString();
+            }
+          } else if (arg->getType()->isPointerType()) {
+            if (const auto *ref = dyn_cast<DeclRefExpr>(arg)) {
+              ownerVar = ref->getDecl()->getNameAsString();
+              isPointerArg = true;
+            }
+          }
+          if (ownerVar.empty())
             continue;
-          const auto *ref = dyn_cast<DeclRefExpr>(
-              uo->getSubExpr()->IgnoreParenImpCasts());
-          if (!ref)
-            continue;
-          std::string owner = ref->getDecl()->getNameAsString();
-          auto prior = borrowed.find(owner);
+          // For `&x`, the object is x.  For a pointer `p`, the object it
+          // addresses is identified by p's alias-group representative (which
+          // includes p itself and every copy of it); prefix so an `&x` and a
+          // distinct `*p` to the same underlying variable do not collide by
+          // accident.
+          std::string key = (isPointerArg ? "ptr:" : "obj:");
+          auto agit = aliasGroups_.find(ownerVar);
+          if (agit != aliasGroups_.end() && !agit->second.empty())
+            key += *agit->second.begin();
+          else
+            key += ownerVar;
+          auto prior = borrowed.find(key);
           if (prior != borrowed.end()) {
             std::string msg = "exclusive mutable borrow violated: arguments " +
                               std::to_string(prior->second) + " and " +
-                              std::to_string(i) + " both borrow '&" + owner +
-                              "' passed to '" + target + "'";
+                              std::to_string(i) +
+                              " both borrow the same object passed to '" +
+                              target + "'";
             // STRICT rejects; DEFAULT only warns (Rust-like exclusivity is
             // intentionally opt-in for ordinary C compatibility).
             if (strict_)
@@ -7472,7 +7510,7 @@ public:
               warnAt(call->getBeginLoc(), msg);
             reported = true;
           } else {
-            borrowed[owner] = i;
+            borrowed[key] = i;
           }
         }
       }
