@@ -4957,6 +4957,83 @@ public:
     return true;
   }
 
+  // Cross-function lifetime escape (P0.1): a store of `&automatic_local` into
+  // a global slot dangles once the frame returns -- UNLESS the same function
+  // later overwrites that slot (e.g. the contained-capture pattern
+  // `g = &local; ...use...; g = NULL;`).  Reporting at the store alone gives
+  // false positives on the contained form, so evaluate the FINAL assignment to
+  // each global slot across the whole body, in source order, and report only
+  // when the last write still leaves a frame-local address in the slot.
+  void reportGlobalStoreEscapes(FunctionDecl *fd) {
+    struct SlotWrite {
+      unsigned offset = 0;
+      const VarDecl *local = nullptr;   // non-null => leaving a frame-local
+      SourceLocation loc;
+    };
+    std::map<std::string, SlotWrite> lastWrite;
+    struct Finder : RecursiveASTVisitor<Finder> {
+      const SafetyVisitor &owner;
+      std::map<std::string, SlotWrite> &writes;
+      SourceManager &sm;
+      Finder(const SafetyVisitor &o, std::map<std::string, SlotWrite> &w,
+             SourceManager &s)
+          : owner(o), writes(w), sm(s) {}
+      bool VisitBinaryOperator(BinaryOperator *op) {
+        if (!op->isAssignmentOp())
+          return true;
+        const Expr *lhsE = op->getLHS()->IgnoreParenCasts();
+        std::string key;
+        if (const auto *lref = dyn_cast<DeclRefExpr>(lhsE)) {
+          if (const auto *lvd = dyn_cast<VarDecl>(lref->getDecl()))
+            if (lvd->hasGlobalStorage() &&
+                lvd->getTLSKind() == VarDecl::TLS_None &&
+                lvd->getType()->isPointerType())
+              key = lvd->getNameAsString();
+        } else if (const auto *me = dyn_cast<MemberExpr>(lhsE)) {
+          if (!me->isArrow()) {
+            const Expr *base = me->getBase()->IgnoreParenCasts();
+            if (const auto *bref = dyn_cast<DeclRefExpr>(base))
+              if (const auto *bvd = dyn_cast<VarDecl>(bref->getDecl()))
+                if (bvd->hasGlobalStorage() &&
+                    bvd->getTLSKind() == VarDecl::TLS_None &&
+                    me->getType()->isPointerType()) {
+                  const auto *mfd = dyn_cast<FieldDecl>(me->getMemberDecl());
+                  if (mfd)
+                    key = bvd->getNameAsString() + "." +
+                          mfd->getNameAsString();
+                }
+          }
+        }
+        if (key.empty())
+          return true;
+        SourceLocation loc = sm.getExpansionLoc(op->getBeginLoc());
+        unsigned off = loc.isValid() ? sm.getFileOffset(loc) : 0;
+        SlotWrite w;
+        w.offset = off;
+        w.local = owner.automaticLocalOfAddress(op->getRHS());
+        w.loc = op->getBeginLoc();
+        auto it = writes.find(key);
+        if (it == writes.end() || off >= it->second.offset)
+          writes[key] = w;
+        return true;
+      }
+    } f(*this, lastWrite, ctx_.getSourceManager());
+    f.TraverseStmt(fd->getBody());
+    for (const auto &kv : lastWrite) {
+      if (!kv.second.local)
+        continue;
+      reportNamed(
+          kv.second.loc, "CPLUS-LIFETIME",
+          "address of automatic local '" + kv.second.local->getNameAsString() +
+              "' is still stored in global '" + kv.first +
+              "' when the function returns; it dangles",
+          "clear the global before returning, heap-allocate the object, or "
+          "store an owned copy -- do not let a frame-local address outlive its "
+          "frame",
+          true);
+    }
+  }
+
   // Conservatively record functions whose every return yields a null
   // constant. Any pointer initialized from such a call is provably null, so
   // a later dereference can be diagnosed. We require at least one return and
@@ -4964,6 +5041,8 @@ public:
   // valueless `return;`) is deliberately left untracked to limit false
   // positives.
   bool VisitFunctionDecl(FunctionDecl *fd) {
+    if (report_ && fd && fd->getBody() && !isHeaderLocation(fd->getBeginLoc()))
+      reportGlobalStoreEscapes(fd);
     if (report_ && strict_ && fd && !isHeaderLocation(fd->getBeginLoc())) {
       // Only symbols the instrumentation/runtime actually generates are
       // reserved. In check mode the lowered text contains no generated helper
@@ -5855,6 +5934,12 @@ public:
       // Issue #37: `s.p = &x;` and `T *p = &s;` (assignment form) record the
       // same field/alias facts as their initializer forms above.
       if (const VarDecl *o = automaticLocalOfAddress(op->getRHS())) {
+        // NOTE: a store of `&local` into a global is NOT reported here.  It is
+        // only an escape if the global still holds that address when the frame
+        // dies; the contained-capture pattern
+        // (`g_target = &local; ...use...; g_target = NULL;`) is valid and must
+        // compile.  The function-scope check
+        // reportGlobalStoreEscapes() evaluates the final state instead.
         if (const auto *me = dyn_cast<MemberExpr>(
                 op->getLHS()->IgnoreParenCasts())) {
           std::string key = fieldLvalueKey(
