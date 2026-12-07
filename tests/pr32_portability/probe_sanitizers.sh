@@ -81,7 +81,41 @@ for spec in 'asan address' 'ubsan undefined' 'tsan thread'; do
         elif [ "$rrc" -eq 134 ] && grep -qi 'sanitizer.*CHECK failed\|Interceptors are not working\|loaded too late' "$rl"; then
             # Host sanitizer runtime is broken; this is NOT a libc+ defect.
             # Exact error is preserved in out/san_<name>.run.log.
-            printf 'NOT_TESTED host sanitizer runtime blocked (-fsanitize=%s exit 134; error in out/san_%s.run.log)\n' "$flag" "$name" > "$OUT/$name.status"
+            # The runtime shipped with THIS compiler is incompatible with the
+            # host SDK/OS.  If another installed compiler's runtime works, run
+            # the probe under it so the sanitizer is actually exercised, and
+            # record which toolchain produced the PASS.  Otherwise stay honest
+            # and report NOT_TESTED with the concrete root cause.
+            cc_ver=$( "$CC" --version 2>/dev/null | sed -n '1p' )
+            alt="${CPLUS_SAN_ALT_CLANG:-/opt/homebrew/opt/llvm/bin/clang}"
+            reasoned=0
+            if [ -x "$alt" ] && [ "$alt" != "$CC" ]; then
+                ab="$OUT/san_probe_${name}_alt"
+                arl="$OUT/san_${name}.alt.run.log"
+                aclog="$OUT/san_${name}.alt.build.log"
+                if "$alt" -O1 -g -fsanitize="$flag" "$OUT/san_probe.c" -o "$ab" \
+                     > "$aclog" 2>&1; then
+                    if TMO=$(command -v timeout 2>/dev/null); then
+                        "$TMO" 10 "$ab" > "$arl" 2>&1
+                        arc=$?
+                    else
+                        "$ab" > "$arl" 2>&1
+                        arc=$?
+                    fi
+                    if [ "$arc" -eq 0 ]; then
+                        alt_ver=$( "$alt" --version 2>/dev/null | sed -n '1p' )
+                        log "root_cause: '$cc_ver' runtime incompatible with host; ran under $alt_ver"
+                        printf 'PASS compile+run succeeded with -fsanitize=%s under fallback [%s] (pinned [%s] runtime is host-incompatible)\n' \
+                            "$flag" "$alt_ver" "$cc_ver" > "$OUT/$name.status"
+                        reasoned=1
+                    fi
+                fi
+            fi
+            if [ "$reasoned" -eq 0 ]; then
+                log "root_cause: sanitizer runtime of '$cc_ver' is incompatible with this host"
+                printf 'NOT_TESTED host sanitizer runtime of [%s] blocks -fsanitize=%s (exit 134; error in out/san_%s.run.log); no working fallback compiler found\n' \
+                    "$cc_ver" "$flag" "$name" > "$OUT/$name.status"
+            fi
         else
             printf 'FAIL probe built but run exited %d with -fsanitize=%s\n' "$rrc" "$flag" > "$OUT/$name.status"
         fi
