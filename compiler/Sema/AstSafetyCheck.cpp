@@ -4997,18 +4997,58 @@ public:
   // when the last write still leaves a frame-local address in the slot.
   void reportGlobalStoreEscapes(FunctionDecl *fd) {
     struct SlotWrite {
-      unsigned offset = 0;
-      const VarDecl *local = nullptr;   // non-null => leaving a frame-local
-      SourceLocation loc;
+      const VarDecl *lastUncond = nullptr; // value of last UNCONDITIONAL write
+      const VarDecl *lastAny = nullptr;    // value of last write (any path)
+      SourceLocation loc;                  // location of the dangling write
     };
-    std::map<std::string, SlotWrite> lastWrite;
+    std::map<std::string, SlotWrite> state;
     struct Finder : RecursiveASTVisitor<Finder> {
       const SafetyVisitor &owner;
-      std::map<std::string, SlotWrite> &writes;
+      std::map<std::string, SlotWrite> &state;
       SourceManager &sm;
+      int condDepth = 0; // >0 inside if/else/?:/loop body
       Finder(const SafetyVisitor &o, std::map<std::string, SlotWrite> &w,
              SourceManager &s)
-          : owner(o), writes(w), sm(s) {}
+          : owner(o), state(w), sm(s) {}
+      // Branching constructs: assignments inside them are conditional, so a
+      // "clear" written there does not prove the slot is cleared on every
+      // return path.
+      bool TraverseIfStmt(clang::IfStmt *s) {
+        ++condDepth;
+        RecursiveASTVisitor::TraverseIfStmt(s);
+        --condDepth;
+        return true;
+      }
+      bool TraverseConditionalOperator(clang::ConditionalOperator *c) {
+        ++condDepth;
+        RecursiveASTVisitor::TraverseConditionalOperator(c);
+        --condDepth;
+        return true;
+      }
+      bool TraverseForStmt(clang::ForStmt *s) {
+        ++condDepth;
+        RecursiveASTVisitor::TraverseForStmt(s);
+        --condDepth;
+        return true;
+      }
+      bool TraverseWhileStmt(clang::WhileStmt *s) {
+        ++condDepth;
+        RecursiveASTVisitor::TraverseWhileStmt(s);
+        --condDepth;
+        return true;
+      }
+      bool TraverseDoStmt(clang::DoStmt *s) {
+        ++condDepth;
+        RecursiveASTVisitor::TraverseDoStmt(s);
+        --condDepth;
+        return true;
+      }
+      bool TraverseSwitchStmt(clang::SwitchStmt *s) {
+        ++condDepth;
+        RecursiveASTVisitor::TraverseSwitchStmt(s);
+        --condDepth;
+        return true;
+      }
       bool VisitBinaryOperator(BinaryOperator *op) {
         if (!op->isAssignmentOp())
           return true;
@@ -5037,28 +5077,35 @@ public:
         }
         if (key.empty())
           return true;
-        SourceLocation loc = sm.getExpansionLoc(op->getBeginLoc());
-        unsigned off = loc.isValid() ? sm.getFileOffset(loc) : 0;
-        SlotWrite w;
-        w.offset = off;
-        w.local = owner.automaticLocalOfAddress(op->getRHS());
-        w.loc = op->getBeginLoc();
-        auto it = writes.find(key);
-        if (it == writes.end() || off >= it->second.offset)
-          writes[key] = w;
+        const VarDecl *local = owner.automaticLocalOfAddress(op->getRHS());
+        SlotWrite &w = state[key];
+        w.lastAny = local;
+        if (condDepth == 0) {
+          w.lastUncond = local;
+          // Remember where the last unconditional dangling write happened.
+          if (local)
+            w.loc = op->getBeginLoc();
+        }
         return true;
       }
-    } f(*this, lastWrite, ctx_.getSourceManager());
+    } f(*this, state, ctx_.getSourceManager());
     f.TraverseStmt(fd->getBody());
-    for (const auto &kv : lastWrite) {
-      if (!kv.second.local)
+    for (const auto &kv : state) {
+      // The slot escapes if the last UNCONDITIONAL write still leaves a
+      // frame-local address.  A conditional clear (inside if/?:/loop) does NOT
+      // guarantee the slot is cleared on every return path, so it cannot
+      // suppress the report.  If every write was conditional, fall back to the
+      // last write of any kind.
+      const VarDecl *dangling =
+          kv.second.lastUncond ? kv.second.lastUncond : kv.second.lastAny;
+      if (!dangling)
         continue;
       reportNamed(
           kv.second.loc, "CPLUS-LIFETIME",
-          "address of automatic local '" + kv.second.local->getNameAsString() +
-              "' is still stored in global '" + kv.first +
+          "address of automatic local '" + dangling->getNameAsString() +
+              "' may still be stored in global '" + kv.first +
               "' when the function returns; it dangles",
-          "clear the global before returning, heap-allocate the object, or "
+          "clear the global on every return path, heap-allocate the object, or "
           "store an owned copy -- do not let a frame-local address outlive its "
           "frame",
           true);
@@ -8136,26 +8183,51 @@ public:
             unsigned offset = sm.getFileOffset(callLoc);
             std::string before(buffer.data(), offset);
             // The assignment target is the identifier immediately before the
-            // last `=` that precedes the realloc call.  When it differs from
-            // the reallocated pointer (`grown = realloc(p, n)`), the old
-            // pointer is preserved on failure, so this is the canonical safe
-            // pattern and the in-place alias warning does not apply.
+            // `=` that this realloc call is the direct right-hand side of.
+            // `grown = realloc(p, n)` -> the old pointer is preserved on
+            // failure, so the in-place alias warning does not apply.  We must
+            // NOT treat any earlier `=` in the file as the target: a standalone
+            // `realloc(p, n);` preceded by an unrelated assignment (`x = 5;
+            // realloc(p, n);`) would otherwise look like a safe distinct-target
+            // assignment and silently suppress the warning.  So: the only
+            // tokens allowed between the `=` and the realloc call are the cast
+            // punctuation / identifier of the RHS, and there must be no `;`
+            // (statement boundary) in that span.
             size_t lastEq = before.rfind('=');
             if (lastEq != std::string::npos) {
-              size_t e = lastEq;
-              while (e > 0 && (before[e - 1] == ' ' || before[e - 1] == '\t'))
-                --e;
-              size_t b = e;
-              auto isIdChar = [](char c) {
-                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                       (c >= '0' && c <= '9') || c == '_';
-              };
-              while (b > 0 && isIdChar(before[b - 1]))
-                --b;
-              std::string target = before.substr(b, e - b);
-              if (!target.empty() && target != pointer &&
-                  target.find_first_of(" (){}[]") == std::string::npos)
-                savedAliasHandlesRealloc = true; // distinct target is safe
+              // Reject `==`, `!=`, `<=`, `>=`, `+=`, ... : the char before the
+              // `=` must not be an operator, and the char after must not be a
+              // second `=`.
+              char prevCh = lastEq > 0 ? before[lastEq - 1] : ' ';
+              char nextCh = lastEq + 1 < before.size() ? before[lastEq + 1] : ' ';
+              bool simpleAssign =
+                  nextCh != '=' && prevCh != '=' && prevCh != '!' &&
+                  prevCh != '<' && prevCh != '>' && prevCh != '+' &&
+                  prevCh != '-' && prevCh != '*' && prevCh != '/' &&
+                  prevCh != '%' && prevCh != '&' && prevCh != '|' &&
+                  prevCh != '^';
+              std::string between = simpleAssign ? before.substr(lastEq + 1)
+                                                 : std::string();
+              bool rhsIsJustCast =
+                  between.find(';') == std::string::npos &&
+                  between.find('}') == std::string::npos &&
+                  between.find('{') == std::string::npos;
+              if (simpleAssign && rhsIsJustCast) {
+                size_t e = lastEq;
+                while (e > 0 && (before[e - 1] == ' ' || before[e - 1] == '\t'))
+                  --e;
+                size_t b = e;
+                auto isIdChar = [](char c) {
+                  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                         (c >= '0' && c <= '9') || c == '_';
+                };
+                while (b > 0 && isIdChar(before[b - 1]))
+                  --b;
+                std::string target = before.substr(b, e - b);
+                if (!target.empty() && target != pointer &&
+                    target.find_first_of(" (){}[]") == std::string::npos)
+                  savedAliasHandlesRealloc = true; // distinct target is safe
+              }
             }
           }
           // The legacy saved-alias form: `saved = p; p = realloc(p, n);
