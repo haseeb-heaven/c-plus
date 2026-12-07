@@ -1,0 +1,2 @@
+read_file-short regular n=200000 want=200000 payload_ok=1
+read_file-short stream positive=1 bounded=1 writer_ok=1

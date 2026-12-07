@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <uv.h>
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
@@ -376,7 +377,6 @@ class timer {
 static inline long long read_file(loop *owner, const char *path, char *buf,
                                   size_t size, error *err) {
     uv_fs_t req;
-    uv_buf_t chunk;
     uv_file fd;
     long long read = -1;
     error_reset(err);
@@ -398,13 +398,59 @@ static inline long long read_file(loop *owner, const char *path, char *buf,
         return -1;
     }
     uv_fs_req_cleanup(&req);
-    chunk = uv_buf_init(buf, (unsigned int)size);
-    read = (long long)uv_fs_read(&owner->native_loop, &req, fd, &chunk, 1, -1, NULL);
-    if (read < 0) {
-        error_fail(err, CPLUS_EXIT_IO, uv_strerror((int)read));
-        read = -1;
+    /* Short reads: uv_fs_read() may return fewer bytes than requested.  For a
+     * REGULAR FILE that would silently truncate the payload, so loop until the
+     * buffer is full or EOF (0).  For a stream-like descriptor (pipe/FIFO/
+     * socket/terminal) a short read is normal and more bytes may never come,
+     * so a single read returns what is available without blocking for a size
+     * the producer may never send. */
+    {
+        uv_stat_t st;
+        int is_regular = 0;
+        int stat_rc = uv_fs_fstat(&owner->native_loop, &req, fd, NULL);
+        if (stat_rc == 0) {
+            st = req.statbuf;
+            is_regular = S_ISREG(st.st_mode) ? 1 : 0;
+        }
+        uv_fs_req_cleanup(&req);
+        if (stat_rc != 0) {
+            /* Cannot classify the descriptor.  Fail closed rather than guess a
+             * read policy; the caller gets a clear IO error and no fd leak. */
+            error_fail(err, CPLUS_EXIT_IO, uv_strerror(stat_rc));
+            uv_fs_close(&owner->native_loop, &req, fd, NULL);
+            uv_fs_req_cleanup(&req);
+            return -1;
+        }
+        if (!is_regular) {
+            uv_buf_t once = uv_buf_init(buf, (unsigned int)size);
+            read = (long long)uv_fs_read(&owner->native_loop, &req, fd, &once,
+                                         1, -1, NULL);
+            uv_fs_req_cleanup(&req);
+            if (read < 0) {
+                error_fail(err, CPLUS_EXIT_IO, uv_strerror((int)read));
+                read = -1;
+            }
+            uv_fs_close(&owner->native_loop, &req, fd, NULL);
+            uv_fs_req_cleanup(&req);
+            return read;
+        }
     }
-    uv_fs_req_cleanup(&req);
+    read = 0;
+    while ((size_t)read < size) {
+        uv_buf_t part = uv_buf_init(buf + read,
+                                    (unsigned int)(size - (size_t)read));
+        long long got = (long long)uv_fs_read(&owner->native_loop, &req, fd,
+                                               &part, 1, -1, NULL);
+        uv_fs_req_cleanup(&req);
+        if (got < 0) {
+            error_fail(err, CPLUS_EXIT_IO, uv_strerror((int)got));
+            read = -1;
+            break;
+        }
+        if (got == 0)
+            break; /* EOF */
+        read += got;
+    }
     uv_fs_close(&owner->native_loop, &req, fd, NULL);
     uv_fs_req_cleanup(&req);
     return read;
