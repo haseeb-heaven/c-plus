@@ -86,10 +86,12 @@ else
     timeout 30 "$OUT/test_sync_checked" >"$OUT/sync.run.log" 2>&1
     SYNC=$(grep '^sync_checked: ' "$OUT/sync.run.log" | tail -1)
     echo "sync_rc=$?  $SYNC"
-    if [ "$SYNC" != "sync_checked: 156 0" ]; then
+    sync_checks=$(printf '%s' "$SYNC" | sed -n 's/^sync_checked: \([0-9][0-9]*\) \([0-9][0-9]*\)$/\1/p')
+    sync_fails=$(printf '%s' "$SYNC" | sed -n 's/^sync_checked: \([0-9][0-9]*\) \([0-9][0-9]*\)$/\2/p')
+    if [ -z "$sync_checks" ] || [ -z "$sync_fails" ] || [ "$sync_fails" -ne 0 ] || [ "$sync_checks" -lt 156 ]; then
         echo "FAIL: checked-sync suite regressed"; FAIL=$((FAIL+1))
     else
-        echo "OK: checked-sync suite unchanged (156 0)"
+        echo "OK: checked-sync suite passed ($sync_checks checks, 0 failures)"
     fi
 fi
 
