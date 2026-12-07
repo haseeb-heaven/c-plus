@@ -84,8 +84,8 @@ draw calls: `DrawCube` walls, `GenMeshPlane` + textured `Material` floor and
 ceiling (procedurally generated checker textures, no asset files), lit
 `DrawSphere` enemies with per-enemy health, and 2D `DrawText` HUD. All state is
 held in C+ classes: `Assets` owns its meshes/materials/textures and releases
-them in `drop()`; enemies live in a `managed` array allocated with
-`cplus_new_array`; no raw `malloc`/`free` is used by the demo.
+them in `drop()`; enemies live in a checked `calloc_s` array that is released
+with `free_s` on every exit path; no raw `malloc`/`free` is used by the demo.
 
 ### Controls
 

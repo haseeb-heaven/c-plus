@@ -2,6 +2,7 @@
  * GPU rendering only (BeginMode3D / DrawCube / DrawMesh / DrawSphere).
  * No external assets: floor and ceiling textures are generated in code. */
 #include "cplus/cplus.h"
+#include "stdlib/safe/safe_c.h"
 #include "../raylib/include/raylib.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -362,7 +363,9 @@ int main(void) {
     SetTargetFPS(60);
 
     Assets assets = Assets();
-    managed Enemy *enemies = cplus_new_array(Enemy, ENEMY_COUNT);
+    Enemy *enemies = (Enemy *)calloc_s((size_t)ENEMY_COUNT, sizeof(Enemy));
+    if (enemies == (Enemy *)0)
+        return 1;
     initEnemies(enemies);
     Game game = Game();
 
@@ -391,7 +394,11 @@ int main(void) {
     CloseWindow();
 
     if (proof) {
-        managed unsigned char *png = cplus_new_array(unsigned char, PNG_CAP);
+        unsigned char *png = (unsigned char *)malloc_s((size_t)PNG_CAP);
+        if (png == (unsigned char *)0) {
+            free_s(enemies);
+            return 1;
+        }
         FILE *fp = fopen(PNG_PATH, "rb");
         size_t bytes = 0;
         if (fp != (FILE *)0) {
@@ -400,6 +407,8 @@ int main(void) {
         }
         if (bytes == 0) {
             print("DOOM3D_PROOF missing png");
+            free_s(png);
+            free_s(enemies);
             return 1;
         }
         unsigned int crc = ComputeCRC32(png, (int)bytes);
@@ -414,10 +423,14 @@ int main(void) {
         snprintf(proofLine, sizeof(proofLine), "DOOM3D_PROOF crc32=%s bytes=%d kills=%d frames=%d",
                  hex, (int)bytes, game.kills, frames);
         print(proofLine);
-        return (bytes > 10000 && game.kills > 0) ? 0 : 1;
+        int ok = (bytes > 10000 && game.kills > 0) ? 0 : 1;
+        free_s(png);
+        free_s(enemies);
+        return ok;
     }
 
     print("DOOM3D_INTERACTIVE frames=", frames, " hp=", game.hp, " ammo=", game.ammo,
           " kills=", game.kills);
+    free_s(enemies);
     return 0;
 }
