@@ -190,7 +190,11 @@ tests/stdlib/scoped_mem/test_align
 /tools/*
 # CI-required toolchain verifier.
 !/tools/verify_toolchain.sh
-/packaging/
+/packaging/*
+# CI-required release packaging scripts referenced by release.yml.
+!/packaging/package-debian.sh
+!/packaging/package-arch.sh
+!/packaging/package-windows.sh
 /scripts/*
 # CI-critical build helpers must be tracked even though /scripts is local-only.
 !/scripts/build_safecrt.sh
