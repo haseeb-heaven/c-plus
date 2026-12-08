@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.0-alpha.1
+
+### Experimental alpha milestone
+This is an experimental compiler/SDK milestone, not a production release and not a complete memory-safety guarantee.
+
+- **Release readiness boundary**: Linux x86-64, Linux arm64, macOS arm64, and macOS x86-64 packaging/compiler CI cover the supported build/runtime claims in `docs/LIMITATIONS.md`; Windows remains compile-only/NOT_TESTED for general runtime use.
+- **Safety-mode honesty**: Safe mode is the default with warnings-as-errors by default; `--strict` is the fail-closed mode for unverified operations; `--legacy-c` remains explicitly unsafe compatibility mode.
+- **Safety analyzer hardening since 0.3.1-alpha**: checked `_s` allocator lifetime/bounds tracking; global-store lifetime-escape analysis; pointer-arithmetic bounds instrumentation; mutable-alias detection through pointer arguments; recognition of cast-null guards; and stable double-free/UAF behavior across the checked APIs.
+- **Portability and integration gates**: libc-CRT integration, ABI preservation, memory-model equivalent coverage, allocator metadata synchronization, ASan/UBSan/TSan targeted checks, and Linux/macOS CI are the release evidence for this alpha. Windows runtime remains unverified.
+
 ## v0.3.1-alpha
 
 ### STL/CTL Stabilization, Nested Owning Containers & Memory Safety Audit
