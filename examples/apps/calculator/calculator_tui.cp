@@ -16,26 +16,38 @@
 
 static void tui_draw(const char *expression, double result, int has_result,
                      int failed) {
+    char shown[64];
+    if (failed)
+        snprintf(shown, sizeof(shown), "Error");
+    else if (has_result)
+        snprintf(shown, sizeof(shown), "%.10g", result);
+    else
+        snprintf(shown, sizeof(shown), "%s",
+                 expression[0] != '\0' ? expression : "0");
+
     print("\033[2J\033[H");
-    print("\033[1;36m");
-    println("+--------------------------------------------------+");
-    println("|              C+ TUI CALCULATOR                   |");
-    println("+--------------------------------------------------+");
-    print("\033[0m");
-    println("");
-    println("  Operators: +  -  *  /  (  )   decimals: 2.5");
-    println("  Commands : q / quit");
+    print("\033[1;37m");
+    println("+------------------------------+");
+    println("| Calculator                   |");
+    println("+------------------------------+");
+    printf("|%30s|\n", shown);
+    println("+------+------+------+------+");
+    print("\033[0;37m");
+    println("|  C   | +/-  |  %   |  /   |");
+    println("+------+------+------+------+");
+    println("|  7   |  8   |  9   |  *   |");
+    println("+------+------+------+------+");
+    println("|  4   |  5   |  6   |  -   |");
+    println("+------+------+------+------+");
+    println("|  1   |  2   |  3   |  +   |");
+    println("+------+------+------+------+");
+    println("|  <   |  0   |  .   |  =   |");
+    println("+------+------+------+------+");
+    print("\033[0;90mTarget: approximately 320 x 420 pixels.\033[0m\n");
     println("");
     print("\033[1;33m  Expression:\033[0m ");
     println("{}", expression);
-    print("\033[1;32m  Result    :\033[0m ");
-    if (failed)
-        println("invalid expression");
-    else if (has_result)
-        println("{}", result);
-    else
-        println("(waiting)");
-    println("");
+    println("  Type an expression and press Enter (q quits).");
     print("> ");
 }
 
