@@ -17,7 +17,7 @@ int main(void) {
     nums[1] = 20;
     nums[2] = 30;
     nums[3] = 40;
-    println("Allocated {} ints ({} bytes)", cplus_safe_ptr_count(nums), cplus_safe_ptr_size(nums));
+    println("Allocated {} ints ({} bytes)", ptr_count_s(nums), ptr_size_s(nums));
 
     int *grown = (int *)realloc_s(nums, 6 * sizeof(int));
     if (grown == NULL) {
@@ -26,7 +26,7 @@ int main(void) {
     }
     grown[4] = 50;
     grown[5] = 60;
-    println("Grown to {} bytes, last={}", cplus_safe_ptr_size(grown), grown[5]);
+    println("Grown to {} bytes, last={}", ptr_size_s(grown), grown[5]);
 
     free_s(grown);
     return 0;

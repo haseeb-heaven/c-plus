@@ -1,6 +1,6 @@
 /* Modern C+ raylib text demo. Proof mode writes a real PNG screenshot. */
 #include "cplus/cplus.h"
-#include "../raylib/include/raylib.h"
+#include <raylib.h>
 #include <stdlib.h>
 
 class TextScene {

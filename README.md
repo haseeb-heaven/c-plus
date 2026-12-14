@@ -21,7 +21,7 @@
 
 C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps SDL3 (2D), raylib (3D), stb (images/text), miniaudio (audio) and FFmpeg (video) behind header-only owners. See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md), the [FFI guide](FFI.md) and the [proof-backed examples](examples/apps/README.md) — browse every example with `python3 examples/generate_index.py` → `examples/index.html`.
 
-> **Experimental alpha — not production-ready.** C+ 1.0.0-alpha.1 is an
+> **Experimental alpha — not production-ready.** C+ 0.3.2-alpha.1 is an
 > experimental compiler/SDK milestone. C+ provides compiler- and
 > runtime-assisted safety checks for supported patterns, but it is **not
 > memory-safe in every situation** and must not be represented as
@@ -31,9 +31,9 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 > warning. See [Limitations](docs/LIMITATIONS.md) before relying on any
 > guarantee.
 
-## 🆕 New alpha release (`v1.0.0-alpha.1`) - try it out
+## 🆕 New alpha release (`v0.3.2-alpha.1`) - try it out
 
-**C+ 1.0.0-alpha.1** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v1.0.0-alpha.1).
+**C+ 0.3.2-alpha.1** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.2-alpha.1).
 
 - **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
 - **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
@@ -41,13 +41,13 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 - **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
-tar -xzf cplus-v1.0.0-alpha.1-macos-arm64.tar.gz
+tar -xzf cplus-v0.3.2-alpha.1-macos-arm64.tar.gz
 export PATH="$PWD/bin:$PATH"
-c+ --version   # C+ 1.0.0-alpha.1
+c+ --version   # C+ 0.3.2-alpha.1
 
 # Debian / Arch users can install the packaged tree instead:
-#   sudo dpkg -i cplus_1.0.0-alpha_amd64.deb
-#   sudo pacman -U cplus-1.0.0_alpha-x86_64.pkg.tar.zst
+#   sudo dpkg -i cplus_0.3.2-alpha_amd64.deb
+#   sudo pacman -U cplus-0.3.2_alpha-x86_64.pkg.tar.zst
 ```
 
 ## ✨ What is C+?
@@ -380,11 +380,11 @@ Full cross-language & runtime tables below.
 
 ## 📚 Examples index
 
-- [CLI + web + SQL apps](apps/README.md) and [games/GUI](proof/games_apps/README.md)
+- [CLI + web + SQL apps](apps/README.md) and [games/GUI](examples/apps/README.md)
 - [raylib 2D + real GPU 3D](examples/raylib_demos/README.md)
 - [Nuklear GUI](examples/nuklear_gui/README.md) and [microui calculator + notes](examples/microui/README.md)
 - [olive.c 2D software renderer](examples/modern_c_ports/olive_demo/README.md)
-- [All proof evidence](proof/README.md) - real SDL3 framebuffer PNGs, not CLI transcripts
+- [All proof evidence](examples/README.md) - real SDL3 framebuffer PNGs, not CLI transcripts
 - [Goose-style modern string migration (issue #250)](examples/stdlib_migration/modern_string.cp)
 
 ### Goose-style modern string migration (issue #250)
@@ -585,8 +585,8 @@ the modern C+ stdlibs and Safe-C `_s` wrappers are completely optional. Full pol
 Both C++-syntax (`std::vector<int, arena>`, `std::map<K, V, arena>`, `std::set`,
 `std::string`) and Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`) are
 packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`242/242`).
-See [STL specification](docs/cplus/STL_EXTENSION_SPEC.md) and
-[memory model notes](docs/cplus/STL_EXTENSION_MEMORY.md).
+See [STL specification](docs/cplus/STL_EXTENSION_DESIGN.md) and
+[memory model notes](docs/cplus/STL_EXTENSION_DESIGN.md).
 
 Nested owning wrappers (`vector<string>`, `vector<vector<T>>`,
 `map<K, vector<T>>`) transfer ownership on every accessor: `get()`, `at()`,
@@ -656,9 +656,9 @@ Datastack bump (`scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): **22 ns/op** vs che
 - Samples & syntax examples: `CPLUS_SAMPLES 40 40 0`, all `tests/cplus_syntax/run*.sh` suites pass (`100%`).
 - Real GPU 3D games & GUIs: `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`, `PORTS_MODERN_C 32 32 0`.
 
-Screenshots: [`proof/all_apps_games_screenshots/README.md`](proof/all_apps_games_screenshots/README.md).
+Screenshots: [`proof/all_apps_games_screenshots/README.md`](examples/apps/README.md).
 Philosophy: [`docs/CORE_PHILOSOPHY.md`](docs/CORE_PHILOSOPHY.md).
-STL extension: [27-container API table](docs/cplus/STL_EXTENSION_API.md) and [Goose-style heap-free memory model](docs/cplus/STL_EXTENSION_MEMORY.md).
+STL extension: [27-container API table](docs/cplus/STL_EXTENSION_DESIGN.md) and [Goose-style heap-free memory model](docs/cplus/STL_EXTENSION_DESIGN.md).
 ## Design provenance
 
 C+ is **mostly inspired by Fil-C, the C3 language and the Goose language**:
@@ -669,7 +669,7 @@ supplied the scoped/arena ideas; TrapC and Rust are
 referenced as safety models, not as code sources.
 
 No source from those projects was copied unless vendored with its own license
-(see proof/benchmarks/README.md for cross-language data and
+(see docs/DESIGN_PROVENANCE.md for cross-language data and
 docs/security/upstream-techniques.md for source-cited Fil-C notes). This is
 not a claim of equivalence to any of them, nor of 100% memory safety. Full
 details: docs/DESIGN_PROVENANCE.md.

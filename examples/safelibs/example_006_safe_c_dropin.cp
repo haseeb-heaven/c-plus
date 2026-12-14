@@ -12,7 +12,7 @@ int main(void) {
 
     memset(buf, 0, 32);
     strcpy(buf, "Drop-in safe C");
-    println("buf='{}' tracked_bytes={}", buf, cplus_safe_ptr_size(buf));
+    println("buf='{}' tracked_bytes={}", buf, ptr_size_s(buf));
 
     free(buf);
     return 0;
