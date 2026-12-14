@@ -1,6 +1,6 @@
 /* Modern C+ raylib 3D demo: real GPU cube with an orbital camera. */
 #include "cplus/cplus.h"
-#include "../raylib/include/raylib.h"
+#include <raylib.h>
 #include <stdlib.h>
 
 class Scene3D {

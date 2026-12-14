@@ -86,7 +86,11 @@ int cplus_safe_transfer_ownership_generation(void **dst, void **src,
 /* Aligned allocation returning NULL on invalid alignment or OOM. */
 void *aligned_alloc_s(size_t alignment, size_t size);
 
-/* Allocation metadata and safe length-query API (thread-safe). */
+/* Allocation metadata and safe length-query API (thread-safe).
+ *
+ * Internal implementation symbols.  They stay exported for ABI
+ * compatibility, but new code should use the `_s` wrappers below; the
+ * `cplus_` spelling is not the public API. */
 typedef struct cplus_safe_alloc_meta {
     size_t byte_size;
     size_t elem_size;
@@ -126,6 +130,66 @@ int cplus_safe_transfer_ownership(void **dst, void **src);
 void cplus_safe_alloc_fail_after(long count);
 void cplus_safe_alloc_fail_reset(void);
 unsigned long cplus_safe_alloc_seq(void);
+
+/* Public Safe-C (`_s`) query surface.  These wrap the internal symbols so
+ * callers never need the `cplus_` spelling. */
+typedef cplus_safe_alloc_meta alloc_meta_s;
+
+static inline int alloc_get_meta_s(const void *ptr, alloc_meta_s *out) {
+    return cplus_safe_alloc_get_meta(ptr, out);
+}
+static inline int ptr_is_live_s(const void *ptr) {
+    return cplus_safe_ptr_is_live(ptr);
+}
+static inline int ptr_was_freed_s(const void *ptr) {
+    return cplus_safe_ptr_was_freed(ptr);
+}
+static inline size_t ptr_size_s(const void *ptr) {
+    return cplus_safe_ptr_size(ptr);
+}
+static inline size_t ptr_remaining_s(const void *ptr) {
+    return cplus_safe_ptr_remaining(ptr);
+}
+static inline size_t remaining_capacity_s(const void *ptr) {
+    return cplus_safe_remaining_capacity(ptr);
+}
+static inline size_t ptr_elem_size_s(const void *ptr) {
+    return cplus_safe_ptr_elem_size(ptr);
+}
+static inline size_t ptr_count_s(const void *ptr) {
+    return cplus_safe_ptr_count(ptr);
+}
+static inline int query_length_s(const void *ptr, size_t elem_size,
+                                 size_t *out_count) {
+    return cplus_safe_query_length(ptr, elem_size, out_count);
+}
+static inline int ptr_check_generation_s(const void *ptr,
+                                         unsigned long long generation) {
+    return cplus_safe_ptr_check_generation(ptr, generation);
+}
+static inline size_t alloc_live_count_s(void) {
+    return cplus_safe_alloc_live_count();
+}
+static inline size_t alloc_live_bytes_s(void) {
+    return cplus_safe_alloc_live_bytes();
+}
+static inline int transfer_ownership_s(void **dst, void **src) {
+    return cplus_safe_transfer_ownership(dst, src);
+}
+static inline int transfer_ownership_generation_s(
+    void **dst, void **src, unsigned long long generation) {
+    return cplus_safe_transfer_ownership_generation(dst, src, generation);
+}
+static inline void alloc_fail_after_s(long count) {
+    cplus_safe_alloc_fail_after(count);
+}
+static inline void alloc_fail_reset_s(void) {
+    cplus_safe_alloc_fail_reset();
+}
+static inline unsigned long alloc_seq_s(void) {
+    return cplus_safe_alloc_seq();
+}
+#define len_s(ptr) cplus_safe_len(ptr)
 #if defined(__cplusplus)
 }
 #endif

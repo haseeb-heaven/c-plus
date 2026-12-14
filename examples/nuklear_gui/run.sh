@@ -27,13 +27,15 @@ check() { cases=$((cases+1)); if [ "$1" = ok ]; then pass=$((pass+1)); else fail
 "$C" build "$R/third_party/nuklear/nuklear_impl.c" --legacy-c --sanitize=none -std=c11 \
   -I"$R" -I"$R/third_party/nuklear" -I/opt/homebrew/include \
   -c -o "$OUT/nuklear_impl.o" >"$OUT/impl.log" 2>&1 && check ok impl || { check no impl; tail -6 "$OUT/impl.log"; }
+"$C" build "$R/third_party/stb/stb_impl.c" --legacy-c --sanitize=none -std=c11 \
+  -I"$R" -I"$R/third_party/stb" -c -o "$OUT/stb_impl.o" >"$OUT/stb.log" 2>&1 && check ok stb || { check no stb; tail -6 "$OUT/stb.log"; }
 "$C" build "$R/stdlib/nuklear/nuklear_gui_backend.c" --legacy-c --sanitize=none -std=c11 \
   -I"$R" -I"$R/third_party/nuklear" -I/opt/homebrew/include \
   -c -o "$OUT/nuklear_backend.o" >"$OUT/backend.log" 2>&1 && check ok backend || { check no backend; tail -6 "$OUT/backend.log"; }
 
 if [ -x "$C" ] && (cd "$R" && "$C" build "$D/nuklear_gui.cp" --default --sanitize=none \
     -I. -Istdlib/nuklear -o "$OUT/nuklear_gui" -- \
-    "$OUT/nuklear_impl.o" "$OUT/nuklear_backend.o" \
+    "$OUT/nuklear_impl.o" "$OUT/nuklear_backend.o" "$OUT/stb_impl.o" \
     -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3 \
     -framework Cocoa -framework OpenGL -framework GLUT -framework CoreVideo \
     -framework IOKit -framework QuartzCore -Wno-unused-command-line-argument \

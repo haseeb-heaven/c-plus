@@ -3,7 +3,7 @@
  * No external assets: floor and ceiling textures are generated in code. */
 #include "cplus/cplus.h"
 #include "stdlib/safe/safe_c.h"
-#include "../raylib/include/raylib.h"
+#include <raylib.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
