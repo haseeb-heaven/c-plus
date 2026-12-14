@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.3.2-alpha.1
+## v0.3.2-alpha
 
 ### Class surface, constructors and example fixes
 - **Access specifiers**: `public:`, `private:` and `protected:` are accepted in `class` bodies and ignored when lowering (C+ classes remain plain C structs).
@@ -8,7 +8,7 @@
 - **Constructor overloading by arity**: default and parameterized constructors can coexist; `T()` calls the zero-argument constructor, `T(args)` the matching one. `T() = default;` is supported, and `T()` on a class without a constructor is the zero-initialised value.
 - **Raylib examples**: fixed stale `../raylib/include/raylib.h` includes so the 2D and 3D demos build against the system/vendored raylib.
 - **Bounds instrumentation**: initializer-list subscripts such as `{x, a[i]}` are no longer mistaken for array declarations, and `int ok = p[16]` is no longer treated as declaring `p` with extent 16.
-- **Version**: the language/SDK version is now `0.3.2-alpha.1`.
+- **Version**: the language/SDK version is now `0.3.2-alpha`.
 
 ## v1.0.0-alpha.1
 
