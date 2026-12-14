@@ -64,10 +64,14 @@ struct MethodInfo {
   std::string name;
   size_t itemStart = 0;
   size_t nameIdx = 0;
+  size_t retEnd = kNPos; ///< exclusive end of return type; defaults to nameIdx
   size_t lparen = 0;
   size_t rparen = 0;
   size_t bodyOpen = 0;
   size_t bodyClose = 0;
+  bool declaredOnly = false; ///< in-class declaration, body defined later
+  bool defaulted = false;    ///< `T() = default;`
+  bool deleted = false;      ///< `T() = delete;`
 };
 
 struct ClassInfo {
@@ -79,8 +83,23 @@ struct ClassInfo {
   std::vector<std::pair<size_t, size_t>> fields; // inclusive ranges
   std::vector<MethodInfo> methods;
   std::set<std::string> methodNames;
+  std::set<std::string> deletedMethods;
   bool hasCtor = false;
   bool hasDrop = false;
+};
+
+/// An out-of-line member definition: `ret Class::method(params) { body }`
+/// (or `Class::Class(params) { body }` for a constructor).
+struct OutOfLineMethod {
+  size_t classIndex = 0;
+  size_t start = 0;    ///< first token of the return type (class name for ctor)
+  size_t classTok = 0; ///< token index of `Class`
+  size_t nameIdx = 0;  ///< token index of the method name
+  size_t lparen = 0;
+  size_t rparen = 0;
+  size_t bodyOpen = 0;
+  size_t bodyClose = 0;
+  bool isCtor = false;
 };
 
 struct FuncDefaults {
@@ -326,8 +345,6 @@ private:
         if (parseClass(i, &c)) {
           if (c.hasDrop)
             resourceTypes_.push_back(c.name);
-          if (c.hasCtor)
-            classNamesWithCtor_.insert(c.name);
           classNames_.insert(c.name);
           classTypes_.push_back(c.name);
           classes_.push_back(std::move(c));
@@ -336,6 +353,11 @@ private:
         }
       }
     }
+    collectOutOfLineMethods();
+    resolveCtorSymbols();
+    for (const auto &c : classes_)
+      if (c.hasCtor)
+        classNamesWithCtor_.insert(c.name);
     for (const auto &name : externalResources())
       resourceTypes_.push_back(name);
     for (const auto &name : externalClasses()) {
@@ -390,6 +412,15 @@ private:
       if (p >= close)
         break;
 
+      // Access specifiers are accepted and ignored: C+ classes lower to plain
+      // structs, so there is no storage-level access control to enforce.
+      if ((ts.isIdent(p, "public") || ts.isIdent(p, "private") ||
+           ts.isIdent(p, "protected")) &&
+          ts.isPunct(ts.nextSig(p), ":")) {
+        p = ts.nextSig(p); // stop at ':'; the loop head moves past it
+        continue;
+      }
+
       // Find the first top-level ';' or '{'.
       size_t q = p;
       int paren = 0;
@@ -419,11 +450,60 @@ private:
       }
 
       if (semi != kNPos && (brace == kNPos || semi < brace)) {
-        if (lparen != kNPos && lparen < semi) {
-          diags_.error("class methods must be defined inline (no declaration "
-                       "without a body)",
-                       filename_, ts[p].line, ts[p].column);
-          return true;
+        // A member declaration without a body.  It is either a field or an
+        // in-class method declaration that may be defined out-of-line later.
+        size_t nameIdx = lparen == kNPos ? kNPos : ts.prevSig(lparen);
+        bool methodDecl =
+            lparen != kNPos && rparen != kNPos && rparen < semi &&
+            nameIdx != kNPos && nameIdx >= p &&
+            ts[nameIdx].kind == TokKind::Identifier &&
+            !ts.isPunct(ts.nextSig(lparen), "*") &&
+            !hasTokenBetween(p, lparen, "=") &&
+            !hasTokenBetween(p, lparen, "[") &&
+            !hasTokenBetween(p, lparen, "{");
+        if (methodDecl) {
+          MethodInfo m;
+          m.itemStart = p;
+          m.nameIdx = nameIdx;
+          m.lparen = lparen;
+          m.rparen = rparen;
+          m.bodyOpen = kNPos;
+          m.bodyClose = semi;
+          m.name = ts[nameIdx].text;
+          m.declaredOnly = true;
+          size_t eq = ts.nextSig(rparen);
+          if (ts.isPunct(eq, "=")) {
+            size_t what = ts.nextSig(eq);
+            if (ts.isIdent(what, "default"))
+              m.defaulted = true;
+            else if (ts.isIdent(what, "delete"))
+              m.deleted = true;
+          }
+          if (m.name == c->name) {
+            if (!joinTokens(ts, m.itemStart, m.nameIdx).empty()) {
+              diags_.error("a constructor cannot declare a return type",
+                           filename_, ts[nameIdx].line, ts[nameIdx].column);
+              return true;
+            }
+            c->hasCtor = true;
+            std::string params = trimmedParamList(ts, lparen, rparen);
+            if (m.defaulted && !params.empty() && params != "void") {
+              diags_.error("a defaulted constructor cannot declare "
+                           "parameters",
+                           filename_, ts[nameIdx].line, ts[nameIdx].column);
+              return true;
+            }
+          } else if (m.defaulted || m.deleted) {
+            diags_.error("'= default' / '= delete' is only valid on a "
+                         "constructor in C+",
+                         filename_, ts[nameIdx].line, ts[nameIdx].column);
+          }
+          if (m.deleted)
+            c->deletedMethods.insert(m.name);
+          c->methodNames.insert(m.name);
+          c->methods.push_back(m);
+          p = semi + 1;
+          continue;
         }
         c->fields.emplace_back(p, semi);
         p = semi + 1;
@@ -432,6 +512,12 @@ private:
 
       // A method: <type...> <name> ( params ) { body }
       if (lparen == kNPos || rparen == kNPos || rparen > brace) {
+        if (brace != kNPos) {
+          diags_.error("class field initializers are not supported; "
+                       "initialize fields in a constructor body",
+                       filename_, ts[p].line, ts[p].column);
+          return true;
+        }
         diags_.error("malformed method declaration in class '" + c->name + "'",
                      filename_, ts[p].line, ts[p].column);
         return true;
@@ -462,6 +548,12 @@ private:
                        filename_, ts[nameIdx].line, ts[nameIdx].column);
           return true;
         }
+        if (ts.nextSig(rparen) != brace) {
+          diags_.error("constructor initializer lists are not supported; "
+                       "assign fields in the constructor body",
+                       filename_, ts[rparen].line, ts[rparen].column);
+          return true;
+        }
         c->hasCtor = true;
       }
       std::string dropParams = joinTokens(ts, m.lparen + 1, m.rparen);
@@ -475,6 +567,180 @@ private:
         p = ts.nextSig(p);
     }
     return true;
+  }
+
+  /// True when a significant token with the given spelling occurs in
+  /// [from, to).  Used to tell a method declaration from a field declaration
+  /// with an initializer, an array bound or a function-pointer declarator.
+  bool hasTokenBetween(size_t from, size_t to, const char *text) const {
+    for (size_t i = from; i < to; ++i)
+      if (!ts.isTrivia(i) && ts[i].text == text)
+        return true;
+    return false;
+  }
+
+  size_t classNamed(const std::string &name) const {
+    for (size_t k = 0; k < classes_.size(); ++k)
+      if (classes_[k].name == name)
+        return k;
+    return kNPos;
+  }
+
+  /// Number of parameters between `lparen` and `rparen`; `()` and `(void)`
+  /// are both zero.
+  size_t paramArity(size_t lparen, size_t rparen) const {
+    size_t first = ts.nextSig(lparen);
+    if (first >= rparen)
+      return 0;
+    if (ts.isIdent(first, "void") && ts.nextSig(first) >= rparen)
+      return 0;
+    size_t count = 1;
+    int depth = 0;
+    for (size_t k = lparen + 1; k < rparen; ++k) {
+      if (ts.isPunct(k, "(") || ts.isPunct(k, "[") || ts.isPunct(k, "{"))
+        ++depth;
+      else if (ts.isPunct(k, ")") || ts.isPunct(k, "]") ||
+               ts.isPunct(k, "}"))
+        --depth;
+      else if (depth == 0 && ts.isPunct(k, ","))
+        ++count;
+    }
+    return count;
+  }
+
+  /// Number of arguments in a call between `lparen` and `rparen`.
+  size_t callArity(size_t lparen, size_t rparen) const {
+    size_t first = ts.nextSig(lparen);
+    if (first >= rparen)
+      return 0;
+    size_t count = 1;
+    int depth = 0;
+    for (size_t k = lparen + 1; k < rparen; ++k) {
+      if (ts.isPunct(k, "(") || ts.isPunct(k, "[") || ts.isPunct(k, "{"))
+        ++depth;
+      else if (ts.isPunct(k, ")") || ts.isPunct(k, "]") ||
+               ts.isPunct(k, "}"))
+        --depth;
+      else if (depth == 0 && ts.isPunct(k, ","))
+        ++count;
+    }
+    return count;
+  }
+
+  /// C has no overloading, so a class with more than one constructor gets one
+  /// symbol per parameter count: `T_ctor` when there is only one constructor,
+  /// otherwise `T_ctor_<arity>`.
+  void resolveCtorSymbols() {
+    for (const auto &c : classes_) {
+      std::set<size_t> arities;
+      for (const auto &m : c.methods)
+        if (m.name == c.name)
+          arities.insert(paramArity(m.lparen, m.rparen));
+      if (arities.empty())
+        continue;
+      for (size_t a : arities)
+        ctorSymbols_[c.name][a] =
+            arities.size() == 1 ? c.name + "_ctor"
+                               : c.name + "_ctor_" + std::to_string(a);
+    }
+  }
+
+  std::string ctorSymbolFor(const std::string &className, size_t arity) const {
+    auto c = ctorSymbols_.find(className);
+    if (c != ctorSymbols_.end()) {
+      auto a = c->second.find(arity);
+      if (a != c->second.end())
+        return a->second;
+    }
+    return className + "_ctor";
+  }
+
+  /// Find `ret Class::method(...) { ... }` definitions that appear outside
+  /// the class body and attach them to their class.
+  void collectOutOfLineMethods() {
+    int braceDepth = 0;
+    for (size_t i = 0; i < ts.size(); ++i) {
+      if (ts.isPunct(i, "{")) {
+        ++braceDepth;
+        continue;
+      }
+      if (ts.isPunct(i, "}")) {
+        if (braceDepth > 0)
+          --braceDepth;
+        continue;
+      }
+      if (braceDepth != 0 || ts[i].kind != TokKind::Identifier)
+        continue;
+      size_t ci = classNamed(ts[i].text);
+      if (ci == kNPos)
+        continue;
+      size_t scope = ts.nextSig(i);
+      if (!ts.isPunct(scope, "::"))
+        continue;
+      size_t nameIdx = ts.nextSig(scope);
+      if (nameIdx >= ts.size() || ts[nameIdx].kind != TokKind::Identifier)
+        continue;
+      size_t lparen = ts.nextSig(nameIdx);
+      if (!ts.isPunct(lparen, "("))
+        continue;
+      size_t rparen = ts.matchParen(lparen);
+      if (rparen == kNPos)
+        continue;
+      size_t bodyOpen = ts.nextSig(rparen);
+      if (!ts.isPunct(bodyOpen, "{"))
+        continue;
+      size_t bodyClose = ts.matchBrace(bodyOpen);
+      if (bodyClose == kNPos)
+        continue;
+
+      // The definition starts after the previous top-level ';' or '}'.
+      size_t start = i;
+      while (start > 0) {
+        size_t prev = start - 1;
+        if (ts.isPunct(prev, ";") || ts.isPunct(prev, "}"))
+          break;
+        if (ts.isPunct(prev, "#")) {
+          // Do not absorb a preceding preprocessor line into the return type.
+          size_t e = prev;
+          while (e + 1 < ts.size() && ts[e + 1].line == ts[prev].line)
+            ++e;
+          start = ts.nextSig(e);
+          break;
+        }
+        start = prev;
+      }
+      while (start < i && ts.isTrivia(start))
+        ++start;
+
+      OutOfLineMethod m;
+      m.classIndex = ci;
+      m.start = start;
+      m.classTok = i;
+      m.nameIdx = nameIdx;
+      m.lparen = lparen;
+      m.rparen = rparen;
+      m.bodyOpen = bodyOpen;
+      m.bodyClose = bodyClose;
+      m.isCtor = ts[nameIdx].text == classes_[ci].name;
+
+      MethodInfo decl;
+      decl.name = ts[nameIdx].text;
+      decl.itemStart = start;
+      decl.nameIdx = nameIdx;
+      decl.retEnd = i;
+      decl.lparen = lparen;
+      decl.rparen = rparen;
+      decl.bodyOpen = bodyOpen;
+      decl.bodyClose = bodyClose;
+      decl.declaredOnly = true;
+      if (!classes_[ci].methodNames.count(decl.name))
+        classes_[ci].methods.push_back(decl);
+      classes_[ci].methodNames.insert(decl.name);
+      if (m.isCtor)
+        classes_[ci].hasCtor = true;
+      outOfLine_.push_back(m);
+      i = bodyClose;
+    }
   }
 
   /// Typedef aliases are declaration type spellings too, but they are not
@@ -1556,6 +1822,17 @@ private:
         skipTo_ = kNPos;
         continue;
       }
+      if (size_t oi = outOfLineAt(i); oi != kNPos) {
+        emitOutOfLine(outOfLine_[oi]);
+        i = outOfLine_[oi].bodyClose;
+        size_t semi = ts.nextSig(i);
+        if (ts.isPunct(semi, ";"))
+          i = semi;
+        size_t next = ts.nextSig(i);
+        if (next < ts.size())
+          emit(lineDirective(filename_, ts[next].line));
+        continue;
+      }
       if (size_t ci = classAt(i); ci != kNPos) {
         emitClass(classes_[ci]);
         i = classes_[ci].bodyClose;
@@ -1648,14 +1925,21 @@ private:
     return params;
   }
 
+  std::string methodReturnType(const MethodInfo &m) const {
+    return joinTokens(ts, m.itemStart, m.retEnd == kNPos ? m.nameIdx : m.retEnd);
+  }
+
   void emitMethodSignature(const ClassInfo &c, const MethodInfo &m,
                            const std::string &ret) {
     emitMemberLinkage();
     if (m.name == c.name) {
-      emit(c.name + " " + c.name + "_ctor(");
+      emit(c.name + " " +
+           ctorSymbolFor(c.name, paramArity(m.lparen, m.rparen)) + "(");
       std::string params = trimmedParamList(ts, m.lparen, m.rparen);
       if (!params.empty() && params != "void")
         emit(params);
+      else
+        emit("void");
       emit(")");
       return;
     }
@@ -1691,15 +1975,24 @@ private:
     for (const auto &m : c.methods) {
       if (c.hasDrop && m.name == "drop")
         continue;
-      if (m.name != c.name && joinTokens(ts, m.itemStart, m.nameIdx).empty())
+      if (m.name != c.name && methodReturnType(m).empty())
         continue;
-      std::string ret =
-          (m.name == c.name) ? "" : joinTokens(ts, m.itemStart, m.nameIdx);
+      std::string ret = (m.name == c.name) ? "" : methodReturnType(m);
       emitMethodSignature(c, m, ret);
       emit(";\n");
     }
 
     for (const auto &m : c.methods) {
+      if (m.declaredOnly) {
+        // `T() = default;` has no body in the class; synthesize the same
+        // zero-initialising constructor an inline `T() {}` would produce.
+        if (m.name == c.name && m.defaulted) {
+          emit(lineDirective(filename_, ts[m.nameIdx].line));
+          emitMethodSignature(c, m, "");
+          emit(" {\n" + c.name + " _cplus_self = {0};\nreturn _cplus_self;\n}\n");
+        }
+        continue;
+      }
       emit(lineDirective(filename_, ts[m.itemStart].line));
       if (m.name == c.name) {
         emitMethodSignature(c, m, "");
@@ -1712,7 +2005,7 @@ private:
         emit("\nreturn _cplus_self;\n}\n");
         continue;
       }
-      std::string ret = joinTokens(ts, m.itemStart, m.nameIdx);
+      std::string ret = methodReturnType(m);
       if (ret.empty()) {
         diags_.error("method '" + m.name + "' is missing a return type",
                      filename_, ts[m.nameIdx].line, ts[m.nameIdx].column);
@@ -1726,6 +2019,57 @@ private:
       emitMethodBody(m.bodyOpen, m.bodyClose, &c);
       emit("\n");
     }
+  }
+
+  size_t outOfLineAt(size_t i) const {
+    for (size_t k = 0; k < outOfLine_.size(); ++k)
+      if (outOfLine_[k].start == i)
+        return k;
+    return kNPos;
+  }
+
+  /// Emit an out-of-line member definition at its original location:
+  ///   ret Class::method(params) { body } -> ret Class_method(Class *self, params) { body }
+  ///   Class::Class(params) { body }      -> Class Class_ctor(params) { body }
+  void emitOutOfLine(const OutOfLineMethod &o) {
+    const ClassInfo &c = classes_[o.classIndex];
+    changed_ = true;
+    MethodInfo m;
+    m.name = ts[o.nameIdx].text;
+    m.itemStart = o.start;
+    m.nameIdx = o.nameIdx;
+    m.lparen = o.lparen;
+    m.rparen = o.rparen;
+    m.bodyOpen = o.bodyOpen;
+    m.bodyClose = o.bodyClose;
+
+    if (o.isCtor) {
+      if (!joinTokens(ts, o.start, o.classTok).empty()) {
+        diags_.error("a constructor cannot declare a return type",
+                     filename_, ts[o.nameIdx].line, ts[o.nameIdx].column);
+      }
+      emitMethodSignature(c, m, "");
+      emit(" {\n" + c.name + " _cplus_self = {0};\n");
+      emit(lineDirective(filename_, ts[o.bodyOpen].line));
+      bool previousCtor = ctorBody_;
+      ctorBody_ = true;
+      emitMethodBody(o.bodyOpen, o.bodyClose, &c);
+      ctorBody_ = previousCtor;
+      emit("\nreturn _cplus_self;\n}\n");
+      return;
+    }
+
+    std::string ret = joinTokens(ts, o.start, o.classTok);
+    if (ret.empty()) {
+      diags_.error("method '" + m.name + "' is missing a return type",
+                   filename_, ts[o.nameIdx].line, ts[o.nameIdx].column);
+      ret = "void";
+    }
+    emitMethodSignature(c, m, ret);
+    emit("\n");
+    emit(lineDirective(filename_, ts[o.bodyOpen].line));
+    emitMethodBody(o.bodyOpen, o.bodyClose, &c);
+    emit("\n");
   }
 
   void emitMethodBody(size_t open, size_t close, const ClassInfo *selfClass) {
@@ -2772,16 +3116,50 @@ private:
     return false;
   }
 
-  /// `T(args)` calls a synthesized constructor for class T.
+  /// `T(args)` calls a synthesized constructor for class T.  A class with no
+  /// constructor still has a value form: `T()` is a zero-initialised T.
   bool tryEmitCtorCall(size_t i) {
-    if (ts[i].kind != TokKind::Identifier ||
-        !classNamesWithCtor_.count(ts[i].text))
+    if (ts[i].kind != TokKind::Identifier || !classNames_.count(ts[i].text))
       return false;
     size_t lp = ts.nextSig(i);
     if (!ts.isPunct(lp, "("))
       return false;
-    emit(ts[i].text + "_ctor");
-    skipTo_ = i;
+    size_t rp = ts.matchParen(lp);
+    if (rp == kNPos)
+      return false;
+    size_t ci = classNamed(ts[i].text);
+    if (ci != kNPos && classes_[ci].deletedMethods.count(ts[i].text)) {
+      diags_.error("constructor '" + ts[i].text + "()' is deleted",
+                   filename_, ts[i].line, ts[i].column);
+      emit("(" + ts[i].text + "){0}");
+      skipTo_ = rp;
+      changed_ = true;
+      return true;
+    }
+    if (classNamesWithCtor_.count(ts[i].text)) {
+      size_t arity = callArity(lp, rp);
+      auto ci = ctorSymbols_.find(ts[i].text);
+      if (ci != ctorSymbols_.end() && !ci->second.count(arity)) {
+        diags_.error("no constructor for '" + ts[i].text + "' takes " +
+                         std::to_string(arity) + " argument(s)",
+                     filename_, ts[i].line, ts[i].column);
+        emit("(" + ts[i].text + "){0}");
+        skipTo_ = rp;
+        changed_ = true;
+        return true;
+      }
+      emit(ctorSymbolFor(ts[i].text, arity));
+      skipTo_ = i;
+      changed_ = true;
+      return true;
+    }
+    // No constructor at all: only `T()` is meaningful, and it is the
+    // zero-initialised value of T.
+    bool empty = ts.nextSig(lp) >= rp;
+    if (!empty)
+      return false;
+    emit("(" + ts[i].text + "){0}");
+    skipTo_ = rp;
     changed_ = true;
     return true;
   }
@@ -3020,11 +3398,13 @@ private:
   std::map<std::string, size_t> defaultsByName_;
   std::vector<ResourceInfo> resources_;
   std::vector<ClassInfo> classes_;
+  std::vector<OutOfLineMethod> outOfLine_;
   std::vector<std::string> resourceTypes_;
   std::vector<std::string> classTypes_;
   std::set<std::string> resourceNames_;
   std::set<std::string> classNames_;
   std::set<std::string> classNamesWithCtor_;
+  std::map<std::string, std::map<size_t, std::string>> ctorSymbols_;
   std::set<std::string> externalClassNames_;
   std::set<std::string> typedefNames_;
   std::map<std::string, std::string> varClasses_;
@@ -4892,6 +5272,63 @@ static bool isDynamicVlaExtent(const TokenStream &ts, size_t inner, size_t rb) {
   return true;
 }
 
+/// Stricter declaration test than `hasDeclarationPrefix`: walk back from the
+/// declarator to the enclosing statement/block and require a type word.  This
+/// rejects `name[...]` subscripts inside initializer lists and call arguments,
+/// where the preceding token happens to be a comma at paren depth 0.
+static bool inDeclarationContext(const TokenStream &ts, size_t name) {
+  int paren = 0, bracket = 0, brace = 0;
+  bool typeSeen = false;
+  size_t k = name;
+  while (k > 0) {
+    size_t p = k - 1;
+    k = p;
+    if (ts.isTrivia(p))
+      continue;
+    if (ts[p].kind == TokKind::Punct) {
+      const std::string &s = ts[p].text;
+      if (s == ")") {
+        if (paren == 0) break; // end of a cast/expression to the left
+        --paren;
+      } else if (s == "(") {
+        if (paren > 0) {
+          --paren;
+        } else {
+          // `int (*tab[2])(int)` has a declarator paren; a call `f(...)`
+          // does not.  Continue only when the token before '(' belongs to
+          // a declaration specifier.
+          size_t pp = p;
+          while (pp > 0 && ts.isTrivia(pp - 1)) --pp;
+          if (pp == 0) break;
+          --pp;
+          if (!(isVlaTypeWord(ts[pp]) || isVlaQualifier(ts[pp]) ||
+                ts.isPunct(pp, "*") || ts.isPunct(pp, ",") ||
+                ts.isPunct(pp, ";") || ts.isPunct(pp, "{") ||
+                ts.isPunct(pp, "}") || ts.isPunct(pp, "(")))
+            break;
+        }
+      }
+      else if (s == "]") ++bracket;
+      else if (s == "[") { if (bracket > 0) --bracket; }
+      else if (s == "}") ++brace;
+      else if (s == "{") {
+        if (brace > 0) --brace;
+        else break;
+      } else if (s == ";") {
+        break;
+      } else if (s == "=") {
+        // An initializer expression, not a declarator: `int ok = p[16]`.
+        return false;
+      }
+      continue;
+    }
+    if (paren == 0 && bracket == 0 && brace == 0 &&
+        (isVlaTypeWord(ts[p]) || isVlaQualifier(ts[p])))
+      typeSeen = true;
+  }
+  return typeSeen;
+}
+
 /// The token immediately before a declarator name must belong to a
 /// declaration specifier (type word, qualifier, '*' or comma).  This rejects
 /// ordinary subscripts such as `f(a[n])`, `return a[n]` and `x = a[n]` while
@@ -5343,7 +5780,7 @@ static void collectAliasBoundsSites(
     size_t prev = ts.prevSig(sig[si]);
     if (prev == kNPos || toks[prev].kind != TokKind::Identifier)
       continue;
-    if (!hasDeclarationPrefix(ts, prev))
+    if (!inDeclarationContext(ts, prev))
       continue;
     size_t rb = ts.matchBracket(sig[si]);
     if (rb == kNPos || rb == ts.nextSig(sig[si]))
@@ -5628,7 +6065,7 @@ static void collectAliasBoundsSites(
       if (prev == kNPos)
         continue;
       // Declaration bracket: skip.
-      if (hasDeclarationPrefix(ts, prev))
+      if (inDeclarationContext(ts, prev))
         continue;
       // `row[1][i]`: second subscript uses the row extent.
       if (ts.isPunct(prev, "]")) {
