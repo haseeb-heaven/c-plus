@@ -6,9 +6,14 @@ upstream MIT-licensed code; see `UPSTREAM_README.md` and `LICENSE`.
 
 ![Real microui GUI](screenshots/microui.png)
 
+![C+ calculator](screenshots/calculator.png)
+
 ## Demos included
 
 - **Calculator** — working 4-function calculator (buttons, display, C/=).
+  `calculator.cp` is the standalone calculator: dark macOS-style keypad
+  (`C +/- % / | 7 8 9 * | 4 5 6 - | 1 2 3 + | < 0 . =`), default and
+  parameterized constructors, access sections and out-of-line methods.
 - **Notes** — editable text box with sample content.
 - **Demo window** — buttons and labels proving the immediate-mode event path.
 

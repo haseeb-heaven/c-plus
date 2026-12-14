@@ -23,15 +23,15 @@
 #include "../gui_common.hp"
 #include "calculator_engine.hp"
 
-#define WIN_W 420
-#define WIN_H 600
+#define WIN_W 320
+#define WIN_H 420
 
 static const char *button_labels[20] = {
-    "C", "(", ")", "/",
+    "C", "+/-", "%", "/",
     "7", "8", "9", "*",
     "4", "5", "6", "-",
     "1", "2", "3", "+",
-    "0", ".", "<-", "=",
+    "<", "0", ".", "=",
 };
 
 static int is_expression_char(char c) {
@@ -57,6 +57,19 @@ static void expression_backspace(char *expr, int *len) {
 static int evaluate_expression(const char *expr, double *out) {
     Calculator calc = Calculator();
     return calc.evaluate(expr, out);
+}
+
+static void expression_toggle_sign(char *expr, int *len) {
+    if (*len <= 0 || *len >= 120)
+        return;
+    if (expr[0] == '-') {
+        memmove(expr, expr + 1, (size_t)(*len));
+        *len = *len - 1;
+    } else {
+        memmove(expr + 1, expr, (size_t)(*len + 1));
+        expr[0] = '-';
+        *len = *len + 1;
+    }
 }
 
 int main(void) {
@@ -105,6 +118,13 @@ int main(void) {
         return 1;
     }
     SDL_StartTextInput(window);
+    ui.style_window_color(28, 28, 30);
+    ui.style_window_padding(12, 10);
+    ui.style_window_spacing(6, 6);
+    ui.style_button_rounding(6);
+    ui.style_button_text_color(245, 245, 247);
+    ui.style_text_color(245, 245, 247);
+    ui.style_button_padding(6, 6);
 
     if (proof) {
         const char *seed = "2+3*4";
@@ -161,35 +181,45 @@ int main(void) {
         ui.input_button(mouse_button_left(mask) ? 1 : 0);
         ui.input_end();
 
-        if (ui.window_begin("C+ Calculator", 0, 0, WIN_W, WIN_H, 0)) {
-            ui.layout_row_dynamic(34, 1);
-            ui.style_text_color(160, 170, 195);
-            ui.label("EXPRESSION");
-            ui.layout_row_dynamic(40, 1);
-            ui.style_text_color(235, 240, 255);
+        if (ui.window_begin("Calculator", 0, 0, WIN_W, WIN_H, 0)) {
+            ui.layout_row_dynamic(26, 1);
+            ui.style_text_color(142, 142, 147);
+            ui.label("DISPLAY");
+            ui.layout_row_dynamic(42, 1);
+            ui.style_text_color(255, 255, 255);
             ui.label(expr_len > 0 ? expr : "0");
-            ui.layout_row_dynamic(46, 1);
-            ui.style_text_color(failed ? 240 : 110, failed ? 110 : 225,
-                                failed ? 120 : 150);
+            ui.layout_row_dynamic(30, 1);
+            ui.style_text_color(failed ? 250 : 142, failed ? 110 : 180,
+                                failed ? 100 : 190);
             ui.label(result_text);
             ui.layout_row_dynamic(10, 1);
             ui.label("");
 
             for (i = 0; i < 20; i++) {
                 if (i % 4 == 0)
-                    ui.layout_row_dynamic(62, 4);
+                    ui.layout_row_dynamic(44, 4);
+                if (i % 4 == 3) {
+                    if (i == 19)
+                        ui.style_button_color(10, 132, 255, 40, 152, 255, 0,
+                                              110, 220);
+                    else
+                        ui.style_button_color(74, 90, 120, 94, 110, 140, 60,
+                                              76, 100);
+                } else {
+                    ui.style_button_color(58, 58, 60, 78, 78, 80, 48, 48, 50);
+                }
                 if (ui.button(button_labels[i])) {
-                    if (i == 0) {
+                    if (!strcmp(button_labels[i], "C")) {
                         expr[0] = '\0';
                         expr_len = 0;
                         have_result = 0;
                         failed = 0;
                         snprintf(result_text, sizeof(result_text), "0");
                         click_sound.play(&err);
-                    } else if (i == 18) {
+                    } else if (!strcmp(button_labels[i], "<")) {
                         expression_backspace(expr, &expr_len);
                         click_sound.play(&err);
-                    } else if (i == 19) {
+                    } else if (!strcmp(button_labels[i], "=")) {
                         have_result = evaluate_expression(expr, &result);
                         failed = !have_result;
                         if (have_result) {
@@ -200,6 +230,15 @@ int main(void) {
                             snprintf(result_text, sizeof(result_text), "error");
                             error_sound.play(&err);
                         }
+                    } else if (!strcmp(button_labels[i], "+/-")) {
+                        expression_toggle_sign(expr, &expr_len);
+                        click_sound.play(&err);
+                    } else if (!strcmp(button_labels[i], "%")) {
+                        expression_append(expr, &expr_len, '/');
+                        expression_append(expr, &expr_len, '1');
+                        expression_append(expr, &expr_len, '0');
+                        expression_append(expr, &expr_len, '0');
+                        click_sound.play(&err);
                     } else {
                         expression_append(expr, &expr_len, button_labels[i][0]);
                         click_sound.play(&err);

@@ -30,7 +30,10 @@ int main(void) {
         return ok == 2 ? 0 : 1;
     }
 
-    println("C+ CLI calculator: + - * / ( ) and decimals. Type q to quit.");
+    println("+------------------------------+");
+    println("| Calculator                   |");
+    println("+------------------------------+");
+    println("Type an expression (+ - * / ( ) and decimals), q quits.");
     for (;;) {
         double result = 0.0;
         print("> ");

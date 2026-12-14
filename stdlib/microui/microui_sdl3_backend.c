@@ -88,21 +88,78 @@ static void calc_equals(void) {
     if (calc.op) calc_op(0);
     calc.op = 0; calc.waiting = 1;
 }
+static void calc_dot(void) {
+    if (calc.waiting) { strcpy(calc.display, "0."); calc.waiting = 0; }
+    else if (!strchr(calc.display, '.') && strlen(calc.display) < 60)
+        strcat(calc.display, ".");
+}
+static void calc_back(void) {
+    size_t n = strlen(calc.display);
+    if (n <= 1) strcpy(calc.display, "0");
+    else calc.display[n - 1] = 0;
+}
+static void calc_neg(void) {
+    char buf[64];
+    if (calc.display[0] == '-')
+        memmove(calc.display, calc.display + 1, strlen(calc.display));
+    else {
+        snprintf(buf, sizeof(buf), "-%s", calc.display);
+        strcpy(calc.display, buf);
+    }
+}
+static void calc_pct(void) {
+    snprintf(calc.display, sizeof(calc.display), "%.6g",
+             atof(calc.display) / 100.0);
+}
+
+static mu_Color calc_color(int r, int g, int b) {
+    mu_Color c;
+    c.r = (unsigned char)r; c.g = (unsigned char)g;
+    c.b = (unsigned char)b; c.a = 255;
+    return c;
+}
 
 static void calc_panel(mu_Context *ctx) {
-    if (mu_begin_window(ctx, "Calculator", mu_rect(460, 40, 280, 300))) {
-        mu_layout_row(ctx, 1, (int[]){-1}, 0);
-        mu_text(ctx, calc.display);
-        const char *labels[16] = {"7","8","9","/","4","5","6","*","1","2","3","-","C","0","=","+"};
-        for (int i = 0; i < 16; i += 4) {
-            mu_layout_row(ctx, 4, (int[]){-1,-1,-1,-1}, 0);
+    if (mu_begin_window(ctx, "Calculator", mu_rect(460, 40, 280, 340))) {
+        mu_layout_row(ctx, 1, (int[]){-1}, 42);
+        mu_Rect disp = mu_layout_next(ctx);
+        mu_draw_rect(ctx, disp, calc_color(44, 44, 46));
+        int tw = ctx->text_width(ctx->style->font, calc.display, -1);
+        mu_draw_text(ctx, ctx->style->font, calc.display, -1,
+                     mu_vec2(disp.x + disp.w - tw - 10, disp.y + 14),
+                     calc_color(255, 255, 255));
+        const char *labels[20] = {"C", "+/-", "%", "/", "7", "8", "9", "*",
+                                 "4", "5", "6", "-", "1", "2", "3", "+",
+                                 "<", "0", ".", "="};
+        for (int i = 0; i < 20; i += 4) {
+            mu_layout_row(ctx, 4, (int[]){-1, -1, -1, -1}, 38);
             for (int j = 0; j < 4; ++j) {
                 const char *l = labels[i + j];
+                mu_Color normal = calc_color(58, 58, 60);
+                mu_Color hover = calc_color(78, 78, 80);
+                if (j == 3) {
+                    normal = calc_color(74, 90, 120);
+                    hover = calc_color(94, 110, 140);
+                    if (i == 16) {
+                        normal = calc_color(10, 132, 255);
+                        hover = calc_color(40, 152, 255);
+                    }
+                }
+                ctx->style->colors[MU_COLOR_BUTTON] = normal;
+                ctx->style->colors[MU_COLOR_BUTTONHOVER] = hover;
+                ctx->style->colors[MU_COLOR_BUTTONFOCUS] = hover;
                 if (!mu_button(ctx, l)) continue;
-                if (l[0] >= '0' && l[0] <= '9') calc_digit(l[0] - '0');
-                else if (l[0] == '+') calc_op(1); else if (l[0] == '-') calc_op(2);
-                else if (l[0] == '*') calc_op(3); else if (l[0] == '/') calc_op(4);
-                else if (l[0] == '=') calc_equals(); else if (l[0] == 'C') calc_init();
+                if (l[0] >= '0' && l[0] <= '9' && l[1] == 0) calc_digit(l[0] - '0');
+                else if (!strcmp(l, ".")) calc_dot();
+                else if (!strcmp(l, "+")) calc_op(1);
+                else if (!strcmp(l, "-")) calc_op(2);
+                else if (!strcmp(l, "*")) calc_op(3);
+                else if (!strcmp(l, "/")) calc_op(4);
+                else if (!strcmp(l, "=")) calc_equals();
+                else if (!strcmp(l, "C")) calc_init();
+                else if (!strcmp(l, "+/-")) calc_neg();
+                else if (!strcmp(l, "%")) calc_pct();
+                else if (!strcmp(l, "<")) calc_back();
             }
         }
         mu_end_window(ctx);
@@ -159,6 +216,19 @@ int mi_poll(void *p, int *quit) {
     return n;
 }
 
+void *mi_context(void *p) {
+    return &((struct MU *)p)->ctx;
+}
+
+void mi_present(void *p) {
+    struct MU *m = (struct MU *)p;
+    SDL_SetRenderDrawColor(m->renderer, 16, 20, 32, 255);
+    SDL_RenderClear(m->renderer);
+    render(&m->ctx, m->renderer);
+    SDL_RenderPresent(m->renderer);
+    m->frames++;
+}
+
 void mi_frame(void *p, int proof) {
     struct MU *m = (struct MU *)p;
     mu_begin(&m->ctx);
@@ -171,11 +241,7 @@ void mi_frame(void *p, int proof) {
     calc_panel(&m->ctx);
     notes_panel(&m->ctx);
     mu_end(&m->ctx);
-    SDL_SetRenderDrawColor(m->renderer, 16, 20, 32, 255);
-    SDL_RenderClear(m->renderer);
-    render(&m->ctx, m->renderer);
-    SDL_RenderPresent(m->renderer);
-    m->frames++;
+    mi_present(p);
     (void)proof;
 }
 

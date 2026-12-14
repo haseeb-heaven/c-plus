@@ -185,6 +185,73 @@ class gui {
         return 1;
     }
 
+    int style_window_color(unsigned char r, unsigned char g, unsigned char b) {
+        if (!this->valid())
+            return 0;
+        struct nk_color c = nk_rgb(r, g, b);
+        this->context->style.window.background = c;
+        this->context->style.window.fixed_background = nk_style_item_color(c);
+        return 1;
+    }
+
+    int style_button_color(unsigned char r, unsigned char g, unsigned char b,
+                           unsigned char hr, unsigned char hg, unsigned char hb,
+                           unsigned char ar, unsigned char ag, unsigned char ab) {
+        if (!this->valid())
+            return 0;
+        this->context->style.button.normal = nk_style_item_color(nk_rgb(r, g, b));
+        this->context->style.button.hover = nk_style_item_color(nk_rgb(hr, hg, hb));
+        this->context->style.button.active = nk_style_item_color(nk_rgb(ar, ag, ab));
+        return 1;
+    }
+
+    int style_button_text_color(unsigned char r, unsigned char g, unsigned char b) {
+        if (!this->valid())
+            return 0;
+        this->context->style.button.text_normal = nk_rgb(r, g, b);
+        this->context->style.button.text_hover = nk_rgb(r, g, b);
+        this->context->style.button.text_active = nk_rgb(r, g, b);
+        return 1;
+    }
+
+    int style_button_rounding(int radius) {
+        if (!this->valid())
+            return 0;
+        this->context->style.button.rounding = (float)radius;
+        this->context->style.button.border = 0.0f;
+        return 1;
+    }
+
+    int style_button_padding(int x, int y) {
+        if (!this->valid())
+            return 0;
+        struct nk_vec2 v;
+        v.x = (float)x;
+        v.y = (float)y;
+        this->context->style.button.padding = v;
+        return 1;
+    }
+
+    int style_window_padding(int x, int y) {
+        if (!this->valid())
+            return 0;
+        struct nk_vec2 v;
+        v.x = (float)x;
+        v.y = (float)y;
+        this->context->style.window.padding = v;
+        return 1;
+    }
+
+    int style_window_spacing(int x, int y) {
+        if (!this->valid())
+            return 0;
+        struct nk_vec2 v;
+        v.x = (float)x;
+        v.y = (float)y;
+        this->context->style.window.spacing = v;
+        return 1;
+    }
+
     void drop(void) {
         if (this->initialized && this->context != NULL) {
             nk_sdl_shutdown(this->context);
