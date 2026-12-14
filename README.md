@@ -21,7 +21,7 @@
 
 C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps SDL3 (2D), raylib (3D), stb (images/text), miniaudio (audio) and FFmpeg (video) behind header-only owners. See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md), the [FFI guide](FFI.md) and the [proof-backed examples](examples/apps/README.md) — browse every example with `python3 examples/generate_index.py` → `examples/index.html`.
 
-> **Experimental alpha — not production-ready.** C+ 0.3.2-alpha.1 is an
+> **Experimental alpha — not production-ready.** C+ 0.3.2-alpha is an
 > experimental compiler/SDK milestone. C+ provides compiler- and
 > runtime-assisted safety checks for supported patterns, but it is **not
 > memory-safe in every situation** and must not be represented as
@@ -31,9 +31,9 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 > warning. See [Limitations](docs/LIMITATIONS.md) before relying on any
 > guarantee.
 
-## 🆕 New alpha release (`v0.3.2-alpha.1`) - try it out
+## 🆕 New alpha release (`v0.3.2-alpha`) - try it out
 
-**C+ 0.3.2-alpha.1** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.2-alpha.1).
+**C+ 0.3.2-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.2-alpha).
 
 - **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
 - **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
@@ -41,9 +41,9 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 - **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
-tar -xzf cplus-v0.3.2-alpha.1-macos-arm64.tar.gz
+tar -xzf cplus-v0.3.2-alpha-macos-arm64.tar.gz
 export PATH="$PWD/bin:$PATH"
-c+ --version   # C+ 0.3.2-alpha.1
+c+ --version   # C+ 0.3.2-alpha
 
 # Debian / Arch users can install the packaged tree instead:
 #   sudo dpkg -i cplus_0.3.2-alpha_amd64.deb
