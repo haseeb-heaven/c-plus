@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build and run the C+ 3D games with the C+ compiler.
 #
-#   sh examples/cplus_3d_games/run.sh doom
-#   sh examples/cplus_3d_games/run.sh minecraft
+#   sh examples/3d_games/run.sh doom
+#   sh examples/3d_games/run.sh minecraft
 #
 # Extra arguments go to the game, e.g. --test --frames 30 for a bounded run.
 #

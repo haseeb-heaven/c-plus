@@ -18,11 +18,11 @@ the Freedoom asset they use:
 Nothing is reimplemented or invented.
 
 ```sh
-sh examples/cplus_3d_games/run.sh doom
-sh examples/cplus_3d_games/run.sh minecraft
+sh examples/3d_games/run.sh doom
+sh examples/3d_games/run.sh minecraft
 # bounded/proof runs:
-sh examples/cplus_3d_games/run.sh doom --frames 15
-sh examples/cplus_3d_games/run.sh minecraft
+sh examples/3d_games/run.sh doom --frames 15
+sh examples/3d_games/run.sh minecraft
 ```
 
 Requirements: `goose` on PATH (or `GOOSE_BIN=/path/to/goose`) and a built
