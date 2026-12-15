@@ -28,6 +28,7 @@ CATEGORY_NAMES = {
     "safelibs": "SafeLibs",
     "modern_c_ports": "Modern C ports",
     "stb_demos": "stb demos",
+    "sokol_demos": "sokol demos",
 }
 
 APP_BUILD = {
