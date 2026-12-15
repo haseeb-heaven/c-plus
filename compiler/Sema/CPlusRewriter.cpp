@@ -5920,6 +5920,11 @@ static void collectAliasBoundsSites(
     const std::string &src, const std::map<std::string, size_t> &arrayLengths,
     const std::map<std::string, std::string> &vlaCounts,
     std::vector<CheckedBoundsSite> &out) {
+  // The TU-wide `arrayLengths` map is name-keyed: borrowing a length from a
+  // same-named declaration in another scope gives a valid C program the
+  // wrong bound (a tiles[2] extent applied to an unrelated tiles[NUM_DIRS]).
+  // Each declaration's own extent expression is authoritative instead.
+  (void)arrayLengths;
   const std::vector<Token> toks = lexCPlus(src);
   TokenStream ts(toks);
   std::vector<size_t> sig;
@@ -5954,10 +5959,6 @@ static void collectAliasBoundsSites(
     scopeExtent(ts, sig[si], e);
     facts[name] = e;
     members[name] = e;
-    auto al = arrayLengths.find(name);
-    if (al != arrayLengths.end() && count.find_first_not_of("0123456789") !=
-                                        std::string::npos)
-      facts[name].count = std::to_string(al->second);
     // `int m[2][3]` : m[i] is a row of 3 elements.
     size_t rb2 = ts.nextSig(rb);
     if (rb2 < toks.size() && ts.isPunct(rb2, "[")) {
@@ -6177,7 +6178,12 @@ static void collectAliasBoundsSites(
         // where `size` is not in scope (real_apps/prime_sieve DEFECT).
         if (pn != cparam && facts.find(pn) == facts.end()) {
           AliasExtent e{cparam, pn};
-          scopeExtent(ts, sig[si], e);
+          // The guess is only valid inside the function body.  Scoping from
+          // the parameter-list position resolved to whatever block preceded
+          // the header (often file scope), so `size` leaked to unrelated
+          // same-named pointers elsewhere in the TU.
+          e.scopeBegin = after;
+          e.scopeEnd = ts.matchBrace(after);
           facts[pn] = e;
           break;
         }
