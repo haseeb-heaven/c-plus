@@ -1055,9 +1055,17 @@ private:
     if (toks_[i].kind != TokKind::Identifier ||
         !constantVlaNames_.count(toks_[i].text))
       return;
+    // A struct-field extent is not reliably known in this token pass; the
+    // typed AST pass still checks real member-array accesses.
+    size_t memberPrev = prevSig(i);
+    if (memberPrev != kNPos && (isPunct(memberPrev, ".") ||
+                                isPunct(memberPrev, "->")))
+      return;
     size_t lb = nextSig(i);
     if (!isPunct(lb, "["))
       return;
+    if (isDeclaratorName(i))
+      return; // `T e[128];` declares an extent, it does not index
     // Wave 4: suppress only the exact declaration token (recorded when the
     // extent was folded), not any name preceded by an identifier/comma.  The
     // old heuristic also skipped real accesses such as `return a[9]`, and it
@@ -2251,10 +2259,37 @@ private:
     return false;
   }
 
+  /// True when `nameIdx` introduces a declarator, so a following `[...]`
+  /// is an array extent rather than a subscript access.
+  bool isDeclaratorName(size_t nameIdx) const {
+    size_t before = prevSig(nameIdx);
+    if (before == kNPos)
+      return false;
+    if (isTypeWord(toks_[before].text) || isPunct(before, "*"))
+      return true;
+    if (toks_[before].kind != TokKind::Identifier)
+      return false;
+    static const std::set<std::string> kNotTypes = {
+        "return", "if", "else", "while", "for", "do", "switch", "case",
+        "sizeof", "goto", "break", "continue"};
+    if (kNotTypes.count(toks_[before].text))
+      return false;
+    size_t before2 = prevSig(before);
+    return before2 != kNPos &&
+           (isPunct(before2, ";") || isPunct(before2, "{") ||
+            isPunct(before2, "}") || isPunct(before2, ",") ||
+            isPunct(before2, "("));
+  }
+
   void checkFoldedIndexSubscript(size_t i) {
     if (toks_[i].kind != TokKind::Identifier) return;
+    size_t memberPrev = prevSig(i);
+    if (memberPrev != kNPos && (isPunct(memberPrev, ".") ||
+                                isPunct(memberPrev, "->")))
+      return;
     size_t lb = nextSig(i);
     if (!isPunct(lb, "[")) return;
+    if (isDeclaratorName(i)) return; // `T e[128];` is a declaration
     size_t rb = match(lb, "[", "]");
     if (rb == kNPos) return;
     const std::vector<size_t> *dims = nullptr;
