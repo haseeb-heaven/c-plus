@@ -41,6 +41,22 @@ Linux)
         exit 1
     fi
     ;;
+MINGW*|MSYS*|CYGWIN*|Windows_NT)
+    if ! command -v choco >/dev/null 2>&1; then
+        echo "Chocolatey is required: https://chocolatey.org/install" >&2
+        exit 1
+    fi
+    echo "Installing with Chocolatey..."
+    for pkg in llvm cmake ninja zstd; do
+        choco install -y "$pkg" || {
+            echo "warning: choco package '$pkg' unavailable" >&2
+        }
+    done
+    # SDL3 is only needed by the Nuklear/microui examples.  raylib is bundled
+    # in third_party/raylib and does not need a system install.
+    choco install -y sdl3 2>/dev/null ||
+        echo "warning: choco package 'sdl3' unavailable; install SDL3 manually" >&2
+    ;;
 *)
     echo "Unsupported OS: $OS" >&2
     exit 1
