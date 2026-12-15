@@ -4483,11 +4483,18 @@ collectTokenArithmeticSites(const std::string &source) {
       if (lp != kNPos && toks[lp].kind == TokKind::Punct &&
           toks[lp].text == "(") {
         int par = 0;
+        // The first significant token of the argument, at any depth: a
+        // leading parenthesised cast `(size_t)n` is part of the expression
+        // and must be inside the guarded span (a site starting after the
+        // cast overlaps the AST site for the same `*` and splices the two
+        // argument lists together).
         size_t argStart = kNPos, argEnd = kNPos;
         for (size_t k = lp + 1; k < toks.size(); ++k) {
           const Token &a = toks[k];
           if (isTriviaTok(a))
             continue;
+          if (argStart == kNPos)
+            argStart = k;
           if (a.kind == TokKind::Punct && a.text == "(") { ++par; continue; }
           if (a.kind == TokKind::Punct && a.text == ")") {
             if (par == 0) { argEnd = k; break; }
@@ -4497,8 +4504,6 @@ collectTokenArithmeticSites(const std::string &source) {
           if (par != 0)
             continue;
           if (a.kind == TokKind::Punct && a.text == ",") { argEnd = k; break; }
-          if (argStart == kNPos)
-            argStart = k;
         }
         // Significant tokens at nesting depth zero of the first argument.
         // A parenthesised group is kept as a single factor (its '(' and ')'
