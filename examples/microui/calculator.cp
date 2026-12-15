@@ -288,9 +288,6 @@ const char *Calc::value() {
 int main(void) {
     const int proof = getenv("UI_PROOF") != (char *)0;
     Calc calc = Calc();
-    /* Software rendering makes the proof screenshot readable back. */
-    if (proof)
-        setenv("SDL_RENDER_DRIVER", "software", 0);
     void *backend = mi_init();
     if (!backend)
         return 1;
