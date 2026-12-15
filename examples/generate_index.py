@@ -27,6 +27,7 @@ CATEGORY_NAMES = {
     "microui": "microui GUI",
     "safelibs": "SafeLibs",
     "modern_c_ports": "Modern C ports",
+    "stb_demos": "stb demos",
 }
 
 APP_BUILD = {
