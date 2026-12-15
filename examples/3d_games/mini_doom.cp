@@ -29,6 +29,7 @@
 #define COL_W 2
 #define RAYS (SCREEN_W / COL_W)
 #define FOV 1.1f
+#define WIN_KILLS 10
 
 static unsigned char b8(int v) {
     return (unsigned char)(v & 255);
@@ -92,6 +93,7 @@ static int cast_ray(vector<int, arena> map, float x, float z, float dx,
 int main(void) {
     vector<int, arena> map;
     vector<int, pool> enemies;
+    vector<int, pool> pickups;
     vector<int, datastack> depths;
 
     int x, z, i, idx;
@@ -126,6 +128,15 @@ int main(void) {
         enemies.push(ex);
         enemies.push(ez);
         enemies.push(3);
+    }
+    /* medkits: three pool slots each (x, z, active) */
+    for (i = 0; i < 4; ++i) {
+        int ex = 3 + (int)(mix32((unsigned)(i * 11 + 7)) % 18u);
+        int ez = 3 + (int)(mix32((unsigned)(i * 19 + 2)) % 18u);
+        if (map_at(map, ex, ez)) { ex = 5; ez = 5; }
+        pickups.push(ex);
+        pickups.push(ez);
+        pickups.push(1);
     }
 
     float px = 12.0f, pz = 12.0f;
@@ -168,6 +179,7 @@ int main(void) {
     Texture2D wall_texture = LoadTextureFromImage(wall_image);
     UnloadImage(wall_image);
     float muzzle_timer = 0.0f;
+    float hurt_timer = 0.0f;
     int drawn_frames = 0;
 
     while (!WindowShouldClose()) {
@@ -212,7 +224,18 @@ int main(void) {
             if (best >= 0 && best_d < 14.0f) {
                 int left = enemies[best + 2] - 1;
                 enemies[best + 2] = left;
-                if (left <= 0) kills++;
+                if (left <= 0) {
+                    kills++;
+                    /* recycle the pool slot: respawn away from the player */
+                    int spawn_x = 2 + (int)(mix32((unsigned)(frames + 3)) % 20u);
+                    int spawn_z = 2 + (int)(mix32((unsigned)(frames + 17)) % 20u);
+                    if (map_at(map, spawn_x, spawn_z)) {
+                        spawn_x = 20; spawn_z = 20;
+                    }
+                    enemies[best] = spawn_x;
+                    enemies[best + 1] = spawn_z;
+                    enemies[best + 2] = 3;
+                }
             }
         }
 
@@ -238,9 +261,31 @@ int main(void) {
                 }
             } else if (dd <= 0.9f) {
                 hp -= 1;
+                hurt_timer = 0.18f;
             }
         }
-        if (hp <= 0) hp = 0;
+        if (hp <= 0) {
+            hp = 100;
+        }
+
+        /* medkit pickups: heal, then recycle the pool slot */
+        for (i = 0; i < (int)pickups.size(); i += 3) {
+            if (pickups[i + 2] == 0) continue;
+            float ex = (float)pickups[i] + 0.5f;
+            float ez = (float)pickups[i + 1] + 0.5f;
+            float dx = px - ex, dz = pz - ez;
+            float dd = sqrtf(dx * dx + dz * dz);
+            if (dd < 0.8f) {
+                if (hp < 100) hp += 25;
+                if (hp > 100) hp = 100;
+                int spawn_x = 2 + (int)(mix32((unsigned)(frames + i)) % 20u);
+                int spawn_z = 2 + (int)(mix32((unsigned)(frames + i * 5)) % 20u);
+                if (map_at(map, spawn_x, spawn_z)) { spawn_x = 18; spawn_z = 6; }
+                pickups[i] = spawn_x;
+                pickups[i + 1] = spawn_z;
+                pickups[i + 2] = 1;
+            }
+        }
 
         BeginDrawing();
         ClearBackground((Color){30, 30, 34, 255});
@@ -304,26 +349,37 @@ int main(void) {
         DrawText("C+ mini doom", 12, 12, 24, (Color){245, 245, 247, 255});
         DrawText("WASD move  mouse look  Space/LMB shoot", 12, 42, 18,
                  (Color){225, 225, 230, 255});
-        DrawText(TextFormat("HP %d   KILLS %d   enemies %d", hp, kills,
-                            (int)depths.size() / 100),
+        DrawText(TextFormat("HP %d   KILLS %d/%d   enemies %d", hp, kills,
+                            WIN_KILLS, (int)depths.size() / 100),
                  12, SCREEN_H - 30, 18, (Color){225, 225, 230, 255});
         DrawRectangle(12, SCREEN_H - 54, hp * 2, 14,
                       hp > 30 ? (Color){80, 200, 110, 255}
                               : (Color){220, 80, 80, 255});
 
-        /* pistol + muzzle flash */
-        DrawRectangle(SCREEN_W / 2 - 34, SCREEN_H - 130, 68, 130,
+        /* pistol + muzzle flash, with a walk bob */
+        int bob = (int)(sinf((float)frames * 0.25f) * 5.0f);
+        DrawRectangle(SCREEN_W / 2 - 34, SCREEN_H - 130 + bob, 68, 130,
                       (Color){38, 38, 44, 255});
-        DrawRectangle(SCREEN_W / 2 - 20, SCREEN_H - 178, 40, 70,
+        DrawRectangle(SCREEN_W / 2 - 20, SCREEN_H - 178 + bob, 40, 70,
                       (Color){58, 58, 66, 255});
-        DrawRectangle(SCREEN_W / 2 - 8, SCREEN_H - 200, 16, 30,
+        DrawRectangle(SCREEN_W / 2 - 8, SCREEN_H - 200 + bob, 16, 30,
                       (Color){30, 30, 36, 255});
         if (muzzle_timer > 0.0f) {
-            DrawCircle(SCREEN_W / 2, SCREEN_H - 205, 26.0f,
+            DrawCircle(SCREEN_W / 2, SCREEN_H - 205 + bob, 26.0f,
                        (Color){255, 220, 90, 255});
-            DrawCircle(SCREEN_W / 2, SCREEN_H - 205, 14.0f,
+            DrawCircle(SCREEN_W / 2, SCREEN_H - 205 + bob, 14.0f,
                        (Color){255, 255, 210, 255});
         }
+        if (hurt_timer > 0.0f) {
+            int alpha = (int)(hurt_timer * 700.0f);
+            if (alpha > 120) alpha = 120;
+            DrawRectangle(0, 0, SCREEN_W, SCREEN_H,
+                          (Color){255, 0, 0, b8(alpha)});
+            hurt_timer -= dt;
+        }
+        if (kills >= WIN_KILLS)
+            DrawText("YOU WIN - Esc to quit", SCREEN_W / 2 - 150,
+                     SCREEN_H / 2 + 160, 30, (Color){255, 230, 120, 255});
         EndDrawing();
         frames++;
         drawn_frames++;
