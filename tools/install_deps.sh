@@ -5,7 +5,7 @@
 # Nuklear, microui, stb and miniaudio are already vendored in this repo; this
 # script only installs the platform libraries C+ cannot ship itself:
 #   - LLVM/Clang to build the C+ compiler
-#   - SDL3 (window/input/audio) and raylib (2D/3D graphics)
+#   - SDL3 (window/input/audio); raylib is bundled in third_party/raylib
 #   - cmake/ninja/zstd for the build and packaging
 #
 # Usage: sh tools/install_deps.sh
@@ -19,7 +19,7 @@ Darwin)
         exit 1
     fi
     echo "Installing with Homebrew..."
-    brew install llvm cmake ninja raylib sdl3 zstd || exit 1
+    brew install llvm cmake ninja sdl3 zstd || exit 1
     ;;
 Linux)
     SUDO=""
@@ -30,14 +30,14 @@ Linux)
         echo "Installing with apt-get..."
         $SUDO apt-get update || exit 1
         $SUDO apt-get install -y clang llvm-dev libclang-dev cmake \
-            ninja-build libsdl3-dev libraylib-dev zstd || exit 1
+            ninja-build libsdl3-dev zstd || exit 1
     elif command -v pacman >/dev/null 2>&1; then
         echo "Installing with pacman..."
         $SUDO pacman -S --needed --noconfirm clang llvm cmake ninja sdl3 \
-            raylib zstd || exit 1
+            zstd || exit 1
     else
         echo "Unsupported distribution. Install manually: clang, LLVM dev" >&2
-        echo "libraries, cmake, ninja, SDL3, raylib, zstd." >&2
+        echo "libraries, cmake, ninja, SDL3, zstd." >&2
         exit 1
     fi
     ;;
