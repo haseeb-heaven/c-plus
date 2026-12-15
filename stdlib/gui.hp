@@ -29,6 +29,7 @@
 
 class gui {
     struct nk_context *context;
+    SDL_Renderer *renderer;
     int pointer_x;
     int pointer_y;
     int initialized;
@@ -37,6 +38,7 @@ class gui {
     gui(SDL_Window *native_window, SDL_Renderer *native_renderer, error *err) {
         error_reset(err);
         this->context = NULL;
+        this->renderer = native_renderer;
         this->pointer_x = 0;
         this->pointer_y = 0;
         this->initialized = 0;
@@ -175,12 +177,17 @@ class gui {
         return 1;
     }
 
-    /* Ends the frame: draws and clears.  Call once per frame, after the last
+    /* Ends the frame: draws and presents.  Call once per frame, after the last
      * window_end(), or Nuklear will reject the next frame. */
     void render(int anti_aliasing) {
-        if (this->valid())
-            nk_sdl_render(this->context, anti_aliasing ? NK_ANTI_ALIASING_ON
-                                                       : NK_ANTI_ALIASING_OFF);
+        if (!this->valid())
+            return;
+        nk_sdl_render(this->context, anti_aliasing ? NK_ANTI_ALIASING_ON
+                                                   : NK_ANTI_ALIASING_OFF);
+        /* nk_sdl_render only fills the backbuffer; without this the window
+         * stays black even though the frame was drawn. */
+        if (this->renderer != NULL)
+            SDL_RenderPresent(this->renderer);
     }
 
     int style_text_color(unsigned char r, unsigned char g, unsigned char b) {
@@ -261,6 +268,7 @@ class gui {
         if (this->initialized && this->context != NULL) {
             nk_sdl_shutdown(this->context);
             this->context = NULL;
+            this->renderer = NULL;
             this->initialized = 0;
         }
     }
