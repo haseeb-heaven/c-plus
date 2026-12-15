@@ -22,7 +22,14 @@ unset SDKROOT
 OUT="$D/out"
 SHOTS="$D/screenshots"
 mkdir -p "$OUT" "$SHOTS"
-RL="$ROOT/examples/raylib"
+# Prefer a vendored raylib, otherwise the system/Homebrew install.
+if [ -d "$ROOT/examples/raylib/lib" ]; then
+  RL="$ROOT/examples/raylib"
+elif command -v pkg-config >/dev/null 2>&1 && pkg-config --exists raylib; then
+  RL=$(pkg-config --variable=prefix raylib)
+else
+  RL=$(brew --prefix raylib 2>/dev/null || echo /opt/homebrew/opt/raylib)
+fi
 RP=$(cd "$RL/lib" && pwd)
 LIBS="-L$RL/lib -Wl,-rpath,$RP -lraylib -framework CoreVideo -framework IOKit -framework Cocoa -framework QuartzCore -framework GLUT -framework OpenGL -Wno-unused-command-line-argument"
 BIN="$OUT/minecraft3d"
