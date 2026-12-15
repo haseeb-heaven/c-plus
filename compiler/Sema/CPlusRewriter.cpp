@@ -5718,6 +5718,24 @@ static void scopeExtent(const TokenStream &ts, size_t pos, AliasExtent &extent) 
   enclosingBlock(ts, pos, &extent.scopeBegin, &extent.scopeEnd);
 }
 
+/// Innermost row extent for `name` visible at `pos`.  Rows are keyed by name
+/// but a name can be declared many times, so every declaration is kept with
+/// its scope and the lookup picks the latest one that contains `pos`
+/// (a `tiles[2][4]` in one function must not give its inner extent to a
+/// different `tiles[4][2]` in another).
+static const AliasExtent *findRowExtent(
+    const std::map<std::string, std::vector<AliasExtent>> &rows,
+    const std::string &name, size_t pos) {
+  auto it = rows.find(name);
+  if (it == rows.end())
+    return nullptr;
+  const AliasExtent *found = nullptr;
+  for (const AliasExtent &row : it->second)
+    if (extentInScope(row, pos))
+      found = &row;
+  return found;
+}
+
 static std::string trimAlias(const std::string &s) {
   size_t b = s.find_first_not_of(" \t\n\r");
   if (b == std::string::npos) return std::string();
@@ -5823,7 +5841,7 @@ static bool resolveAliasExtent(
     const TokenStream &ts, size_t from, size_t end, size_t sitePos,
     const std::map<std::string, AliasExtent> &facts,
     const std::map<std::string, AliasExtent> &members,
-    const std::map<std::string, AliasExtent> &rows,
+    const std::map<std::string, std::vector<AliasExtent>> &rows,
     const std::map<std::string, std::string> &ptrAlias, AliasExtent &out) {
   if (from >= end || from >= toks.size())
     return false;
@@ -5870,8 +5888,10 @@ static bool resolveAliasExtent(
       size_t op = ts.nextSig(from);
       if (op < end && ts.isPunct(op, "[") && ts.nextSig(op) < end) {
         // `m[i]` selects a row of a multidimensional array.
-        auto r = rows.find(name);
-        if (r != rows.end()) { out = r->second; found = true; }
+        if (const AliasExtent *row = findRowExtent(rows, name, sitePos)) {
+          out = *row;
+          found = true;
+        }
       }
     }
     if (!found) {
@@ -5907,7 +5927,8 @@ static void collectAliasBoundsSites(
     if (!isTriviaTok(toks[i]) && toks[i].kind != TokKind::EndOfFile)
       sig.push_back(i);
 
-  std::map<std::string, AliasExtent> facts, members, rows;
+  std::map<std::string, AliasExtent> facts, members;
+  std::map<std::string, std::vector<AliasExtent>> rows;
   std::map<std::string, std::string> ptrAlias;
   std::map<std::string, std::string> typedefCounts;
   std::set<std::string> countParams = {"n", "N", "count", "cnt", "len",
@@ -5941,10 +5962,12 @@ static void collectAliasBoundsSites(
     size_t rb2 = ts.nextSig(rb);
     if (rb2 < toks.size() && ts.isPunct(rb2, "[")) {
       size_t close2 = ts.matchBracket(rb2);
-      if (close2 != kNPos && close2 > rb2)
-        rows[name] =
-            AliasExtent{sliceAlias(src, toks, ts.nextSig(rb2), close2),
-                        name + "[]"};
+      if (close2 != kNPos && close2 > rb2) {
+        AliasExtent rowExtent{sliceAlias(src, toks, ts.nextSig(rb2), close2),
+                              name + "[]"};
+        scopeExtent(ts, sig[si], rowExtent);
+        rows[name].push_back(std::move(rowExtent));
+      }
     }
   }
 
@@ -6240,8 +6263,9 @@ static void collectAliasBoundsSites(
           if (base != kNPos && hasDeclarationPrefix(ts, base))
             continue;
           if (base != kNPos && toks[base].kind == TokKind::Identifier) {
-            auto r = rows.find(toks[base].text);
-            if (r != rows.end()) ext = r->second;
+            if (const AliasExtent *row =
+                    findRowExtent(rows, toks[base].text, i))
+              ext = *row;
           }
         }
       } else if (ts.isPunct(prev, ")")) {
