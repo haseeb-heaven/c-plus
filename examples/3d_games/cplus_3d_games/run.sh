@@ -1,8 +1,10 @@
 #!/bin/sh
-# Build and run the exact Goose 3D game samples with the C+ compiler.
+# Build and run the C+ 3D games with the C+ compiler.
 #
-#   sh examples/goose_games/run.sh doom
-#   sh examples/goose_games/run.sh minecraft
+#   sh examples/cplus_3d_games/run.sh doom
+#   sh examples/cplus_3d_games/run.sh minecraft
+#
+# Extra arguments go to the game, e.g. --test --frames 30 for a bounded run.
 #
 # Pipeline (automated, no invented code or assets):
 #   1. goose -o <file>.c          Goose compiles its own sample to C
@@ -22,8 +24,8 @@ OUT="$DIR/out"
 mkdir -p "$OUT"
 
 case "$NAME" in
-    doom)      SRC="$DIR/31_mini_doom.goose" ;;
-    minecraft) SRC="$DIR/30_mini_minecraft.goose" ;;
+    doom)      SRC="$DIR/31_mini_doom.goose";      BIN=cplus_doom ;;
+    minecraft) SRC="$DIR/30_mini_minecraft.goose"; BIN=cplus_minecraft ;;
     *) echo "usage: $0 [doom|minecraft]" >&2; exit 2 ;;
 esac
 
@@ -34,8 +36,8 @@ esac
 }
 [ -f "$SRC" ] || { echo "error: missing $SRC" >&2; exit 1; }
 
-echo "goose   $SRC -> $OUT/$NAME.c"
-"$GOOSE" -o "$OUT/$NAME.c" "$SRC" --standalone || exit 1
+echo "goose   $SRC -> $OUT/$BIN.c"
+"$GOOSE" -o "$OUT/$BIN.c" "$SRC" --standalone || exit 1
 
 # The Goose build knows the runtime object and the native gfx/audio link
 # response file for this machine; reuse exactly those.
@@ -47,16 +49,16 @@ RSP=$(printf '%s\n' "$DRY" | tr ' ' '\n' | grep '^@' | tail -1)
     exit 1
 }
 
-echo "c+      $OUT/$NAME.c -> $OUT/$NAME"
+echo "c+      $OUT/$BIN.c -> $OUT/$BIN"
 if [ -n "$RSP" ]; then
-    "$C" build "$OUT/$NAME.c" --legacy-c --sanitize=none -std=c11 -O2 \
-        -o "$OUT/$NAME" -- "$RUNTIME" "$RSP" -lm -pthread || exit 1
+    "$C" build "$OUT/$BIN.c" --legacy-c --sanitize=none -std=c11 -O2 \
+        -o "$OUT/$BIN" -- "$RUNTIME" "$RSP" -lm -pthread -Wno-unused-command-line-argument || exit 1
 else
-    "$C" build "$OUT/$NAME.c" --legacy-c --sanitize=none -std=c11 -O2 \
-        -o "$OUT/$NAME" -- "$RUNTIME" -lm -pthread || exit 1
+    "$C" build "$OUT/$BIN.c" --legacy-c --sanitize=none -std=c11 -O2 \
+        -o "$OUT/$BIN" -- "$RUNTIME" -lm -pthread -Wno-unused-command-line-argument || exit 1
 fi
 
 case "$NAME" in
-    doom)      exec "$OUT/$NAME" --wad "$DIR/data/freedoom1-e1m1.wad" "$@" ;;
-    minecraft) exec "$OUT/$NAME" --test --frames 30 "$@" ;;
+    doom)      exec "$OUT/$BIN" --wad "$DIR/data/freedoom1-e1m1.wad" "$@" ;;
+    minecraft) exec "$OUT/$BIN" "$@" ;;
 esac
