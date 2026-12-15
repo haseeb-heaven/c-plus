@@ -5674,7 +5674,40 @@ static bool lowerVariableLengthArrays(
 struct AliasExtent {
   std::string count; ///< C expression for the element count
   std::string name;  ///< diagnostic name
+  size_t scopeBegin = kNPos; ///< enclosing block (kNPos: file scope)
+  size_t scopeEnd = kNPos;
 };
+
+/// Innermost brace block containing `pos` (file scope when none).
+static void enclosingBlock(const TokenStream &ts, size_t pos, size_t *begin,
+                           size_t *end) {
+  int depth = 0;
+  for (size_t k = pos; k > 0; --k) {
+    size_t j = k - 1;
+    if (ts.isPunct(j, "}")) {
+      ++depth;
+    } else if (ts.isPunct(j, "{")) {
+      if (depth == 0) {
+        *begin = j;
+        *end = ts.matchBrace(j);
+        return;
+      }
+      --depth;
+    }
+  }
+  *begin = kNPos;
+  *end = kNPos;
+}
+
+/// A fact from another block must not drive a bound at this site.
+static bool extentInScope(const AliasExtent &extent, size_t pos) {
+  return extent.scopeBegin == kNPos ||
+         (pos >= extent.scopeBegin && pos <= extent.scopeEnd);
+}
+
+static void scopeExtent(const TokenStream &ts, size_t pos, AliasExtent &extent) {
+  enclosingBlock(ts, pos, &extent.scopeBegin, &extent.scopeEnd);
+}
 
 static std::string trimAlias(const std::string &s) {
   size_t b = s.find_first_not_of(" \t\n\r");
@@ -5778,7 +5811,7 @@ static std::string allocCount(const std::string &countText,
 
 static bool resolveAliasExtent(
     const std::string &src, const std::vector<Token> &toks,
-    const TokenStream &ts, size_t from, size_t end,
+    const TokenStream &ts, size_t from, size_t end, size_t sitePos,
     const std::map<std::string, AliasExtent> &facts,
     const std::map<std::string, AliasExtent> &members,
     const std::map<std::string, AliasExtent> &rows,
@@ -5811,14 +5844,18 @@ static bool resolveAliasExtent(
       auto a = ptrAlias.find(toks[nm].text);
       if (a != ptrAlias.end()) {
         auto f = facts.find(a->second);
-        if (f != facts.end()) { out = f->second; found = true; }
+        if (f != facts.end() && extentInScope(f->second, sitePos)) {
+          out = f->second; found = true;
+        }
       }
     }
   } else if (toks[from].kind == TokKind::Identifier) {
     const std::string name = toks[from].text;
     if (ts.prevSig(end) == from) { // exactly one significant token
       auto f = facts.find(name);
-      if (f != facts.end()) { out = f->second; found = true; }
+      if (f != facts.end() && extentInScope(f->second, sitePos)) {
+        out = f->second; found = true;
+      }
     }
     if (!found) {
       size_t op = ts.nextSig(from);
@@ -5884,6 +5921,7 @@ static void collectAliasBoundsSites(
       continue;
     const std::string name = toks[prev].text;
     AliasExtent e{count, name};
+    scopeExtent(ts, sig[si], e);
     facts[name] = e;
     members[name] = e;
     auto al = arrayLengths.find(name);
@@ -5954,8 +5992,9 @@ static void collectAliasBoundsSites(
       continue;
 
     AliasExtent ext;
-    if (resolveAliasExtent(src, toks, ts, rhs, rend, facts, members, rows,
+    if (resolveAliasExtent(src, toks, ts, rhs, rend, rhs, facts, members, rows,
                            ptrAlias, ext)) {
+      scopeExtent(ts, lhs, ext);
       facts[name] = ext;
       continue;
     }
@@ -5970,8 +6009,11 @@ static void collectAliasBoundsSites(
     size_t before = ts.prevSig(lhs);
     if (before != kNPos && toks[before].kind == TokKind::Identifier) {
       auto td = typedefCounts.find(toks[before].text);
-      if (td != typedefCounts.end())
-        facts[name] = AliasExtent{td->second, name};
+      if (td != typedefCounts.end()) {
+        AliasExtent e{td->second, name};
+        scopeExtent(ts, lhs, e);
+        facts[name] = e;
+      }
     }
     // Allocation helpers.
     bool hasSizeof = false;
@@ -6001,8 +6043,11 @@ static void collectAliasBoundsSites(
         const std::string bytesExpr =
             a1.empty() ? a0 : ("((size_t)(" + a0 + ") * (size_t)(" + a1 + "))");
         const std::string c = allocCount(bytesExpr, name, false);
-        if (!c.empty())
-          facts[name] = AliasExtent{c, name};
+        if (!c.empty()) {
+          AliasExtent e{c, name};
+          scopeExtent(ts, lhs, e);
+          facts[name] = e;
+        }
         break;
       }
       if (ts.isIdent(i, "realloc")) { countArg = 1; }
@@ -6022,8 +6067,11 @@ static void collectAliasBoundsSites(
         break;
       const std::string c = allocCount(sliceAlias(src, toks, ar.first, ar.second),
                                        name, hasSizeof);
-      if (!c.empty())
-        facts[name] = AliasExtent{c, name};
+      if (!c.empty()) {
+        AliasExtent e{c, name};
+        scopeExtent(ts, lhs, e);
+        facts[name] = e;
+      }
       break;
     }
   }
@@ -6096,7 +6144,9 @@ static void collectAliasBoundsSites(
         // to prime's parameter p, emitting __cplus_bounds_check(i, size)
         // where `size` is not in scope (real_apps/prime_sieve DEFECT).
         if (pn != cparam && facts.find(pn) == facts.end()) {
-          facts[pn] = AliasExtent{cparam, pn};
+          AliasExtent e{cparam, pn};
+          scopeExtent(ts, sig[si], e);
+          facts[pn] = e;
           break;
         }
     }
@@ -6122,9 +6172,11 @@ static void collectAliasBoundsSites(
         if (ar.first == kNPos)
           continue;
         AliasExtent ext;
-        if (resolveAliasExtent(src, toks, ts, ar.first, ar.second, facts,
-                               members, rows, ptrAlias, ext))
+        if (resolveAliasExtent(src, toks, ts, ar.first, ar.second, ar.first,
+                               facts, members, rows, ptrAlias, ext)) {
+          scopeExtent(ts, ar.first, ext);
           facts[p.second[a]] = ext;
+        }
       }
     }
   }
@@ -6200,13 +6252,15 @@ static void collectAliasBoundsSites(
             auto a = ptrAlias.find(toks[id].text);
             if (a != ptrAlias.end()) {
               auto f = facts.find(a->second);
-              if (f != facts.end()) ext = f->second;
+              if (f != facts.end() && extentInScope(f->second, i))
+                ext = f->second;
             }
           }
         }
       } else if (toks[prev].kind == TokKind::Identifier) {
         auto f = facts.find(toks[prev].text);
-        if (f != facts.end()) ext = f->second;
+        if (f != facts.end() && extentInScope(f->second, i))
+          ext = f->second;
       }
       if (!ext.count.empty())
         addSite(toks[first].offset, toks[close].offset, ext);
@@ -6222,7 +6276,7 @@ static void collectAliasBoundsSites(
     if (id >= toks.size() || toks[id].kind != TokKind::Identifier)
       continue;
     auto f = facts.find(toks[id].text);
-    if (f == facts.end())
+    if (f == facts.end() || !extentInScope(f->second, i))
       continue;
     size_t op = ts.nextSig(id);
     if (op >= toks.size() || (!ts.isPunct(op, "+") && !ts.isPunct(op, "-")))
@@ -7479,6 +7533,37 @@ std::string instrumentDynamicArrayBounds(
         --beforeStar;
       if (beforeStar > 0 && source[beforeStar - 1] == ',')
         continue;
+    }
+    // A struct field declarator (`T e[64];`) is a declaration, not a use.
+    size_t after = site.baseEnd;
+    while (after < source.size() &&
+           std::isspace((unsigned char)source[after]))
+      ++after;
+    if (after < source.size() &&
+        (source[after] == '[' || source[after] == ';' ||
+         source[after] == ',' || source[after] == '=')) {
+      size_t typeWord = before;
+      while (typeWord > 0 &&
+             std::isspace((unsigned char)source[typeWord - 1]))
+        --typeWord;
+      bool identBefore = typeWord > 0 &&
+          (std::isalnum((unsigned char)source[typeWord - 1]) ||
+           source[typeWord - 1] == '_');
+      if (identBefore) {
+        size_t beforeType = typeWord - 1;
+        while (beforeType > 0 &&
+               (std::isalnum((unsigned char)source[beforeType - 1]) ||
+                source[beforeType - 1] == '_'))
+          --beforeType;
+        size_t separatorPos = beforeType;
+        while (separatorPos > 0 &&
+               std::isspace((unsigned char)source[separatorPos - 1]))
+          --separatorPos;
+        char separator = separatorPos > 0 ? source[separatorPos - 1] : ';';
+        if (separator == '{' || separator == ';' || separator == ',' ||
+            separator == '*')
+          continue;
+      }
     }
     const size_t span = site.baseEnd - site.baseBegin;
     insertions.push_back({site.baseBegin, span, 0, "CPLUS_NONNULL(", 0});
