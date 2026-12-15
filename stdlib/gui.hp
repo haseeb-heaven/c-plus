@@ -138,6 +138,11 @@ class gui {
             nk_label(this->context, text, NK_TEXT_LEFT);
     }
 
+    void label_right(const char *text) {
+        if (this->valid() && text != NULL)
+            nk_label(this->context, text, NK_TEXT_RIGHT);
+    }
+
     int slider(int *value, int minimum, int maximum) {
         if (!this->valid() || value == NULL || minimum > maximum)
             return 0;

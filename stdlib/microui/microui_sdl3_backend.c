@@ -14,6 +14,19 @@ struct MU {
     int frames;
 };
 
+/* Match the renderer's logical coordinate space to the window's drawable
+ * size so the UI fills the window on HiDPI displays. */
+static void mi_update_scale(struct MU *m) {
+    int ww = 0, wh = 0, pw = 0, ph = 0;
+    if (!m || !m->win || !m->renderer)
+        return;
+    SDL_GetWindowSize(m->win, &ww, &wh);
+    SDL_GetWindowSizeInPixels(m->win, &pw, &ph);
+    if (ww > 0 && wh > 0 && pw > 0 && ph > 0)
+        SDL_SetRenderScale(m->renderer, (float)pw / (float)ww,
+                           (float)ph / (float)wh);
+}
+
 #include "mu_font.h"
 
 static int mu_text_width(mu_Font f, const char *s, int len) {
@@ -132,7 +145,8 @@ static void calc_panel(mu_Context *ctx) {
                                  "4", "5", "6", "-", "1", "2", "3", "+",
                                  "<", "0", ".", "="};
         for (int i = 0; i < 20; i += 4) {
-            mu_layout_row(ctx, 4, (int[]){-1, -1, -1, -1}, 38);
+            int key_w = (280 - 2 * ctx->style->padding - 3 * ctx->style->spacing) / 4;
+            mu_layout_row(ctx, 4, (int[]){key_w, key_w, key_w, key_w}, 38);
             for (int j = 0; j < 4; ++j) {
                 const char *l = labels[i + j];
                 mu_Color normal = calc_color(58, 58, 60);
@@ -186,6 +200,7 @@ void *mi_init(void) {
     m->win = SDL_CreateWindow("C+ microui", 800, 600, 0);
     m->renderer = m->win ? SDL_CreateRenderer(m->win, 0) : 0;
     if (!m->renderer) { free(m); return 0; }
+    mi_update_scale(m);
     mu_init(&m->ctx);
     m->ctx.text_width = mu_text_width;
     m->ctx.text_height = mu_text_height;
@@ -218,6 +233,14 @@ int mi_poll(void *p, int *quit) {
 
 void *mi_context(void *p) {
     return &((struct MU *)p)->ctx;
+}
+
+void mi_window_size(void *p, int w, int h) {
+    struct MU *m = (struct MU *)p;
+    if (m && m->win && w > 0 && h > 0) {
+        SDL_SetWindowSize(m->win, w, h);
+        mi_update_scale(m);
+    }
 }
 
 void mi_present(void *p) {

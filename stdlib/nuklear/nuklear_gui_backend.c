@@ -29,6 +29,14 @@ void *ng_init(void) {
     if (!SDL_Init(SDL_INIT_VIDEO)) { free(g); return 0; }
     g->win = SDL_CreateWindow("C+ Nuklear GUI", 800, 600, 0);
     g->renderer = g->win ? SDL_CreateRenderer(g->win, 0) : 0;
+    if (g->renderer) {
+        int ww = 0, wh = 0, pw = 0, ph = 0;
+        SDL_GetWindowSize(g->win, &ww, &wh);
+        SDL_GetWindowSizeInPixels(g->win, &pw, &ph);
+        if (ww > 0 && wh > 0 && pw > 0 && ph > 0)
+            SDL_SetRenderScale(g->renderer, (float)pw / (float)ww,
+                               (float)ph / (float)wh);
+    }
     g->ctx = g->renderer ? nk_sdl_init(g->win, g->renderer, nk_sdl_allocator()) : 0;
     if (!g->ctx) { ng_drop(g); return 0; }
     nk_sdl_font_stash_begin(g->ctx);
