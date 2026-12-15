@@ -7301,7 +7301,7 @@ std::string instrumentDynamicArrayBounds(
         insertions.push_back({site.begin, span, 0,
                               "((" + dst + ")__cplus_inline_f2i_i64((double)(",
                               castEnd > site.begin ? castEnd - site.begin : 0});
-        insertions.push_back({site.end, span, 2, "), " + bits + ", " + sgn +
+        insertions.push_back({site.end, span, 3, "), " + bits + ", " + sgn +
                                                     "))", 0});
         haveFloatToInt = true;
       } else {
@@ -7309,7 +7309,7 @@ std::string instrumentDynamicArrayBounds(
         const unsigned sb = site.srcBits ? site.srcBits : site.bits;
         insertions.push_back({site.begin, span, 0,
                               "((" + dst + ")" + fn + "((uint64_t)(", 0});
-        insertions.push_back({site.end, span, 2,
+        insertions.push_back({site.end, span, 3,
                               "), " + std::to_string(sb) + ", " +
                                   (site.srcIsSigned ? "1" : "0") + ", " +
                                   bits + ", " + sgn + "))", 0});
@@ -7521,6 +7521,12 @@ std::string instrumentDynamicArrayBounds(
   // single time.  CPLUS_NONNULL yields the original pointer value after the
   // runtime check, so `*p`, `p->f` and `p[i]` keep their exact semantics.
   for (const NonnullSite &site : nonnullSites) {
+    // An array cannot be null, and CPLUS_NONNULL's __typeof__(array) local
+    // would be an illegal array initializer.
+    const std::string baseName =
+        source.substr(site.baseBegin, site.baseEnd - site.baseBegin);
+    if (arrayLengths.count(baseName))
+      continue;
     // A declarator in a comma-separated list (`T *p = ..., *q = ...`) is a
     // declaration, not a dereference: wrapping it yields `*CPLUS_NONNULL(q)`.
     size_t before = site.baseBegin;
@@ -7561,7 +7567,8 @@ std::string instrumentDynamicArrayBounds(
           --separatorPos;
         char separator = separatorPos > 0 ? source[separatorPos - 1] : ';';
         if (separator == '{' || separator == ';' || separator == ',' ||
-            separator == '*')
+            separator == '*' ||
+            std::isalnum((unsigned char)separator) || separator == '_')
           continue;
       }
     }
@@ -7586,8 +7593,9 @@ std::string instrumentDynamicArrayBounds(
   // leave unbalanced parentheses in the generated C.
   auto insertionRank = [](int p) -> int {
     if (p == 0) return 0; // prefix
-    if (p == 2) return 1; // suffix
-    return 2;             // operator separator
+    if (p == 2) return 1; // arithmetic suffix
+    if (p == 3) return 3; // conversion suffix: outside the arithmetic
+    return 2;            // operator separator
   };
   std::stable_sort(insertions.begin(), insertions.end(),
                    [&](const SafetyInsertion &a, const SafetyInsertion &b) {
@@ -7716,7 +7724,7 @@ std::string instrumentDynamicArrayBounds(
     prelude += "extern void cplus_check_nonnull(const void *, const char *, "
                "int, const char *);\n"
                "#if defined(__GNUC__) || defined(__clang__)\n"
-               "#define CPLUS_NONNULL(P) ({ __typeof__(P) __cplus_nn_p = "
+               "#define CPLUS_NONNULL(P) ({ __typeof__(1 ? (P) : (P)) __cplus_nn_p = "
                "(P); \\\n"
                "  cplus_check_nonnull((const void *)__cplus_nn_p, "
                "__FILE__, __LINE__, #P); \\\n"
