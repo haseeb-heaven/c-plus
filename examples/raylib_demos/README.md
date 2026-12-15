@@ -25,47 +25,42 @@ sh examples/raylib_demos/run.sh
 # RAYLIB_DEMOS 12 12 0
 ```
 
-## Linking prebuilt C libraries
+## raylib resolution
 
-These demos already link against the **prebuilt raylib 6.2 C libraries**
-shipped in `examples/raylib/lib/` - both the static archive
-(`libraylib.a`) and the dynamic shared library (`libraylib.6.2.0.dylib`).
-No raylib source is recompiled and no vendor source is modified: the C+
-driver passes the library and `-L`/`-l`/`-Wl,-rpath` flags through to the
-backend linker unchanged, so an existing C ABI library works out of the box.
+Raylib is a platform graphics library, not part of the C+ compiler. The
+runners use `raylib_env.sh`, which resolves it in this order:
 
-To choose the static archive explicitly, name the file after `--`:
+1. `CPLUS_RAYLIB` (explicit prefix)
+2. `examples/raylib` (legacy vendored tree)
+3. system raylib via `pkg-config` / Homebrew
+4. the **bundled source** in `third_party/raylib`, built once into
+   `examples/raylib_demos/out/raylib`
+
+So the demos work with either an installed raylib or the source bundled in
+this repository. Force the bundled build with:
 
 ```sh
-build/c+ build shapes2d.cp --default --sanitize=none -I. -I../raylib/include \
-  -o out/shapes2d -- ../raylib/lib/libraylib.a \
-  -framework Cocoa -framework OpenGL -framework GLUT \
-  -framework CoreVideo -framework IOKit -framework QuartzCore
+CPLUS_RAYLIB_MODE=vendored sh examples/raylib_demos/run.sh
+# RAYLIB_DEMOS 12 12 0
 ```
 
-The same mechanism works for any prebuilt static (`.a`) or dynamic
-(`.dylib`/`.so`) C library: pass `-L<dir> -l<name>` for the link stage, or
-the bare archive path after `--`. The compiler never lowers a library as
-C+ source, so third-party C ABIs stay intact.
+`tools/install_deps.sh` installs the platform libraries (LLVM, SDL3, raylib,
+cmake, ninja, zstd) with Homebrew, apt, pacman or Chocolatey.
 
 ## Exact commands (from repository root)
-
-Prerequisite: raylib is vendored in `examples/raylib/` (headers in `include/`,
-`libraylib.a` and `libraylib.6.2.0.dylib` in `lib/`). SDL3 is not needed here.
 
 ```sh
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH
 unset SDKROOT
 C=build/c+   # or build-alpha/c+
-RL=examples/raylib
-RP=$(cd "$RL/lib" && pwd)
+. examples/raylib_demos/raylib_env.sh
+OUT=examples/raylib_demos/out
+mkdir -p "$OUT"
+raylib_setup "$PWD" "$OUT"      # sets RL and RAYLIB_LIBS
 
 # Build one demo (modern C+, real .cp):
 $C build examples/raylib_demos/shapes2d.cp --default --sanitize=none \
-  -I. -I"$RL/include" -o /tmp/shapes2d -- -L"$RL/lib" -Wl,-rpath,"$RP" \
-  -lraylib -framework CoreVideo -framework IOKit -framework Cocoa \
-  -framework QuartzCore -framework GLUT -framework OpenGL \
-  -Wno-unused-command-line-argument
+  -I. -I"$RL/include" -o /tmp/shapes2d -- $RAYLIB_LIBS
 
 # Run it:
 RAYLIB_PROOF=1 /tmp/shapes2d     # deterministic PNG proof in out/
@@ -80,27 +75,30 @@ real GPU 3D via `BeginMode3D`/`DrawCube`.
 
 ## doom3d.cp - play or prove
 
-`doom3d.cp` is a genuine first-person maze shooter. Its canonical runner lives
-in its own folder, `examples/doom3d/run.sh` (see `examples/doom3d/README.md`
-for the full controls and evidence description).
+`doom3d.cp` is a genuine first-person maze shooter. Its runner is
+`examples/raylib_demos/run_doom.sh`.
 
-PLAY - no environment variable: opens a real interactive window that stays
-open until Esc or window close (WASD move, arrows or hold-RMB look, LMB/F fire,
+PLAY - no arguments: opens a real interactive window that stays open until
+Esc or window close (WASD move, arrows or hold-RMB look, LMB/F fire,
 HP/AMMO/KILLS HUD):
 
 ```sh
-sh examples/doom3d/run.sh
+sh examples/raylib_demos/run_doom.sh
 ```
 
 PROOF - deterministic five-frame PNG and CRC-32 evidence for the gate:
 
 ```sh
-DOOM3D_PROOF=1 sh examples/doom3d/run.sh
-# DOOM3D 10 10 0
+sh examples/raylib_demos/run_doom.sh proof
+# DOOM3D_PROOF crc32=... kills=1 frames=5
 ```
 
-`sh examples/raylib_demos/run_doom.sh` is kept as a compatibility forwarder to
-the same runner, so both paths behave identically.
+`run_doom_pico.sh` runs the source-based Doom Pico port
+(`examples/doom_pico_cplus`) with the same play/proof switch:
+
+```sh
+sh examples/raylib_demos/run_doom_pico.sh proof   # DOOM_PICO_CPLUS 12 12 0
+```
 
 ## minecraft3d.cp - play or prove
 

@@ -24,16 +24,9 @@ SRC="$ROOT/examples/doom_pico_cplus"
 OUT="$D/out"
 SHOTS="$D/screenshots"
 mkdir -p "$OUT" "$SHOTS"
-# Prefer a vendored raylib, otherwise the system/Homebrew install.
-if [ -d "$ROOT/examples/raylib/lib" ]; then
-  RL="$ROOT/examples/raylib"
-elif command -v pkg-config >/dev/null 2>&1 && pkg-config --exists raylib; then
-  RL=$(pkg-config --variable=prefix raylib)
-else
-  RL=$(brew --prefix raylib 2>/dev/null || echo /opt/homebrew/opt/raylib)
-fi
-RP=$(cd "$RL/lib" 2>/dev/null && pwd || true)
-LIBS="-L$RP -Wl,-rpath,$RP -lraylib -framework CoreVideo -framework IOKit -framework Cocoa -framework QuartzCore -framework GLUT -framework OpenGL -Wno-unused-command-line-argument"
+. "$D/raylib_env.sh"
+raylib_setup "$ROOT" "$OUT" || exit 2
+LIBS="$RAYLIB_LIBS"
 BIN="$OUT/doom_pico_plus"
 PNG="$SHOTS/doom_pico_plus.png"
 FIRST="$OUT/doom_pico_plus.first.png"
