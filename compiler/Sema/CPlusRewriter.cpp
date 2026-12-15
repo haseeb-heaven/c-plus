@@ -84,8 +84,13 @@ struct ClassInfo {
   std::vector<MethodInfo> methods;
   std::set<std::string> methodNames;
   std::set<std::string> deletedMethods;
+  /// STL-policy fields: field name -> lowered container type.
+  std::map<std::string, std::string> fieldClasses;
+  /// Field default initializers: field name -> initializer expression.
+  std::vector<std::pair<std::string, std::string>> fieldInits;
   bool hasCtor = false;
   bool hasDrop = false;
+  bool syntheticCtor = false;
 };
 
 /// An out-of-line member definition: `ret Class::method(params) { body }`
@@ -343,6 +348,10 @@ private:
       if (ts.isIdent(i, kw::kClass)) {
         ClassInfo c;
         if (parseClass(i, &c)) {
+          if (!c.hasCtor && !c.fieldInits.empty()) {
+            c.hasCtor = true;
+            c.syntheticCtor = true;
+          }
           if (c.hasDrop)
             resourceTypes_.push_back(c.name);
           classNames_.insert(c.name);
@@ -505,7 +514,43 @@ private:
           p = semi + 1;
           continue;
         }
-        c->fields.emplace_back(p, semi);
+
+        // Field declaration.  STL template lowering may attach a default
+        // initializer (`__cplus_stl_... w = ..._ctor();`); C struct members
+        // cannot have one, so keep it for the constructor instead.
+        size_t fieldEq = kNPos;
+        int fpar = 0, fbrk = 0, fbrc = 0;
+        for (size_t k = p; k < semi; ++k) {
+          if (ts.isPunct(k, "(")) ++fpar;
+          else if (ts.isPunct(k, ")")) --fpar;
+          else if (ts.isPunct(k, "[")) ++fbrk;
+          else if (ts.isPunct(k, "]")) --fbrk;
+          else if (ts.isPunct(k, "{")) ++fbrc;
+          else if (ts.isPunct(k, "}")) --fbrc;
+          else if (ts.isPunct(k, "=") && fpar == 0 && fbrk == 0 &&
+                   fbrc == 0) {
+            fieldEq = k;
+            break;
+          }
+        }
+        if (fieldEq == kNPos) {
+          c->fields.emplace_back(p, semi);
+        } else {
+          size_t fieldNameIdx = ts.prevSig(fieldEq);
+          std::string fieldType;
+          for (size_t k = p; k < fieldNameIdx; ++k)
+            if (!ts.isTrivia(k) && ts[k].kind == TokKind::Identifier)
+              fieldType = ts[k].text;
+          c->fields.emplace_back(p, fieldEq - 1);
+          if (fieldNameIdx != kNPos &&
+              ts[fieldNameIdx].kind == TokKind::Identifier) {
+            const std::string fieldName = ts[fieldNameIdx].text;
+            c->fieldInits.emplace_back(
+                fieldName, joinTokens(ts, fieldEq + 1, semi));
+            if (fieldType.rfind("__cplus_stl_", 0) == 0)
+              c->fieldClasses[fieldName] = fieldType;
+          }
+        }
         p = semi + 1;
         continue;
       }
@@ -1952,6 +1997,11 @@ private:
     emit(")");
   }
 
+  void emitFieldInits(const ClassInfo &c) {
+    for (const auto &fi : c.fieldInits)
+      emit("_cplus_self." + fi.first + " = " + fi.second + ";\n");
+  }
+
   void emitClass(const ClassInfo &c) {
     changed_ = true;
     emit("struct ");
@@ -1962,6 +2012,8 @@ private:
     for (const auto &f : c.fields) {
       for (size_t i = f.first; i <= f.second; ++i)
         emitToken(i);
+      if (!ts.isPunct(f.second, ";"))
+        emit(";");
       emit("\n");
     }
     emit("};\n");
@@ -1981,6 +2033,13 @@ private:
       emitMethodSignature(c, m, ret);
       emit(";\n");
     }
+    if (c.syntheticCtor) {
+      emit(lineDirective(filename_, ts[c.bodyOpen].line));
+      emit(c.name + " " + ctorSymbolFor(c.name, 0) + "(void) {\n" + c.name +
+           " _cplus_self = {0};\n");
+      emitFieldInits(c);
+      emit("return _cplus_self;\n}\n");
+    }
 
     for (const auto &m : c.methods) {
       if (m.declaredOnly) {
@@ -1989,7 +2048,9 @@ private:
         if (m.name == c.name && m.defaulted) {
           emit(lineDirective(filename_, ts[m.nameIdx].line));
           emitMethodSignature(c, m, "");
-          emit(" {\n" + c.name + " _cplus_self = {0};\nreturn _cplus_self;\n}\n");
+          emit(" {\n" + c.name + " _cplus_self = {0};\n");
+          emitFieldInits(c);
+          emit("return _cplus_self;\n}\n");
         }
         continue;
       }
@@ -1997,6 +2058,7 @@ private:
       if (m.name == c.name) {
         emitMethodSignature(c, m, "");
         emit(" {\n" + c.name + " _cplus_self = {0};\n");
+        emitFieldInits(c);
         emit(lineDirective(filename_, ts[m.bodyOpen].line));
         bool previousCtor = ctorBody_;
         ctorBody_ = true;
@@ -2050,6 +2112,7 @@ private:
       }
       emitMethodSignature(c, m, "");
       emit(" {\n" + c.name + " _cplus_self = {0};\n");
+      emitFieldInits(c);
       emit(lineDirective(filename_, ts[o.bodyOpen].line));
       bool previousCtor = ctorBody_;
       ctorBody_ = true;
@@ -2074,7 +2137,9 @@ private:
 
   void emitMethodBody(size_t open, size_t close, const ClassInfo *selfClass) {
     bool previousMethod = inMethod_;
+    const ClassInfo *previousClass = currentClass_;
     inMethod_ = true;
+    currentClass_ = selfClass;
     for (size_t i = open; i <= close; ++i) {
       if (tryEmitRangeFor(i) || tryEmitContainerPrint(i) ||
           tryEmitContainerIndex(i) || tryEmitDefaultCall(i) ||
@@ -2097,6 +2162,7 @@ private:
       }
       emitToken(i);
     }
+    currentClass_ = previousClass;
     inMethod_ = previousMethod;
   }
 
@@ -2846,25 +2912,61 @@ private:
          ts[prev].text == "::"))
       return false;
     size_t lb = ts.nextSig(i);
-    if (!ts.isPunct(lb, "["))
-      return false;
-    std::string cls = classOfVar(ts[i].text, i);
-    if (cls.empty())
-      return false;
-    const ClassInfo *ci = nullptr;
-    for (const ClassInfo &c : classes_) {
-      if (c.name == cls) {
-        ci = &c;
-        break;
-      }
+    std::string cls;
+    std::string recv;
+    std::string containerName = ts[i].text;
+    if (ts.isPunct(lb, "->") || ts.isPunct(lb, ".")) {
+      // this->field[index] / self.field[index] where field is an STL policy
+      // container declared in the current C+ class.
+      if (!(ts.isIdent(i, "this") || ts.isIdent(i, kw::kSelf)) ||
+          currentClass_ == nullptr)
+        return false;
+      size_t member = ts.nextSig(lb);
+      if (member >= ts.size() || ts[member].kind != TokKind::Identifier)
+        return false;
+      auto field = currentClass_->fieldClasses.find(ts[member].text);
+      if (field == currentClass_->fieldClasses.end())
+        return false;
+      cls = field->second;
+      containerName = ts[member].text;
+      lb = ts.nextSig(member);
+      if (!ts.isPunct(lb, "["))
+        return false;
+      recv = ctorBody_ ? ("&_cplus_self." + containerName)
+                       : ("&self->" + containerName);
+    } else {
+      if (!ts.isPunct(lb, "["))
+        return false;
+      cls = classOfVar(ts[i].text, i);
+      if (cls.empty())
+        return false;
+      recv = isByRefVar(ts[i].text, i) ? ts[i].text : ("&" + ts[i].text);
     }
-    if (ci == nullptr)
-      return false;
+
+    bool isSeqStl = cls.rfind("__cplus_stl_", 0) == 0 &&
+                    cls.find("_map_") == std::string::npos &&
+                    cls.find("_multimap_") == std::string::npos &&
+                    cls.find("_set_") == std::string::npos &&
+                    cls.find("_multiset_") == std::string::npos;
     bool hasAt = false;
     bool hasSet = false;
-    for (const MethodInfo &m : ci->methods) {
-      if (m.name == "at") hasAt = true;
-      else if (m.name == "set") hasSet = true;
+    if (cls.rfind("__cplus_stl_", 0) == 0) {
+      hasAt = true;
+      hasSet = isSeqStl;
+    } else {
+      const ClassInfo *ci = nullptr;
+      for (const ClassInfo &c : classes_) {
+        if (c.name == cls) {
+          ci = &c;
+          break;
+        }
+      }
+      if (ci == nullptr)
+        return false;
+      for (const MethodInfo &m : ci->methods) {
+        if (m.name == "at") hasAt = true;
+        else if (m.name == "set") hasSet = true;
+      }
     }
     if (!hasAt)
       return false;
@@ -2880,11 +2982,6 @@ private:
     }
     if (rb == kNPos)
       return false;
-    bool isSeqStl = cls.rfind("__cplus_stl_", 0) == 0 &&
-                    cls.find("_map_") == std::string::npos &&
-                    cls.find("_multimap_") == std::string::npos &&
-                    cls.find("_set_") == std::string::npos &&
-                    cls.find("_multiset_") == std::string::npos;
     if (isSeqStl) {
       size_t firstIdx = ts.nextSig(lb);
       if (firstIdx < rb && ts.isPunct(firstIdx, "-")) {
@@ -2892,7 +2989,7 @@ private:
         if (numTok < rb && ts[numTok].kind == TokKind::Number &&
             ts.nextSig(numTok) >= rb) {
           diags_.error("negative index '-" + ts[numTok].text +
-                           "' on container '" + ts[i].text + "'",
+                           "' on container '" + containerName + "'",
                        filename_, ts[firstIdx].line, ts[firstIdx].column);
         }
       } else if (firstIdx < rb && ts[firstIdx].kind == TokKind::Number &&
@@ -2903,15 +3000,13 @@ private:
             parseConstNonNegIndex(ts[firstIdx].text, &idx) && idx >= fixedCap) {
           diags_.error("index " + std::to_string(idx) +
                            " out of bounds for fixed-size container '" +
-                           ts[i].text + "' of capacity " +
+                           containerName + "' of capacity " +
                            std::to_string(fixedCap),
                        filename_, ts[firstIdx].line, ts[firstIdx].column);
         }
       }
     }
     std::string idxExpr = joinTokens(ts, lb + 1, rb);
-    std::string recv =
-        isByRefVar(ts[i].text, i) ? ts[i].text : ("&" + ts[i].text);
 
     size_t after = ts.nextSig(rb);
     if (hasSet && after < ts.size() && ts.isPunct(after, "=")) {
@@ -3302,9 +3397,13 @@ private:
       auto fit = fieldTypes_.find(receiverName);
       if (fit != fieldTypes_.end())
         className = fit->second.className;
-      else if (selfClass && (receiverName == kw::kSelf ||
-                             receiverName == "this"))
-        className = selfClass->name;
+      else if (selfClass) {
+        auto field = selfClass->fieldClasses.find(receiverName);
+        if (field != selfClass->fieldClasses.end())
+          className = field->second;
+        else if (receiverName == kw::kSelf || receiverName == "this")
+          className = selfClass->name;
+      }
     }
     if (className.empty())
       return false;
@@ -3388,6 +3487,7 @@ private:
   bool changed_ = false;
   bool ctorBody_ = false;
   bool inMethod_ = false;
+  const ClassInfo *currentClass_ = nullptr;
   bool headerMode_ = false;
   size_t skipTo_ = kNPos;
   std::string pendingTemplateInit_;
