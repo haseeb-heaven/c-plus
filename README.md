@@ -381,7 +381,7 @@ Full cross-language & runtime tables below.
 ## 📚 Examples index
 
 - [CLI + web + SQL apps](apps/README.md) and [games/GUI](examples/apps/README.md)
-- [raylib 2D + real GPU 3D](examples/raylib_demos/README.md)
+- [Pac-Man single-file C game](examples/games/pacman/README.md)
 - [Nuklear GUI](examples/nuklear_gui/README.md) and [microui calculator + notes](examples/microui/README.md)
 - [olive.c 2D software renderer](examples/modern_c_ports/olive_demo/README.md)
 - [All proof evidence](examples/README.md) - real SDL3 framebuffer PNGs, not CLI transcripts
@@ -503,8 +503,6 @@ Paired C+ vs Rust (`cplus_vs_rust/run_benchmark.py`, 5 samples after warmup, ide
 
 All three keep C `sizeof`/`alignof` unchanged, link prebuilt C libraries
 directly, and capture real framebuffer screenshots - not CLI transcripts.
-The [raylib demos](examples/raylib_demos/README.md) additionally prove both
-`libraylib.a` (static) and `libraylib.6.2.0.dylib` (dynamic) work unchanged.
 
 ## 🚀 Quick start
 

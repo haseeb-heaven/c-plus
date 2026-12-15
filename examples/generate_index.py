@@ -23,7 +23,6 @@ CATEGORY_NAMES = {
     "apps/media": "Media",
     "cplus_stl": "STL containers",
     "stdlibs": "Standard library",
-    "raylib_demos": "raylib 3D",
     "nuklear_gui": "Nuklear GUI",
     "microui": "microui GUI",
     "safelibs": "SafeLibs",

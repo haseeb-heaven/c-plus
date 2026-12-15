@@ -29,10 +29,6 @@ the memory source changes, not the CRUD operations.
 `examples/cplus_stl/memory_allocators_crud.cp` runs the identical
 Create/Read/Update/Delete sequence on all four policies and prints every step.
 
-`examples/3d_games/mini_minecraft.cp` is the 3D voxel game sample
-ported to C+ using `arena` for the world, `pool` for the inventory slots and
-`datastack` for per-frame daylight samples.
-
 ```sh
 ./build/c+ examples/cplus_stl/memory_allocators_crud.cp --default \
     --sanitize=none -I. -o /tmp/memory_crud && /tmp/memory_crud
