@@ -262,8 +262,9 @@ void Calc::draw(mu_Context *ctx) {
         {"<",   "0",   ".",  "="},
     };
     int row, col;
+    int key_w = (CALC_WIN_W - 2 * 12 - 3 * 6) / 4;
     for (row = 0; row < 5; row++) {
-        mu_layout_row(ctx, 4, (int[]){ -1, -1, -1, -1 }, 44);
+        mu_layout_row(ctx, 4, (int[]){ key_w, key_w, key_w, key_w }, 44);
         for (col = 0; col < 4; col++) {
             this->key_color(ctx, row, col);
             if (mu_button(ctx, grid[row][col]))
@@ -291,6 +292,7 @@ int main(void) {
     void *backend = mi_init();
     if (!backend)
         return 1;
+    mi_window_size(backend, CALC_WIN_W, CALC_WIN_H);
     mu_Context *ctx = (mu_Context *)mi_context(backend);
 
     int frames = 0;

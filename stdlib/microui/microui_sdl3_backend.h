@@ -7,6 +7,8 @@ void *mi_init(void);
 /* The mu_Context owned by the backend, for applications that draw their own
  * UI with mu_begin()/mu_end() and then call mi_present(). */
 void *mi_context(void *ctx);
+/* Resize the backend window (e.g. a standalone app that owns the whole view). */
+void mi_window_size(void *ctx, int w, int h);
 int mi_poll(void *ctx, int *quit);
 void mi_frame(void *ctx, int proof);
 /* Render and present the current microui frame without drawing the demo UI.

@@ -109,6 +109,14 @@ int main(void) {
         SDL_Quit();
         return 1;
     }
+    {
+        int ww = 0, wh = 0, pw = 0, ph = 0;
+        SDL_GetWindowSize(window, &ww, &wh);
+        SDL_GetWindowSizeInPixels(window, &pw, &ph);
+        if (ww > 0 && wh > 0 && pw > 0 && ph > 0)
+            SDL_SetRenderScale(renderer, (float)pw / (float)ww,
+                               (float)ph / (float)wh);
+    }
     gui ui = gui(window, renderer, &err);
     if (!ui.valid()) {
         print("CALCULATOR_GUI no-gui");
@@ -181,18 +189,16 @@ int main(void) {
         ui.input_button(mouse_button_left(mask) ? 1 : 0);
         ui.input_end();
 
-        if (ui.window_begin("Calculator", 0, 0, WIN_W, WIN_H, 0)) {
-            ui.layout_row_dynamic(26, 1);
+        if (ui.window_begin("Calculator", 0, 0, WIN_W, WIN_H,
+                            NK_WINDOW_NO_SCROLLBAR)) {
+            ui.layout_row_dynamic(28, 1);
             ui.style_text_color(142, 142, 147);
-            ui.label("DISPLAY");
-            ui.layout_row_dynamic(42, 1);
-            ui.style_text_color(255, 255, 255);
-            ui.label(expr_len > 0 ? expr : "0");
-            ui.layout_row_dynamic(30, 1);
-            ui.style_text_color(failed ? 250 : 142, failed ? 110 : 180,
-                                failed ? 100 : 190);
-            ui.label(result_text);
-            ui.layout_row_dynamic(10, 1);
+            ui.label_right(expr_len > 0 ? expr : "0");
+            ui.layout_row_dynamic(38, 1);
+            ui.style_text_color(failed ? 250 : 255, failed ? 110 : 255,
+                                failed ? 100 : 255);
+            ui.label_right(result_text);
+            ui.layout_row_dynamic(8, 1);
             ui.label("");
 
             for (i = 0; i < 20; i++) {
