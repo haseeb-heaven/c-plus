@@ -40,4 +40,5 @@ All examples are organized into two clear folders, each with its own `README.md`
 
 ## GUI & Game Demos (E2E)
 
-`raylib_demos/`, `nuklear_gui/`, `microui/`, and `modern_c_ports/` are kept for `tools/run_all_os_e2e.sh`.
+`nuklear_gui/`, `microui/`, and `modern_c_ports/` are kept for `tools/run_all_os_e2e.sh`.
+`examples/games/` holds the single-file C games (Pac-Man).
