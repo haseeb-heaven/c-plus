@@ -284,6 +284,15 @@ install(DIRECTORY stdlib DESTINATION .
   FILES_MATCHING PATTERN "*.h" PATTERN "*.hp" PATTERN "*.cp" PATTERN "*.c" PATTERN "*.md")
 install(DIRECTORY third_party/ctl/ctl DESTINATION third_party/ctl
   FILES_MATCHING PATTERN "*.h")
+# Vendored GUI/media dependencies travel with the SDK, so a user never has to
+# install Nuklear, microui, stb or miniaudio separately (only the platform
+# libraries SDL3/raylib, which tools/install_deps.sh can install).
+foreach(_dep nuklear stb miniaudio yyjson)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/${_dep}")
+    install(DIRECTORY "third_party/${_dep}" DESTINATION third_party
+      FILES_MATCHING PATTERN "*.h" PATTERN "*.c")
+  endif()
+endforeach()
 install(DIRECTORY libc/install-include/ DESTINATION include
   FILES_MATCHING PATTERN "*.h")
 install(FILES SDK_README.md LICENSE DESTINATION .)
