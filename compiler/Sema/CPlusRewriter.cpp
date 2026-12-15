@@ -7467,6 +7467,19 @@ std::string instrumentDynamicArrayBounds(
   // single time.  CPLUS_NONNULL yields the original pointer value after the
   // runtime check, so `*p`, `p->f` and `p[i]` keep their exact semantics.
   for (const NonnullSite &site : nonnullSites) {
+    // A declarator in a comma-separated list (`T *p = ..., *q = ...`) is a
+    // declaration, not a dereference: wrapping it yields `*CPLUS_NONNULL(q)`.
+    size_t before = site.baseBegin;
+    while (before > 0 && std::isspace((unsigned char)source[before - 1]))
+      --before;
+    if (before > 0 && source[before - 1] == '*') {
+      size_t beforeStar = before - 1;
+      while (beforeStar > 0 &&
+             std::isspace((unsigned char)source[beforeStar - 1]))
+        --beforeStar;
+      if (beforeStar > 0 && source[beforeStar - 1] == ',')
+        continue;
+    }
     const size_t span = site.baseEnd - site.baseBegin;
     insertions.push_back({site.baseBegin, span, 0, "CPLUS_NONNULL(", 0});
     insertions.push_back({site.baseEnd, span, 2, ")", 0});

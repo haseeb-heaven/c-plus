@@ -3905,6 +3905,10 @@ private:
     if (toks_[i].kind != TokKind::Identifier)
       return;
     const std::string baseName = toks_[i].text;
+    size_t memberPrev = prevSig(i);
+    if (memberPrev != kNPos && (isPunct(memberPrev, ".") ||
+                                isPunct(memberPrev, "->")))
+      return; // struct field: the extent is not reliably known here
     if (byteCastAliases_.count(baseName))
       return; // byte-granular alias: folded extent is in the wrong unit
     size_t lb = nextSig(i);
@@ -5737,8 +5741,10 @@ private:
     return findShape(name, pos, &dims);
   }
 
-  /// Collect names declared as pointers (`T *p`, including parameters).  Only
-  /// used to recognise the `sizeof(pointer)` buffer-size bug (bug 35).
+  /// Collect pointer declarations (`T *p`, including parameters) with their
+  /// position.  Only used to recognise the `sizeof(pointer)` buffer-size bug
+  /// (bug 35); the position keeps a scalar local from being mistaken for a
+  /// pointer of the same name in another function.
   void collectPointerNames() {
     for (size_t i = 0; i < toks_.size(); ++i) {
       if (!isPunct(i, "*"))
@@ -5755,8 +5761,45 @@ private:
       size_t name = nextSig(i);
       if (name < toks_.size() && toks_[name].kind == TokKind::Identifier &&
           !isTypeWord(toks_[name].text))
-        pointerNames_.insert(toks_[name].text);
+        pointerDecls_.push_back({toks_[name].text, i});
     }
+  }
+
+  /// True when `name` is a pointer visible at `pos`: a declaration in the
+  /// same function before `pos`, or a file-scope declaration.  Declarations
+  /// from other functions never leak in.
+  bool pointerNameAt(const std::string &name, size_t pos) const {
+    const FuncSig *current = nullptr;
+    for (const auto &entry : funcs_) {
+      const FuncSig &sig = entry.second;
+      if (pos >= sig.bodyOpen && pos <= sig.bodyClose) {
+        current = &sig;
+        break;
+      }
+    }
+    for (const auto &decl : pointerDecls_) {
+      if (decl.first != name || decl.second > pos)
+        continue;
+      if (current != nullptr) {
+        if (decl.second >= current->bodyOpen)
+          return true;
+        bool inOtherFunction = false;
+        for (const auto &entry : funcs_) {
+          const FuncSig &sig = entry.second;
+          if (&sig == current)
+            continue;
+          if (decl.second >= sig.bodyOpen && decl.second <= sig.bodyClose) {
+            inOtherFunction = true;
+            break;
+          }
+        }
+        if (!inOtherFunction)
+          return true; // file scope
+      } else {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The argument ranges of memset/memcpy/memmove (size argument is arg #2).
@@ -5800,7 +5843,7 @@ private:
         } else if (op < to && toks_[op].kind == TokKind::Identifier) {
           name = toks_[op].text;
         }
-        if (name.empty() || !pointerNames_.count(name))
+        if (name.empty() || !pointerNameAt(name, k))
           continue;
         if (isKnownArray(name, k))
           continue;
@@ -7686,7 +7729,7 @@ private:
   std::set<std::string> volatileGlobals_;
   std::set<std::string> atomicGlobals_;
   std::set<size_t> functionOpens_;
-  std::set<std::string> pointerNames_;   // bug 35
+  std::vector<std::pair<std::string, size_t>> pointerDecls_; // bug 35
   std::set<std::string> byteAllocPtrs_;  // bug 46
   std::map<std::string, std::vector<std::pair<size_t, uint64_t>>>
       unsignedConsts_;                   // bug 41 (value keyed by source pos)
