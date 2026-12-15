@@ -1,18 +1,20 @@
 # C+ 3D Games
 
-Two playable 3D games in **Modern C+** (Safe mode), built with raylib:
+Three playable 3D games in **Modern C+** (Safe mode): raylib for Minecraft/Doom, SDL2 for Littlewolf:
 
 | folder | game | controls |
 |---|---|---|
 | `minecraft/` | **C+ Minecraft** | WASD, mouse look, Space jump, LMB break, RMB place, 1/2/3 block |
 | `doom/` | **C+ Doom** | WASD, mouse look, Space/LMB shoot |
+| `littlewolf/` | **C+ Littlewolf** (converted from glouw/littlewolf, MIT) | WASD move, H/L turn, Esc quit |
 
 ```sh
 sh examples/games/run.sh minecraft
 sh examples/games/run.sh doom
+sh examples/games/run.sh littlewolf
 ```
 
-Both use the C+ memory policies:
+Doom and Minecraft use the C+ memory policies:
 
 | game | arena | pool | datastack |
 |---|---|---|---|
