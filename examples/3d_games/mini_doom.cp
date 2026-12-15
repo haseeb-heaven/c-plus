@@ -13,7 +13,7 @@
  *
  * Build & run (from repo root):
  *   sh examples/3d_games/run.sh doom
- * Smoke check:
+ * Headless check:
  *   DOOM_PROOF=1 ./examples/3d_games/out/mini_doom
  */
 #include "cplus/cplus.h"
