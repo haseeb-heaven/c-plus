@@ -2,6 +2,10 @@
 
 Playable C+ ports of the Goose 3D game samples, built with raylib.
 
+![mini minecraft](screenshots/mini_minecraft.png)
+
+![mini doom](screenshots/mini_doom.png)
+
 | game | source | controls |
 |---|---|---|
 | `mini_minecraft.cp` | `samples/30_mini_minecraft.goose` | WASD move, mouse look, Space jump, LMB break, RMB place, 1/2/3 block |

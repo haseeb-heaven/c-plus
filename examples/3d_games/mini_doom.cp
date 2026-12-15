@@ -96,6 +96,7 @@ int main(void) {
 
     int x, z, i, idx;
     int proof = getenv("DOOM_PROOF") != (char *)0;
+    int shot = getenv("DOOM_SHOT") != (char *)0;
 
     for (i = 0; i < MW * MH; ++i)
         map.push(0);
@@ -152,6 +153,23 @@ int main(void) {
     SetTargetFPS(60);
     DisableCursor();
 
+    /* procedural brick wall texture (no external assets) */
+    Image wall_image = GenImageColor(64, 64, (Color){70, 45, 38, 255});
+    int brick_row, brick_col;
+    for (brick_row = 0; brick_row < 64; brick_row += 16) {
+        int offset = (brick_row / 16) % 2 ? 8 : 0;
+        for (brick_col = -16; brick_col < 64; brick_col += 16) {
+            ImageDrawRectangle(&wall_image, brick_col + offset, brick_row,
+                               14, 14, (Color){120, 70, 55, 255});
+            ImageDrawRectangle(&wall_image, brick_col + offset, brick_row,
+                               14, 2, (Color){150, 95, 75, 255});
+        }
+    }
+    Texture2D wall_texture = LoadTextureFromImage(wall_image);
+    UnloadImage(wall_image);
+    float muzzle_timer = 0.0f;
+    int drawn_frames = 0;
+
     while (!WindowShouldClose()) {
         float dt = GetFrameTime();
         if (dt > 0.05f) dt = 0.05f;
@@ -174,6 +192,10 @@ int main(void) {
 
         int shoot = IsKeyPressed(KEY_SPACE) ||
                     IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        if (shoot)
+            muzzle_timer = 0.12f;
+        if (muzzle_timer > 0.0f)
+            muzzle_timer -= dt;
         if (shoot) {
             int best = -1;
             float best_d = 1e9f;
@@ -243,8 +265,14 @@ int main(void) {
             int shade = 150 - (int)(corrected * 8.0f);
             if (shade < 30) shade = 30;
             if (side) shade = shade * 2 / 3;
-            Color col = (Color){b8(shade), b8(shade / 2), b8(shade / 3), 255};
-            DrawRectangle(i * COL_W, SCREEN_H / 2 - h / 2, COL_W + 1, h, col);
+            Color tint = (Color){b8(shade + 60), b8(shade + 40),
+                                 b8(shade + 30), 255};
+            Rectangle source = {(float)((i * 5) % 64), 0.0f, 1.0f, 64.0f};
+            Rectangle dest = {(float)(i * COL_W),
+                              (float)(SCREEN_H / 2 - h / 2),
+                              (float)COL_W, (float)h};
+            DrawTexturePro(wall_texture, source, dest, (Vector2){0.0f, 0.0f},
+                           0.0f, tint);
         }
 
         /* enemies as simple billboards, sorted by nothing (small counts) */
@@ -282,10 +310,30 @@ int main(void) {
         DrawRectangle(12, SCREEN_H - 54, hp * 2, 14,
                       hp > 30 ? (Color){80, 200, 110, 255}
                               : (Color){220, 80, 80, 255});
+
+        /* pistol + muzzle flash */
+        DrawRectangle(SCREEN_W / 2 - 34, SCREEN_H - 130, 68, 130,
+                      (Color){38, 38, 44, 255});
+        DrawRectangle(SCREEN_W / 2 - 20, SCREEN_H - 178, 40, 70,
+                      (Color){58, 58, 66, 255});
+        DrawRectangle(SCREEN_W / 2 - 8, SCREEN_H - 200, 16, 30,
+                      (Color){30, 30, 36, 255});
+        if (muzzle_timer > 0.0f) {
+            DrawCircle(SCREEN_W / 2, SCREEN_H - 205, 26.0f,
+                       (Color){255, 220, 90, 255});
+            DrawCircle(SCREEN_W / 2, SCREEN_H - 205, 14.0f,
+                       (Color){255, 255, 210, 255});
+        }
         EndDrawing();
         frames++;
+        drawn_frames++;
+        if (shot && drawn_frames >= 3) {
+            TakeScreenshot("mini_doom_ui.png");
+            break;
+        }
     }
     EnableCursor();
+    UnloadTexture(wall_texture);
     CloseWindow();
     map.clear();
     enemies.clear();
