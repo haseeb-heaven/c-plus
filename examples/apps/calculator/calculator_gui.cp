@@ -3,7 +3,6 @@
  * Demonstrates the first-party GUI + SFX libraries:
  *   stdlib/gui.hp    - Nuklear immediate-mode GUI (vendored third_party/nuklear)
  *   stdlib/input.hp  - SDL3 mouse/keyboard state
- *   stdlib/audio.hp  - miniaudio click/error sound effects
  *   calculator_engine.hp - the same parser as the CLI/TUI front ends
  *
  * Click the Nuklear buttons or type an expression.  Enter evaluates,
@@ -84,12 +83,6 @@ int main(void) {
     int failed = 0;
     double result = 0.0;
 
-    audio_context actx = audio_context(proof ? 1 : 0, &err);
-    audio_engine engine = audio_engine(actx.native(), &err);
-    gui_write_tone("/tmp/cplus_calc_click.wav", 880u, 45u);
-    gui_write_tone("/tmp/cplus_calc_error.wav", 180u, 140u);
-    audio_sound click_sound = engine.load("/tmp/cplus_calc_click.wav", &err);
-    audio_sound error_sound = engine.load("/tmp/cplus_calc_error.wav", &err);
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         print("CALCULATOR_GUI no-sdl");
@@ -168,10 +161,8 @@ int main(void) {
                     if (have_result) {
                         snprintf(result_text, sizeof(result_text), "%.6g",
                                  result);
-                        click_sound.play(&err);
                     } else {
                         snprintf(result_text, sizeof(result_text), "error");
-                        error_sound.play(&err);
                     }
                 } else if (key == SDL_SCANCODE_BACKSPACE) {
                     expression_backspace(expr, &expr_len);
@@ -221,33 +212,26 @@ int main(void) {
                         have_result = 0;
                         failed = 0;
                         snprintf(result_text, sizeof(result_text), "0");
-                        click_sound.play(&err);
                     } else if (!strcmp(button_labels[i], "<")) {
                         expression_backspace(expr, &expr_len);
-                        click_sound.play(&err);
                     } else if (!strcmp(button_labels[i], "=")) {
                         have_result = evaluate_expression(expr, &result);
                         failed = !have_result;
                         if (have_result) {
                             snprintf(result_text, sizeof(result_text), "%.6g",
                                      result);
-                            click_sound.play(&err);
-                        } else {
+                            } else {
                             snprintf(result_text, sizeof(result_text), "error");
-                            error_sound.play(&err);
-                        }
+                            }
                     } else if (!strcmp(button_labels[i], "+/-")) {
                         expression_toggle_sign(expr, &expr_len);
-                        click_sound.play(&err);
                     } else if (!strcmp(button_labels[i], "%")) {
                         expression_append(expr, &expr_len, '/');
                         expression_append(expr, &expr_len, '1');
                         expression_append(expr, &expr_len, '0');
                         expression_append(expr, &expr_len, '0');
-                        click_sound.play(&err);
                     } else {
                         expression_append(expr, &expr_len, button_labels[i][0]);
-                        click_sound.play(&err);
                     }
                 }
             }
@@ -264,13 +248,9 @@ int main(void) {
     }
 
     print("CALCULATOR_GUI frames=", frames, " expr=", expr,
-          " result=", result_text, " audio=", engine.valid() ? 1 : 0);
+          " result=", result_text);
     SDL_StopTextInput(window);
     ui.drop();
-    click_sound.drop();
-    error_sound.drop();
-    engine.drop();
-    actx.drop();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
