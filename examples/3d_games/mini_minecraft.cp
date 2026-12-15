@@ -12,9 +12,9 @@
  *           1/2/3 select block, Esc close.
  *
  * Build & run (from repo root):
- *   sh examples/cplus_stl/run_mini_minecraft.sh
+ *   sh examples/3d_games/run.sh minecraft
  * Headless check:
- *   MINECRAFT_PROOF=1 ./examples/cplus_stl/out/mini_minecraft
+ *   MINECRAFT_PROOF=1 ./examples/3d_games/out/mini_minecraft
  */
 #include "cplus/cplus.h"
 #include "stdlib/io.hp"
