@@ -38,6 +38,7 @@ class vector {
     }
     int empty(void) { return this->size() == 0u; }
     size_t len(void) { return this->size(); }
+    size_t length(void) { return this->len(); }
     int is_empty(void) { return this->empty(); }
     int is_full(void) { return 0; } /* growable */
 

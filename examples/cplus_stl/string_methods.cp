@@ -32,15 +32,15 @@ int main(void) {
     {
         stdlib_scratch_scope frame = stdlib_scratch_scope(ds);
         string text = string_arena("  Hello, world  ");
-        println("INIT", text.len(), text.is_empty(), (int)text.first(), (int)text.last());
+        println("INIT", text.length(), text.is_empty(), (int)text.first(), (int)text.last());
         println("QUERY", text.contains("world"), text.starts_with("  Hello"),
                 text.ends_with("world  "));
         text.trim();
-        println("TRIM", text.c_str(), text.len());
+        println("TRIM", text.c_str(), text.length());
         println("REPLACE", text.replace("world", "C+"), text.c_str());
         println("PUSH", text.push_back('!'), text.push(" Yes"), text.c_str());
         println("REMOVE", text.remove(" Yes"), text.c_str());
-        println("FINAL", text.len(), text.first(), text.last(), text.empty(), text.is_empty());
+        println("FINAL", text.length(), text.first(), text.last(), text.empty(), text.is_empty());
         text.drop();
         frame.drop();
     }
