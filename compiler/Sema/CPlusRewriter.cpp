@@ -4748,11 +4748,11 @@ struct NonnullSite {
 static bool isDeclTypeTok(const std::string &s) {
   static const std::set<std::string> kTypes = {
       "void", "char", "short", "int", "long", "float", "double", "signed",
-      "unsigned", "_Bool", "struct", "union", "enum", "const", "volatile",
-      "static", "extern", "register", "restrict", "auto", "typedef",
-      "inline", "_Atomic", "size_t", "ptrdiff_t", "uintptr_t", "intptr_t",
-      "uint64_t", "int64_t", "uint32_t", "int32_t", "uint16_t", "int16_t",
-      "uint8_t", "int8_t"};
+      "unsigned", "bool", "_Bool", "struct", "union", "enum", "const",
+      "volatile", "static", "extern", "register", "restrict", "auto",
+      "typedef", "inline", "_Atomic", "size_t", "ptrdiff_t", "uintptr_t",
+      "intptr_t", "uint64_t", "int64_t", "uint32_t", "int32_t", "uint16_t",
+      "int16_t", "uint8_t", "int8_t"};
   return kTypes.count(s) != 0;
 }
 
@@ -5273,6 +5273,15 @@ collectNonnullDerefSites(const std::string &source,
       const Token &base = toks[sig[si - 1]];
       if (base.kind != TokKind::Identifier)
         continue;
+      // A subscript inside a struct/union body is always part of a member
+      // declarator (`ghost_t ghost[NUM_GHOSTS];`), never a pointer
+      // dereference: an array member is not a binding of a bare pointer.
+      {
+        const NonnullScope bracketScope = scopeForArrayDecl(toks, sig, si - 1);
+        if (bracketScope.open != kNPos &&
+            isAggregateBody(toks, sig, bracketScope.open))
+          continue;
+      }
       if (si >= 2) {
         const Token &before = toks[sig[si - 2]];
         const std::string &bt = before.text;
@@ -7521,12 +7530,6 @@ std::string instrumentDynamicArrayBounds(
   // single time.  CPLUS_NONNULL yields the original pointer value after the
   // runtime check, so `*p`, `p->f` and `p[i]` keep their exact semantics.
   for (const NonnullSite &site : nonnullSites) {
-    // An array cannot be null, and CPLUS_NONNULL's __typeof__(array) local
-    // would be an illegal array initializer.
-    const std::string baseName =
-        source.substr(site.baseBegin, site.baseEnd - site.baseBegin);
-    if (arrayLengths.count(baseName))
-      continue;
     // A declarator in a comma-separated list (`T *p = ..., *q = ...`) is a
     // declaration, not a dereference: wrapping it yields `*CPLUS_NONNULL(q)`.
     size_t before = site.baseBegin;
@@ -7567,8 +7570,7 @@ std::string instrumentDynamicArrayBounds(
           --separatorPos;
         char separator = separatorPos > 0 ? source[separatorPos - 1] : ';';
         if (separator == '{' || separator == ';' || separator == ',' ||
-            separator == '*' ||
-            std::isalnum((unsigned char)separator) || separator == '_')
+            separator == '*')
           continue;
       }
     }
