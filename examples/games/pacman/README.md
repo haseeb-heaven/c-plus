@@ -21,8 +21,9 @@ diagnostics under `c+ build pacman.cp --default --sanitize=none -std=c99`.
   against `TILE_ROM_BYTES`.
 - Division-by-zero in the audio volume computations is guarded (double
   division instead of integer division).
-- Shift-based bit extraction is replaced by a `kBitMask[8]` table, with
-  the result masked to 4 bits.
+- Shift-based bit extraction is replaced by a `kBitMask[8]` table
+  (`kBitMask[n]` is bit `7 - n`), keeping the shift count provably in
+  range for the C+ analyzer.
 - `1 << state.game.num_ghosts_eaten` is replaced by a `kGhostScore[8]`
   table.
 

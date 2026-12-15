@@ -2840,12 +2840,13 @@ static inline void gfx_decode_tile_8x4(
         for (uint32_t ty = 0; ty < (TILE_HEIGHT/2); ty++) {
             static const uint8_t kBitMask[8] =
                 {0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01};
-            uint32_t hi_shift = (uint32_t)(7 - ty) & 7u;
-            uint32_t lo_shift = (uint32_t)(3 - ty) & 7u;
-            if (hi_shift > 7u) hi_shift = 7u;
-            if (lo_shift > 7u) lo_shift = 7u;
-            uint8_t p_hi = ((*tile_base)[ti] & kBitMask[hi_shift]) ? 1 : 0;
-            uint8_t p_lo = ((*tile_base)[ti] & kBitMask[lo_shift]) ? 1 : 0;
+            // kBitMask[n] is bit (7 - n): the high plane reads bit (7 - ty)
+            // and the low plane bit (3 - ty), so their table indices are
+            // ty and ty + 4.
+            uint32_t hi_index = ty & 7u;
+            uint32_t lo_index = (ty + 4u) & 7u;
+            uint8_t p_hi = ((*tile_base)[ti] & kBitMask[hi_index]) ? 1 : 0;
+            uint8_t p_lo = ((*tile_base)[ti] & kBitMask[lo_index]) ? 1 : 0;
             uint8_t p = (p_hi << 1) | p_lo;
             state.gfx.tile_pixels[tex_y + ty][tex_x + tx] = p;
         }
