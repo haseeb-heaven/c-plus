@@ -8,6 +8,8 @@
  * CRUD = Create (push), Read (index/size/at), Update ([]=), Delete
  *        (pop/erase/clear).  One main, easy to compare line by line.
  *
+ * One-page comparison of the policies: MEMORY_POLICIES.md (same folder).
+ *
  * Build & run (from repo root):
  *   ./build/c+ examples/cplus_stl/memory_allocators_crud.cp --default \
  *       --sanitize=none -I. -o /tmp/memory_crud && /tmp/memory_crud
