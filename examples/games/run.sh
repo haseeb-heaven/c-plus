@@ -44,17 +44,19 @@ case "$NAME" in
     pacman)
         SRC="$DIR/pacman/pacman.cp"
         BIN=cplus_pacman
-        echo "c+      $SRC -> $OUT/pacman.o"
-        "$C" build "$SRC" --default --sanitize=none -std=c99 -I"$DIR/pacman" \
-            -c -o "$OUT/pacman.o" || exit 1
         echo "clang    sokol.c -> $OUT/sokol.o"
         clang -x objective-c -c "$DIR/pacman/sokol.c" -o "$OUT/sokol.o" \
             -I"$DIR/pacman" -O2 || exit 1
-        echo "link     -> $OUT/$BIN"
-        clang "$OUT/pacman.o" "$OUT/sokol.o" -o "$OUT/$BIN" \
+        echo "nm       sokol.o -> $OUT/objc_stubs.s"
+        nm -u "$OUT/sokol.o" | grep '^_objc_msgSendClass' \
+            | python3 "$DIR/pacman/gen_objc_stubs.py" > "$OUT/objc_stubs.s" || exit 1
+        clang -c "$OUT/objc_stubs.s" -o "$OUT/objc_stubs.o" || exit 1
+        echo "c+      $SRC -> $OUT/$BIN"
+        "$C" build "$SRC" --default --sanitize=none -std=c99 -I"$DIR/pacman" \
+            -o "$OUT/$BIN" -- "$OUT/sokol.o" "$OUT/objc_stubs.o" \
             -framework QuartzCore -framework Cocoa -framework Metal \
             -framework OpenGL -framework AudioToolbox -framework Foundation \
-            -lobjc -Wl,-undefined,dynamic_lookup || exit 1
+            -lobjc || exit 1
         cd "$OUT" || exit 2
         exec "$OUT/$BIN" "$@"
         ;;

@@ -32,18 +32,22 @@ diagnostics under `c+ build pacman.cp --default --sanitize=none -std=c99`.
 sh examples/games/run.sh pacman
 ```
 
-The runner compiles `pacman.cp` to an object with the C+ compiler, compiles
-the vendored sokol implementation (`sokol.c`) as Objective-C, and links
-them with the macOS frameworks (QuartzCore, Cocoa, Metal, OpenGL,
-AudioToolbox, Foundation) plus `-lobjc`.
+The runner compiles the vendored sokol implementation (`sokol.c`) as
+Objective-C, generates the Objective-C class-message stubs the linker would
+normally synthesise (`gen_objc_stubs.py`), then builds and links
+`pacman.cp` with the C+ compiler against the macOS frameworks (QuartzCore,
+Cocoa, Metal, OpenGL, AudioToolbox, Foundation) plus `-lobjc`.
 
 `sokol/` headers and `sokol.c` are vendored next to `pacman.cp` in this
 directory (`sokol_app.h`, `sokol_gfx.h`, `sokol_audio.h`, `sokol_log.h`,
 `sokol_glue.h`, `sokol_letterbox.h`, `sokol.c`).
 
-## Note
+## Note on the Objective-C stubs
 
-The vendored sokol macOS backend segfaults during window creation on the
-current macOS toolchain (Objective-C runtime incompatibility in
-`[-_sapp_macos_window initWithContentRect:...]`), so the linked binary
-builds but crashes before the game loop starts on this machine.
+Clang's selector-stub ABI refers to symbols of the form
+`objc_msgSendClass$<selector>$_OBJC_CLASS_$_<Class>`. When the ObjC object
+is linked outside an ObjC toolchain invocation the linker does not
+synthesise them, so `gen_objc_stubs.py` emits them. Each stub preserves the
+argument registers: the class pointer and selector are resolved once by a
+load-time constructor, and the stub only loads them into the receiver and
+selector registers before tail-branching to `objc_msgSend`.
