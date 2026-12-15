@@ -13,7 +13,7 @@ int main(void) {
     values.front(&head);
     values.last(&tail);
     values.peek(&peeked);
-    println("VEC size", values.size(), "len", values.len(), "popped", popped, "head", head, "tail",
+    println("VEC size", values.size(), "len", values.length(), "popped", popped, "head", head, "tail",
             tail, "peek", peeked);
     println("VEC contains", values.contains(30), "find15", values.find(15), "find99",
             values.find(99), "empty", values.empty(), "is_full", values.is_full(), "policy",

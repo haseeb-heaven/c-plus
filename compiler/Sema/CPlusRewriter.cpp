@@ -3284,16 +3284,10 @@ private:
     if (ts.isPunct(ts.nextSig(member), "("))
       return false;
     if (!isStatic && !isDynamic) {
-      // A pointer with no C+ length metadata (e.g. raw malloc) cannot have
-      // `.len` inferred: pointer arithmetic is never used to guess a length.
-      // Replace with 0 so Clang does not emit a cascade of follow-on errors.
-      diags_.error("'.len' requires a static array or a C+ managed allocation; "
-                   "pointer '" + ts[i].text + "' has no tracked length",
-                   filename_, ts[i].line, ts[i].column);
-      emit("0");
-      skipTo_ = member;
-      changed_ = true;
-      return true;
+      // Not a C+ length property: leave `x.len` alone. It may be an ordinary
+      // struct field (Goose/Doom runtime slices spell their length `len`),
+      // and a raw pointer without metadata gets Clang's own diagnostic.
+      return false;
     }
     if (isStatic) {
       emit("(" + std::to_string(staticArray->extent) + ")");
