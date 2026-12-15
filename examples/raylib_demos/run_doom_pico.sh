@@ -24,7 +24,14 @@ SRC="$ROOT/examples/doom_pico_cplus"
 OUT="$D/out"
 SHOTS="$D/screenshots"
 mkdir -p "$OUT" "$SHOTS"
-RL="$ROOT/examples/raylib"
+# Prefer a vendored raylib, otherwise the system/Homebrew install.
+if [ -d "$ROOT/examples/raylib/lib" ]; then
+  RL="$ROOT/examples/raylib"
+elif command -v pkg-config >/dev/null 2>&1 && pkg-config --exists raylib; then
+  RL=$(pkg-config --variable=prefix raylib)
+else
+  RL=$(brew --prefix raylib 2>/dev/null || echo /opt/homebrew/opt/raylib)
+fi
 RP=$(cd "$RL/lib" 2>/dev/null && pwd || true)
 LIBS="-L$RP -Wl,-rpath,$RP -lraylib -framework CoreVideo -framework IOKit -framework Cocoa -framework QuartzCore -framework GLUT -framework OpenGL -Wno-unused-command-line-argument"
 BIN="$OUT/doom_pico_plus"
@@ -67,8 +74,9 @@ if [ -n "${PROOF_GATE:-}" ]; then
   [ "$MAGIC" = 89504e470d0a1a0a ] && check ok pngmagic || check no pngmagic
   IHDR=$(od -An -tx1 -j16 -N8 "$PNG" 2>/dev/null | tr -d '[:space:]')
   [ "$IHDR" = 00000280000001e0 ] && check ok ihdr640x480 || check no ihdr640x480
-  BYTES=$(wc -c < "$PNG" 2>/dev/null | tr -d '[:space:]')
-  [ -n "$BYTES" ] && [ "$BYTES" -gt 2000 ] && check ok pngsize || check no pngsize
+  BYTES=0
+  [ -s "$PNG" ] && BYTES=$(wc -c < "$PNG" | tr -d '[:space:]')
+  [ "$BYTES" -gt 2000 ] && check ok pngsize || check no pngsize
 
   grep -q 'DOOM_PICO_PROOF ' "$LOG" 2>/dev/null && check ok proofline || check no proofline
   grep -Eq 'crc32=[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]' "$LOG" 2>/dev/null && check ok crcfield || check no crcfield
