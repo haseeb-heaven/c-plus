@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 #include <functional>
+#include <cstdio>
 namespace cplus {
 namespace {
 constexpr size_t kNPos = static_cast<size_t>(-1);
@@ -78,35 +79,51 @@ private:
   void collectTypedefs() {
     for (size_t i = 0; i < toks_.size(); ++i) {
       if (toks_[i].text != "typedef") continue;
+      // The declaration ends at the top-level ';'.  Struct/union bodies
+      // inside the typedef have their own semicolons and must not end it.
+      size_t end = i + 1;
+      int brace = 0, paren = 0, bracket = 0;
+      for (; end < toks_.size(); ++end) {
+        const std::string &t = toks_[end].text;
+        if (t == "{") ++brace;
+        else if (t == "}") { if (brace > 0) --brace; }
+        else if (t == "(") ++paren;
+        else if (t == ")") { if (paren > 0) --paren; }
+        else if (t == "[") ++bracket;
+        else if (t == "]") { if (bracket > 0) --bracket; }
+        else if (t == ";" && brace == 0 && paren == 0 && bracket == 0) break;
+      }
       bool hasStar = false;
       std::string alias;
-      for (size_t j = i + 1; j < toks_.size() && toks_[j].text != ";"; ++j) {
-        if (toks_[j].text == "*") hasStar = true;
-        if (toks_[j].kind == TokKind::Identifier && !isTypeName(toks_[j].text) &&
-            !isMark(toks_[j]) && !(j > 0 && isTagWord(toks_[j - 1].text))) {
-          bool isAlias = true;
-          for (size_t k = j + 1; k < toks_.size() && toks_[k].text != ";"; ++k) {
-            if (toks_[k].kind == TokKind::Identifier && !isTypeName(toks_[k].text) && !isMark(toks_[k])) {
-              isAlias = false; break;
-            }
-            if (toks_[k].text == "*" || toks_[k].text == "[" || toks_[k].text == "]" ||
-                toks_[k].text == "(" || toks_[k].text == ")" || toks_[k].kind == TokKind::Number)
-              continue;
-          }
-          if (isAlias) alias = toks_[j].text;
-        }
+      int depth = 0;
+      for (size_t j = i + 1; j < end; ++j) {
+        const std::string &t = toks_[j].text;
+        if (t == "{") { ++depth; continue; }
+        if (t == "}") { if (depth > 0) --depth; continue; }
+        if (depth != 0) continue; // fields inside a struct body
+        if (t == "*") { hasStar = true; continue; }
+        if (toks_[j].kind != TokKind::Identifier) continue;
+        if (isTypeName(t) || isMark(toks_[j])) continue;
+        if (j > 0 && isTagWord(toks_[j - 1].text)) continue;
+        alias = t; // the last top-level identifier is the typedef name
       }
       if (!alias.empty()) {
         typedefs_.insert(alias);
-        typedefIsPointer_[alias] = hasStar || isPointerTypedefAliasSource(i);
+        typedefIsPointer_[alias] =
+            hasStar || isPointerTypedefAliasSource(i, end);
       }
     }
   }
-  bool isPointerTypedefAliasSource(size_t typedefIdx) const {
-    // Detect `typedef ExistingPtr Alias;` where ExistingPtr resolves to pointer typedef.
-    for (size_t j = typedefIdx + 1; j < toks_.size() && toks_[j].text != ";"; ++j) {
-      const Token &t = toks_[j];
-      if (t.kind == TokKind::Identifier && isPointerTypedef(t.text))
+  bool isPointerTypedefAliasSource(size_t begin, size_t end) const {
+    // Detect `typedef ExistingPtr Alias;` where ExistingPtr resolves to a
+    // pointer typedef, looking only outside struct/union bodies.
+    int depth = 0;
+    for (size_t j = begin + 1; j < end; ++j) {
+      const std::string &t = toks_[j].text;
+      if (t == "{") { ++depth; continue; }
+      if (t == "}") { if (depth > 0) --depth; continue; }
+      if (depth != 0) continue;
+      if (toks_[j].kind == TokKind::Identifier && isPointerTypedef(t))
         return true;
     }
     return false;
@@ -178,6 +195,8 @@ private:
         if (toks_[q].text == "*") f.ptrReturn = true;
         if (toks_[q].kind == TokKind::Identifier && isPointerTypedef(toks_[q].text)) f.ptrReturn = true;
       }
+      if (name == "gs_qput")
+        std::fprintf(stderr, "DBG qput s=%zu lp=%zu ptr=%d nullable=%d\n", s, lp, (int)f.ptrReturn, (int)f.nullableReturn);
       f.params = parseParams(lp + 1, rp);
       if (rp + 1 < toks_.size() && toks_[rp + 1].text == "{") f.bodyOpen = rp + 1;
       funcs_[name] = f;
