@@ -76,7 +76,7 @@
 
   function printWelcome() {
     clearOutput();
-    appendLine('$ c+ playground', 'prompt');
+    appendLine('C+ playground', 'prompt');
     appendLine('Edit C+ source on the left, then press Run (Ctrl+Enter or F9).', 'muted');
     if (window.CPLUS_WASM_CONFIG && window.CPLUS_WASM_CONFIG.enabled !== true) {
       appendLine('Compiler mode: preview (WASM compiler not bundled).', 'warn');
@@ -136,13 +136,11 @@
     }
 
     var source = editor ? editor.getValue() : (textarea ? textarea.value : '');
-    var example = currentExample();
-    var filename = example && example.id === 'hello' ? 'main.cp' : (example ? example.id + '.cp' : 'main.cp');
 
     setRunning(true);
     clearOutput();
-    appendLine('$ c+ run ' + filename, 'prompt');
-    appendLine('Compiling and running in the browser...', 'muted');
+    appendLine('$ c+ main.cp -o main && ./main', 'prompt');
+    appendLine('Running in the browser...', 'muted');
     setStatus('Running…', 'running');
 
     window.CPlusCompiler.run(source).then(function (result) {

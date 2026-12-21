@@ -1,6 +1,71 @@
-/* C+ website behavior: mobile navigation, reveal animations, copy buttons. */
+/* C+ website behavior: theme toggle, scroll UI, mobile nav, reveal animations, copy buttons. */
 (function () {
   'use strict';
+
+  // ---------- Theme (light / dark) ----------
+  var themeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-theme-toggle]'));
+
+  function currentTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  }
+
+  function applyTheme(theme, persist) {
+    document.documentElement.setAttribute('data-theme', theme);
+
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'light' ? '#f6f9f7' : '#0a0a0a');
+    }
+
+    var label = theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
+    themeButtons.forEach(function (button) {
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+    });
+
+    if (persist) {
+      try {
+        localStorage.setItem('cplus-theme', theme);
+      } catch (error) {
+        /* Storage can be blocked; the toggle still works for this page. */
+      }
+    }
+  }
+
+  applyTheme(currentTheme(), false);
+
+  themeButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      applyTheme(currentTheme() === 'light' ? 'dark' : 'light', true);
+    });
+  });
+
+  // ---------- Dynamic scroll UI ----------
+  var progressBar = document.querySelector('.scroll-progress');
+  var header = document.querySelector('.site-header');
+
+  function onScroll() {
+    if (progressBar) {
+      var doc = document.documentElement;
+      var max = doc.scrollHeight - window.innerHeight;
+      var ratio = max > 0 ? doc.scrollTop / max : 0;
+      var clamped = Math.min(1, Math.max(0, ratio));
+      progressBar.style.transform = 'scaleX(' + clamped.toFixed(4) + ')';
+    }
+
+    if (header) {
+      header.classList.toggle('is-scrolled', window.scrollY > 8);
+    }
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  // ---------- Dynamic footer year ----------
+  Array.prototype.forEach.call(document.querySelectorAll('[data-year]'), function (el) {
+    el.textContent = String(new Date().getFullYear());
+  });
 
   // Mobile navigation toggle.
   var toggle = document.querySelector('.nav-toggle');
