@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Playground — C+</title>
+  <meta name="description" content="Try C+ in your browser. Edit C+ examples with syntax highlighting and a terminal-style output pane.">
+  <meta name="theme-color" content="#0a0a0a">
+  <link rel="canonical" href="https://c-plus-lang.vercel.app/playground/">
+  <meta property="og:url" content="https://c-plus-lang.vercel.app/playground/">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="stylesheet" href="playground.css">
+  <link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
+  <link rel="stylesheet" href="vendor/codemirror/material-darker.min.css">
+  <script src="../assets/main.js" defer></script>
+</head>
+<body class="playground-body">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../" aria-label="C+ home">
+        <span class="brand-mark" aria-hidden="true">C+</span>
+        <span>C+</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16"/>
+        </svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="../">Home</a>
+        <a href="../docs/">Docs</a>
+        <a href="./" class="nav-cta" aria-current="page">Playground</a>
+        <a href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="#" title="Discord community — coming soon">Discord</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="playground-main">
+    <div class="playground-bar">
+      <div>
+        <h1>Playground</h1>
+        <p>Edit C+ examples and see output in the terminal pane. Everything runs in your browser.</p>
+      </div>
+
+      <div class="toolbar-controls">
+        <label class="select-label" for="example-select">Example</label>
+        <select id="example-select" class="example-select" aria-label="Choose an example"></select>
+        <button id="reset-button" class="btn btn-secondary btn-toolbar" type="button">Reset</button>
+        <button id="run-button" class="btn btn-primary btn-toolbar" type="button" title="Run (Ctrl+Enter or F9)">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          Run
+        </button>
+      </div>
+    </div>
+
+    <div id="preview-banner" class="preview-banner" role="status">
+      <strong>Preview mode:</strong> the editor and examples work. The C+ WebAssembly compiler is not bundled yet, so Run shows a placeholder message. See the site README to drop in the real compiler.
+    </div>
+
+    <div class="ide">
+      <section class="pane editor-pane" aria-label="C+ source editor">
+        <div class="pane-head">
+          <span class="pane-title">main.cp</span>
+          <span class="pane-hint">Ctrl+Enter or F9 to run</span>
+        </div>
+        <div class="editor-wrap">
+<textarea id="code-editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="C+ source code">#include "stdlib/ctl/string.hp"
+
+int main(void) {
+    string&lt;arena&gt; greeting = "Hello";
+    greeting.append(", C+!");
+    size_t len = greeting.length();
+
+    println("Greeting: {} (length {})", greeting, len);
+    return 0;
+}</textarea>
+        </div>
+      </section>
+
+      <section class="pane output-pane" aria-label="Program output">
+        <div class="pane-head">
+          <span class="pane-title">Terminal</span>
+          <span id="run-status" class="status-pill" data-state="ready">Ready</span>
+        </div>
+        <pre id="output" class="terminal-output" tabindex="0" role="log" aria-live="polite" aria-label="Program output"></pre>
+      </section>
+    </div>
+
+    <div class="playground-foot">
+      <span>Shortcuts: Run — Ctrl+Enter or F9.</span>
+      <a href="../docs/#playground">Playground docs →</a>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© 2026 C+ · Designed and handcrafted by Heaven · MIT License</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="../docs/">Docs</a>
+        <a href="./">Playground</a>
+        <a href="https://github.com/haseeb-heaven/c-plus/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="vendor/codemirror/codemirror.min.js"></script>
+  <script src="vendor/codemirror/simple.min.js"></script>
+  <script src="vendor/codemirror/closebrackets.min.js"></script>
+  <script src="vendor/codemirror/matchbrackets.min.js"></script>
+  <script src="wasm-config.js"></script>
+  <script src="examples.js"></script>
+  <script src="compiler-adapter.js"></script>
+  <script src="playground.js"></script>
+</body>
+</html>
