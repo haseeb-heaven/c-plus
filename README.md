@@ -205,7 +205,7 @@ subset, and "no heap" is an opt-in policy for C+ source, not a claim about C or
 library internals. Full map in the
 [migration overview](examples/stdlib_migration/), call-by-call choices in the
 [compatibility matrix](docs/SAFE_S_COMPATIBILITY_MATRIX.md), and verification in
-the [ABI gate](docs/abi/README.md) / `tests/compiler/abi_gate/run.sh`.
+the [ABI gate](docs/abi/STRICT_C_ABI_BOUNDARY.md) / `tests/compiler/abi_gate/run.sh`.
 
 ## 🧪 Safety examples
 
@@ -655,7 +655,7 @@ Datastack bump (`scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): **22 ns/op** vs che
 - Real GPU 3D games & GUIs: `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`, `PORTS_MODERN_C 32 32 0`.
 
 Screenshots: [`examples/apps/README.md`](examples/apps/README.md).
-Philosophy: [`docs/README.md#design-philosophy`](docs/README.md#design-philosophy).
+Philosophy: [`docs/README.md`](docs/README.md).
 STL extension: [27-container API table](docs/README.md) and [Goose-style heap-free memory model](docs/README.md).
 ## Design provenance
 
@@ -671,4 +671,4 @@ No source from those projects was copied unless vendored with its own license
 docs/security/upstream-techniques.md for source-cited Fil-C notes). This is
 not a claim of equivalence to any of them, nor of 100% memory safety. Full
 details: docs/DESIGN_PROVENANCE.md.
-Upstream licenses and vendored-library provenance: [docs/SAFE_CRT_POLICY.md](docs/SAFE_CRT_POLICY.md).
+Upstream licenses and vendored-library provenance: [docs/SAFE_CRT.md](docs/SAFE_CRT.md).
