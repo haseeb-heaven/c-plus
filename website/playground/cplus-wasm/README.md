@@ -1,63 +1,50 @@
-# C+ WASM compiler drop-in folder
+# C+ WASM compiler bundle
 
-The playground currently runs in **preview mode** because no C+ WebAssembly compiler build exists yet. The UI, editor, examples, and adapter are ready for it.
+The playground uses a real C+ pipeline in the browser. There is no backend and no placeholder output.
 
-See [`FEASIBILITY.md`](FEASIBILITY.md) for the Phase 1 dependency report, actual Emscripten build attempt, and concrete link blocker.
+Pipeline:
 
-## Files to add
+1. The C+ lowering frontend (`cplus-frontend.js`, `cplus-frontend.wasm`) lowers C+ source to lowered C, following C+ syntax, stdlib `.hp` includes, non-null checks, static bounds checks, RAII drops, and exception frames.
+2. Clang wasm (`vendor/browsercc/clang.js`, `clang.wasm`) compiles the lowered C to a WebAssembly object.
+3. wasm-ld (`vendor/browsercc/lld.js`, `lld.wasm`) links that object with `cplus-runtime.wasmobj`, `mman-shim.wasmobj`, `libsetjmp`, libc, and math.
+4. `@bjorn3/browser_wasi_shim` runs the linked `.wasm`, captures stdout/stderr, and returns the program exit code.
 
-Put the compiler build in this folder. The expected entry file is:
+The browser runtime is single-threaded (`CPLUS_FORCE_NO_THREAD_BACKEND=1`) and uses a small mmap shim because the WASI sysroot does not provide usable mmap. setjmp/longjmp needs `-mllvm -wasm-enable-sjlj` and `libsetjmp`; those are linked for exception frames.
 
-```
-website/playground/cplus-wasm/compiler.js
-```
-
-You can also add a `.wasm` binary and any helper files in the same folder.
-
-## Required entry API
-
-`compiler.js` must define a global factory:
+The entry API is an ES module:
 
 ```js
-window.createCPlusCompiler = function () {
-  return {
-    // Return a Promise or a plain result object.
-    run: async function (source) {
-      // source: string — full C+ editor content
-      return {
-        success: true,
-        exitCode: 0,
-        stdout: "Hello from C+\n",
-        stderr: ""
-      };
-    }
-  };
-};
+import createCPlusCompiler from "./compiler.js";
+const compiler = await createCPlusCompiler();
+const result = await compiler.run(source);
 ```
 
-Allowed result shapes:
+`compiler.run(source)` returns `{ success, exitCode, stdout, stderr }`. Diagnostics, program stdout, program stderr, and the program exit code are all real.
 
-- `{ success: boolean, exitCode: number, stdout: string, stderr: string }`
-- A plain string, treated as `stdout` with exit code `0`.
-- `compileAndRun(source)` can be used instead of `run(source)`.
+## Files
 
-The adapter `website/playground/compiler-adapter.js` already handles Promises, string output, and `stdout`/`output` and `stderr`/`error` aliases.
+- `compiler.js` — adapter for the browser pipeline.
+- `compiler-flags.js` — fixed Clang `cc1` and wasm-ld link arguments.
+- `cplus-lowering.js` — C+ lowering and diagnostic formatting.
+- `run-wasm.js` — WASI execution and stdout/stderr capture.
+- `cplus-frontend.js`, `cplus-frontend.wasm` — C+ lowering frontend.
+- `cplus-sdk.js` — embedded SDK/runtime/ctl/std headers.
+- `sysroot.tar` — trimmed wasm32-wasi sysroot used by Clang/LLD.
+- `cplus-runtime.wasmobj`, `mman-shim.wasmobj` — runtime and mmap shim objects.
+- `vendor/browsercc/` — Clang/LLD JavaScript and wasm.
+- `vendor/wasi/` — browser WASI shim.
+- `src/` — sources for the frontend wrapper and mmap shim.
 
-## Enable real runs
+Third-party licenses are kept in `vendor/browsercc/LICENSE*` and `vendor/wasi/LICENSE*`.
 
-After adding the files, edit `website/playground/wasm-config.js`:
+## Tests
 
-```js
-window.CPLUS_WASM_CONFIG = {
-  enabled: true,
-  entry: "./cplus-wasm/compiler.js"
-};
+Run the browser pipeline tests from the repository root:
+
+```sh
+node website/tests/compiler-wasm.test.mjs
 ```
 
-The preview banner hides automatically, and the Run button calls the real compiler.
+They cover all playground examples, lowering diagnostics, Clang syntax diagnostics, program exit codes, and repeated runs on the same compiler instance.
 
-## Notes
-
-- The site has no backend. The WASM build must compile and run C+ fully in the browser.
-- Keep the WASM compiler files out of the repository until a verified build exists, or add them under this folder with their own license notice.
-- Test locally with `python3 -m http.server 8000 --directory website` and open `http://localhost:8000/playground/`.
+Use a modern browser for the playground. Node.js 22 or newer is required for the WebAssembly exception handling used by `setjmp`/`longjmp`.
