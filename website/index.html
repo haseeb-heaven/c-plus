@@ -6,6 +6,15 @@
   <title>C+ — The safest next version C++ never shipped</title>
   <meta name="description" content="C+ is an experimental C-compatible language focused on compiler-assisted safety and native performance.">
   <meta name="theme-color" content="#0a0a0a">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cplus-theme");
+        var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.setAttribute("data-theme", saved === "light" || saved === "dark" ? saved : (prefersLight ? "light" : "dark"));
+      } catch (error) {}
+    })();
+  </script>
   <meta property="og:title" content="C+ — The safest next version C++ never shipped">
   <meta property="og:description" content="An experimental C-compatible language focused on compiler-assisted safety and native performance.">
   <meta property="og:type" content="website">
@@ -17,6 +26,7 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="scroll-progress" aria-hidden="true"></div>
 
   <header class="site-header">
     <div class="container">
@@ -25,19 +35,31 @@
         <span>C+</span>
       </a>
 
-      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <path d="M4 7h16M4 12h16M4 17h16"/>
-        </svg>
-      </button>
+      <div class="header-actions">
+        <nav class="site-nav" id="site-nav" aria-label="Primary">
+          <a href="./" aria-current="page">Home</a>
+          <a href="docs/">Docs</a>
+          <a href="playground/" class="nav-cta">Playground</a>
+          <a href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="#" title="Discord community — coming soon">Discord</a>
+        </nav>
 
-      <nav class="site-nav" id="site-nav" aria-label="Primary">
-        <a href="./" aria-current="page">Home</a>
-        <a href="docs/">Docs</a>
-        <a href="playground/" class="nav-cta">Playground</a>
-        <a href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="#" title="Discord community — coming soon">Discord</a>
-      </nav>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A8.5 8.5 0 1111.2 3a6.6 6.6 0 009.8 9.8z"/>
+          </svg>
+        </button>
+
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -229,7 +251,7 @@ cmake --build build --target c+ -- -j4
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>© 2026 C+ · Designed and handcrafted by Heaven · MIT License</span>
+      <span>© <span data-year>2026</span> C+ · Designed and handcrafted by Heaven · MIT License</span>
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="docs/">Docs</a>
