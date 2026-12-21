@@ -2,7 +2,7 @@
 
 Static website and browser playground for the C+ (C Plus) language.
 
-- Canonical site name: <https://c-plus-lang.vercel.app/>
+- Live site: <https://haseeb-heaven.github.io/c-plus/>
 - GitHub repo: <https://github.com/haseeb-heaven/c-plus>
 - License: MIT
 - Site stack: plain HTML, CSS, and JavaScript. No build step.
@@ -16,7 +16,6 @@ website/
 ├── .nojekyll
 ├── README.md
 ├── index.html                      # Landing page
-├── vercel.json                     # Vercel headers and clean URLs
 ├── assets/
 │   ├── favicon.svg
 │   ├── logo.svg
@@ -50,7 +49,7 @@ Open:
 - <http://localhost:8000/docs/> — docs
 - <http://localhost:8000/playground/> — playground
 
-All links are relative, so the site works at a domain root (`c-plus-lang.vercel.app`) and under a GitHub Pages project subpath such as `https://<user>.github.io/<repo>/playground/`.
+All links are relative, so the site works at a domain root and under the GitHub Pages project subpath `https://haseeb-heaven.github.io/c-plus/`.
 
 ## Playground behavior
 
@@ -115,25 +114,10 @@ git push origin website
 
 The workflow runs on push to `website`, `alpha-version`, or `main` when `website/**` changes. You can also start it from **Actions → pages → Run workflow**.
 
-Project page URL (for the current repo name): `https://haseeb-heaven.github.io/c-plus/`.
+Live URLs:
+
+- Home: `https://haseeb-heaven.github.io/c-plus/`
+- Docs: `https://haseeb-heaven.github.io/c-plus/docs/`
+- Playground: `https://haseeb-heaven.github.io/c-plus/playground/`
+
 If the repo is renamed or moved to an organization, the same workflow and relative links work at the new subpath, for example `https://<org>.github.io/<repo>/playground/`.
-
-## Deploy to Vercel (c-plus-lang.vercel.app)
-
-The site is prepared for Vercel project name `c-plus-lang`, which gives the default URL `https://c-plus-lang.vercel.app/`.
-
-The Vercel CLI is installed but the current token is not valid. Log in first:
-
-```sh
-vercel login
-```
-
-Then, from the repository root:
-
-```sh
-cd website
-vercel link --project c-plus-lang --yes
-vercel --prod
-```
-
-Vercel serves `index.html`, `docs/index.html`, and `playground/index.html` at `/`, `/docs`, and `/playground` (with trailing-slash support). `vercel.json` adds clean URLs and basic security headers.
