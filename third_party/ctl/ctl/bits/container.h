@@ -36,7 +36,12 @@ static inline size_t JOIN(A, size)(A *self)
 
 static inline size_t JOIN(A, max_size)(void)
 {
+#if defined(__SIZE_MAX__) && __SIZE_MAX__ < 4294967296ULL
+    /* 32-bit size_t cannot represent 2^32; keep the clamp representable. */
+    return (size_t)-1 / sizeof(T);
+#else
     return 4294967296 / sizeof(T); // 32bit at most. avoid DDOS
+#endif
 }
 #endif
 
