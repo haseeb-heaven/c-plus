@@ -21,7 +21,7 @@
 
 ## ✨ What is C+?
 
-C+ is a new programming language designed by Haseeb — a C extension language in the family of C3, Odin, and Zig, built around stronger compile-time and runtime safety.
+C+ is a new programming language designed and handcrafted by me — a C extension language in the family of C3, Odin, and Zig, built around stronger compile-time and runtime safety.
 
 In plain terms: if you know C, you already know how most C+ code reads. You write `.cp` source files with familiar C syntax, pointers, structs, and direct control over memory layout, and the `c+` compiler builds native executables that keep the C ABI and link existing C libraries unchanged. On top of C, C+ adds compiler-assisted bounds/lifetime checks, runtime guards, deterministic RAII cleanup (`class` + `drop()`), checked Safe-C (`*_s`) APIs, and an optional zero-heap CTL/STL standard library backed by arenas, pools, and datastacks.
 
@@ -754,12 +754,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE).
 
 ## Design provenance
 
-C+ is **mostly inspired by Fil-C, the C3 language and the Goose language**:
-Fil-C for out-of-band pointer validity with an unchanged C pointer ABI, C3 for
-modern C-compatible syntax and diagnostic style, and Goose for safe-systems
-ergonomics and the cross-language benchmark reference. GooseLang lives at <https://github.com/aardappel/goose> (Apache-2.0) and
-supplied the scoped/arena ideas; TrapC and Rust are
-referenced as safety models, not as code sources.
+C+ is a new language designed and handcrafted by me. It was **influenced by [Fil-C](https://github.com/pizlonator/fil-c), the [C3 language](https://github.com/c3lang/c3c), and the [Goose language](https://github.com/aardappel/goose)**:
+- **[Fil-C](https://github.com/pizlonator/fil-c)** — out-of-band pointer validity with an unchanged C pointer ABI.
+- **[C3](https://github.com/c3lang/c3c)** — modern C-compatible syntax and diagnostic style.
+- **[Goose](https://github.com/aardappel/goose)** (Apache-2.0) — scoped/arena ideas, safe-systems ergonomics, and the cross-language benchmark reference.
+
+TrapC and Rust are referenced as safety models, not as code sources.
 
 No source from those projects was copied unless vendored with its own license. This is not a claim of equivalence to any of them, nor of 100% memory safety.
 Upstream licenses and vendored-library provenance: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/SAFE_CRT.md](docs/SAFE_CRT.md).
