@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>The safest next version C++ never shipped.</strong><br>
-  An experimental C-compatible language focused on compiler-assisted safety and native performance.
+  C+ is a new programming language designed by Haseeb — a C extension language in the family of C3, Odin, and Zig, built around stronger compile-time and runtime safety. It keeps familiar C syntax and C compatibility with native performance, while adding ownership and borrowing checks, deterministic cleanup, and a zero-heap standard library, so C programmers can write safer systems code without giving up control or speed.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 ---
 
-C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps SDL3 (2D), raylib (3D), stb (images/text), miniaudio (audio) and FFmpeg (video) behind header-only owners. See [docs/GFX_LIBRARIES.md](docs/GFX_LIBRARIES.md), the [FFI guide](FFI.md) and the [proof-backed examples](examples/apps/README.md) — browse every example with `python3 examples/generate_index.py` → `examples/index.html`.
+C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps SDL3 (2D), raylib (3D), stb (images/text), miniaudio (audio) and FFmpeg (video) behind header-only owners. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the [FFI guide](FFI.md) and the [proof-backed examples](examples/apps/README.md) — browse every example with `python3 examples/generate_index.py` → `examples/index.html`.
 
 > **Experimental alpha — not production-ready.** C+ 0.3.2-alpha is an
 > experimental compiler/SDK milestone. C+ provides compiler- and
@@ -203,9 +203,9 @@ The standard library and hardened libc are **in progress**, not a complete ISO C
 Neither is a complete ISO C replacement: the checked layer covers a catalogued
 subset, and "no heap" is an opt-in policy for C+ source, not a claim about C or
 library internals. Full map in the
-[migration overview](docs/stdlib/MIGRATION_250.md), call-by-call choices in the
+[migration overview](examples/stdlib_migration/), call-by-call choices in the
 [compatibility matrix](docs/SAFE_S_COMPATIBILITY_MATRIX.md), and verification in
-the [ABI gate](docs/abi/ABI_GATE.md) / `tests/compiler/abi_gate/run.sh`.
+the [ABI gate](docs/abi/README.md) / `tests/compiler/abi_gate/run.sh`.
 
 ## 🧪 Safety examples
 
@@ -576,15 +576,15 @@ and rely on Goose-style datastacks (`stdlib/datastack.hp`), arenas (`stdlib/aren
 and pools (`stdlib/mempool.hp`) — enforced with `stdlib/no_heap.hp` / `-DCPLUS_NO_HEAP`.
 Existing C mode (`--strict` / `--legacy-c`) keeps standard C stdlibs working unchanged;
 the modern C+ stdlibs and Safe-C `_s` wrappers are completely optional. Full policy:
-[docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md](docs/cplus/COMPATIBILITY_AND_MEMORY_MODEL.md) and [`SDK_README.md`](SDK_README.md).
+[docs/SAFE_S_COMPATIBILITY_MATRIX.md](docs/SAFE_S_COMPATIBILITY_MATRIX.md) and [`SDK_README.md`](SDK_README.md).
 
 ## C+ CTL (heap-free C++-style containers)
 
 Both C++-syntax (`std::vector<int, arena>`, `std::map<K, V, arena>`, `std::set`,
 `std::string`) and Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`) are
 packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`242/242`).
-See [STL specification](docs/cplus/STL_EXTENSION_DESIGN.md) and
-[memory model notes](docs/cplus/STL_EXTENSION_DESIGN.md).
+See [STL specification](docs/README.md) and
+[memory model notes](docs/README.md).
 
 Nested owning wrappers (`vector<string>`, `vector<vector<T>>`,
 `map<K, vector<T>>`) transfer ownership on every accessor: `get()`, `at()`,
@@ -603,7 +603,7 @@ only after the replacement clone succeeds. The regression for this contract is
 ./benchmarks/run_bench.sh
 ```
 
-Passing tests do not prove general memory safety. Review the [status](docs/STATUS.md), [limitations](docs/LIMITATIONS.md), [architecture](docs/ARCHITECTURE.md), and [roadmap](docs/ROADMAP.md).
+Passing tests do not prove general memory safety. Review the [status](CHANGELOG.md), [limitations](docs/LIMITATIONS.md), [architecture](docs/README.md), and [roadmap](CXX26_ROADMAP.md).
 
 ## 🤖 AI-assisted development
 
@@ -654,9 +654,9 @@ Datastack bump (`scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): **22 ns/op** vs che
 - Samples & syntax examples: `CPLUS_SAMPLES 40 40 0`, all `tests/cplus_syntax/run*.sh` suites pass (`100%`).
 - Real GPU 3D games & GUIs: `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`, `PORTS_MODERN_C 32 32 0`.
 
-Screenshots: [`proof/all_apps_games_screenshots/README.md`](examples/apps/README.md).
-Philosophy: [`docs/CORE_PHILOSOPHY.md`](docs/CORE_PHILOSOPHY.md).
-STL extension: [27-container API table](docs/cplus/STL_EXTENSION_DESIGN.md) and [Goose-style heap-free memory model](docs/cplus/STL_EXTENSION_DESIGN.md).
+Screenshots: [`examples/apps/README.md`](examples/apps/README.md).
+Philosophy: [`docs/README.md#design-philosophy`](docs/README.md#design-philosophy).
+STL extension: [27-container API table](docs/README.md) and [Goose-style heap-free memory model](docs/README.md).
 ## Design provenance
 
 C+ is **mostly inspired by Fil-C, the C3 language and the Goose language**:
@@ -671,4 +671,4 @@ No source from those projects was copied unless vendored with its own license
 docs/security/upstream-techniques.md for source-cited Fil-C notes). This is
 not a claim of equivalence to any of them, nor of 100% memory safety. Full
 details: docs/DESIGN_PROVENANCE.md.
-Upstream licenses and vendored-library provenance: [docs/libc/SAFER_UPSTREAM_INTEGRATION.md](docs/libc/SAFER_UPSTREAM_INTEGRATION.md).
+Upstream licenses and vendored-library provenance: [docs/SAFE_CRT_POLICY.md](docs/SAFE_CRT_POLICY.md).
