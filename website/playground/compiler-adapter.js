@@ -1,21 +1,20 @@
 /*
  * C+ playground compiler adapter.
  *
- * Preview mode (default): no WASM compiler is bundled, so run() returns a
- * clear placeholder result. The editor content is not compiled or executed.
+ * Real mode: set CPLUS_WASM_CONFIG.enabled = true in wasm-config.js. The
+ * adapter loads the ES module at CPLUS_WASM_CONFIG.entry and calls its
+ * exported createCPlusCompiler() factory. That module must return:
  *
- * Real mode: set CPLUS_WASM_CONFIG.enabled = true in wasm-config.js and place
- * the WASM build at CPLUS_WASM_CONFIG.entry. That script must define:
- *
- *   window.createCPlusCompiler = function () {
- *     return {
- *       run(source) { ... }            // or compileAndRun(source)
- *     };
- *   };
+ *   {
+ *     run(source) { ... }            // or compileAndRun(source)
+ *   }
  *
  * run()/compileAndRun() may return a Promise or a plain value:
  *   { success: true, exitCode: 0, stdout: "...", stderr: "" }
  * or a plain string (treated as stdout with exit code 0).
+ *
+ * Preview mode (enabled = false, or the compiler fails to load) returns a
+ * clear placeholder result. The editor content is not compiled or executed.
  */
 (function (global) {
   'use strict';
@@ -33,6 +32,47 @@
         reject(new Error('Could not load ' + src));
       };
       document.head.appendChild(script);
+    });
+  }
+
+  function resolveEntry(src) {
+    if (typeof document !== 'undefined' && document.baseURI && typeof URL === 'function') {
+      try {
+        return new URL(src, document.baseURI).href;
+      } catch (error) {
+        return src;
+      }
+    }
+    return src;
+  }
+
+  function loadCompilerFactory(src) {
+    var entry = resolveEntry(src);
+    var importPromise;
+    try {
+      importPromise = import(entry);
+    } catch (error) {
+      importPromise = Promise.reject(error);
+    }
+
+    return importPromise.then(function (module) {
+      var factory = module && typeof module.createCPlusCompiler === 'function'
+        ? module.createCPlusCompiler
+        : global.createCPlusCompiler;
+      if (typeof factory !== 'function') {
+        throw new Error('cplus-wasm compiler module must export createCPlusCompiler()');
+      }
+      return factory;
+    }).catch(function (importError) {
+      // Test shells without dynamic import and older environments: try a classic script.
+      return loadScript(src).then(function () {
+        if (typeof global.createCPlusCompiler !== 'function') {
+          throw new Error('cplus-wasm compiler script must define createCPlusCompiler()');
+        }
+        return global.createCPlusCompiler;
+      }).catch(function () {
+        throw importError;
+      });
     });
   }
 
@@ -80,19 +120,15 @@
     }
 
     if (!compilerPromise) {
-      compilerPromise = loadScript(config.entry || './cplus-wasm/compiler.js').then(function () {
-        if (typeof global.createCPlusCompiler !== 'function') {
-          throw new Error('cplus-wasm compiler script must define createCPlusCompiler()');
-        }
-
-        return Promise.resolve(global.createCPlusCompiler()).then(function (compiler) {
+      compilerPromise = loadCompilerFactory(config.entry || './cplus-wasm/compiler.js').then(function (factory) {
+        return Promise.resolve(factory()).then(function (compiler) {
           if (!compiler || (typeof compiler.run !== 'function' && typeof compiler.compileAndRun !== 'function')) {
             throw new Error('createCPlusCompiler() must return an object with run() or compileAndRun()');
           }
           return { mode: 'wasm', compiler: compiler };
         });
       }).catch(function (error) {
-        return { mode: 'preview', reason: error.message };
+        return { mode: 'preview', reason: error && error.message ? error.message : String(error) };
       });
     }
 

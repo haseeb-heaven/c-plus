@@ -3,6 +3,6 @@
  * Contract details: website/README.md (WASM integration section).
  */
 window.CPLUS_WASM_CONFIG = {
-  enabled: false,
+  enabled: true,
   entry: "./cplus-wasm/compiler.js"
 };
