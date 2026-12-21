@@ -7,6 +7,7 @@ Static website and browser playground for the C+ (C Plus) language.
 - License: MIT
 - Site stack: plain HTML, CSS, and JavaScript. No build step.
 - Playground editor: CodeMirror 5.65.16, vendored locally under `playground/vendor/codemirror/` (MIT).
+- Theme: dark by default with a light/dark toggle, saved preference, scroll progress bar, and reveal animations.
 - Compiler status: preview mode. The UI shell is ready; the C+ WebAssembly compiler is not bundled yet.
 
 ## File tree
@@ -33,7 +34,11 @@ website/
     ├── cplus-wasm/
     │   └── README.md               # Drop-in contract for the WASM compiler
     └── vendor/codemirror/          # CodeMirror 5.65.16 (MIT)
+├── tests/
+│   └── playground.test.mjs         # Website, examples, adapter tests
 ```
+
+CI test: `.github/workflows/website-tests.yml`
 
 ## Run locally
 
@@ -57,6 +62,16 @@ All links are relative, so the site works at a domain root and under the GitHub 
 - Shortcuts: `Ctrl+Enter`, `Cmd+Enter`, or `F9` runs the code.
 - Preview mode: Run shows a clear placeholder message. The source is **not** compiled or executed.
 - When a WASM compiler is added and enabled, the preview banner hides and Run calls the real compiler.
+
+## Run website tests
+
+From the repository root:
+
+```sh
+node website/tests/playground.test.mjs
+```
+
+The tests check the static pages, preloaded examples, preview-mode placeholder, and the WASM adapter contract (`run`, `compileAndRun`, Promise and string results, and error results). The real C+ WASM compiler runtime test is skipped until `playground/cplus-wasm/compiler.js` exists.
 
 ## Integrate the real C+ WASM compiler
 
