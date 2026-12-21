@@ -60,6 +60,8 @@ test('landing page uses GitHub Pages canonical URL', () => {
   assert.match(html, /href="playground\/"/);
   assert.match(html, /href="docs\/"/);
   assert.match(html, /The safest next version C\+\+ never shipped/);
+  assert.match(html, /releases\/tag\/v0\.3\.2-alpha/);
+  assert.doesNotMatch(html, /v0\.3\.1-alpha/);
 });
 
 test('docs and playground pages exist with expected content', () => {

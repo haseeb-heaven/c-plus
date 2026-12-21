@@ -390,6 +390,17 @@ pre {
   transform: none;
 }
 
+.btn-lg {
+  padding: 14px 24px;
+  border-radius: 12px;
+  font-size: 1rem;
+}
+
+.btn-lg svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* ---------- Hero ---------- */
 
 .hero {
