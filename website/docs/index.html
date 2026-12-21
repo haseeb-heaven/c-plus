@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Docs — C+</title>
+  <meta name="description" content="Get started with C+ (C Plus): installation, quick start, language basics, safety model, and links to full project documentation.">
+  <meta name="theme-color" content="#0a0a0a">
+  <link rel="canonical" href="https://c-plus-lang.vercel.app/docs/">
+  <meta property="og:url" content="https://c-plus-lang.vercel.app/docs/">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script src="../assets/main.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../" aria-label="C+ home">
+        <span class="brand-mark" aria-hidden="true">C+</span>
+        <span>C+</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16"/>
+        </svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="../">Home</a>
+        <a href="./" aria-current="page">Docs</a>
+        <a href="../playground/" class="nav-cta">Playground</a>
+        <a href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="#" title="Discord community — coming soon">Discord</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="docs-page">
+    <div class="container docs-layout">
+      <aside class="docs-sidebar" aria-label="On this page">
+        <h2>On this page</h2>
+        <nav>
+          <a href="#overview">Overview</a>
+          <a href="#install">Install</a>
+          <a href="#quick-start">Quick start</a>
+          <a href="#language-basics">Language basics</a>
+          <a href="#safety">Safety model</a>
+          <a href="#playground">Playground</a>
+          <a href="#more-docs">More docs</a>
+        </nav>
+      </aside>
+
+      <article class="docs-content">
+        <span class="section-kicker">Documentation</span>
+        <h1>C+ docs</h1>
+        <p>C+ (C Plus) is a new language designed and handcrafted by Heaven. It is an experimental C-compatible language focused on compiler-assisted safety, deterministic cleanup, and native performance. This page covers the basics. Full project docs live in the repository.</p>
+
+        <div class="docs-callout">
+          <strong>Experimental alpha (v0.3.1-alpha).</strong> C+ is not production-ready and is not memory-safe in every situation. Legacy C mode is explicitly unsafe. See <a href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/docs/LIMITATIONS.md" target="_blank" rel="noopener noreferrer">Limitations</a> before relying on any guarantee.
+        </div>
+
+        <h2 id="overview">Overview</h2>
+        <p>.cp source files keep familiar C syntax, pointers, structs, and direct control over memory layout. The <code>c+</code> compiler builds native executables that keep the C ABI, so existing C libraries link unchanged.</p>
+        <p>On top of C, C+ adds:</p>
+        <ul>
+          <li>Compiler-assisted bounds and lifetime checks, plus runtime guards.</li>
+          <li>Deterministic RAII cleanup with <code>class</code> and <code>drop()</code>.</li>
+          <li>Checked Safe-C <code>*_s</code> APIs.</li>
+          <li>An optional zero-heap CTL/STL layer backed by arenas, pools, and datastacks.</li>
+          <li>Nuklear and microui as standard immediate-mode GUI libraries (MIT-licensed).</li>
+        </ul>
+        <p>Design influences include <a href="https://github.com/pizlonator/fil-c" target="_blank" rel="noopener noreferrer">Fil-C</a>, <a href="https://github.com/c3lang/c3c" target="_blank" rel="noopener noreferrer">C3</a>, and <a href="https://github.com/aardappel/goose" target="_blank" rel="noopener noreferrer">Goose</a>. C+ is not equivalent to any of them.</p>
+
+        <h2 id="install">Install</h2>
+        <p>Download a release archive or build the compiler from source.</p>
+        <h3>Release archive</h3>
+        <p>Get the latest alpha build from <a href="https://github.com/haseeb-heaven/c-plus/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. For Linux, use the v0.3.1-alpha archive. Release archives include the <code>c+</code> compiler and the C+ SDK source.</p>
+        <pre><code>tar -xzf cplus-v0.3.1-alpha-linux-x86_64.tar.gz
+export PATH="$PWD/bin:$PATH"
+c+ --version</code></pre>
+
+        <h3>Build from source</h3>
+        <p>Requirements: CMake, a C++20 compiler, and LLVM/Clang development packages.</p>
+        <pre><code>git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
+cd c-plus
+cmake -S . -B build
+cmake --build build --target c+ -- -j4
+./build/c+ --version</code></pre>
+        <p>See the <a href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/docs/LINUX_BUILD.md" target="_blank" rel="noopener noreferrer">Linux build guide</a> for platform details.</p>
+
+        <h2 id="quick-start">Quick start</h2>
+        <p>Create <code>hello.cp</code>:</p>
+        <pre><code>#include &lt;stdio.h&gt;
+
+int main(void) {
+    printf("Hello from C+\n");
+    return 0;
+}</code></pre>
+        <p>Build and run it:</p>
+        <pre><code>./build/c+ hello.cp -o hello
+./hello</code></pre>
+        <p>You can also open the <a href="../playground/">browser playground</a> to edit examples without installing anything.</p>
+
+        <h2 id="language-basics">Language basics</h2>
+        <h3>Classes, constructors, and RAII</h3>
+        <p>Classes lower to plain C structs. A <code>drop()</code> method runs deterministically when the value leaves scope.</p>
+        <pre><code>#include "stdlib/ctl/array.hp"
+
+class Counter {
+    int value;
+
+    Counter(int start) { this-&gt;value = start; }
+    void add(int amount) { this-&gt;value += amount; }
+    int get(void) { return this-&gt;value; }
+    void drop(void) { println("Counter drop value={}", this-&gt;value); }
+};
+
+int main(void) {
+    Counter counter = Counter(10);
+    counter.add(5);
+    println("counter={}", counter.get());
+    return 0;   /* Counter.drop() runs at scope exit */
+}</code></pre>
+
+        <h3>Zero-heap containers</h3>
+        <p>Modern C+ stdlibs are optional. Choose ISO C headers, checked Safe-C <code>_s</code> APIs, or zero-heap CTL containers with an explicit storage policy.</p>
+        <pre><code>#include "stdlib/ctl/array.hp"
+#include "stdlib/ctl/string.hp"
+#include "stdlib/ctl/vector.hp"
+
+int main(void) {
+    array&lt;int, 3, stack&gt; arr = {10, 20, 30};
+    println("Array: {}", arr);
+
+    vector&lt;int, data_stack&gt; nums;
+    nums.push(1);
+    nums.push(2);
+    println("Vector: {} (len={})", nums, nums.length());
+
+    string&lt;arena&gt; name = "Hello";
+    name.append(", C+!");
+    println("Greeting: {}", name);
+    return 0;
+}</code></pre>
+
+        <h2 id="safety">Safety model</h2>
+        <p>C+ uses compile-time proofs where it can and runtime guards where it cannot. It does not use Rust-style borrow checking, because that would change pointer layout and break the C ABI.</p>
+        <ul>
+          <li><strong>Compile-time checks:</strong> constant out-of-range indexes and provable bounds errors are rejected before a binary is built.</li>
+          <li><strong>Runtime guards:</strong> unproven accesses and lifetime violations fail safely instead of corrupting memory.</li>
+          <li><strong>Checked access:</strong> container <code>.at()</code> and <code>try</code>/<code>catch</code> report errors in C+ code.</li>
+          <li><strong>Mode flags:</strong> safe mode is the default. <code>--strict</code> is fail-closed. <code>--legacy-c</code> is explicitly unsafe C compatibility mode.</li>
+        </ul>
+        <pre><code>#include "stdlib/ctl/array.hp"
+
+int main(int argc, char **argv) {
+    (void)argv;
+    array&lt;int, 3, stack&gt; values = {10, 20, 30};
+
+    size_t index = (size_t)argc + 9u;
+    try {
+        println("{}", values.at(index));
+    } catch (Exception err) {
+        println("Caught: {}", err.message);
+    }
+    return 0;
+}</code></pre>
+
+        <h2 id="playground">Playground</h2>
+        <p>Use the <a href="../playground/">in-browser playground</a> to edit preloaded C+ examples and see output in the terminal pane. The editor runs fully in your browser. The current build shows a clear preview message on Run until the optional C+ WebAssembly compiler is added.</p>
+
+        <h2 id="more-docs">More docs</h2>
+        <div class="docs-links">
+          <a class="docs-link-card" href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">README<small>Project overview, features, and benchmarks</small></a>
+          <a class="docs-link-card" href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/docs/LANGUAGE.md" target="_blank" rel="noopener noreferrer">Language guide<small>Syntax and language behavior</small></a>
+          <a class="docs-link-card" href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/docs/LIMITATIONS.md" target="_blank" rel="noopener noreferrer">Limitations<small>Honest scope of the alpha</small></a>
+          <a class="docs-link-card" href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog<small>Release changes and fixes</small></a>
+          <a class="docs-link-card" href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/FFI.md" target="_blank" rel="noopener noreferrer">FFI guide<small>Binding C libraries</small></a>
+          <a class="docs-link-card" href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">Third-party notices<small>Vendored libraries and licenses</small></a>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>© 2026 C+ · Designed and handcrafted by Heaven · MIT License</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://github.com/haseeb-heaven/c-plus" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="../docs/">Docs</a>
+        <a href="../playground/">Playground</a>
+        <a href="https://github.com/haseeb-heaven/c-plus/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/haseeb-heaven/c-plus/blob/alpha-version/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
