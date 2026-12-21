@@ -8,7 +8,7 @@ Static website and browser playground for the C+ (C Plus) language.
 - Site stack: plain HTML, CSS, and JavaScript. No build step.
 - Playground editor: CodeMirror 5.65.16, vendored locally under `playground/vendor/codemirror/` (MIT).
 - Theme: dark by default with a light/dark toggle, saved preference, scroll progress bar, and reveal animations.
-- Compiler status: preview mode. The UI shell is ready; the C+ WebAssembly compiler is not bundled yet.
+- Compiler status: real C+ WebAssembly pipeline. The playground compiles and runs C+ in the browser.
 
 ## File tree
 
@@ -32,7 +32,7 @@ website/
     ├── wasm-config.js              # Set enabled: true when WASM is added
     ├── compiler-adapter.js         # Preview stub + real WASM bridge
     ├── cplus-wasm/
-    │   └── README.md               # Drop-in contract for the WASM compiler
+    │   └── cplus-wasm/            # Real C+ WebAssembly compiler bundle
     └── vendor/codemirror/          # CodeMirror 5.65.16 (MIT)
 ├── tests/
 │   ├── playground.test.mjs         # Website, examples, adapter tests
@@ -61,8 +61,8 @@ All links are relative, so the site works at a domain root and under the GitHub 
 
 - Preloaded examples: Hello World (C+ stdlib), Checked access contract, RAII `drop()`, Zero-heap containers.
 - Shortcuts: `Ctrl+Enter`, `Cmd+Enter`, or `F9` runs the code.
-- Preview mode: Run shows a clear placeholder message. The source is **not** compiled or executed.
-- When a WASM compiler is added and enabled, the preview banner hides and Run calls the real compiler.
+- The playground compiles and runs real C+ source in the browser.
+- The source is never faked; stdout, stderr, diagnostics, and exit code are real.
 
 ## Run website tests
 
@@ -71,49 +71,22 @@ From the repository root:
 ```sh
 node website/tests/playground.test.mjs
 node website/tests/compiler-examples.test.mjs
+node website/tests/compiler-wasm.test.mjs
 ```
 
-The playground tests check the static pages, preloaded examples, preview-mode placeholder, and the WASM adapter contract (`run`, `compileAndRun`, Promise and string results, and error results). The real C+ WASM compiler runtime test is skipped until `playground/cplus-wasm/compiler.js` exists.
+The playground tests check the static pages, preloaded examples, the adapter contract (`run`, `compileAndRun`, Promise and string results, and error results), and the real WebAssembly compiler behavior.
 
 The compiler example tests use the native compiler (`./build/c+` or `CPLUS_BIN`) to compile and run every preloaded playground example, check a standard C-compatible program, check RAII cleanup, compile-time bounds rejection, syntax/type errors, repeated runs, and exit codes. They skip cleanly when the native compiler is not built.
 
-## Integrate the real C+ WASM compiler
+## Real C+ WebAssembly compiler
 
-WASM compiler status and build-blocker report: [`playground/cplus-wasm/FEASIBILITY.md`](playground/cplus-wasm/FEASIBILITY.md).
-
-1. Build the C+ compiler to WebAssembly (for example with Emscripten).
-2. Put the built files in `website/playground/cplus-wasm/`. The entry script must be:
-   `website/playground/cplus-wasm/compiler.js`
-3. `compiler.js` must define:
+The compiler bundle is in [`playground/cplus-wasm/`](playground/cplus-wasm/). It exposes an ES module at:
 
 ```js
-window.createCPlusCompiler = function () {
-  return {
-    // async or sync; receives the full editor source as a string
-    run: function (source) {
-      return {
-        success: true,
-        exitCode: 0,
-        stdout: "program stdout\n",
-        stderr: ""
-      };
-    }
-  };
-};
+import createCPlusCompiler from "./playground/cplus-wasm/compiler.js";
 ```
 
-`compileAndRun(source)` is also accepted. A plain string result is treated as `stdout` with exit code `0`.
-
-4. Edit `website/playground/wasm-config.js`:
-
-```js
-window.CPLUS_WASM_CONFIG = {
-  enabled: true,
-  entry: "./cplus-wasm/compiler.js"
-};
-```
-
-No other UI changes are needed. The adapter in `compiler-adapter.js` loads the entry script, waits for `createCPlusCompiler()`, and normalizes the result for the terminal pane.
+See [`playground/cplus-wasm/README.md`](playground/cplus-wasm/README.md) for the pipeline and files. The adapter supports the same result shapes as before, including Promise results, string stdout, `compileAndRun()`, and explicit exit codes.
 
 ## Deploy to GitHub Pages
 
