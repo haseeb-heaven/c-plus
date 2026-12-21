@@ -1,0 +1,102 @@
+/*
+ * Real C+ WebAssembly compiler tests (same pipeline the browser playground uses).
+ *
+ * Run from the repository root:
+ *   node website/tests/compiler-wasm.test.mjs
+ *
+ * This test requires Node.js with WebAssembly exception handling support
+ * (Node 22+). It compiles and executes C+ source through the bundled lowering
+ * frontend, Clang wasm, wasm-ld, and the WASI runtime.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { createCPlusCompiler } from '../playground/cplus-wasm/compiler.js';
+
+const testsDir = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(testsDir, '..');
+
+function loadExamples() {
+  const sandbox = { window: {}, console, Promise, Error, String, Boolean, Object, Array };
+  sandbox.window.window = sandbox.window;
+  vm.createContext(sandbox);
+  vm.runInContext(
+    fs.readFileSync(path.join(root, 'playground', 'examples.js'), 'utf8'),
+    sandbox,
+    { filename: 'playground/examples.js' }
+  );
+  return sandbox.window.CPLUS_EXAMPLES;
+}
+
+const examples = loadExamples();
+const expectedOutputs = {
+  hello: 'Greeting: Hello, C+! (length 10)\n',
+  'checked-access': 'Caught: STL container index out of bounds\n',
+  'raii-drop': 'counter=15\nCounter drop value=15\n',
+  'zero-heap': 'Array: [10, 20, 30]\nVector: [1, 2] (len=2)\nGreeting: Hello, C+!\n'
+};
+
+const compiler = await createCPlusCompiler();
+const tests = [];
+let passed = 0;
+
+function test(name, fn) {
+  tests.push({ name, fn });
+}
+
+for (const example of examples) {
+  test('wasm compiler runs playground example: ' + example.id, async () => {
+    const result = await compiler.run(example.code);
+    assert.equal(result.success, true, 'expected success, stderr: ' + result.stderr);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, expectedOutputs[example.id]);
+  });
+}
+
+test('wasm compiler reports a C+ lowering error as a diagnostic', async () => {
+  const result = await compiler.run('int main(void) { int values[2]; return values[5]; }');
+  assert.equal(result.success, false);
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.stderr, /main\.cp:1:/);
+  assert.match(result.stderr, /error:/);
+});
+
+test('wasm compiler reports a C syntax error from Clang', async () => {
+  const result = await compiler.run('int main(void) { int x = ; return x; }');
+  assert.equal(result.success, false);
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.stderr, /main\.cp:1:/);
+  assert.match(result.stderr, /error:/);
+});
+
+test('wasm compiler returns the program exit code', async () => {
+  const result = await compiler.run('int main(void) { return 7; }');
+  assert.equal(result.success, false);
+  assert.equal(result.exitCode, 7);
+  assert.equal(result.stdout, '');
+});
+
+test('wasm compiler can run the same compiler instance repeatedly', async () => {
+  const source = '#include <stdio.h>\nint main(void) { printf("first\\n"); return 0; }\n';
+  const first = await compiler.run(source);
+  assert.equal(first.success, true, first.stderr);
+  assert.equal(first.stdout, 'first\n');
+  const second = await compiler.run('#include <stdio.h>\nint main(void) { printf("second\\n"); return 0; }\n');
+  assert.equal(second.success, true, second.stderr);
+  assert.equal(second.stdout, 'second\n');
+});
+
+for (const entry of tests) {
+  try {
+    await entry.fn();
+    passed++;
+    console.log('PASS ' + entry.name);
+  } catch (error) {
+    console.error('FAIL ' + entry.name);
+    throw error;
+  }
+}
+
+console.log('\nwebsite wasm compiler tests: ' + passed + ' passed, 0 skipped, 0 failed');
