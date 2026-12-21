@@ -28,3 +28,6 @@ jobs:
 
       - name: Run website playground tests
         run: node website/tests/playground.test.mjs
+
+      - name: Run compiler example tests
+        run: node website/tests/compiler-examples.test.mjs

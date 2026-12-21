@@ -35,7 +35,8 @@ website/
     │   └── README.md               # Drop-in contract for the WASM compiler
     └── vendor/codemirror/          # CodeMirror 5.65.16 (MIT)
 ├── tests/
-│   └── playground.test.mjs         # Website, examples, adapter tests
+│   ├── playground.test.mjs         # Website, examples, adapter tests
+│   └── compiler-examples.test.mjs  # Native compiler tests for playground examples
 ```
 
 CI test: `.github/workflows/website-tests.yml`
@@ -69,9 +70,12 @@ From the repository root:
 
 ```sh
 node website/tests/playground.test.mjs
+node website/tests/compiler-examples.test.mjs
 ```
 
-The tests check the static pages, preloaded examples, preview-mode placeholder, and the WASM adapter contract (`run`, `compileAndRun`, Promise and string results, and error results). The real C+ WASM compiler runtime test is skipped until `playground/cplus-wasm/compiler.js` exists.
+The playground tests check the static pages, preloaded examples, preview-mode placeholder, and the WASM adapter contract (`run`, `compileAndRun`, Promise and string results, and error results). The real C+ WASM compiler runtime test is skipped until `playground/cplus-wasm/compiler.js` exists.
+
+The compiler example tests use the native compiler (`./build/c+` or `CPLUS_BIN`) to compile and run every preloaded playground example, check a standard C-compatible program, check RAII cleanup, compile-time bounds rejection, syntax/type errors, repeated runs, and exit codes. They skip cleanly when the native compiler is not built.
 
 ## Integrate the real C+ WASM compiler
 

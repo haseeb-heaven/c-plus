@@ -114,11 +114,13 @@ test('checked-access example uses try/catch with a bad index', () => {
 
 // ---------- Config and preview mode ----------
 
-test('WASM config defaults to preview with the documented entry path', () => {
+test('WASM config uses the documented entry path and stays off without compiler.js', () => {
   const sandbox = loadInWindow('playground/wasm-config.js');
   const config = sandbox.window.CPLUS_WASM_CONFIG;
-  assert.equal(config.enabled, false);
   assert.equal(config.entry, './cplus-wasm/compiler.js');
+  if (!fs.existsSync(path.join(playgroundDir, 'cplus-wasm', 'compiler.js'))) {
+    assert.equal(config.enabled, false, 'WASM mode must be off while compiler.js is missing');
+  }
 });
 
 test('preview mode returns a placeholder and does not claim success', async () => {
