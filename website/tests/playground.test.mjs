@@ -5,8 +5,8 @@
  *   node website/tests/playground.test.mjs
  *
  * These tests cover the static pages, the preloaded examples, the preview
- * fallback, and the WASM compiler adapter contract. A real C+ WASM compiler
- * does not exist in this repo yet, so the runtime compiler test is skipped.
+ * fallback, and the WASM compiler adapter contract. The browser compiler
+ * runtime tests live in compiler-wasm.test.mjs.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -118,13 +118,19 @@ test('WASM config uses the documented entry path and stays off without compiler.
   const sandbox = loadInWindow('playground/wasm-config.js');
   const config = sandbox.window.CPLUS_WASM_CONFIG;
   assert.equal(config.entry, './cplus-wasm/compiler.js');
-  if (!fs.existsSync(path.join(playgroundDir, 'cplus-wasm', 'compiler.js'))) {
+  if (fs.existsSync(path.join(playgroundDir, 'cplus-wasm', 'compiler.js'))) {
+    assert.equal(config.enabled, true, 'WASM mode must be on when compiler.js is present');
+  } else {
     assert.equal(config.enabled, false, 'WASM mode must be off while compiler.js is missing');
   }
 });
 
 test('preview mode returns a placeholder and does not claim success', async () => {
   const sandbox = loadInWindow('playground/wasm-config.js');
+  sandbox.window.CPLUS_WASM_CONFIG = {
+    enabled: false,
+    entry: sandbox.window.CPLUS_WASM_CONFIG.entry
+  };
   vm.runInContext(
     read('playground/compiler-adapter.js'),
     sandbox,
