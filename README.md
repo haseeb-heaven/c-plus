@@ -6,669 +6,102 @@
 </p>
 
 <p align="center">
-  <strong>The safest next version C++ never shipped.</strong><br>
-  C+ is a new programming language designed by Haseeb — a C extension language in the family of C3, Odin, and Zig, built around stronger compile-time and runtime safety. It keeps familiar C syntax and C compatibility with native performance, while adding ownership and borrowing checks, deterministic cleanup, and a zero-heap standard library, so C programmers can write safer systems code without giving up control or speed.
+  <a href="https://github.com/haseeb-heaven/c-plus/stargazers"><img src="https://img.shields.io/github/stars/haseeb-heaven/c-plus?style=flat-square" alt="GitHub stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT"></a>
+  <a href="https://isocpp.org/"><img src="https://img.shields.io/badge/C%2B%2B-17-blue?style=flat-square" alt="C++17"></a>
 </p>
-
-<p align="center">
-  <a href="https://github.com/haseeb-heaven/c-plus/stargazers"><img src="https://img.shields.io/github/stars/haseeb-heaven/c-plus?style=for-the-badge&logo=github&color=gold" alt="GitHub stars"></a>
-  <a href="https://github.com/haseeb-heaven/c-plus/blob/develop/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/language-C%2B%2B20-00599C?style=for-the-badge&logo=cplusplus&logoColor=white" alt="C++20">
-  <img src="https://img.shields.io/badge/status-experimental-orange?style=for-the-badge" alt="Experimental">
-</p>
-
----
-
-C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps SDL3 (2D), raylib (3D), stb (images/text), miniaudio (audio) and FFmpeg (video) behind header-only owners. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the [FFI guide](FFI.md) and the [proof-backed examples](examples/apps/README.md) — browse every example with `python3 examples/generate_index.py` → `examples/index.html`.
-
-> **Experimental alpha — not production-ready.** C+ 0.3.2-alpha is an
-> experimental compiler/SDK milestone. C+ provides compiler- and
-> runtime-assisted safety checks for supported patterns, but it is **not
-> memory-safe in every situation** and must not be represented as
-> production-grade memory safety. Legacy C mode is explicitly unsafe.
-> Safe mode keeps **warnings-as-errors enabled by default**; use `--strict`
-> for the fail-closed mode that rejects unverified operations rather than
-> warning. See [Limitations](docs/LIMITATIONS.md) before relying on any
-> guarantee.
-
-## 🆕 New alpha release (`v0.3.2-alpha`) - try it out
-
-**C+ 0.3.2-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.2-alpha).
-
-- **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
-- **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
-- **Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are completely optional**: choose original ISO C headers (`<stdio.h>`, `<stdlib.h>`), checked Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`), or zero-heap Goose-style datastacks/arenas (`stdlib/datastack.hp`, `stdlib/arena.hp`, `stdlib/mempool.hp`, `stdlib/no_heap.hp`). See [`SDK_README.md`](SDK_README.md) and [`CHANGELOG.md`](CHANGELOG.md).
-- **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
-
-```sh
-tar -xzf cplus-v0.3.2-alpha-macos-arm64.tar.gz
-export PATH="$PWD/bin:$PATH"
-c+ --version   # C+ 0.3.2-alpha
-
-# Debian / Arch users can install the packaged tree instead:
-#   sudo dpkg -i cplus_0.3.2-alpha_amd64.deb
-#   sudo pacman -U cplus-0.3.2_alpha-x86_64.pkg.tar.zst
-```
 
 ## ✨ What is C+?
 
-C+ keeps familiar C syntax and adds compiler-assisted safety checks, deterministic resource cleanup, managed allocation, and a zero-heap CTL/STL standard library alongside checked Safe-C (`*_s`) APIs.
+C+ is a new programming language designed by Me — a C extension language in the family of C3, Odin, and Zig, built around stronger compile-time and runtime safety.
 
-## 🚀 C+ & Safe-C Examples
+In plain terms: if you know C, you already know how most C+ code reads. You write `.cp` source files with familiar C syntax, pointers, structs, and direct control over memory layout, and the `cplus` compiler builds native programs that keep the C ABI and can call existing C libraries. The difference is that C+ asks you to state who owns a resource, who is only borrowing it, and when cleanup happens — so many common C mistakes are caught before the program runs, and checked operations stop with a clear error instead of silently corrupting memory.
 
-### Modern C+ CTL / STL (`examples/stdlibs/`)
+You do not have to rewrite a C codebase to start. Existing C code can come in through legacy mode, and you can then move files to strict mode one at a time, adding ownership, checked containers, and deterministic cleanup where they matter most.
 
-Zero-heap containers (`array`, `vector`, `string`, `map`, `set`), `print`/`scan` I/O, `try`/`catch`, and deterministic RAII cleanup — no `std::`, no `malloc`/`free`:
+Current release: [**v0.3.2-alpha**](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.2-alpha) · [VS Code SDK](https://github.com/haseeb-heaven/c-plus/releases/tag/vscode-sdk-v0.1.0) · [CHANGELOG.md](CHANGELOG.md)
 
-```cp
-#include "stdlib/ctl/array.hp"
-#include "stdlib/ctl/vector.hp"
-#include "stdlib/ctl/string.hp"
-#include "stdlib/ctl/map.hp"
+## 🚀 What C+ does
 
-int main(int argc, char **argv) {
-    (void)argv;
-    array<int, 3, stack> arr = {10, 20, 30};
-    println("Array: {}", arr);                 // Array: [10, 20, 30]
+C+ keeps the parts of C that systems programmers rely on — small language, predictable layout, no hidden runtime, direct hardware and library access — and adds the safety and ergonomics modern C-like languages are expected to have:
 
-    vector<int, data_stack> nums;
-    nums.push(1);
-    nums.push(2);
-    size_t len = nums.length();
-    println("Vector: {} (len={})", nums, len);
+- **Familiar C, safer defaults** — C syntax and semantics, `.cp` files, C ABI compatibility, and direct calls into C libraries.
+- **Two modes** — *legacy mode* accepts existing C-style code for gradual migration; *strict mode* (`--strict`) turns on the full set of ownership, borrowing, and cleanup checks.
+- **Ownership and deterministic cleanup** — `own` / `borrow` annotations, move semantics, RAII-style scope cleanup, and `defer`, so resources are released exactly once, in a predictable order.
+- **Checked standard library** — bounds-checked `String`, `Array`, and `Map` containers, plus optional zero-heap `stdlibs` you include only when you want them.
+- **Safe-C library** — `_s`-suffixed checked functions (for example `alloc_s`, `strcpy_s`, `memcpy_s`) with explicit capacities and status returns, in the spirit of C11 Annex K.
+- **No-heap memory options** — a datastack and arena allocators for code that must avoid heap allocation entirely.
+- **C interop tooling** — an FFI for calling C from C+ and a header transpiler for bringing C declarations across.
+- **Cross-platform** — Windows, Linux, and macOS, with a VS Code extension for editing support.
 
-    string<arena> name = "Hello";
-    name.append(", C+!");
-    println("Greeting: {}", name);
+## 🛡️ Safety
 
-    map<int, int, arena> scores;
-    scores.insert({1, 95});
-    println("User 1 score: {}", scores.at(1));
+C+ safety comes in two layers. First, the compiler proves as much as it can before your program ever runs. Second, the operations that can only be judged while the program is running are checked at that moment and fail cleanly.
 
-    size_t idx = (size_t)argc + 9u;
-    try {
-        println("{}", arr.at(idx));
-    } catch (Exception err) {
-        println("Caught: {}", err.message);
-    }
-    return 0;
-}
+### Compile-time safety
+
+In strict mode, the compiler rejects whole classes of bugs before there is a binary to run:
+
+| Check | What it prevents |
+| --- | --- |
+| Ownership and borrowing | Use-after-free, double-free, and dangling borrows |
+| Move semantics | Using a value after ownership has moved |
+| RAII and `defer` cleanup | Leaked files, memory, and handles on early returns |
+| Nullability and definite assignment | Dereferencing pointers that may be null, reading uninitialized variables |
+| Type and signature checking | Mismatched arguments, implicit conversions that lose data |
+| Checked containers by construction | Hand-rolled length bookkeeping that drifts from the buffer |
+
+### Runtime safety
+
+What cannot be proven ahead of time is checked while the program runs, with a clear trap message instead of undefined behavior:
+
+- **Bounds checks** on checked `String`, `Array`, and `Map` access.
+- **Overflow checks** on checked arithmetic, so integer wraparound is reported rather than silent.
+- **Null and capacity checks** in Safe-C `_s` functions, which return a status you must handle.
+- **Allocation checks** — failed or oversized allocations are reported, never handed back as a usable pointer.
+- **Datastack and arena guards** — exhaustion of a fixed region is a clean error, not a heap smash.
+
+Safety has honest limits. Legacy mode, raw pointers, and FFI calls into C are not magically made safe — they keep C semantics so existing code keeps working, and the checks apply where you opt into strict mode and the checked libraries. C+ is also not a complete ISO C replacement. See [Limitations](docs/LIMITATIONS.md) for the full list.
+
+## 📚 Examples
+
+Build the compiler and run a verified example from this repository:
+
+```bash
+git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
+cd c-plus
+cmake -S . -B build && cmake --build build
+./build/cplus run examples/stdlibs/example_002_arrays.cp
+./build/cplus --strict run examples/safelibs/example_001_alloc_s.cp
 ```
 
-```sh
-./build/c+ --no-werror examples/stdlibs/example_002_arrays.cp -o /tmp/ex && /tmp/ex
-```
-
-### Safe-C `_s` (`examples/safelibs/`)
-
-Drop-in bounds-checked and allocation-tracked C APIs (`stdlib/safe/`). Just include `"stdlib/safe/..."` — `c+` automatically links `libcplus_safecrt.a` and `libcplus_hardened.a` with no extra flags required:
-
-```c
-#include "stdlib/safe/safe_alloc.h"
-#include "stdlib/safe/safe_string.h"
-#include "stdlib/io.hp"
-
-int main(void) {
-    int *nums = (int *)calloc_s(4, sizeof(int));
-    if (!nums) return 1;
-    nums[0] = 42;
-
-    char buf[32] = {0};
-    strcpy_s(buf, sizeof(buf), "Hello");
-    strcat_s(buf, sizeof(buf), ", SafeLibs!");
-    println("buf='{}' bytes={}", buf, cplus_safe_ptr_size(nums));
-
-    free_s(nums);
-    return 0;
-}
-```
-
-```sh
-./build/c+ examples/safelibs/example_001_alloc_s.cp -o /tmp/ex_s && /tmp/ex_s
-```
-
-See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/` and `examples/safelibs/`).
-
-## 🛡️ Safety architecture
-
-C+ applies checks at more than one stage. The compiler rejects violations it can prove before execution. Runtime instrumentation catches supported violations that depend on values only known while the program runs. Safer library interfaces add checks at API boundaries.
-
-```mermaid
-flowchart TD
-    A[C+ source] --> B[C+ lexer and rewriter]
-    B --> C[C+ static analysis]
-    C --> D{Provable violation?}
-    D -->|Yes| E[Compile-time diagnostic]
-    D -->|No| F[RAII and ownership lowering]
-    F --> G[Generated C and C+ runtime]
-    G --> H[Clang checks and UBSan]
-    H --> I[LLVM optimization and code generation]
-    I --> J[Native executable]
-    J --> K{Runtime violation?}
-    K -->|Yes| L[Diagnostic and fail-fast exit]
-    K -->|No| M[Continue execution]
-    N[C+ standard and safer libraries] -.->|Checked API boundaries| G
-```
-
-### 1. Compile-time safety — C+ analysis + Clang
-
-Before native code generation, C+ rewrites its language extensions and runs static checks. Its current checks include:
-
-- Provable constant and supported counted-loop out-of-bounds array accesses.
-- Supported provable null dereferences.
-- Ownership copies, use-after-move and borrowed-pointer escape checks.
-- Selected Clang diagnostics promoted to errors, such as array bounds and uninitialized reads.
-- Deterministic cleanup insertion for supported resource scopes.
-
-Clang handles C parsing, type checking and diagnostics. LLVM handles optimization and native code generation. **LLVM is not, by itself, a proof that a program is memory-safe.**
-
-### 2. Runtime safety — instrumentation + C+ runtime
-
-Some invalid values cannot be known at compile time. Safe builds use Clang's supported sanitizer instrumentation, including undefined-behaviour, bounds, null and alignment checks. The C+ runtime also provides:
-
-- Checked array-index and pointer helpers.
-- Managed allocation tracking and allocation-size metadata.
-- Detection of managed double-free and invalid release.
-- Explicit checks that a managed allocation is still live.
-- Reverse-order cleanup for managed allocations and resource destructors.
-- Fail-fast diagnostics with deterministic exit codes.
-
-```mermaid
-flowchart TD
-    A["Runtime input / computed index"] --> B["Instrumented array access"]
-    B --> C{"Index within bounds?"}
-    C -- Yes --> D["Perform access"]
-    C -- No --> E["UBSan / C+ runtime diagnostic"]
-    E --> F["Abort: non-zero exit"]
-```
-
-### 3. Standard library and safer APIs
-
-The library layer reduces common risks at the point where programs use APIs:
-
-- `String` uses managed storage and scope cleanup.
-- `IntVec` tracks length and capacity.
-- Format-free `print` / `scan` helpers reduce format-string mistakes; string input is bounded.
-- Checked library functions validate supported sizes, arguments and operation results.
-
-The standard library and hardened libc are **in progress**, not a complete ISO C replacement. Library checks complement compiler analysis; they do not make arbitrary raw pointers safe. See [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
-
-### 4. Two library models — checked vs modern (issue #250)
-
-| Model | What it is | Use when |
-| --- | --- | --- |
-| **CHECKED `_s`** | Plain C wrappers under `stdlib/safe/`; checked heap, capacity proven at each call; exported C ABI and legacy symbols unchanged | Hardening existing C source, public C boundaries or precompiled C libraries you cannot rewrite |
-| **MODERN Goose-style C+** | `.hp` modules with RAII `drop()`, datastack/arena allocation, one-store release and stable handles | Writing new C+ source where you own the call sites and want no per-object malloc on the hot path |
-
-Neither is a complete ISO C replacement: the checked layer covers a catalogued
-subset, and "no heap" is an opt-in policy for C+ source, not a claim about C or
-library internals. Full map in the
-[migration overview](examples/stdlib_migration/), call-by-call choices in the
-[compatibility matrix](docs/SAFE_S_COMPATIBILITY_MATRIX.md), and verification in
-the [ABI gate](docs/abi/STRICT_C_ABI_BOUNDARY.md) / `tests/compiler/abi_gate/run.sh`.
-
-## 🧪 Safety examples
-
-The following examples show the difference between a violation that can be proven before execution and one that is only known at runtime.
-
-**A. Compile-time rejection - known out-of-bounds loop**
-
-```c
-static int grid[4][4];
-
-int main(void) {
-    for (int cell_index = 0; cell_index < 20; cell_index++) {
-        grid[cell_index / 4][cell_index % 4] = cell_index;
-    }
-    return 0;
-}
-```
-
-The C+ static-bounds check proves that the loop reaches row 4 in a four-row
-array and reports an out-of-bounds compile error. No executable is produced.
-
-**Compiler output**
-
-```text
-c+ demo.cp -o demo
-demo.cp:5:13: error: [CPLUS-BOUNDS] out-of-bounds access: index 4 reaches past array 'grid' of length 4
-          grid[cell_index / 4][cell_index % 4] = cell_index;
-              ^
-help: use a bound of grid.len or a smaller index
-```
-
-**B. Runtime rejection - index only known during execution**
-
-```c
-#include <stdio.h>
-
-static volatile int runtime_index = 7;
-
-int main(void) {
-    int values[4] = { 10, 20, 30, 40 };
-
-    printf("valid: %d\n", values[2]);
-    printf("invalid: %d\n", values[runtime_index]);
-    puts("This line must not be reached");
-    return 0;
-}
-```
-
-The `volatile` value prevents the compiler from treating the index as a
-known constant. The program compiles, but the instrumented runtime detects
-the invalid index and terminates with a diagnostic; the final line never
-executes.
-
-**Runtime output**
-
-```text
-demo.cp:10:30: runtime error: index 7 out of bounds for type 'int[4]'
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior demo.cp:10:30
-valid: 30
-Abort trap: 6
-```
-
-## Why C+ is not just strict C
-
-Strict C catches syntax and type errors. C+ adds **compile-time proof**,
-**runtime guards**, and a **no-heap datastack model inspired by GooseLang**:
-scoped arenas with one-store release, so most code never calls malloc.
-
-| # | Example | Caught by | Result |
-|---|---|---|---|
-| 1 | `values[20]` on `int values[4]` | compile-time | `[CPLUS-BOUNDS]` error, no binary |
-| 2 | `message[0xFFFFF]` on a string literal | compile-time | bounds error (proven extent) |
-| 3 | `item` used after `cplus_free(item)` | compile + runtime | `[CPLUS-FREE]` refusal, trap 104 |
-| 4 | datastack frame overflow | runtime | chained block, never overflows |
-| 5 | view after arena reset | runtime | stale token fails `stdlib_view_validate` |
-
-**1. Compile-time bounds**
-
-```c
-int values[4] = { 0 };
-const int index = 20;
-
-values[index] = 1;
-/* error: [CPLUS-BOUNDS] index 20 outside bounds of 'values' */
-```
-
-**2. String-literal extent**
-
-```c
-#include <stdio.h>
-
-const char *message = "Heaven";
-const int offset = 0xFFFFF;
-
-printf("%c\n", message[offset]);
-/* error: index outside the proven extent of the string literal */
-```
-
-**3. Use after free**
-
-```c
-#include "stdlib/safe/safe_c.h"
-
-int *item = (int *)malloc_s(sizeof(int));
-
-free_s(item);
-*item = 3;   /* [CPLUS-LIFETIME] use-after-free refused */
-```
-
-**4. Datastack arena (no heap, GooseLang-style)**
-
-```c
-#include "stdlib/datastack.hp"
-#include "stdlib/scoped_mem.hp"
-
-error status = error();
-stdlib_datastack arena;
-
-stdlib_datastack_init(&arena, 4096u, &status);
-stdlib_scratch_scope scope = stdlib_scratch_scope(&arena);
-
-unsigned char *buffer =
-    (unsigned char *)stdlib_datastack_alloc(&arena, 64u, 16u, &status);
-
-scope.drop();   /* one-store rewind; 0xDD poison in debug */
-```
-
-**5. Stale view after reset**
-
-```c
-#include "stdlib/arena.hp"
-#include "stdlib/view_lifetime.hp"
-
-error status = error();
-stdlib_arena arena;
-unsigned char *view;
-unsigned long long token = 0;
-
-stdlib_arena_init(&arena, 128u, &status);
-view = stdlib_arena_take_checked(&arena, 32u, 16u, &token, &status);
-
-stdlib_arena_destroy(&arena, &status);
-if (stdlib_view_validate(view, token) == 0) {
-    /* false: the reset retired the token */
-}
-```
-
-## Why choose C+
-
-- **Same C source:** `.cp` files stay C-compatible; `LEGACY` keeps your bytes unchanged. Existing C libraries link as-is.
-- **Same C ABI:** `sizeof`/`alignof` of C structs, unions and raw pointers never change. Metadata lives in side tables, so raylib/Nuklear/SDL3 just work.
-- **Compile-time + runtime safety:** proven bounds/lifetime diagnostics before execution, then runtime guards and a live-pointer table after it.
-- **Not Rust-style safety:** borrow checking would need pointer/layout changes and break the C ABI. C+ uses GooseLang-style side tables and scoped arenas instead.
-- **No heap by default:** datastack arenas bump-allocate and rewind with one store; RAII `drop()` is deterministic. No GC, no malloc on the hot path.
-- **Fast where it counts:** measured datastack bump allocation `22 ns/op` vs checked heap `75 ns/op` (and `49 ns/op` vs `19.43 ns/op` raw in small hardened-allocator loops). Guards have a cost (`--release --sanitize=none` opts out); see [Benchmarks](#-benchmarks-and-proof-measured-this-host).
-
-## Comparison: C+ vs C3, Fil-C, Zig
-
-| Aspect | C+ | C3 | Fil-C | Zig |
-|---|---|---|---|---|
-| Runtime safety | guards + live table, no GC | opt-in bounds/checks | invisible capabilities (side tables) + GC | optional safety checks (disablable) |
-| Compile-time | proven diagnostics, STRICT gate | contracts, contracts in types | LLVM-based static checks | comptime, compile-time evaluation |
-| RAII | deterministic `class` + `drop()` | `defer`, scoped | GC-managed | `defer`/`errdefer` (manual) |
-| Speed (this host, 200M heavy) | 1.200 ns/iter (`c+ --release --sanitize=none`) | 1.215 ns/iter (`c3c -O3`) | NOT_TESTED | 1.216 ns/iter (`ReleaseFast`) |
-| Safety model | heap-free datastacks + guards | modern C-like, contracts | capability pointers, unchanged `sizeof(T*)` | manual ownership + optional checks |
-| C source preserved | yes (`.cp`, `LEGACY` keeps bytes) | no (new syntax) | yes (compiles C) | no (new syntax) |
-| C ABI preserved | yes (`sizeof`/`alignof` fixed) | C interop only | yes (8-byte pointers) | C interop only |
-| Parameters/generics | `Vec(T)`/`Slice(T)` + C wrappers | generics | C macros | `comptime` generics |
-
-Fil-C is Linux-only / absent on this macOS host, so its speed is `NOT_TESTED` - never fabricated.
-Full cross-language & runtime tables below.
-
-## 📚 Examples index
-
-- [CLI + web + SQL apps](apps/README.md) and [games/GUI](examples/apps/README.md)
-- [Pac-Man single-file C game](examples/games/pacman/README.md)
-- [Nuklear GUI](examples/nuklear_gui/README.md) and [microui calculator + notes](examples/microui/README.md)
-- [olive.c 2D software renderer](examples/modern_c_ports/olive_demo/README.md)
-- [All proof evidence](examples/README.md) - real SDL3 framebuffer PNGs, not CLI transcripts
-- [Goose-style modern string migration (issue #250)](examples/stdlib_migration/modern_string.cp)
-
-### Goose-style modern string migration (issue #250)
-
-[`examples/stdlib_migration/modern_string.cp`](examples/stdlib_migration/modern_string.cp)
-uses the managed `string` / `string_view` API from `stdlib/string.hp` with the
-thread data stack from `stdlib/datastack.hp` and the one-store RAII scope from
-`stdlib/scoped_mem.hp`. Each round builds text through the scratch allocator,
-hashes the live view, then drops the owner and rewinds the frame; no raw heap
-call appears on the hot path and the gate builds with `-DCPLUS_NO_HEAP`. This
-uses only existing C+ syntax and leaves the C ABI untouched.
-
-```sh
-CPLUS_BIN=build-alpha/c+ sh tests/stdlib_migration/run_modern_string.sh
-# MODERN_STRING rounds=128 checksum=7039638585770518173 failures=0
-# MODERN_STRING_TEST 3 3 0
-```
-
-The checksum is a fixed FNV-1a over generated view bytes, so the gate proves
-deterministic work; it is not a timing or speed claim.
-
-### Nested owning CTL containers (`v0.3.1-alpha`)
-
-Policy-backed STL/CTL containers support deep-cloned, RAII-released nested owning elements across `arena`, `stack`, and `data_stack` (`tests/cplus_stl/examples/template_nested_owning.cp`):
-
-```cpp
-#include "stdlib/ctl/ctl.hp"
-
-int main(void) {
-    vector<string<arena>, data_stack> labels;
-    string<arena> s = "alpha";
-    labels.push(s);
-
-    vector<vector<int, stack>, arena> matrix;
-    vector<int, stack> row;
-    row.push(10);
-    row.push(20);
-    matrix.push(row);
-
-    map<int, vector<int, stack>, arena> by_id;
-    by_id.set(7, row);
-
-    unordered_map<const char *, vector<int>, data_stack> by_name;
-    vector<int> pair;
-    pair.push(101);
-    by_name.set("pair", pair);
-    return 0;
-}
-```
-
-### Measured benchmarks (`v0.3.1-alpha`, macOS arm64)
-
-Real end-to-end medians measured on Apple Silicon arm64 with `run_bench.sh` (`CPLUS_BENCH_RUNS=3`) and `run_modern_allocators.sh`:
-
-| Benchmark | `c+ --release` (safe) | `c+ --release --legacy-c` | `clang -O2` | Safe vs C | Legacy vs C |
-|---|---|---|---|---|---|
-| `alloc_churn` | `0.2409s` | `0.1624s` | `0.0282s` | `8.55x` | `5.76x` |
-| `bounds_sum` | `0.0732s` | `0.0301s` | `0.0299s` | `2.44x` | `1.01x` |
-| `complex_workload` (scale=100) | `53.1718s` | `39.5518s` | `7.2780s` | `7.31x` | `5.43x` |
-| `function_call` | `0.1209s` | `0.1224s` | `0.1194s` | `1.01x` | `1.03x` |
-| `integer_compute` | `0.0960s` | `0.0944s` | `0.0945s` | `1.02x` | `1.00x` |
-| `method_dispatch` | `0.1060s` | `0.0098s` | `0.0099s` | `10.68x` | `0.99x` |
-| `parallel_scale` | `0.0160s` | `0.0175s` | `0.0152s` | `1.05x` | `1.15x` |
-| `pointer_chase` | `0.1303s` | `0.0524s` | `0.0524s` | `2.48x` | `1.00x` |
-| `raii_loop` | `0.0436s` | `0.0116s` | `0.0119s` | `3.66x` | `0.97x` |
-
-Allocator microbenchmark (`run_modern_allocators.sh`, 7 runs after warmup):
-- `BENCH_MEDIAN heap=1155000 arena=11216000 scratch=1031000 (ns/2000 rounds)` (`scratch=1.12x` vs `heap`)
-
-Container comparison (`tests/stdlib/bench_compare.sh` workloads, `checksum=20000120000`):
-- `plain_safe`: `vector=4.945 ms`, `string=1.740 ms` | `cplus_safe`: `vector=15.872 ms`, `string=23.802 ms`
-- `plain_fast`: `vector=0.844 ms`, `string=1.391 ms` | `cplus_fast`: `vector=1.528 ms`, `string=3.264 ms`
-
-#### Cross-language benchmark matrix (macOS arm64, checksum-verified)
-
-Identical integer-mix + 2-field struct loop anchored on runtime `argc` (`N = base + (argc - 1)` to prevent compile-time folding), 1 warmup + 5 timed runs median (checksum `16776346274400` at 2M; `1677765674676096` at 200M):
-
-| Language / Mode | Compile (200M) | 2M median | 200M heavy median | 200M ns/iter | Checksum verified |
-|---|---:|---:|---:|---:|---|
-| C++ (`clang++ -std=c++20 -O2`) | `0.351s` | `0.002471s` | `0.124594s` | `0.623` | yes |
-| Rust (`rustc -C opt-level=3`) | `0.111s` | `0.002189s` | `0.126158s` | `0.631` | yes |
-| C (`/usr/bin/clang -O2`) | `0.054s` | `0.004207s` | `0.237110s` | `1.186` | yes |
-| C+ (`--release --sanitize=none`) | `0.115s` | `0.004014s` | `0.239915s` | `1.200` | yes |
-| C+ (`--release --legacy-c --sanitize=none`) | `0.083s` | `0.002772s` | `0.240214s` | `1.201` | yes |
-| C+ (`--release` safe guards) | `0.288s` | `0.002760s` | `0.240465s` | `1.202` | yes |
-| C3 (`c3c -O3`) | `0.844s` | `0.004187s` | `0.242978s` | `1.215` | yes |
-| Zig (`zig -O ReleaseFast`) | `4.283s` | `0.002736s` | `0.243235s` | `1.216` | yes |
-| Go (`go build`) | `0.127s` | `0.002710s` | `0.246528s` | `1.233` | yes |
-| Zig (`zig -O ReleaseSafe`) | `6.124s` | `0.004373s` | `0.246672s` | `1.233` | yes |
-| Goose (`goose build -O2`) | `0.097s` | `0.003907s` | `0.247499s` | `1.237` | yes |
-| C3 (`c3c -O1` safe) | `0.515s` | `0.002509s` | `0.265369s` | `1.327` | yes |
-| Fil-C | — | `NOT_TESTED` | `NOT_TESTED` | `NOT_TESTED` | Linux-only (absent) |
-
-Paired C+ vs Rust (`cplus_vs_rust/run_benchmark.py`, 5 samples after warmup, identical stdout):
-
-| Workload | `c+ --release --sanitize=none` | `rustc -O` | Ratio (`C+ / Rust`) | Peak RSS (`C+` / `Rust`) |
-|---|---:|---:|---:|---|
-| `bounds_sum` | `0.1768s` | `0.0062s` | `28.46x` | `1680 / 1840 KiB` |
-| `call_chain` | `0.1876s` | `0.1934s` | `0.97x` | `1648 / 1824 KiB` |
-| `lcg` | `0.1884s` | `0.1900s` | `0.99x` | `1648 / 1840 KiB` |
-| `struct_sum` | `0.0355s` | `0.0165s` | `2.15x` | `1680 / 1840 KiB` |
-
-## GUI demos - real libraries, real C ABI
-
-![Nuklear GUI](examples/nuklear_gui/screenshots/nuklear_gui.png)
-
-![microui calculator and notes](examples/microui/screenshots/microui.png)
-
-![Olive UI](examples/modern_c_ports/olive_demo/screenshots/olive_sdl_view.png)
-
-| Demo | C source stays C | Library form | Gate |
-|---|---|---|---|
-| [Nuklear](examples/nuklear_gui/README.md) | `third_party/nuklear/nuklear_impl.c` + C backend | static C objects + dynamic SDL3 | `NUKLEAR_GUI_TEST 7 7 0` |
-| [microui](examples/microui/README.md) | `stdlib/microui/microui.c` + C backend | static C objects + dynamic SDL3 | `MICROUI_TEST 6 6 0` |
-| [Olive](examples/modern_c_ports/olive_demo/README.md) | `olive.c` via `c+ --legacy-c` | static `.a` or dynamic `.dylib` | `OLIVE_SDL_TEST 6 6 0` |
-
-All three keep C `sizeof`/`alignof` unchanged, link prebuilt C libraries
-directly, and capture real framebuffer screenshots - not CLI transcripts.
-
-## 🚀 Quick start
-
-**Requirements:** CMake, a C++20 compiler, and LLVM/Clang development packages.
-
-```sh
-cmake -S . -B build
-cmake --build build --target c+ -- -j4
-./build/c+ build apps/legacy_demos/A_hello.c -o hello
-./hello
-```
-
-### CLI
-
-| Command | Action |
-|:--|:--|
-| `./build/c+ build file.c -o app` | Compile |
-| `./build/c+ run file.c -o app` | Build and run |
-| `./build/c+ check file.c` | Check source |
-| `./build/c+ test` | Run tests |
-| `./build/c+ demos` | Run demos |
-| `./build/c+ bench` | Run benchmarks |
-
-## 📊 Development status
-
-| Component | Status |
-|:--|:--|
-| Compile-time checks | 🟡 Implemented for a documented subset |
-| Runtime checks | 🟡 UBSan + C+ runtime checks |
-| RAII and managed memory | 🟡 Implemented with documented limits |
-| Standard / safer libraries | 🟡 Partial; expanding |
-| Strict safe mode | 🚧 Enforcement and coverage in progress |
-
-> **Honest scope.** The standard library and hardened libc are **in progress**,
-> not a complete ISO C replacement. Library checks **complement** compiler
-> analysis; they do **not** make arbitrary raw pointers safe. C+ is an
-> experimental C-compatible language, not a proof of full memory safety.
-> Details and open work: [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22)
-> and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
-
-### Production readiness: Alpha (`v0.3.0-alpha`) — evaluate before production
-
-C+ 0.3.0-alpha is an active alpha compiler and SDK release (evaluate carefully before production use; full ISO C replacement is intentionally out of scope — see [limitations](docs/LIMITATIONS.md)).
-
-What is built and verified on `alpha-version` / `v0.3.0-alpha`:
-- **Compiler & core safety**: `tests/run_tests.sh` (`202 passed, 0 failed`), `tests/core/run.sh` (`163 passed, 0 failed`), `tests/libc/run_libc_tests.sh` (`118 passed, 0 failed`), `tests/crt/unit/run_unit_tests.sh` (`106 passed, 0 failed`), `tests/abi/run_abi_layouts.sh` (`70/70 layouts match`).
-- **Heap-free CTL & C++ syntax**: `tests/cplus_stl/run_all.sh` (`214 passed, 0 failed` across all 10 gates including `cpp_compat` 57/57, `abi_compat` 31/31, `no_heap` 55/55), `tests/stdlib/run_deep_tests.sh` (`87 passed, 0 failed`), `tests/memory_model/run.sh` (`MEMORY_MODEL_TEST 3 3 0`).
-- **Real GPU graphics games & GUIs**: `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`.
-- **Optional stdlibs guarantee**: Traditional C programs using standard libc (`<stdio.h>`, `<stdlib.h>`) keep unmodified C source and C ABI; Safe-C `_s` (`stdlib/safe/`) and heap-free CTL (`third_party/ctl/`, `stdlib/*.hp`) are opt-in.
-
-### Current work
-
-- [Compiler development · Issue #21](https://github.com/haseeb-heaven/c-plus/issues/21) · [PR #16](https://github.com/haseeb-heaven/c-plus/pull/16)
-- [Hardened library · Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) · [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17)
-- [Verification and release gate · Issue #23](https://github.com/haseeb-heaven/c-plus/issues/23)
-
-## Advanced types (issue #251)
-
-The ABI-safe subset of fixed-width and arbitrary-width integers, checked arithmetic,
-geometry/color types, result/variant wrappers and SoA is documented in
-`docs/cplus/ISSUE_251_ADVANCED_TYPES.md`, with a runnable example at
-`examples/cplus_samples/35_advanced_types.cp` (`tests/cplus_samples/run.sh`: `40/40`).
-
-## Compatibility and memory model
-
-C source and the C ABI are unchanged (`sizeof`/`alignof` of C structs, unions
-and raw pointers stay fixed). C++ syntax source (`std::vector<T, arena>`,
-`std::map<K, V, arena>`, classes, constructors, `this->`) is supported, while the
-C++ ABI is unconstrained for new C+ modern CTL libraries that use **zero dynamic heap**
-and rely on Goose-style datastacks (`stdlib/datastack.hp`), arenas (`stdlib/arena.hp`),
-and pools (`stdlib/mempool.hp`) — enforced with `stdlib/no_heap.hp` / `-DCPLUS_NO_HEAP`.
-Existing C mode (`--strict` / `--legacy-c`) keeps standard C stdlibs working unchanged;
-the modern C+ stdlibs and Safe-C `_s` wrappers are completely optional. Full policy:
-[docs/SAFE_S_COMPATIBILITY_MATRIX.md](docs/SAFE_S_COMPATIBILITY_MATRIX.md) and [`SDK_README.md`](SDK_README.md).
-
-## C+ CTL (heap-free C++-style containers)
-
-Both C++-syntax (`std::vector<int, arena>`, `std::map<K, V, arena>`, `std::set`,
-`std::string`) and Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`) are
-packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`242/242`).
-See [STL specification](docs/README.md) and
-[memory model notes](docs/README.md).
-
-Nested owning wrappers (`vector<string>`, `vector<vector<T>>`,
-`map<K, vector<T>>`) transfer ownership on every accessor: `get()`, `at()`,
-`pop()`, `pop_front()` and `find()`/`values()` return deep clones owned by the
-caller, and `drop()` releases them. Every live wrapper carries the internal
-tag `0x43504C53`; a zero-initialised `{0}` wrapper is accepted, an unknown tag
-is rejected before its `data` is read, and a live output wrapper is released
-only after the replacement clone succeeds. The regression for this contract is
-`tests/cplus_stl/examples/template_issue272_output_tag.cp`.
-
-## 🧪 Verify
-
-```sh
-./tests/run_tests.sh
-./apps/legacy_demos/run_demos.sh
-./benchmarks/run_bench.sh
-```
-
-Passing tests do not prove general memory safety. Review the [status](CHANGELOG.md), [limitations](docs/LIMITATIONS.md), [architecture](docs/README.md), and [roadmap](CXX26_ROADMAP.md).
-
-## 🤖 AI-assisted development
-
-AI assistants were used in the implementation of this project. Heaven created the language design and vision, directed all technical decisions, and personally reviewed and tested the work. AI-assisted code remains subject to the same review, regression tests, and verification gates as hand-written code; no claim of autonomous correctness is made.
-
-## 🤝 Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE).
-
-## ⚡ Benchmarks and proof (measured, this host)
-
-All workloads are checksum-verified (`c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). Identical checksums across all builds guarantee no computation was eliminated.
-
-### Hardened allocator (`allocator_bench`)
-
-Measured with `allocator_bench --runs 11 --warmup 2 --seed 314159265` (200k ops; 4k large):
-
-| Workload | Raw libc (`ns/op`) | Tracked (`ns/op`) | Query (`ns/op`) |
-|---|---:|---:|---:|
-| `alloc` | 5.19 | 859.44 | 843.72 |
-| `free` | 7.44 | 1009.29 | 1010.35 |
-| `realloc` | 52.45 | 65.66 | 84.96 |
-| `small` | 19.43 | 49.16 | 63.61 |
-| `large` | 103.75 | 127.00 | 142.50 |
-| `grow` | 490.09 | 513.45 | 527.91 |
-
-### Complex 6-phase workload & scoped datastack (macOS arm64, `CPLUS_BENCH_RUNS=3` median)
-
-Measured with `CPLUS_BENCH_SCALE=5 CPLUS_BENCH_RUNS=3 python3 run_complex_bench.py` (all 6 phase checksums verified identical across all three builds):
-
-| Phase | `c+ safe` (ns) | `c+ legacy` (ns) | `clang -O2` (ns) |
-|---|---:|---:|---:|
-| `matrix` | 2,598,049,000 | 1,927,280,000 | 376,250,000 |
-| `hash` | 520,000 | 498,000 | 98,000 |
-| `sort` | 102,000 | 92,000 | 81,000 |
-| `arena` | 29,688,000 | 21,680,000 | 6,150,000 |
-| `primes` | 61,000 | 66,000 | 62,000 |
-| `bubble` | 915,000 | 684,000 | 109,000 |
-| **TOTAL** | **2,629,956,000** | **1,950,537,000** | **382,771,000** |
-
-Datastack bump (`scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): **22 ns/op** vs checked heap **75 ns/op**, one-store scope release (`73,000 ns`).
-
-### Evidence gates (`v0.3.0-alpha`)
-
-- Compiler tests: `202 passed, 0 failed`; Core safety: `163 passed, 0 failed`.
-- C runtime / libc: `118 passed, 0 failed` (`run_libc_tests.sh`); CRT unit: `106 passed, 0 failed`; ABI layout parity: `70/70`; deep stdlib: `87 passed, 0 failed`.
-- Heap-free CTL & C++ syntax: `214 passed, 0 failed` (`CPLUS_STL_ALL 214 214 0`, `MEMORY_MODEL_TEST 3 3 0`).
-- Samples & syntax examples: `CPLUS_SAMPLES 40 40 0`, all `tests/cplus_syntax/run*.sh` suites pass (`100%`).
-- Real GPU 3D games & GUIs: `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`, `PORTS_MODERN_C 32 32 0`.
-
-Screenshots: [`examples/apps/README.md`](examples/apps/README.md).
-Philosophy: [`docs/README.md`](docs/README.md).
-STL extension: [27-container API table](docs/README.md) and [Goose-style heap-free memory model](docs/README.md).
-## Design provenance
-
-C+ is **mostly inspired by Fil-C, the C3 language and the Goose language**:
-Fil-C for out-of-band pointer validity with an unchanged C pointer ABI, C3 for
-modern C-compatible syntax and diagnostic style, and Goose for safe-systems
-ergonomics and the cross-language benchmark reference. GooseLang lives at <https://github.com/aardappel/goose> (Apache-2.0) and
-supplied the scoped/arena ideas; TrapC and Rust are
-referenced as safety models, not as code sources.
-
-No source from those projects was copied unless vendored with its own license
-(see docs/DESIGN_PROVENANCE.md for cross-language data and
-docs/security/upstream-techniques.md for source-cited Fil-C notes). This is
-not a claim of equivalence to any of them, nor of 100% memory safety. Full
-details: docs/DESIGN_PROVENANCE.md.
-Upstream licenses and vendored-library provenance: [docs/SAFE_CRT.md](docs/SAFE_CRT.md).
+Every path below exists in this repository on the `alpha-version` branch:
+
+| Example | What it shows |
+| --- | --- |
+| [examples/README.md](examples/README.md) | Index of all examples |
+| [examples/stdlibs/example_002_arrays.cp](examples/stdlibs/example_002_arrays.cp) | Bounds-checked arrays from the standard library |
+| [examples/safelibs/example_001_alloc_s.cp](examples/safelibs/example_001_alloc_s.cp) | Checked allocation with Safe-C `alloc_s` |
+| [examples/stdlib_migration/modern_string.cp](examples/stdlib_migration/modern_string.cp) | Migrating C string code to checked `String` |
+| [examples/apps/README.md](examples/apps/README.md) | Proof-backed sample applications |
+| [examples/games/README.md](examples/games/README.md) | Sample games |
+
+### Documentation and project links
+
+- [Documentation](docs/README.md)
+- [FFI guide](docs/FFI.md)
+- [Limitations](docs/LIMITATIONS.md)
+- [CHANGELOG.md](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [License](LICENSE)
+
+## 🎨 Nuklear and microui
+
+C+ programs can build immediate-mode graphical interfaces with the vendored [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear) and [microui](https://github.com/rxi/microui) libraries, driven through SDL2 backends and the C+ FFI. There is no separate C+ wrapper to learn — you call the same C API the upstream projects document, from C+ code.
+
+<p align="center">
+  <a href="https://github.com/Immediate-Mode-UI/Nuklear"><img src="https://github.com/haseeb-heaven/c-plus/raw/alpha-version/assets/nuklear_gui.png" alt="Nuklear GUI" width="420"></a>
+  <a href="https://github.com/rxi/microui"><img src="https://github.com/haseeb-heaven/c-plus/raw/alpha-version/assets/microui_gui.png" alt="microui GUI" width="420"></a>
+</p>
+
+See the [FFI guide](docs/FFI.md) for calling these libraries from C+, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the upstream licenses. SDL is available from [libsdl-org/SDL](https://github.com/libsdl-org/SDL).
