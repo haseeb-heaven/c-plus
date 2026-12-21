@@ -2,6 +2,8 @@
 
 The playground currently runs in **preview mode** because no C+ WebAssembly compiler build exists yet. The UI, editor, examples, and adapter are ready for it.
 
+See [`FEASIBILITY.md`](FEASIBILITY.md) for the Phase 1 dependency report, actual Emscripten build attempt, and concrete link blocker.
+
 ## Files to add
 
 Put the compiler build in this folder. The expected entry file is:

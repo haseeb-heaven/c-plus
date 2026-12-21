@@ -75,6 +75,8 @@ The tests check the static pages, preloaded examples, preview-mode placeholder, 
 
 ## Integrate the real C+ WASM compiler
 
+WASM compiler status and build-blocker report: [`playground/cplus-wasm/FEASIBILITY.md`](playground/cplus-wasm/FEASIBILITY.md).
+
 1. Build the C+ compiler to WebAssembly (for example with Emscripten).
 2. Put the built files in `website/playground/cplus-wasm/`. The entry script must be:
    `website/playground/cplus-wasm/compiler.js`
