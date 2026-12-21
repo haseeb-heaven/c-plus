@@ -24,10 +24,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Run website playground tests
         run: node website/tests/playground.test.mjs
 
       - name: Run compiler example tests
         run: node website/tests/compiler-examples.test.mjs
+
+      - name: Run wasm compiler tests
+        run: node website/tests/compiler-wasm.test.mjs
