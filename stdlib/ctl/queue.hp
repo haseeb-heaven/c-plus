@@ -75,34 +75,34 @@ extern void cplus_ctl_queue_check_nonempty(size_t length);
   }                                                                            \
   static inline T TAG##_pop(TAG##_queue *q) {                                  \
     T val;                                                                     \
-    T empty = {0};                                                             \
+    T _cplus_empty = {0};                                                             \
     size_t cap;                                                                \
     cplus_stl_require(q != (TAG##_queue*)0 && !q->released && q->len > 0u,     \
                       "queue empty or released");                              \
-    if (q == (TAG##_queue*)0 || q->released) return empty;                     \
+    if (q == (TAG##_queue*)0 || q->released) return _cplus_empty;                     \
     cap = q->cap;                                                              \
-    if (cap == 0u) return empty;                                               \
+    if (cap == 0u) return _cplus_empty;                                               \
     val = q->buf[q->head];                                                     \
     q->head = (q->head + 1u) & (cap - 1u);                                     \
     q->len--;                                                                  \
     return val;                                                                \
   }                                                                            \
   static inline T TAG##_front(const TAG##_queue *q) {                          \
-    T empty = {0};                                                             \
+    T _cplus_empty = {0};                                                             \
     cplus_stl_require(q != (const TAG##_queue*)0 && !q->released &&            \
                       q->len > 0u, "queue empty or released");                 \
     if (q == (const TAG##_queue*)0 || q->released || q->cap == 0u)             \
-      return empty;                                                            \
+      return _cplus_empty;                                                            \
     return q->buf[q->head];                                                    \
   }                                                                            \
   static inline T TAG##_back(const TAG##_queue *q) {                           \
-    T empty = {0};                                                             \
+    T _cplus_empty = {0};                                                             \
     size_t cap;                                                                \
     cplus_stl_require(q != (const TAG##_queue*)0 && !q->released &&            \
                       q->len > 0u, "queue empty or released");                 \
-    if (q == (const TAG##_queue*)0 || q->released) return empty;               \
+    if (q == (const TAG##_queue*)0 || q->released) return _cplus_empty;               \
     cap = q->cap;                                                              \
-    if (cap == 0u) return empty;                                               \
+    if (cap == 0u) return _cplus_empty;                                               \
     return q->buf[(q->head + q->len - 1u) & (cap - 1u)];                       \
   }                                                                            \
   static inline size_t TAG##_length(const TAG##_queue *q) {                    \
