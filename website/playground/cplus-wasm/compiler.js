@@ -57,8 +57,80 @@ export async function createCPlusCompiler() {
   const frontend = await getFrontend();
   const assets = await getAssets();
 
-  async function run(source) {
+  function splitArgs(text) {
+    const out = [];
+    const re = /"([^"]*)"|'([^']*)'|[^\s]+/g;
+    let m;
+    while ((m = re.exec(String(text || ''))) !== null) {
+      out.push(m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : m[0]));
+    }
+    return out;
+  }
+
+  function parseCompilerArgs(text) {
+    const args = splitArgs(text);
+    const extraCC1 = [];
+    const extraDefines = [];
+    const ignored = [];
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === '-O0' || arg === '-O1' || arg === '-O2' || arg === '-O3' || arg === '-Os' || arg === '-Oz') {
+        extraCC1.push(arg);
+      } else if (arg === '-g') {
+        extraCC1.push('-g');
+      } else if (arg.startsWith('-D')) {
+        const def = arg.length > 2 ? arg : args[++i];
+        if (def) {
+          extraCC1.push('-D', def);
+          extraDefines.push(def);
+        }
+      } else if (arg.startsWith('-I')) {
+        const inc = arg.length > 2 ? arg.slice(2) : args[++i];
+        if (inc) {
+          extraCC1.push('-I', inc);
+        }
+      } else if (arg === '-Werror' || arg === '-Wall' || arg === '-Wextra' || arg.startsWith('-Wno-') || arg.startsWith('-f') || arg.startsWith('-std=')) {
+        extraCC1.push(arg);
+      } else if (arg === '-o' || arg === 'main.cp' || arg === './main.cp') {
+        if (arg === '-o') i++;
+      } else if (arg.length > 0) {
+        ignored.push(arg);
+      }
+    }
+    return { extraCC1: extraCC1, extraDefines: extraDefines, ignored: ignored };
+  }
+
+  function makeCC1Args(extraCC1) {
+    const base = CC1_ARGS.slice();
+    const out = [];
+    let replacedO = false;
+    for (let i = 0; i < base.length; i++) {
+      const arg = base[i];
+      if (/^-O/.test(arg) && extraCC1.some(function (x) { return /^-O/.test(x); })) {
+        if (!replacedO) {
+          extraCC1.forEach(function (x) { if (/^-O/.test(x)) out.push(x); });
+          replacedO = true;
+        }
+        continue;
+      }
+      out.push(arg);
+      if (arg === '-D' && i + 1 < base.length) {
+        out.push(base[++i]);
+      }
+    }
+    extraCC1.forEach(function (x) {
+      if (/^-O/.test(x)) return;
+      out.push(x);
+    });
+    return out;
+  }
+
+  async function run(source, options) {
     const text = String(source === undefined || source === null ? '' : source);
+    const opts = options || {};
+    const action = opts.action === 'compile' ? 'compile' : 'run';
+    const parsedArgs = parseCompilerArgs(opts.args || '');
+
     const lowered = lowerSource(frontend, text);
     if (!lowered.ok) {
       return {
@@ -70,6 +142,12 @@ export async function createCPlusCompiler() {
     }
 
     let compileErr = '';
+    if (parsedArgs.ignored.length) {
+      compileErr += '[playground] Ignored unsupported compiler args: ' + parsedArgs.ignored.join(' ') + '\n';
+    }
+    if (parsedArgs.extraDefines.length) {
+      compileErr += '[playground] Note: -D macros affect the C compile stage; they are not applied to the C+ lowering stage.\n';
+    }
     try {
       const clang = await Clang({
         thisProgram: 'clang',
@@ -77,7 +155,7 @@ export async function createCPlusCompiler() {
       });
       setUpSysroot(clang, assets.sysroot, lowered.extraFiles);
       clang.FS.writeFile('main.c', lowered.lowered);
-      const compileCode = clang.callMain(CC1_ARGS.slice());
+      const compileCode = clang.callMain(makeCC1Args(parsedArgs.extraCC1));
       if (compileCode !== 0) {
         return {
           success: false,
@@ -107,6 +185,16 @@ export async function createCPlusCompiler() {
         };
       }
       const wasm = lld.FS.readFile('/tmp/cplus-main.wasm', { encoding: 'binary' });
+
+      if (action === 'compile') {
+        return {
+          success: true,
+          exitCode: 0,
+          stdout: '[playground] Compilation succeeded. Generated WebAssembly module (' + wasm.length + ' bytes).\n',
+          stderr: compileErr
+        };
+      }
+
       const executed = await runWasm(wasm);
       return {
         success: executed.exitCode === 0,

@@ -60,7 +60,9 @@ All links are relative, so the site works at a domain root and under the GitHub 
 ## Playground behavior
 
 - Preloaded examples: Hello World (C+ stdlib), Checked access contract, RAII `drop()`, Zero-heap containers.
-- Shortcuts: `Ctrl+Enter`, `Cmd+Enter`, or `F9` runs the code.
+- Shortcuts: `Ctrl+Enter`, `Cmd+Enter`, or `F9` runs the selected action.
+- The Run dropdown supports `Run` (compile + execute) and `Compile` (compile to WebAssembly only).
+- The Args box passes extra compiler arguments (for example `-O3 -DFOO=1`) to the browser compile stage; unsupported args are ignored with a note.
 - The playground compiles and runs real C+ source in the browser.
 - The source is never faked; stdout, stderr, diagnostics, and exit code are real.
 

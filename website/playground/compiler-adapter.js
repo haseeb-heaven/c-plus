@@ -135,16 +135,17 @@
     return compilerPromise;
   }
 
-  function run(source) {
+  function run(source, options) {
     return getCompiler().then(function (loaded) {
       if (loaded.mode === 'preview') {
         return previewResult(source);
       }
 
       var compiler = loaded.compiler;
+      var opts = options || {};
       var pending = typeof compiler.run === 'function'
-        ? compiler.run(source)
-        : compiler.compileAndRun(source);
+        ? compiler.run(source, opts)
+        : compiler.compileAndRun(source, opts);
 
       return Promise.resolve(pending).then(normalizeResult);
     });
