@@ -1,14 +1,19 @@
-/* C+ playground UI: CodeMirror editor, examples, Run button, terminal output. */
+/* C+ playground UI: CodeMirror editor, examples, Run/Compile, terminal output. */
 (function () {
   'use strict';
 
   var editor = null;
   var examples = window.CPLUS_EXAMPLES || [];
   var running = false;
+  var action = 'run';
 
   var select = document.getElementById('example-select');
   var resetButton = document.getElementById('reset-button');
   var runButton = document.getElementById('run-button');
+  var runButtonLabel = document.getElementById('run-button-label');
+  var runMenuButton = document.getElementById('run-menu-button');
+  var runMenu = document.getElementById('run-menu');
+  var argsInput = document.getElementById('compiler-args');
   var output = document.getElementById('output');
   var statusPill = document.getElementById('run-status');
   var previewBanner = document.getElementById('preview-banner');
@@ -77,7 +82,7 @@
   function printWelcome() {
     clearOutput();
     appendLine('C+ playground', 'prompt');
-    appendLine('Edit C+ source on the left, then press Run (Ctrl+Enter or F9).', 'muted');
+    appendLine('Edit C+ source, choose Compile or Run, then press the button (Ctrl+Enter or F9).', 'muted');
     if (window.CPLUS_WASM_CONFIG && window.CPLUS_WASM_CONFIG.enabled !== true) {
       appendLine('Compiler mode: preview (WASM compiler not bundled).', 'warn');
     } else {
@@ -128,6 +133,58 @@
     if (runButton) {
       runButton.disabled = isRunning;
     }
+    if (runMenuButton) {
+      runMenuButton.disabled = isRunning;
+    }
+  }
+
+  function getArgs() {
+    return argsInput ? argsInput.value.trim() : '';
+  }
+
+  function commandLine() {
+    var args = getArgs();
+    var base = 'c+ main.cp -o main';
+    if (args) {
+      base = 'c+ ' + args + ' main.cp -o main';
+    }
+    return action === 'compile' ? base : base + ' && ./main';
+  }
+
+  function setAction(nextAction) {
+    action = nextAction === 'compile' ? 'compile' : 'run';
+    if (runButtonLabel) {
+      runButtonLabel.textContent = action === 'compile' ? 'Compile' : 'Run';
+    }
+    if (runButton) {
+      runButton.setAttribute('data-action', action);
+      runButton.title = (action === 'compile' ? 'Compile' : 'Run') + ' (Ctrl+Enter or F9)';
+    }
+    if (runMenu) {
+      var items = runMenu.querySelectorAll('[data-action]');
+      for (var i = 0; i < items.length; i++) {
+        var selected = items[i].getAttribute('data-action') === action;
+        items[i].setAttribute('aria-checked', selected ? 'true' : 'false');
+      }
+    }
+  }
+
+  function closeRunMenu() {
+    if (runMenu) {
+      runMenu.hidden = true;
+    }
+    if (runMenuButton) {
+      runMenuButton.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openRunMenu() {
+    if (runMenu) {
+      runMenu.hidden = false;
+    }
+    if (runMenuButton) {
+      runMenuButton.setAttribute('aria-expanded', 'true');
+    }
   }
 
   function runCode() {
@@ -136,14 +193,16 @@
     }
 
     var source = editor ? editor.getValue() : (textarea ? textarea.value : '');
+    var args = getArgs();
+    var selectedAction = action;
 
     setRunning(true);
     clearOutput();
-    appendLine('$ c+ main.cp -o main && ./main', 'prompt');
-    appendLine('Running in the browser...', 'muted');
-    setStatus('Running…', 'running');
+    appendLine('$ ' + commandLine(), 'prompt');
+    appendLine(selectedAction === 'compile' ? 'Compiling in the browser...' : 'Compiling and running in the browser...', 'muted');
+    setStatus(selectedAction === 'compile' ? 'Compiling…' : 'Running…', 'running');
 
-    window.CPlusCompiler.run(source).then(function (result) {
+    window.CPlusCompiler.run(source, { action: selectedAction, args: args }).then(function (result) {
       if (result.preview) {
         appendBlock(result.stderr, 'warn');
         setStatus('Preview mode', 'preview');
@@ -159,8 +218,13 @@
         appendBlock(result.stderr, 'error');
       }
       appendLine('', 'output');
-      appendLine('Process exited with code ' + result.exitCode + '.', result.success ? 'success' : 'error');
-      setStatus(result.success ? 'Done' : 'Failed', result.success ? 'done' : 'error');
+      if (selectedAction === 'compile') {
+        appendLine(result.success ? 'Compilation succeeded.' : 'Compilation failed (exit code ' + result.exitCode + ').', result.success ? 'success' : 'error');
+        setStatus(result.success ? 'Compiled' : 'Failed', result.success ? 'done' : 'error');
+      } else {
+        appendLine('Process exited with code ' + result.exitCode + '.', result.success ? 'success' : 'error');
+        setStatus(result.success ? 'Done' : 'Failed', result.success ? 'done' : 'error');
+      }
     }).catch(function (error) {
       appendLine('Playground error: ' + (error && error.message ? error.message : String(error)), 'error');
       setStatus('Error', 'error');
@@ -223,6 +287,8 @@
 
     initEditor();
     initExamples();
+    setAction('run');
+    closeRunMenu();
 
     if (select) {
       select.addEventListener('change', function () {
@@ -243,7 +309,46 @@
       runButton.addEventListener('click', runCode);
     }
 
+    if (runMenuButton) {
+      runMenuButton.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (runMenu && runMenu.hidden) {
+          openRunMenu();
+        } else {
+          closeRunMenu();
+        }
+      });
+    }
+
+    if (runMenu) {
+      runMenu.addEventListener('click', function (event) {
+        var item = event.target && event.target.closest ? event.target.closest('[data-action]') : null;
+        if (!item) {
+          return;
+        }
+        setAction(item.getAttribute('data-action'));
+        closeRunMenu();
+        runCode();
+      });
+    }
+
+    document.addEventListener('click', function (event) {
+      if (!runMenu || runMenu.hidden) {
+        return;
+      }
+      var split = document.getElementById('run-split');
+      if (split && split.contains(event.target)) {
+        return;
+      }
+      closeRunMenu();
+    });
+
     document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        closeRunMenu();
+        return;
+      }
       var isRunKey = event.key === 'F9' ||
         (event.key === 'Enter' && (event.ctrlKey || event.metaKey));
       if (!isRunKey) {

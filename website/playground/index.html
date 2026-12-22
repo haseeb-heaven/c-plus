@@ -73,11 +73,22 @@
       <div class="toolbar-controls">
         <label class="select-label" for="example-select">Example</label>
         <select id="example-select" class="example-select" aria-label="Choose an example"></select>
+        <label class="select-label args-label" for="compiler-args">Args</label>
+        <input id="compiler-args" class="args-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="-O3 -DFOO=1" aria-label="Compiler arguments">
         <button id="reset-button" class="btn btn-secondary btn-toolbar" type="button">Reset</button>
-        <button id="run-button" class="btn btn-primary btn-toolbar" type="button" title="Run (Ctrl+Enter or F9)">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-          Run
-        </button>
+        <div class="run-split" id="run-split">
+          <button id="run-button" class="btn btn-primary btn-toolbar run-main" type="button" title="Run (Ctrl+Enter or F9)" data-action="run">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <span id="run-button-label">Run</span>
+          </button>
+          <button id="run-menu-button" class="btn btn-primary btn-toolbar run-caret" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="run-menu" aria-label="Select action">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div id="run-menu" class="run-menu" role="menu" aria-label="Run action" hidden>
+            <button type="button" class="run-menu-item" role="menuitemradio" aria-checked="true" data-action="run">Run</button>
+            <button type="button" class="run-menu-item" role="menuitemradio" aria-checked="false" data-action="compile">Compile</button>
+          </div>
+        </div>
       </div>
     </div>
 
