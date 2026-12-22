@@ -8,6 +8,8 @@
   var action = 'run';
 
   var select = document.getElementById('example-select');
+  var newButton = document.getElementById('new-button');
+  var saveButton = document.getElementById('save-button');
   var resetButton = document.getElementById('reset-button');
   var runButton = document.getElementById('run-button');
   var runButtonLabel = document.getElementById('run-button-label');
@@ -302,6 +304,40 @@
     if (resetButton) {
       resetButton.addEventListener('click', function () {
         loadExample(select ? select.value : '');
+      });
+    }
+
+    if (newButton) {
+      newButton.addEventListener('click', function () {
+        var starter = '#include <stdio.h>\n\nint main(void) {\n    println(\"Hello from C+!\");\n    return 0;\n}\n';
+        if (editor) {
+          editor.setValue(starter);
+          editor.clearHistory();
+          editor.focus();
+        } else if (textarea) {
+          textarea.value = starter;
+          textarea.focus();
+        }
+        clearOutput();
+        appendLine('C+ playground', 'prompt');
+        appendLine('New file created.', 'muted');
+        setStatus('Ready', 'ready');
+      });
+    }
+
+    if (saveButton) {
+      saveButton.addEventListener('click', function () {
+        var source = editor ? editor.getValue() : (textarea ? textarea.value : '');
+        var blob = new Blob([source], { type: 'text/plain;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'main.cp';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        setStatus('Saved', 'ready');
       });
     }
 
