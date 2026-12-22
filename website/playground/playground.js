@@ -16,6 +16,7 @@
   var runMenuButton = document.getElementById('run-menu-button');
   var runMenu = document.getElementById('run-menu');
   var argsInput = document.getElementById('compiler-args');
+  var stdinInput = document.getElementById('stdin-input');
   var output = document.getElementById('output');
   var statusPill = document.getElementById('run-status');
   var previewBanner = document.getElementById('preview-banner');
@@ -144,6 +145,13 @@
     return argsInput ? argsInput.value.trim() : '';
   }
 
+  function getStdin() {
+    if (!stdinInput) return '';
+    var v = stdinInput.value;
+    if (v === '') return '';
+    return v.replace(/\\n/g, '\n') + (v.endsWith('\\n') ? '' : '\n');
+  }
+
   function commandLine() {
     var args = getArgs();
     var base = 'c+ main.cp -o main';
@@ -196,6 +204,7 @@
 
     var source = editor ? editor.getValue() : (textarea ? textarea.value : '');
     var args = getArgs();
+    var stdin = getStdin();
     var selectedAction = action;
 
     setRunning(true);
@@ -204,7 +213,7 @@
     appendLine(selectedAction === 'compile' ? 'Compiling in the browser...' : 'Compiling and running in the browser...', 'muted');
     setStatus(selectedAction === 'compile' ? 'Compiling…' : 'Running…', 'running');
 
-    window.CPlusCompiler.run(source, { action: selectedAction, args: args }).then(function (result) {
+    window.CPlusCompiler.run(source, { action: selectedAction, args: args, stdin: stdin }).then(function (result) {
       if (result.preview) {
         appendBlock(result.stderr, 'warn');
         setStatus('Preview mode', 'preview');
@@ -309,13 +318,12 @@
 
     if (newButton) {
       newButton.addEventListener('click', function () {
-        var starter = '#include <stdio.h>\n\nint main(void) {\n    println(\"Hello from C+!\");\n    return 0;\n}\n';
         if (editor) {
-          editor.setValue(starter);
+          editor.setValue('');
           editor.clearHistory();
           editor.focus();
         } else if (textarea) {
-          textarea.value = starter;
+          textarea.value = '';
           textarea.focus();
         }
         clearOutput();
