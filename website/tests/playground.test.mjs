@@ -75,6 +75,8 @@ test('docs and playground pages exist with expected content', () => {
   assert.match(playground, /id="run-menu"/);
   assert.match(playground, /data-action="compile"/);
   assert.match(playground, /id="compiler-args"/);
+  assert.match(playground, /id="new-button"/);
+  assert.match(playground, /id="save-button"/);
   assert.match(playground, /id="output"/);
   assert.match(playground, /id="example-select"/);
 });
