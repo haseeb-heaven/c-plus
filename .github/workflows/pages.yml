@@ -2,7 +2,7 @@ name: pages
 
 on:
   push:
-    branches: [website, alpha-version, main]
+    branches: [feature/wasm-compiler]
     paths:
       - "website/**"
       - ".github/workflows/pages.yml"

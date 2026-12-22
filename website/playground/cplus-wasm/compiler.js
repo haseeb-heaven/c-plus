@@ -14,6 +14,7 @@ import { Clang, LLD, setUpSysroot } from './vendor/browsercc/index.js';
 import { CC1_ARGS, LINK_ARGS } from './compiler-flags.js';
 import { formatDiagnostics, lowerSource } from './cplus-lowering.js';
 import { runWasm } from './run-wasm.js';
+import { SAFELIB_HEADERS } from './safelibs-headers.js';
 
 const assetBase = new URL('.', import.meta.url);
 async function readAsset(name) {
@@ -45,9 +46,10 @@ function getAssets() {
     assetsPromise = Promise.all([
       readAsset('sysroot.tar'),
       readAsset('cplus-runtime.wasmobj'),
-      readAsset('mman-shim.wasmobj')
+      readAsset('mman-shim.wasmobj'),
+      readAsset('safelibs-shim.wasmobj')
     ]).then(function (values) {
-      return { sysroot: values[0], runtimeObj: values[1], shimObj: values[2] };
+      return { sysroot: values[0], runtimeObj: values[1], shimObj: values[2], safelibsObj: values[3] };
     });
   }
   return assetsPromise;
@@ -153,7 +155,8 @@ export async function createCPlusCompiler() {
         thisProgram: 'clang',
         printErr: function (data) { compileErr += data + '\n'; }
       });
-      setUpSysroot(clang, assets.sysroot, lowered.extraFiles);
+      const extra = Object.assign({}, SAFELIB_HEADERS, lowered.extraFiles);
+      setUpSysroot(clang, assets.sysroot, extra);
       const loweredC = lowered.lowered.includes('<stdbool.h>') ? lowered.lowered
         : '#include <stdbool.h>\n' + lowered.lowered;
       clang.FS.writeFile('main.c', loweredC);
@@ -173,11 +176,16 @@ export async function createCPlusCompiler() {
         thisProgram: 'wasm-ld',
         printErr: function (data) { linkErr += data + '\n'; }
       });
-      setUpSysroot(lld, assets.sysroot, lowered.extraFiles);
+      setUpSysroot(lld, assets.sysroot, extra);
       lld.FS.writeFile('/tmp/cplus-main.o', obj);
       lld.FS.writeFile('/tmp/cplus-runtime.wasmobj', assets.runtimeObj);
       lld.FS.writeFile('/tmp/cplus-mman.o', assets.shimObj);
-      const linkCode = lld.callMain(LINK_ARGS.slice());
+      lld.FS.writeFile('/tmp/cplus-safelibs.o', assets.safelibsObj);
+      const linkArgs = LINK_ARGS.slice();
+      const outIdx = linkArgs.indexOf('-o');
+      if (outIdx > 0) linkArgs.splice(outIdx, 0, '/tmp/cplus-safelibs.o');
+      else linkArgs.push('/tmp/cplus-safelibs.o');
+      const linkCode = lld.callMain(linkArgs);
       if (linkCode !== 0) {
         return {
           success: false,
