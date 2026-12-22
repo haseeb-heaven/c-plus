@@ -19,7 +19,7 @@
   <meta property="og:url" content="https://haseeb-heaven.github.io/c-plus/playground/">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/styles.css">
-  <link rel="stylesheet" href="playground.css?v=20261222b">
+  <link rel="stylesheet" href="playground.css?v=20261222c">
   <link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
   <link rel="stylesheet" href="vendor/codemirror/material-darker.min.css">
   <script src="../assets/main.js" defer></script>
@@ -74,6 +74,8 @@
         <select id="example-select" class="example-select" aria-label="Choose an example"></select>
         <label class="select-label args-label" for="compiler-args">Args</label>
         <input id="compiler-args" class="args-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="-O3 -DFOO=1" aria-label="Compiler arguments">
+        <label class="select-label args-label" for="stdin-input">Stdin</label>
+        <input id="stdin-input" class="args-input stdin-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="program input (optional)" aria-label="Program stdin">
         <button id="new-button" class="btn btn-secondary btn-toolbar" type="button" title="New file">New</button>
         <button id="save-button" class="btn btn-secondary btn-toolbar" type="button" title="Save as main.cp">Save</button>
         <button id="reset-button" class="btn btn-secondary btn-toolbar" type="button">Reset</button>
@@ -149,9 +151,9 @@ int main(void) {
   <script src="vendor/codemirror/simple.min.js"></script>
   <script src="vendor/codemirror/closebrackets.min.js"></script>
   <script src="vendor/codemirror/matchbrackets.min.js"></script>
-  <script src="wasm-config.js?v=20261222b"></script>
-  <script src="examples.js?v=20261222b"></script>
-  <script src="compiler-adapter.js?v=20261222b"></script>
-  <script src="playground.js?v=20261222b"></script>
+  <script src="wasm-config.js?v=20261222c"></script>
+  <script src="examples.js?v=20261222c"></script>
+  <script src="compiler-adapter.js?v=20261222c"></script>
+  <script src="playground.js?v=20261222c"></script>
 </body>
 </html>

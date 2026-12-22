@@ -154,7 +154,9 @@ export async function createCPlusCompiler() {
         printErr: function (data) { compileErr += data + '\n'; }
       });
       setUpSysroot(clang, assets.sysroot, lowered.extraFiles);
-      clang.FS.writeFile('main.c', lowered.lowered);
+      const loweredC = lowered.lowered.includes('<stdbool.h>') ? lowered.lowered
+        : '#include <stdbool.h>\n' + lowered.lowered;
+      clang.FS.writeFile('main.c', loweredC);
       const compileCode = clang.callMain(makeCC1Args(parsedArgs.extraCC1));
       if (compileCode !== 0) {
         return {
@@ -195,7 +197,7 @@ export async function createCPlusCompiler() {
         };
       }
 
-      const executed = await runWasm(wasm);
+      const executed = await runWasm(wasm, opts.stdin || '');
       return {
         success: executed.exitCode === 0,
         exitCode: executed.exitCode,

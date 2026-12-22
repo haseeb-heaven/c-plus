@@ -1,9 +1,10 @@
 import { WASI, File, OpenFile, ConsoleStdout } from './vendor/wasi/index.js';
-export async function runWasm(bytes) {
+export async function runWasm(bytes, stdinText) {
   let stdout = '';
   let stderr = '';
   const outDecoder = new TextDecoder();
   const errDecoder = new TextDecoder();
+  const stdinBytes = new TextEncoder().encode(String(stdinText || ''));
   const stdoutFd = new ConsoleStdout(function (data) {
     stdout += outDecoder.decode(data, { stream: true });
   });
@@ -13,7 +14,7 @@ export async function runWasm(bytes) {
   const wasi = new WASI(
     [],
     ['CPLUS_FORCE_NO_THREAD_BACKEND=1'],
-    [new OpenFile(new File(new Uint8Array())), stdoutFd, stderrFd]
+    [new OpenFile(new File(stdinBytes)), stdoutFd, stderrFd]
   );
   let exitCode = 0;
   try {
