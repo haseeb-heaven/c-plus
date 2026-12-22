@@ -1129,9 +1129,11 @@ private:
           continue;
         }
         bool pointer = false, array = false;
+        size_t ampIdx = kNPos;
         size_t eq = part.second;
         for (size_t k = type + 1; k < part.second; ++k) {
           if (ts.isPunct(k, "*")) pointer = true;
+          if (ts.isPunct(k, "&") && ampIdx == kNPos) ampIdx = k;
           if (ts.isPunct(k, "[")) array = true;
           if (ts.isPunct(k, "=")) { eq = k; break; }
         }
@@ -1147,6 +1149,8 @@ private:
           continue;
         }
         flags.push_back(true);
+        if (ampIdx != kNPos)
+          byRefAmpSkipAt_.insert(ampIdx);
         byRefStarAt_.insert(name);
         recordBinding(ts[name].text, name, ts[type].text, true);
         any = true;
@@ -1818,6 +1822,8 @@ private:
   void emit(const std::string &s) { out_ += s; }
 
   void emitToken(size_t i) {
+    if (byRefAmpSkipAt_.count(i))
+      return;
     // A by-value class parameter is a borrowed reference in C+: emit the
     // pointer in the declaration while keeping the C+ spelling in source.
     if (byRefStarAt_.count(i))
@@ -3507,6 +3513,7 @@ private:
   std::map<std::string, std::vector<bool>> byRefFunctions_;
   std::set<size_t> byRefDeclNames_;
   std::set<size_t> byRefStarAt_;
+  std::set<size_t> byRefAmpSkipAt_;
   std::map<std::string, FieldType> fieldTypes_;
   std::map<std::string, size_t> arrays_;
   std::vector<ScopedArrayExtent> scopedArrays_;

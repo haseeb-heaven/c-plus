@@ -1419,6 +1419,7 @@ struct FunctionTemplate {
   std::string name;
   std::vector<TemplateParam> params;
   std::vector<Token> tokens;
+  bool isDefinition = false;
 };
 
 static bool isIdentTok(const Token &t, const char *s) {
@@ -1560,6 +1561,15 @@ static std::vector<Token> substituteTemplateTokens(const std::vector<Token> &in,
       auto it = subs.find(t.text);
       if (it != subs.end()) {
         std::string rep = it->second;
+        bool allDigits = !rep.empty() &&
+            std::all_of(rep.begin(), rep.end(), [](unsigned char ch) { return std::isdigit(ch); });
+        if (allDigits) {
+          Token nt = t;
+          nt.text = rep;
+          nt.kind = TokKind::Number;
+          out.push_back(nt);
+          continue;
+        }
         std::string cur;
         for (size_t c=0;c<=rep.size();c++) {
           char ch = (c<rep.size()?rep[c]:' ');
@@ -1627,12 +1637,28 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
       size_t bodyStart = next(tokens,rp+1);
       while (bodyStart < tokens.size() && !punct(tokens,bodyStart,"{") && !punct(tokens,bodyStart,";")) bodyStart = next(tokens, bodyStart+1);
       if (bodyStart>=tokens.size()) { diags.error("unterminated template function", filename, tokens[i].line, tokens[i].column); return false; }
+      bool isDef = punct(tokens, bodyStart, "{");
       size_t fnEnd = bodyStart;
-      if (punct(tokens,bodyStart,"{")) {
+      if (isDef) {
         int bd=0; for(; fnEnd<tokens.size(); fnEnd++){ if(punct(tokens,fnEnd,"{")) bd++; else if(punct(tokens,fnEnd,"}")) { bd--; if(bd==0){ fnEnd++; break; } } }
       } else { fnEnd = bodyStart+1; }
-      FunctionTemplate ft; ft.name=fname; ft.params=params; ft.tokens.assign(tokens.begin()+fnStart, tokens.begin()+fnEnd);
-      templates.push_back(std::move(ft));
+      FunctionTemplate ft; ft.name=fname; ft.params=params; ft.tokens.assign(tokens.begin()+fnStart, tokens.begin()+fnEnd); ft.isDefinition=isDef;
+      bool merged = false;
+      for (auto &existing : templates) {
+        if (existing.name == ft.name && existing.params.size() == ft.params.size()) {
+          if (!existing.isDefinition && ft.isDefinition) {
+            existing = std::move(ft);
+            merged = true;
+            break;
+          }
+          if (existing.isDefinition && !ft.isDefinition) {
+            merged = true;
+            break;
+          }
+        }
+      }
+      if (!merged)
+        templates.push_back(std::move(ft));
       i = fnEnd;
       continue;
     }
@@ -2147,6 +2173,17 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
         } else if (t.text == "}") {
           if (depth > 0) depth--;
           if (depth == 0) {
+            bool usesStl = false;
+            for (size_t k = i; k > defInsert; ) {
+              --k;
+              if (output[k].kind == TokKind::Identifier &&
+                  output[k].text.rfind("__cplus_stl_", 0) == 0) {
+                usesStl = true;
+                break;
+              }
+            }
+            if (usesStl)
+              goto got_insert;
             size_t after = i + 1;
             while (after < output.size() && trivia(output[after])) ++after;
             if (after < output.size() && output[after].kind == TokKind::Punct && output[after].text == ";") {
@@ -2160,6 +2197,17 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
         } else if (t.text == ")") {
           if (depth == 0 && parenDepth > 0) parenDepth--;
         } else if (t.text == ";" && depth == 0 && parenDepth == 0) {
+          bool usesStl = false;
+          for (size_t k = i; k > defInsert; ) {
+            --k;
+            if (output[k].kind == TokKind::Identifier &&
+                output[k].text.rfind("__cplus_stl_", 0) == 0) {
+              usesStl = true;
+              break;
+            }
+          }
+          if (usesStl)
+            goto got_insert;
           size_t after = i + 1;
           while (after < output.size() && trivia(output[after])) ++after;
           defInsert = after;
