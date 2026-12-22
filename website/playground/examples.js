@@ -79,5 +79,10 @@ window.CPLUS_EXAMPLES = [
     "id": "raii-drop",
     "name": "RAII drop()",
     "code": "/* Deterministic cleanup with class and drop(). */\n#include \"stdlib/ctl/array.hp\"\n\nclass Counter {\n    int value;\n\n    Counter(int start) { this->value = start; }\n    void add(int amount) { this->value += amount; }\n    int get(void) { return this->value; }\n    void drop(void) { println(\"Counter drop value={}\", this->value); }\n};\n\nint main(void) {\n    Counter counter = Counter(10);\n    counter.add(5);\n    println(\"counter={}\", counter.get());\n    return 0;\n}"
+  },
+  {
+    "id": "generic-swap",
+    "name": "Generic swap (_Generic)",
+    "code": "#include <stdio.h>\n\nstatic void swap_int(int *a, int *b) { int t = *a; *a = *b; *b = t; }\nstatic void swap_double(double *a, double *b) { double t = *a; *a = *b; *b = t; }\n#define SWAP(a, b) _Generic((a), int: swap_int, double: swap_double)(&(a), &(b))\n\nint main(void) {\n    int i1 = 1, i2 = 2;\n    double d1 = 1.5, d2 = 2.5;\n    SWAP(i1, i2);\n    SWAP(d1, d2);\n    printf(\"i=%d,%d d=%.1f,%.1f\\n\", i1, i2, d1, d2);\n    return 0;\n}"
   }
 ];
