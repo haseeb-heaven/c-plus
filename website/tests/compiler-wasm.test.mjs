@@ -40,7 +40,8 @@ const expectedOutputs = {
   set: 'SIZE 2 HAS10 1 HAS9 0\nAFTER_REMOVE 1 HAS20 false\n',
   map: 'SIZE 2 KEY1 100 HAS2 1\nAFTER_REMOVE 1 GET1_RC -1\n',
   'checked-access': 'Caught: STL container index out of bounds\n',
-  'raii-drop': 'counter=15\nCounter drop value=15\n'
+  'raii-drop': 'counter=15\nCounter drop value=15\n',
+  'generic-swap': 'i=2,1 d=2.5,1.5\n'
 };
 
 const compiler = await createCPlusCompiler();
