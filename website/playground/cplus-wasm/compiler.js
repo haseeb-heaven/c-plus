@@ -9,7 +9,7 @@
  *
  * No output is predefined; every run compiles and executes the editor source.
  */
-import createFrontend from './cplus-frontend.js';
+import createFrontend from './cplus-frontend.js?v=20261223c';
 import { Clang, LLD, setUpSysroot } from './vendor/browsercc/index.js';
 import { CC1_ARGS, LINK_ARGS } from './compiler-flags.js';
 import { formatDiagnostics, lowerSource } from './cplus-lowering.js';
