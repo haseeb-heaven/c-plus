@@ -11,24 +11,17 @@ fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "== unsupported source-level function template =="
-set +e
-"$CPLUS_BIN" "$ROOT/tests/compiler/generic_functions/function_template_unsupported.cp" -o "$TMP/tmpl" >"$TMP/tmpl.out" 2>&1
-rc=$?
-set -e
-if [[ $rc -eq 0 ]]; then
-  echo "FAIL: function template unexpectedly compiled"
-  cat "$TMP/tmpl.out"
-  exit 1
-fi
-grep -Eq "unknown type name 'template'|expected identifier" "$TMP/tmpl.out" || {
-  echo "FAIL: missing template diagnostic"
+echo "== source-level function template (issue #286) =="
+"$CPLUS_BIN" "$ROOT/tests/compiler/generic_functions/function_template_swap.cp" -o "$TMP/tmpl" >"$TMP/tmpl.build" 2>&1
+"$TMP/tmpl" > "$TMP/tmpl.out"
+grep -Fxq "i=2,1 d=2.5,1.5" "$TMP/tmpl.out" || {
+  echo "FAIL: unexpected output"
   cat "$TMP/tmpl.out"
   exit 1
 }
-echo "PASS: function template rejected with diagnostic"
+echo "PASS: function template swap compiles and runs"
 
-echo "== supported generic swap via _Generic =="
+echo "== generic swap via _Generic (C fallback) =="
 "$CPLUS_BIN" "$ROOT/tests/compiler/generic_functions/generic_swap_generic_supported.cp" -o "$TMP/swap" >"$TMP/swap.build" 2>&1
 "$TMP/swap" > "$TMP/swap.out"
 grep -Fxq "i=2,1 d=2.5,1.5" "$TMP/swap.out" || {

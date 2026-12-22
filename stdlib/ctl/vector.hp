@@ -113,25 +113,25 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
   static T TAG##_rt_at(TAG##_state *s, size_t index) {                           \
     TAG##_node *n;                                                               \
     size_t skip = index;                                                         \
-    T empty = {0};                                                               \
+    T _cplus_empty = {0};                                                               \
     cplus_stl_require(s != (TAG##_state*)0 && !s->released && index < s->total,  \
                       "vector index out of bounds");                             \
-    if (s == (TAG##_state*)0 || s->released) return empty;                       \
+    if (s == (TAG##_state*)0 || s->released) return _cplus_empty;                       \
     n = s->head;                                                                 \
     while (n != (TAG##_node*)0 && skip >= n->size) {                             \
       skip -= n->size; n = n->next;                                              \
     }                                                                            \
     cplus_stl_require(n != (TAG##_node*)0, "vector index out of bounds");        \
-    return n == (TAG##_node*)0 ? empty : n->values[skip];                        \
+    return n == (TAG##_node*)0 ? _cplus_empty : n->values[skip];                        \
   }                                                                              \
   static T TAG##_rt_pop(TAG##_state *s) {                                        \
-    T empty = {0};                                                               \
+    T _cplus_empty = {0};                                                               \
     T val;                                                                       \
-    if (s == (TAG##_state*)0 || s->released) return empty;                       \
+    if (s == (TAG##_state*)0 || s->released) return _cplus_empty;                       \
     while (s->tail != (TAG##_node*)0 && s->tail != s->head &&                    \
            s->tail->size == 0u)                                                  \
       s->tail = s->tail->prev;                                                   \
-    if (s->tail == (TAG##_node*)0 || s->tail->size == 0u) return empty;          \
+    if (s->tail == (TAG##_node*)0 || s->tail->size == 0u) return _cplus_empty;          \
     s->total--;                                                                  \
     val = s->tail->values[--s->tail->size];                                      \
     if (s->tail->size == 0u && s->tail != s->head)                               \
@@ -176,7 +176,7 @@ extern size_t cplus_ctl_vector_next_cap(size_t current_cap);
     for (n = s == (TAG##_state*)0 ? (TAG##_node*)0 : s->head;                    \
          n != (TAG##_node*)0; n = n->next) {                                     \
       for (size_t i = 0u; i < n->size; ++i)                                      \
-        if (n->values[i] == value) return (long)(base + i);                      \
+        if (memcmp(&n->values[i], &value, sizeof(T)) == 0) return (long)(base + i);                      \
       base += n->size;                                                           \
     }                                                                            \
     return -1;                                                                   \

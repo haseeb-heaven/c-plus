@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstring>
 #include <set>
+#include <map>
 #include <sstream>
 
 namespace cplus {
@@ -1408,9 +1409,355 @@ void rewriteInsertBracedPairs(std::vector<Token> &tokens) {
 
 } // namespace
 
+struct TemplateParam {
+  bool isType = true;
+  std::string typeName;
+  std::string name;
+};
+
+struct FunctionTemplate {
+  std::string name;
+  std::vector<TemplateParam> params;
+  std::vector<Token> tokens;
+};
+
+static bool isIdentTok(const Token &t, const char *s) {
+  return t.kind == TokKind::Identifier && t.text == s;
+}
+
+static std::string mangleTemplateName(const std::string &name, const std::vector<std::string> &args) {
+  std::string out = name + "__cpt";
+  for (const auto &a : args) {
+    out += "_";
+    for (unsigned char c : a) {
+      if (std::isalnum(c)) out += (char)c;
+      else out += '_';
+    }
+  }
+  return out;
+}
+
+static std::map<std::string, std::string> collectSimpleVarTypes(const std::vector<Token> &toks) {
+  std::map<std::string, std::string> vars;
+  static std::set<std::string> prim = {"int","char","float","double","void","long","short","signed","unsigned","size_t","bool","_Bool",
+    "int8_t","uint8_t","int16_t","uint16_t","int32_t","uint32_t","int64_t","uint64_t","ssize_t","ptrdiff_t","intptr_t","uintptr_t"};
+  static std::set<std::string> banned = {"return","case","goto","if","while","for","switch","sizeof","else","do","typedef","struct","union","enum"};
+  for (size_t i=0;i<toks.size();i++) {
+    if (trivia(toks[i]) || toks[i].kind != TokKind::Identifier) continue;
+    if (banned.count(toks[i].text)) continue;
+    std::string base = toks[i].text;
+    bool isPrim = prim.count(base) != 0;
+    bool isTypeLike = isPrim || std::isupper((unsigned char)base[0]) || base.find("_t")!=std::string::npos;
+    if (!isTypeLike) continue;
+    size_t j = next(toks, i+1);
+    std::string type = base;
+    if (isPrim) {
+      while (j < toks.size() && toks[j].kind==TokKind::Identifier && prim.count(toks[j].text)) { type += " " + toks[j].text; j = next(toks,j+1); }
+    }
+    std::string ptrType = type;
+    size_t k=j;
+    while (k < toks.size() && punct(toks,k,"*")) { ptrType += "*"; k = next(toks,k+1); }
+    if (k >= toks.size() || toks[k].kind != TokKind::Identifier) continue;
+    std::string name = toks[k].text;
+    size_t after = next(toks,k+1);
+    if (punct(toks,after,";") || punct(toks,after,"=") || punct(toks,after,",") || punct(toks,after,")") || punct(toks,after,"[")) {
+      vars[name] = ptrType;
+    }
+  }
+  return vars;
+}
+
+static std::string deduceArgType(const std::vector<Token> &argToks,
+                                 const std::map<std::string, std::string> &vars) {
+  size_t b=0; while(b<argToks.size() && trivia(argToks[b])) b++;
+  size_t e=argToks.size(); while(e>b && trivia(argToks[e-1])) e--;
+  if (b>=e) return "";
+  if (argToks[b].kind==TokKind::Punct && argToks[b].text=="&") {
+    size_t n=b+1; while(n<e && trivia(argToks[n])) n++;
+    if (n<e && argToks[n].kind==TokKind::Identifier) {
+      auto it = vars.find(argToks[n].text);
+      if (it != vars.end()) return it->second;
+    }
+    return "";
+  }
+  if (argToks[b].kind==TokKind::Identifier) {
+    auto it = vars.find(argToks[b].text);
+    if (it != vars.end()) return it->second;
+    if (argToks[b].text=="true"||argToks[b].text=="false") return "bool";
+  }
+  if (argToks[b].kind==TokKind::Number) {
+    std::string t=argToks[b].text;
+    if (t.find('.')!=std::string::npos) return (t.back()=='f'||t.back()=='F') ? "float":"double";
+    return "int";
+  }
+  if (argToks[b].kind==TokKind::StringLit) return "const char*";
+  if (argToks[b].kind==TokKind::CharLit) return "char";
+  return "";
+}
+
+static std::vector<std::vector<Token>> splitCallArgs(const std::vector<Token> &toks, size_t lp, size_t rp) {
+  std::vector<std::vector<Token>> args; std::vector<Token> cur;
+  int p=0,b=0,br=0,ang=0;
+  size_t first = next(toks, lp+1);
+  if (first >= rp) return args;
+  for (size_t k=first; k<rp; k++) {
+    const auto &t=toks[k];
+    if (t.kind==TokKind::Punct) {
+      if (t.text=="(") p++; else if (t.text==")") p--;
+      else if (t.text=="[") b++; else if (t.text=="]") b--;
+      else if (t.text=="{") br++; else if (t.text=="}") br--;
+      else if (t.text=="<") ang++; else if (t.text==">" && ang>0) ang--;
+      if (t.text=="," && p==0&&b==0&&br==0&&ang==0) { args.push_back(cur); cur.clear(); continue; }
+    }
+    cur.push_back(t);
+  }
+  args.push_back(cur);
+  return args;
+}
+
+static bool parseTemplateParamsList(const std::vector<Token> &toks, size_t lt, size_t gt,
+                                    std::vector<TemplateParam> &params, std::string &err) {
+  params.clear();
+  size_t i = next(toks, lt+1);
+  while (i < gt) {
+    if (punct(toks,i,",")) { i = next(toks,i+1); continue; }
+    if (toks[i].kind != TokKind::Identifier) { err="expected template parameter"; return false; }
+    TemplateParam p;
+    if (isIdentTok(toks[i],"typename") || isIdentTok(toks[i],"class")) {
+      p.isType = true;
+      size_t n = next(toks,i+1);
+      if (n>=gt || toks[n].kind!=TokKind::Identifier) { err="expected type parameter name"; return false; }
+      p.name = toks[n].text;
+      params.push_back(p);
+      i = next(toks,n+1);
+      continue;
+    }
+    p.isType = false;
+    p.typeName = toks[i].text;
+    size_t j = next(toks,i+1);
+    while (j < gt && toks[j].kind==TokKind::Identifier) {
+      size_t j2 = next(toks,j+1);
+      if (punct(toks,j2,",") || j2>=gt) { p.name = toks[j].text; i = j2; goto push_nt; }
+      p.typeName += " " + toks[j].text;
+      j = j2;
+    }
+    err = "expected non-type template parameter name"; return false;
+    push_nt:
+    params.push_back(p);
+  }
+  return !params.empty();
+}
+
+static std::vector<Token> substituteTemplateTokens(const std::vector<Token> &in,
+                                                   const std::map<std::string,std::string> &subs) {
+  std::vector<Token> out; out.reserve(in.size());
+  for (size_t i=0;i<in.size();i++) {
+    const Token &t = in[i];
+    if (t.kind == TokKind::Identifier) {
+      if (t.text == "bool") { Token nt=t; nt.text="_Bool"; out.push_back(nt); continue; }
+      if (t.text == "true") { Token nt=t; nt.text="1"; nt.kind=TokKind::Number; out.push_back(nt); continue; }
+      if (t.text == "false") { Token nt=t; nt.text="0"; nt.kind=TokKind::Number; out.push_back(nt); continue; }
+      auto it = subs.find(t.text);
+      if (it != subs.end()) {
+        std::string rep = it->second;
+        std::string cur;
+        for (size_t c=0;c<=rep.size();c++) {
+          char ch = (c<rep.size()?rep[c]:' ');
+          if (c==rep.size() || ch==' ' || ch=='*') {
+            if (!cur.empty()) { Token nt=t; nt.text=cur; nt.kind=TokKind::Identifier; out.push_back(nt); cur.clear(); }
+            if (ch=='*') { Token nt=t; nt.text="*"; nt.kind=TokKind::Punct; out.push_back(nt); }
+          } else cur += ch;
+        }
+        continue;
+      }
+    }
+    out.push_back(t);
+  }
+  return out;
+}
+
+static void replaceFunctionNameInTokens(std::vector<Token> &fnToks, const std::string &oldName, const std::string &newName) {
+  size_t body = fnToks.size();
+  for (size_t i=0;i<fnToks.size();i++) if (punct(fnToks,i,"{")) { body=i; break; }
+  for (size_t i=0;i<body;i++) {
+    if (fnToks[i].kind==TokKind::Identifier && fnToks[i].text==oldName) {
+      size_t n = next(fnToks,i+1);
+      if (punct(fnToks,n,"(")) { fnToks[i].text = newName; return; }
+    }
+  }
+}
+
+static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
+                                   const std::string &filename) {
+  std::vector<FunctionTemplate> templates;
+  std::vector<Token> out;
+  out.reserve(tokens.size());
+  for (size_t i=0;i<tokens.size();) {
+    if (tokens[i].kind==TokKind::Identifier && tokens[i].text=="template") {
+      size_t lt = next(tokens,i+1);
+      if (!punct(tokens,lt,"<")) { out.push_back(tokens[i++]); continue; }
+      int depth=0; size_t gt=lt;
+      for (; gt<tokens.size(); ++gt) { if(punct(tokens,gt,"<")) depth++; else if(punct(tokens,gt,">")) { depth--; if(depth==0) break; } }
+      if (gt>=tokens.size()) { diags.error("unterminated template parameter list", filename, tokens[i].line, tokens[i].column); return false; }
+      std::vector<TemplateParam> params; std::string err;
+      if (!parseTemplateParamsList(tokens, lt, gt, params, err)) {
+        diags.error("unsupported template declaration: " + err, filename, tokens[i].line, tokens[i].column);
+        return false;
+      }
+      size_t fnStart = next(tokens, gt+1);
+      if (fnStart < tokens.size() && tokens[fnStart].kind==TokKind::Identifier &&
+          (tokens[fnStart].text=="class" || tokens[fnStart].text=="struct" || tokens[fnStart].text=="using")) {
+        diags.error("class/struct templates are not supported (only function templates)", filename, tokens[i].line, tokens[i].column);
+        return false;
+      }
+      size_t scan = fnStart; size_t parenPos = fnStart; bool foundParen=false;
+      while (scan < tokens.size()) {
+        if (punct(tokens,scan,"(")) { parenPos=scan; foundParen=true; break; }
+        if (punct(tokens,scan,";") || punct(tokens,scan,"{")) break;
+        scan = next(tokens, scan+1);
+      }
+      if (!foundParen) { diags.error("unsupported template declaration: expected function", filename, tokens[i].line, tokens[i].column); return false; }
+      size_t nameTok = parenPos;
+      do { if (nameTok==0) break; nameTok--; } while (nameTok>fnStart && trivia(tokens[nameTok]));
+      if (tokens[nameTok].kind != TokKind::Identifier) { diags.error("unsupported template declaration: missing function name", filename, tokens[i].line, tokens[i].column); return false; }
+      std::string fname = tokens[nameTok].text;
+      int pd=0; size_t rp=parenPos;
+      for (; rp<tokens.size(); rp++){ if(punct(tokens,rp,"(")) pd++; else if(punct(tokens,rp,")")) { pd--; if(pd==0) break; } }
+      if (rp>=tokens.size()) { diags.error("unterminated template function parameter list", filename, tokens[i].line, tokens[i].column); return false; }
+      size_t bodyStart = next(tokens,rp+1);
+      while (bodyStart < tokens.size() && !punct(tokens,bodyStart,"{") && !punct(tokens,bodyStart,";")) bodyStart = next(tokens, bodyStart+1);
+      if (bodyStart>=tokens.size()) { diags.error("unterminated template function", filename, tokens[i].line, tokens[i].column); return false; }
+      size_t fnEnd = bodyStart;
+      if (punct(tokens,bodyStart,"{")) {
+        int bd=0; for(; fnEnd<tokens.size(); fnEnd++){ if(punct(tokens,fnEnd,"{")) bd++; else if(punct(tokens,fnEnd,"}")) { bd--; if(bd==0){ fnEnd++; break; } } }
+      } else { fnEnd = bodyStart+1; }
+      FunctionTemplate ft; ft.name=fname; ft.params=params; ft.tokens.assign(tokens.begin()+fnStart, tokens.begin()+fnEnd);
+      templates.push_back(std::move(ft));
+      i = fnEnd;
+      continue;
+    }
+    out.push_back(tokens[i++]);
+  }
+  if (templates.empty()) { tokens.swap(out); return true; }
+
+  std::vector<Token> instantiatedDefs;
+  std::set<std::string> instantiatedNames;
+  auto vars = collectSimpleVarTypes(out);
+
+  auto ensureInstantiation = [&](const FunctionTemplate &ft, const std::vector<std::string> &args, size_t callLine, size_t callCol)->std::string {
+    if (args.size() != ft.params.size()) {
+      diags.error("template argument count mismatch for '" + ft.name + "'", filename, (unsigned)callLine, (unsigned)callCol);
+      return "";
+    }
+    std::string mangled = mangleTemplateName(ft.name, args);
+    if (instantiatedNames.insert(mangled).second) {
+      std::map<std::string,std::string> subs;
+      for (size_t p=0;p<ft.params.size();p++) subs[ft.params[p].name] = args[p];
+      std::vector<Token> body = substituteTemplateTokens(ft.tokens, subs);
+      replaceFunctionNameInTokens(body, ft.name, mangled);
+      Token nl; nl.kind=TokKind::Whitespace; nl.text="\n"; instantiatedDefs.push_back(nl);
+      instantiatedDefs.insert(instantiatedDefs.end(), body.begin(), body.end());
+      instantiatedDefs.push_back(nl);
+    }
+    return mangled;
+  };
+
+  std::vector<Token> out2; out2.reserve(out.size());
+  for (size_t i=0;i<out.size();i++) {
+    bool handled=false;
+    if (out[i].kind==TokKind::Identifier) {
+      for (const auto &ft : templates) {
+        if (out[i].text != ft.name) continue;
+        size_t la = next(out,i+1);
+        if (punct(out,la,"<")) {
+          int d=0; size_t gt=la;
+          for (; gt<out.size(); ++gt){ if(punct(out,gt,"<")) d++; else if(punct(out,gt,">")) { d--; if(d==0) break; } }
+          size_t lp = next(out, gt+1);
+          if (gt < out.size() && punct(out,lp,"(")) {
+            std::vector<std::string> args;
+            std::string cur;
+            int p2=0,b2=0,br2=0,a2=0;
+            for(size_t k=next(out,la+1); k<gt; k++){
+              const auto &tk=out[k];
+              if(tk.kind==TokKind::Punct){ if(tk.text=="(")p2++; else if(tk.text==")")p2--; else if(tk.text=="[")b2++; else if(tk.text=="]")b2--; else if(tk.text=="{")br2++; else if(tk.text=="}")br2--; else if(tk.text=="<")a2++; else if(tk.text==">"&&a2>0)a2--; if(tk.text==","&&p2==0&&b2==0&&br2==0&&a2==0){ while(!cur.empty()&&cur.back()==' ')cur.pop_back(); size_t s=0; while(s<cur.size()&&cur[s]==' ')s++; args.push_back(cur.substr(s)); cur.clear(); continue; } }
+              if(trivia(tk)){ if(!cur.empty()&&cur.back()!=' ') cur+=' '; continue; }
+              if(!cur.empty() && (std::isalnum((unsigned char)cur.back())||cur.back()=='_') && (std::isalnum((unsigned char)tk.text[0])||tk.text[0]=='_')) cur+=' ';
+              cur+=tk.text;
+            }
+            while(!cur.empty()&&cur.back()==' ')cur.pop_back(); size_t s0=0; while(s0<cur.size()&&cur[s0]==' ')s0++; if(s0<cur.size()) args.push_back(cur.substr(s0));
+            std::string mangled = ensureInstantiation(ft, args, out[i].line, out[i].column);
+            if (mangled.empty()) return false;
+            Token rep = out[i]; rep.text = mangled; out2.push_back(rep);
+            i = gt; handled=true; break;
+          }
+        }
+        if (punct(out,la,"(")) {
+          int pd=0; size_t rp=la; for(;rp<out.size();rp++){ if(punct(out,rp,"(")) pd++; else if(punct(out,rp,")")) { pd--; if(pd==0) break; } }
+          if (rp>=out.size()) continue;
+          auto callArgs = splitCallArgs(out, la, rp);
+          std::vector<std::string> paramTypeStrs;
+          size_t fpp=0; for(;fpp<ft.tokens.size();fpp++) if(punct(ft.tokens,fpp,"(")) break;
+          size_t fpr=fpp; int fpd2=0; for(;fpr<ft.tokens.size();fpr++){ if(punct(ft.tokens,fpr,"(")) fpd2++; else if(punct(ft.tokens,fpr,")")) { fpd2--; if(fpd2==0) break; } }
+          {
+            std::vector<Token> curP; int p3=0;
+            for(size_t k=fpp+1;k<fpr;k++){ if(punct(ft.tokens,k,"(")) p3++; else if(punct(ft.tokens,k,")")) p3--; if(punct(ft.tokens,k,",")&&p3==0){ std::string ss; for(auto &tt:curP){ if(trivia(tt)) continue; if(!ss.empty()) ss+=' '; ss+=tt.text;} paramTypeStrs.push_back(ss); curP.clear(); continue;} curP.push_back(ft.tokens[k]); }
+            if(!curP.empty()){ std::string ss; for(auto &tt:curP){ if(trivia(tt)) continue; if(!ss.empty()) ss+=' '; ss+=tt.text;} paramTypeStrs.push_back(ss); }
+          }
+          std::vector<std::string> args; bool ok=true;
+          for (size_t pi=0; pi<ft.params.size(); pi++) {
+            const auto &tp = ft.params[pi];
+            if (!tp.isType) { ok=false; break; }
+            std::string deduced;
+            for (size_t ai=0; ai<paramTypeStrs.size() && ai<callArgs.size(); ai++) {
+              std::string pty = paramTypeStrs[ai];
+              std::vector<std::string> ptoks; std::string tok;
+              for(size_t c=0;c<=pty.size();c++){ char ch=(c<pty.size()?pty[c]:' '); if(ch==' '||ch=='*'||ch=='&'||ch=='['||ch==']'||ch==','||c==pty.size()){ if(!tok.empty()){ptoks.push_back(tok); tok.clear();} if(c<pty.size()&&(ch=='*'||ch=='&')) ptoks.push_back(std::string(1,ch)); } else tok+=ch; }
+              bool contains=false; for(auto &pt:ptoks) if(pt==tp.name) { contains=true; break; }
+              if (!contains) continue;
+              std::string at = deduceArgType(callArgs[ai], vars);
+              if (at.empty()) continue;
+              bool paramIsPtr = (pty.find(tp.name+" *")!=std::string::npos) || (pty.find(tp.name+"*")!=std::string::npos);
+              if (paramIsPtr && !at.empty() && at.back()=='*') { at.pop_back(); while(!at.empty()&&at.back()==' ') at.pop_back(); }
+              deduced = at; break;
+            }
+            if (deduced.empty()) { ok=false; break; }
+            args.push_back(deduced);
+          }
+          if (!ok || args.size()!=ft.params.size()) continue;
+          std::string mangled = ensureInstantiation(ft, args, out[i].line, out[i].column);
+          if (mangled.empty()) return false;
+          Token rep = out[i]; rep.text = mangled; out2.push_back(rep);
+          handled=true; break;
+        }
+      }
+    }
+    if (!handled) out2.push_back(out[i]);
+  }
+
+  std::vector<Token> finalOut;
+  finalOut.reserve(out2.size()+instantiatedDefs.size());
+  size_t ins = 0;
+  while (ins < out2.size()) {
+    if (out2[ins].kind == TokKind::Punct && out2[ins].text == "#") {
+      size_t nl = ins;
+      while (nl < out2.size() && !(out2[nl].kind==TokKind::Whitespace && out2[nl].text.find('\n')!=std::string::npos)) ++nl;
+      if (nl < out2.size()) ++nl;
+      finalOut.insert(finalOut.end(), out2.begin()+ins, out2.begin()+nl);
+      ins = nl;
+    } else if (trivia(out2[ins])) { finalOut.push_back(out2[ins++]); }
+    else break;
+  }
+  finalOut.insert(finalOut.end(), instantiatedDefs.begin(), instantiatedDefs.end());
+  finalOut.insert(finalOut.end(), out2.begin()+ins, out2.end());
+  tokens.swap(finalOut);
+  return true;
+}
+
 bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
                        const std::string &filename,
                        bool allowBareString) {
+  if (!lowerFunctionTemplates(tokens, diags, filename))
+    return false;
   splitNestedTemplateClosers(tokens);
   rewriteInsertBracedPairs(tokens);
   std::vector<Token> output;
@@ -1755,10 +2102,79 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
   std::string prefix;
   for (const auto &code : generated) prefix += code + "\n";
   std::vector<Token> wrappers = lexCPlus(prefix);
+  // place wrappers after top-level type declarations so element types are visible
+  size_t defInsert = insertAt;
+  {
+    int depth = 0;
+    int parenDepth = 0;
+    for (size_t i = insertAt; i < output.size(); ++i) {
+      const Token &t = output[i];
+      if (t.kind == TokKind::Punct) {
+        if (t.text == "{") {
+          if (depth == 0 && parenDepth == 0) {
+            bool funcDef = false;
+            bool typeBody = false;
+            for (size_t j = i; j > insertAt; ) {
+              --j;
+              if (trivia(output[j])) continue;
+              if (output[j].kind == TokKind::Punct && output[j].text == ")") { funcDef = true; break; }
+              if (output[j].kind == TokKind::Punct && (output[j].text == ";" || output[j].text == "}")) break;
+            }
+            for (size_t j = i; j > insertAt; ) {
+              --j;
+              if (trivia(output[j])) continue;
+              if (output[j].kind == TokKind::Identifier) {
+                const std::string &w = output[j].text;
+                if (w == "struct" || w == "union" || w == "enum" || w == "class") typeBody = true;
+              }
+              if (output[j].kind == TokKind::Punct && output[j].text == "=") typeBody = true;
+              break;
+            }
+            if (funcDef && !typeBody) {
+              size_t sigStart = i;
+              while (sigStart > insertAt) {
+                size_t prev = sigStart - 1;
+                if (output[prev].kind == TokKind::Punct && (output[prev].text == ";" || output[prev].text == "}")) { sigStart = prev + 1; break; }
+                if (sigStart == insertAt) break;
+                sigStart = prev;
+              }
+              defInsert = sigStart;
+              while (defInsert < i && trivia(output[defInsert])) ++defInsert;
+              goto got_insert;
+            }
+          }
+          depth++;
+        } else if (t.text == "}") {
+          if (depth > 0) depth--;
+          if (depth == 0) {
+            size_t after = i + 1;
+            while (after < output.size() && trivia(output[after])) ++after;
+            if (after < output.size() && output[after].kind == TokKind::Punct && output[after].text == ";") {
+              ++after;
+              while (after < output.size() && trivia(output[after])) ++after;
+            }
+            defInsert = after;
+          }
+        } else if (t.text == "(") {
+          if (depth == 0) parenDepth++;
+        } else if (t.text == ")") {
+          if (depth == 0 && parenDepth > 0) parenDepth--;
+        } else if (t.text == ";" && depth == 0 && parenDepth == 0) {
+          size_t after = i + 1;
+          while (after < output.size() && trivia(output[after])) ++after;
+          defInsert = after;
+        }
+      }
+    }
+  }
+  got_insert:
+  if (defInsert < insertAt) defInsert = insertAt;
+  if (defInsert > output.size()) defInsert = output.size();
+
   tokens.clear();
-  tokens.insert(tokens.end(), output.begin(), output.begin() + insertAt);
+  tokens.insert(tokens.end(), output.begin(), output.begin() + defInsert);
   tokens.insert(tokens.end(), wrappers.begin(), wrappers.end());
-  tokens.insert(tokens.end(), output.begin() + insertAt, output.end());
+  tokens.insert(tokens.end(), output.begin() + defInsert, output.end());
   return true;
 }
 

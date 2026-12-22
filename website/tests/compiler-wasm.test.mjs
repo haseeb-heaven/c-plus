@@ -98,11 +98,24 @@ test('wasm compiler can run the same compiler instance repeatedly', async () => 
   assert.equal(second.stdout, 'second\n');
 });
 
-test('wasm compiler rejects source-level function templates (not supported)', async () => {
-  const src = 'template <typename T> void myswap(T* a, T* b){ T t=*a; *a=*b; *b=t; } int main(void){ int x=1,y=2; myswap(&x,&y); return x==2?0:1; }';
+test('wasm compiler supports source-level function templates (issue #286)', async () => {
+  const src = [
+    '#include <stdio.h>',
+    'template <typename T>',
+    'bool swap_values(T *a, T *b) { T t = *a; *a = *b; *b = t; return true; }',
+    'int main(void) {',
+    '  int i1 = 1, i2 = 2;',
+    '  double d1 = 1.5, d2 = 2.5;',
+    '  swap_values(&i1, &i2);',
+    '  swap_values(&d1, &d2);',
+    '  printf("i=%d,%d d=%.1f,%.1f\\n", i1, i2, d1, d2);',
+    '  return 0;',
+    '}',
+  ].join('\n');
   const result = await compiler.run(src);
-  assert.equal(result.success, false);
-  assert.match((result.stderr || '') + (result.stdout || ''), /template|unknown type name|error/i);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, 'i=2,1 d=2.5,1.5\n');
 });
 
 test('wasm compiler supports generic swap via C _Generic', async () => {

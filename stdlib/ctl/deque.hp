@@ -95,37 +95,37 @@ static inline size_t cplus_ctl_deque_next_cap(size_t cur) {
     return 0;                                                                  \
   }                                                                            \
   static inline T TAG##_pop_back(TAG##_deque *d) {                             \
-    T empty = {0};                                                             \
+    T _cplus_empty = {0};                                                             \
     size_t cap;                                                                \
     cplus_stl_require(d != (TAG##_deque*)0 && !d->released && d->len > 0u,     \
                       "deque empty or released");                              \
-    if (d == (TAG##_deque*)0 || d->released) return empty;                     \
+    if (d == (TAG##_deque*)0 || d->released) return _cplus_empty;                     \
     cap = d->cap;                                                              \
-    if (cap == 0u) return empty;                                               \
+    if (cap == 0u) return _cplus_empty;                                               \
     d->len--;                                                                  \
     return d->buf[(d->head + d->len) & (cap - 1u)];                            \
   }                                                                            \
   static inline T TAG##_pop_front(TAG##_deque *d) {                            \
     T val;                                                                     \
-    T empty = {0};                                                             \
+    T _cplus_empty = {0};                                                             \
     size_t cap;                                                                \
     cplus_stl_require(d != (TAG##_deque*)0 && !d->released && d->len > 0u,     \
                       "deque empty or released");                              \
-    if (d == (TAG##_deque*)0 || d->released) return empty;                     \
+    if (d == (TAG##_deque*)0 || d->released) return _cplus_empty;                     \
     cap = d->cap;                                                              \
-    if (cap == 0u) return empty;                                               \
+    if (cap == 0u) return _cplus_empty;                                               \
     val = d->buf[d->head];                                                     \
     d->head = (d->head + 1u) & (cap - 1u);                                     \
     d->len--;                                                                  \
     return val;                                                                \
   }                                                                            \
   static inline T TAG##_at(const TAG##_deque *d, size_t index) {               \
-    T empty = {0};                                                             \
+    T _cplus_empty = {0};                                                             \
     size_t cap;                                                                \
     cplus_ctl_deque_bounds_check(index, (d && !d->released) ? d->len : 0u);    \
-    if (d == (const TAG##_deque*)0 || d->released) return empty;               \
+    if (d == (const TAG##_deque*)0 || d->released) return _cplus_empty;               \
     cap = d->cap;                                                              \
-    if (cap == 0u) return empty;                                               \
+    if (cap == 0u) return _cplus_empty;                                               \
     return d->buf[(d->head + index) & (cap - 1u)];                             \
   }                                                                            \
   static inline void TAG##_set(TAG##_deque *d, size_t index, T value) {        \
