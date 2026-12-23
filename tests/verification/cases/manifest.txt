@@ -1,0 +1,21 @@
+# Verification corpus for tests/verification/run_esbmc.sh (issue #285).
+#
+# Columns: case | mode | expected | why the case exists
+#
+#   mode      safe    : `c+ build -c --emit-c` in default safe mode
+#             legacy  : `c+ build -c --legacy-c --emit-c` (C+ checks off)
+#   expected  verified    : the backend reports no violation within its bound
+#             falsified   : the backend reports a counterexample
+#             rejected    : c+ itself refuses to lower the program
+#             unsupported : the backend cannot represent a construct/entry point
+#
+# `verified` here means BOUNDED PASS for this unwind bound, never a proof.
+arrays_safe.cp      safe    verified     constant-bounds array arithmetic
+arrays_oob.cp       safe    falsified    external index into a stack array
+pointer_null.cp     safe    falsified    pointer that may be NULL is dereferenced
+heap_lifetime.cp    safe    verified     allocate, use, release
+heap_uaf.cp         safe    rejected     C+ ownership analysis rejects the program
+heap_uaf.cp         legacy  falsified    same program without C+ checks: use-after-free
+signed_overflow.cp  legacy  falsified    signed multiply overflow from external inputs
+struct_array.cp     safe    verified     struct array field plus element count
+pointer_arithmetic.cp safe  unsupported  pointer-formation checks have no model yet
