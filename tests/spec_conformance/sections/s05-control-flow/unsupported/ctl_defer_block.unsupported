@@ -1,0 +1,2 @@
+status=accepted
+issue=#339 (braced defer block runs eagerly and twice)
