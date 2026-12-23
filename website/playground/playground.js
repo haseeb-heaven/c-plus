@@ -286,6 +286,18 @@
     });
 
     var initial = examples.length ? examples[0].id : '';
+    var requested = '';
+    try {
+      requested = new URLSearchParams(window.location.search).get('example') || '';
+    } catch (error) {
+      requested = '';
+    }
+    var matchesRequest = examples.some(function (example) {
+      return example.id === requested;
+    });
+    if (matchesRequest) {
+      initial = requested;
+    }
     if (initial) {
       loadExample(initial);
     }
