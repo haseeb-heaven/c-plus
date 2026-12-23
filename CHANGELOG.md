@@ -1,5 +1,50 @@
 # Changelog
 
+## v0.3.3-alpha
+
+### Destructor and cleanup correctness
+- **An explicit destructor no longer double-drops (#288, #301, #304)**: `drop()` used to leave the binding's automatic cleanup in place, so the scope-exit destructor ran again on an already-destroyed value. A destroy that provably dominates every later exit — a whole statement of the block, with no `if`/`else`/loop/`switch` body or `case` region between the binding and the call, and no loop owning the binding from outside its body — now discharges the obligation, so exactly one destructor call is emitted. A destroy reached on only some paths keeps the automatic cleanup but makes it observe a block-scoped drop-state flag the explicit call sets (`if (!__cplus_dropped_N) drop(&x);` at every exit); the flag is a plain `unsigned char` in the binding's own block, so no C layout changes.
+- **A later use re-arms the obligation (#304)**: a dropped C+ class value is a documented valid empty object, so `d = string(...); d.drop(); d.append("fresh"); d.drop();` must still clean up — and it does. A use of a discharged binding re-arms it: the next explicit destroy is treated as a first destroy again and the exit cleanup is emitted. A method call or `&binding` re-arms instead of warning; only direct field access on a still-discharged binding is reported as use-after-destroy. Recognition is anchored to the binding's declared destructor symbol, so an unrelated `*_drop` helper taking `&owner` cannot discharge cleanup.
+- **Repeated explicit destruction**: a repeat with no intervening use is inert in DEFAULT mode (nothing can have been re-allocated) and remains an error under `--strict`, which keeps exactly-once cleanup.
+
+### CTL string input
+- **`scan()` and `getline()` read straight into managed strings (#287)**: both now accept `string<arena|stack|data_stack|scope|pool>` with no intermediate C buffer. `cplus_scan_one` no longer type-checks an untaken `(uintptr_t)(x)` cast — the destination is always addressed as an lvalue and a `char *` value is copied out with `memcpy`, so no branch casts a struct to an integer. A `CPLUS_SCAN_KIND`/`CPLUS_SCAN_MANAGED` hook routes non-scalar destinations to the reader in `stdlib/ctl/string.hp`, which appends through the policy allocator; growth is checked per character, so a refused allocation is a deterministic resource error rather than a truncation, and a foreign struct destination is a type-confusion error. `getline()` drops the trailing newline, and an empty line or end of input yields `""`.
+- **POSIX `getline` is preserved (#287)**: the macro dispatches on arity, so the three-argument `getline(char **, size_t *, FILE *)` declared in `<stdio.h>` still resolves to the C library function. A C+ macro may extend a C library name, never break its existing signature. Unsupported destination types are compile-time errors.
+
+### Templates and lowering
+- **Function templates over policy-container parameters (#307, #308)**: a template whose parameter is `vector<T, policy> &` is now instantiated once per distinct element type instead of surviving into the lowered C as a call to an undeclared function. Policy-container declarations are recorded as full types and the template parameter list is split on top-level commas only, so `vector<T, data_stack> &vec` is no longer degraded into two fragments. Instantiated definitions are placed at the start of the top-level declaration holding the first call, after the element types they name.
+- **`v[i] = v.at(j)` and `T &x` lowering (#307)**: an indexed container assignment stored its right-hand side verbatim (emitting `v . at ( j )`), and a borrowed parameter spelled `T &x` emitted `T &*x`. Both were plain-lowering bugs that reproduced without any template.
+
+### Compiler API
+- **Versioned service contract (#291)**: `/v1/version`, `/v1/health`, `/v1/check`, `/v1/compile`, `/v1/run` and `/v1/artifacts/{id}` are defined by an OpenAPI 3.1 document with JSON schemas and RFC 9457 problems, served by a zero-dependency Node service. Requests are a closed typed allowlist — no raw flags, no paths. `c+` runs once per request in its own process group with a wall-clock kill, an output cap, a scrubbed environment and a 0700 per-request workspace; a disconnect cancels the work.
+- **`/v1/run` executes in a bounded child process (#291)**: the compiled binary is copied into a fresh 0700 workspace and run with a request deadline (SIGTERM, then SIGKILL), `RLIMIT_CPU`, `RLIMIT_FSIZE`, core dumps disabled and one combined stdout+stderr budget. Reported honestly as **not** enforced: memory, process count, filesystem isolation and network isolation — each response states this in `execution.sandbox` and `/v1/version` lists it under `unenforced_limits`. Execution is a deployment policy: on for a loopback development bind, off when API keys are configured, and refused at startup on a non-loopback bind unless `CPLUS_API_EXECUTION` says otherwise.
+- **Outcome vocabulary (#291)**: `PASS`, `FAIL`, `UNSUPPORTED`, `UNKNOWN` and infrastructure errors stay distinct, and a verdict is never read off an exit code; execution reports its own status (`EXITED`, `SIGNALED`, `TIMEOUT`, `RESOURCE_EXCEEDED`, `NOT_RUN`).
+- **`--diagnostics-format=json` (#291)**: the CLI emits machine-readable diagnostics, with human output moved to stderr in that mode.
+- **Service test suite (#291)**: 148 tests — 147 pass, one documented `UNSUPPORTED` skip — at 100% line and 98.81% branch coverage of `services/api/src`, including captured-response checks against the contract.
+
+### Browser playground
+- **The WASM bundle is rebuilt from current sources and reproducible (#290)**: `website/playground/cplus-wasm/build.sh` rebuilds the lowering frontend and the embedded SDK header tables, and `bundle-manifest.mjs` records the toolchain versions with a SHA-256 for every source and artefact. `build.sh --check` re-hashes the tree, so a bundle that has drifted from `compiler/` is detected instead of invisible.
+- **A stale bundle now fails CI (#290)**: the website workflow runs `build.sh --check`, so a lowering change merged without a rebuilt bundle no longer leaves the published playground on older behaviour.
+- **Rebuilt bundle (#290, #288, #287, #300, #307)**: the playground carries this release's lowering fixes — managed string input, template instantiation over policy containers, CTL wrapper ordering and the destructor cleanup change.
+- **The site follows `develop` (#290)**: the Pages workflow deploys from `develop` as well, and the live playground serves `cplus-frontend.v3.wasm`.
+- **Pinned, not rebuilt**: Clang/LLD for wasm, the wasi sysroot and the three runtime `.wasmobj` objects are not built from this repository; they stay pinned and hash-verified.
+
+### Documentation
+- **`docs/API.md`** — the practical guide to `/v1`: every endpoint in one table, the compile options and their documented rejections, the outcome vocabulary, how to start the service, and copy-pasteable `curl` commands including the error paths.
+- **`docs/WEBASSEMBLY.md`** — the browser compiler pipeline, which artefacts are rebuilt versus pinned, how to rebuild, the deploy and test workflows, and the limits of the browser target. It states plainly that the playground runs on the page main thread (there is no Worker), so the missing timeout and UI blocking are documented as behaviour rather than a guarantee.
+- **`docs/BROWSER-API.md`** — `window.CPlusCompiler`, the API that runs on the site, with its options, result fields and honest limits.
+- **`docs/engineering/CODE_QUALITY.md`** and the vendored MIT rule sets under `docs/engineering/rules/` — repository-specific guidance distilled from the Matt Pocock agent rule books (v0.5, mini sets), linked from `AGENTS.md` and `CONTRIBUTING.md`.
+- **Version**: the language/SDK version is now `0.3.3-alpha`.
+
+### Verification
+Measured on macOS arm64 from `develop` at `9ace9c66`, built with `cmake --build build --target c+ --parallel 2`:
+
+- `./build/c+ --version` → `C+ 0.3.3-alpha`, exit 0.
+- `sh tests/run_tests.sh` → **286 passed, 0 failed, 0 documented gaps**.
+- `sh tests/core/run.sh` → **163 passed, 0 failed**, including `explicit_drop_once` and `double_explicit_drop`.
+
+The cases that pin each fix: `tests/core` explicit-drop cases and `tests/stdlib/deep_string_append` for `#288`; `tests/cases/class_stl_field.cp` for `#300`; the managed `scan`/`getline` cases for `#287`; the policy-container template cases for `#307`; `services/api/test/` for `#291`; `website/tests/` for the browser bundle.
+
 ## v0.3.2-alpha
 
 ### Class surface, constructors and example fixes
