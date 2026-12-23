@@ -1130,8 +1130,10 @@ private:
         }
         bool pointer = false, array = false;
         size_t eq = part.second;
+        size_t amp = kNPos;
         for (size_t k = type + 1; k < part.second; ++k) {
           if (ts.isPunct(k, "*")) pointer = true;
+          if (ts.isPunct(k, "&") && amp == kNPos) amp = k;
           if (ts.isPunct(k, "[")) array = true;
           if (ts.isPunct(k, "=")) { eq = k; break; }
         }
@@ -1148,6 +1150,9 @@ private:
         }
         flags.push_back(true);
         byRefStarAt_.insert(name);
+        // The pointer this parameter lowers to already carries the reference
+        // the author wrote, so `T &x` must not keep its `&`.
+        if (amp != kNPos) byRefAmpAt_.insert(amp);
         recordBinding(ts[name].text, name, ts[type].text, true);
         any = true;
       }
@@ -1822,6 +1827,8 @@ private:
     // pointer in the declaration while keeping the C+ spelling in source.
     if (byRefStarAt_.count(i))
       emit("*");
+    else if (byRefAmpAt_.count(i))
+      return;
     bool instance = ts.isIdent(i, "self") || ts.isIdent(i, "this");
     if (ctorBody_ && instance) {
       out_ += "_cplus_self";
@@ -1860,6 +1867,11 @@ private:
 
   void emitTranslationUnit() {
     for (size_t i = 0; i < ts.size(); ++i) {
+      auto pending = suffixAt_.find(i);
+      if (pending != suffixAt_.end()) {
+        emit(pending->second);
+        suffixAt_.erase(pending);
+      }
       if (tryEmitRangeFor(i) || tryEmitContainerPrint(i) ||
           tryEmitContainerIndex(i) || tryEmitDefaultDefinition(i) ||
           tryEmitDefaultCall(i) || tryEmitByRefCall(i)) {
@@ -3028,9 +3040,12 @@ private:
         }
       }
       if (endRhs != kNPos) {
-        std::string rhs = joinTokens(ts, after + 1, endRhs);
-        emit(cls + "_set(" + recv + ", " + idxExpr + ", " + rhs + ")");
-        skipTo_ = endRhs - 1;
+        // Leave the stored value to the normal rewriting loop so a container
+        // call in it (`v[i] = v.at(j)`) is lowered like any other expression,
+        // and close the call before the token that ends the statement.
+        emit(cls + "_set(" + recv + ", " + idxExpr + ", ");
+        suffixAt_[endRhs] += ")";
+        skipTo_ = after;
         changed_ = true;
         return true;
       }
@@ -3487,6 +3502,7 @@ private:
   std::string pendingTemplateInit_;
 
   std::map<size_t, int> extraBraces_;
+  std::map<size_t, std::string> suffixAt_;
   unsigned rangeCounter_ = 0;
   std::vector<FuncDefaults> funcsWithDefaults_;
   std::map<std::string, size_t> defaultsByName_;
@@ -3507,6 +3523,7 @@ private:
   std::map<std::string, std::vector<bool>> byRefFunctions_;
   std::set<size_t> byRefDeclNames_;
   std::set<size_t> byRefStarAt_;
+  std::set<size_t> byRefAmpAt_;
   std::map<std::string, FieldType> fieldTypes_;
   std::map<std::string, size_t> arrays_;
   std::vector<ScopedArrayExtent> scopedArrays_;
