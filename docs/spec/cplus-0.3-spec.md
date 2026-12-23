@@ -497,3 +497,146 @@ lexical lifetimes, no exclusivity rule between aliases, and no temporal
 guarantee for raw C pointers that C+ did not allocate. Aliasing diagnostics
 cover the tracked cases only; §17 lists the specific classes that pass. This is
 a statement about the specification, not a guarantee.
+
+## 7. Exceptions and cleanup
+
+C+ exceptions are an ABI-neutral setjmp/longjmp mechanism, not C++ exceptions:
+there are no unwind tables, no destructors run during propagation, and the
+pointer representation is untouched
+([runtime/include/cplus/cplus.h:846-880](../../runtime/include/cplus/cplus.h#L846)).
+
+**EXC-1.** `throw <int-expression>;` raises an exception;
+`try { … } catch (Exception e) { … }` handles it. The handler's `e` is an
+`Exception` value with `code`, `message`, `file` and `line` fields.
+
+*Enforcement:* `s07-exceptions/pass/exc_throw_catch.cp`.
+
+**EXC-2.** A `try` statement MUST have exactly one `catch` clause. A second
+clause is rejected: `multiple catch clauses are not supported: C+ has a single
+Exception type; only the first handler runs`
+([compiler/Sema/CPlusRewriter.cpp:8484](../../compiler/Sema/CPlusRewriter.cpp#L8484)).
+
+*Enforcement:* `s07-exceptions/fail/exc_second_catch.cp`.
+
+**EXC-3.** A `throw` that leaves a scope with a live resource owner is rejected:
+`'throw' bypasses C+ cleanup; destructors may not run` with the help `release
+live owners before throwing, or declare the owner outside the try region`.
+C+ has no exception-driven destruction, so a program MUST destroy owners before
+throwing ([compiler/Sema/RaiiLowering.cpp:1239](../../compiler/Sema/RaiiLowering.cpp#L1239)).
+
+*Enforcement:* `s07-exceptions/fail/exc_throw_past_owner.cp`.
+
+**EXC-4.** Nested `try` and rethrow are supported: a `throw` inside a `catch`
+clause propagates to the next enclosing handler.
+
+*Enforcement:* `s07-exceptions/pass/exc_nested_rethrow.cp`.
+
+**EXC-5.** With `--auto-runtime`, a runtime safety violation raised while a try
+frame is live becomes a catchable exception carrying the violation's exit code;
+without a handler it stays fatal
+([compiler/Main.cpp:244-254](../../compiler/Main.cpp#L244),
+`cplus_set_auto_runtime` in
+[runtime/include/cplus/cplus.h:895-900](../../runtime/include/cplus/cplus.h#L895)).
+
+*Enforcement:* `s07-exceptions/pass/exc_auto_runtime.cp` (a bounds violation
+caught with code 101), and `s09-bounds/runtrap/bnd_runtime_oob.cp` for the fatal
+case.
+
+**EXC-6.** The type of the catch parameter is not checked: `catch (int e)`
+compiles and reinterprets the `Exception`. This is a defect (issue #337), not a
+rule; §18 records it. Conforming programs MUST write `catch (Exception e)`.
+
+*Enforcement:* `s07-exceptions/unsupported/exc_wrong_handler_type.cp`.
+
+## 8. Nullability
+
+**NULL-1.** In modern C+ sources (`.cp`/`.hp`) a raw pointer is *non-nullable*
+by construction: assigning an exact null constant (`NULL`, or an integer literal
+`0`, including a cast of one) to a pointer-typed binding, returning one from a
+function that returns a pointer, or passing one to a pointer parameter is
+rejected with `[CPLUS-NONNULL] null constant assigned to non-nullable pointer
+'<p>'` (or `… returned from non-nullable pointer function '<f>'`,
+`… passed to non-nullable pointer parameter`)
+([compiler/Sema/NonNullCheck.cpp:300-370](../../compiler/Sema/NonNullCheck.cpp#L300)).
+
+*Enforcement:* `s08-nullability/fail/nul_null_assign.cp`,
+`fail/nul_null_arg.cp`, `fail/nul_null_return.cp`.
+
+**NULL-2.** This is a token-level syntax check, not a type system
+([compiler/Sema/NonNullCheck.cpp:1-8](../../compiler/Sema/NonNullCheck.cpp#L1)).
+`nullptr` is exempt: it lowers to `((void *)0)` and is not an "exact null
+constant" for this check, so `int *p = nullptr;` compiles while
+`int *p = NULL;` does not. §18 records the asymmetry.
+
+*Enforcement:* `s08-nullability/pass/nul_nullptr_is_null.cp`.
+
+**NULL-3.** `CPLUS_NULLABLE` (or `cplus_nullable`) before a pointer declaration
+marks it nullable and suppresses the null-constant check; both spellings are
+defined as empty macros in
+[runtime/include/cplus/cplus.h:23-28](../../runtime/include/cplus/cplus.h#L23),
+so a source that uses the mark MUST include that header.
+
+*Enforcement:* `s08-nullability/pass/nul_nullable_mark.cp`.
+
+**NULL-4.** Dereferencing a pointer that the analysis can prove null is
+rejected: `[CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] null pointer dereference`.
+
+*Enforcement:* `s08-nullability/fail/nul_deref_null.cp`.
+
+**NULL-5.** The `[CPLUS-NONNULL]` check runs only on `.cp`/`.hp` sources
+([compiler/Driver/Driver.cpp:60-67](../../compiler/Driver/Driver.cpp#L60)); the
+same program named `.c` compiles. NULL-4's analysis message applies to both.
+
+*Enforcement:* `s08-nullability/pass/nul_c_source_not_checked.c`.
+
+**NULL-6.** Nullability is not flow-sensitive in general: a pointer whose value
+depends on a call result, a parameter or arithmetic is not tracked, and a
+guarded dereference is accepted without the checker proving the guard. §17.
+
+## 9. Bounds semantics
+
+**BND-1.** Every subscript of a fixed-size array is checked when the index is
+statically determinable. A constant index outside `0 .. N-1` is rejected:
+`[CPLUS-BOUNDS] constant array index <i> is outside the bounds of '<a>'`, with a
+second `[CPLUS-SAFE-BOUNDS]` diagnostic at the same site
+([compiler/Sema/StaticBoundsCheck.cpp:340-400](../../compiler/Sema/StaticBoundsCheck.cpp#L340)).
+
+*Enforcement:* `s09-bounds/fail/bnd_constant_oob.cp`,
+`fail/bnd_multidim_oob.cp` (per-dimension extents are tracked, including
+`g[i / 4][i % 4]` ranges over a 4×4 object).
+
+**BND-2.** When the index cannot be proven in range, the compiler inserts a
+runtime check `__cplus_bounds_check(index, length, name)`
+([compiler/Sema/CPlusRewriter.cpp:7170](../../compiler/Sema/CPlusRewriter.cpp#L7170),
+[runtime/include/cplus/cplus.h:293](../../runtime/include/cplus/cplus.h#L293)).
+A violation terminates the program with exit code 134 and
+`C+ error: index <i> is outside the bounds of '<a>' (length <n>)` on stderr — a
+trap, not undefined behaviour.
+
+*Enforcement:* `s09-bounds/runtrap/bnd_runtime_oob.cp`,
+`pass/bnd_runtime_in_range.cp`.
+
+**BND-3.** A pointer one past the end of a fixed-size array MAY be formed and
+compared (`int *end = a + 4;`) and is a valid loop bound.
+
+*Enforcement:* `s09-bounds/pass/bnd_one_past_form.cp`.
+
+**BND-4.** Dereferencing the one-past pointer, or forming a pointer further
+outside the array, is rejected as a bounds violation.
+
+*Enforcement:* `s09-bounds/fail/bnd_one_past_deref.cp`.
+
+**BND-5.** `--legacy-c` disables the bounds diagnostics entirely: the same
+out-of-range constant subscript compiles. Code compiled that way is not bounded
+(§15, §17).
+
+*Enforcement:* `s15-diagnostics-modes/pass/dia_legacy_disables_bounds.cp`.
+
+**BND-6.** Bounds knowledge is per-translation-unit and per-object: a subscript
+through a pointer whose extent is unknown is not checked statically. Dynamic
+array indices on managed allocations are checked against the recorded element
+count only when the compiler can attach the `.len` (§6, DEC-7).
+
+**BND-7.** Nothing here is a memory-safety proof: the checks cover the array
+objects the analysis can see, and a pointer laundered through an integer or
+another translation unit escapes them (§17).

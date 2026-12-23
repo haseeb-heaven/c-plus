@@ -153,6 +153,36 @@ run_unsupported() {
   unsup_case "$name" "${note:-recorded: $rec}"
 }
 
+# A runtime-trap case must compile (with --no-werror) and then fail when run:
+# the specification says a checked violation is a trap, not a compile error.
+run_runtrap() {
+  local src="$1" name="$2" want exe log rc
+  log="$OUT/$name.build.log"
+  exe="$OUT/$name.bin"
+  want=$(head -1 "${src%.*}.stderr")
+  expect=$(head -1 "${src%.*}.exit" 2>/dev/null)
+  [ -n "$expect" ] || expect=134
+  if ! "$CPLUS" build --no-werror "$src" -o "$exe" >"$log" 2>&1; then
+    fail_case "$name" "expected the program to build and trap at run time; see tests/spec_conformance/out/$name.build.log"
+    return
+  fi
+  "$exe" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    fail_case "$name" "expected the checked violation to terminate the program, but it exited 0"
+    return
+  fi
+  if [ "$rc" -ne "$expect" ]; then
+    fail_case "$name" "expected exit $expect, got $rc; see tests/spec_conformance/out/$name.stderr"
+    return
+  fi
+  if ! grep -qF -- "$want" "$OUT/$name.stderr"; then
+    fail_case "$name" "expected stderr '$want'; see tests/spec_conformance/out/$name.stderr"
+    return
+  fi
+  pass_case "$name"
+}
+
 for secdir in "$ROOT"/tests/spec_conformance/sections/*/; do
   [ -d "$secdir" ] || continue
   section=$(basename "$secdir")
@@ -177,6 +207,11 @@ for secdir in "$ROOT"/tests/spec_conformance/sections/*/; do
     [ -e "$src" ] || continue
     base=$(basename "$src"); base=${base%.c}; base=${base%.cp}
     run_fail "$src" "$section-$base"
+  done
+  for src in "$secdir"runtrap/*.c "$secdir"runtrap/*.cp; do
+    [ -e "$src" ] || continue
+    base=$(basename "$src"); base=${base%.c}; base=${base%.cp}
+    run_runtrap "$src" "$section-$base"
   done
   for src in "$secdir"unsupported/*.c "$secdir"unsupported/*.cp; do
     [ -e "$src" ] || continue
