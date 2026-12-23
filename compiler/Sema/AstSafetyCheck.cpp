@@ -3437,6 +3437,16 @@ public:
                         "' via " + api);
         return;
       }
+      // A named interior view (`T *mid = p + k;`) is not the block start
+      // either.  The same address written inline is already rejected above,
+      // and the runtime refuses it, but the static check only saw the
+      // expression form; that left the program compiling clean.
+      auto iit = interiorSource_.find(name);
+      if (iit != interiorSource_.end()) {
+        report(loc, "invalid free of interior pointer '" + name +
+                        "' (offset from '" + iit->second + "') via " + api);
+        return;
+      }
     }
 
     if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
@@ -4657,6 +4667,7 @@ public:
       heapAllocs_.clear();
       heapWritten_.clear();
       heapInterior_.clear();
+      interiorSource_.clear();
       onePastEnd_.clear();
       strlenSized_.clear();
       reallocResultVars_.clear();
