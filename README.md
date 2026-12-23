@@ -136,6 +136,16 @@ int main(void) {
 ./build/c+ examples/stdlibs/example_011_language_tour.cp -o /tmp/ex11 && /tmp/ex11
 ```
 
+**Method bodies must name their own fields as `this->field`.** There is no
+implicit member access: a bare `value` inside a method is an ordinary
+identifier that resolves to file scope, so it is `error: use of undeclared
+identifier 'value'` unless a global of that name exists — and if one does, the
+bare name silently means the global, not the field. The rule keeps the C
+lowering readable as well, since `class Counter` becomes `struct Counter` plus
+free functions taking `self` (`int Counter_get(Counter *self)`), where the
+member has to be reached through `self` anyway. It holds for class templates
+too. See [#323](https://github.com/haseeb-heaven/c-plus/issues/323).
+
 ### Safe-C `_s` (`examples/safelibs/`)
 
 Drop-in bounds-checked and allocation-tracked C APIs (`stdlib/safe/`). Just include `"stdlib/safe/..."` — `c+` automatically links `libcplus_safecrt.a` and `libcplus_hardened.a` with no extra flags required:

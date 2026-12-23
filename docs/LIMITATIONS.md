@@ -165,7 +165,11 @@ compatibility/diagnostics and is **not** a promise that every unverified
 operation is safe. `--legacy-c` disables C+ safety analysis apart from explicit
 compatibility behavior and is not safe code.
 
-Not implemented / not complete: full Rust-style borrow checking, typed
+Not implemented / not complete: implicit member access in method bodies (name
+fields as `this->field`; a bare field name is an ordinary identifier that
+resolves to file scope, so it is rejected when no such symbol exists — see
+[#323](https://github.com/haseeb-heaven/c-plus/issues/323)); full Rust-style
+borrow checking, typed
 lifetimes, sound aliasing/exclusivity rules; general temporal safety and UAF
 detection; data-race verification or a verified lock discipline; cross-TU
 resource registration; inheritance, virtual dispatch and access control;
