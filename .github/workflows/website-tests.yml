@@ -36,6 +36,9 @@ jobs:
       - name: Run wasm compiler tests
         run: node website/tests/compiler-wasm.test.mjs
 
+      - name: Run wasm compiler sandbox tests
+        run: node website/tests/compiler-wasm-sandbox.test.mjs
+
       # The deployed functions and the tests share one handler, so this compiles
       # and executes real programs through the same path Vercel runs.
       - name: Run serverless API tests
