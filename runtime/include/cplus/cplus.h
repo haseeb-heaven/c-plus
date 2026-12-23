@@ -441,8 +441,10 @@ static inline uint32_t cplus_rotr32(uint32_t value, unsigned count) {
  * Neither reader truncates: the storage grows through the string's policy
  * allocator and an allocation failure terminates with CPLUS_EXIT_RESOURCE.
  * Like the rest of the scan family both evaluate to void; failures are
- * deterministic process exits, never a partial value.  getline() is only
- * defined for managed strings (use scan() for a char buffer).
+ * deterministic process exits, never a partial value.  Only the one-argument
+ * getline(dest) form is this reader: it requires a managed string (use scan()
+ * for a char buffer), and any other arity is the C library getline() call,
+ * forwarded unchanged.
  * ------------------------------------------------------------------------- */
 
 typedef enum {
@@ -737,24 +739,6 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
 #define CPLUS_S15(a, ...) (cplus_scan_one(a), CPLUS_S14(__VA_ARGS__))
 #define CPLUS_S16(a, ...) (cplus_scan_one(a), CPLUS_S15(__VA_ARGS__))
 
-/* getline() mirrors the scan dispatch, one whole line per destination. */
-#define CPLUS_L1(a) (cplus_getline_one(a))
-#define CPLUS_L2(a, ...) (cplus_getline_one(a), CPLUS_L1(__VA_ARGS__))
-#define CPLUS_L3(a, ...) (cplus_getline_one(a), CPLUS_L2(__VA_ARGS__))
-#define CPLUS_L4(a, ...) (cplus_getline_one(a), CPLUS_L3(__VA_ARGS__))
-#define CPLUS_L5(a, ...) (cplus_getline_one(a), CPLUS_L4(__VA_ARGS__))
-#define CPLUS_L6(a, ...) (cplus_getline_one(a), CPLUS_L5(__VA_ARGS__))
-#define CPLUS_L7(a, ...) (cplus_getline_one(a), CPLUS_L6(__VA_ARGS__))
-#define CPLUS_L8(a, ...) (cplus_getline_one(a), CPLUS_L7(__VA_ARGS__))
-#define CPLUS_L9(a, ...) (cplus_getline_one(a), CPLUS_L8(__VA_ARGS__))
-#define CPLUS_L10(a, ...) (cplus_getline_one(a), CPLUS_L9(__VA_ARGS__))
-#define CPLUS_L11(a, ...) (cplus_getline_one(a), CPLUS_L10(__VA_ARGS__))
-#define CPLUS_L12(a, ...) (cplus_getline_one(a), CPLUS_L11(__VA_ARGS__))
-#define CPLUS_L13(a, ...) (cplus_getline_one(a), CPLUS_L12(__VA_ARGS__))
-#define CPLUS_L14(a, ...) (cplus_getline_one(a), CPLUS_L13(__VA_ARGS__))
-#define CPLUS_L15(a, ...) (cplus_getline_one(a), CPLUS_L14(__VA_ARGS__))
-#define CPLUS_L16(a, ...) (cplus_getline_one(a), CPLUS_L15(__VA_ARGS__))
-
 #define CPLUS_PRINT_BODY(END, ...)                                            \
   do {                                                                        \
     cplus_print_begin();                                                     \
@@ -802,15 +786,21 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                  CPLUS_S2, CPLUS_S1)(__VA_ARGS__);                            \
   } while (0)
 
-/* getline() reads one whole line per managed-string destination; see the
- * Modern I/O comment above for token-versus-line semantics. */
-#define getline(...)                                                          \
+/* getline() is dispatched on arity, not redefined.  One argument is the C+
+ * line reader below; any other arity is the C library
+ * getline(char **, size_t *, FILE *) call, forwarded untouched.  The
+ * parenthesized name is not macro-expanded, so a C+ translation unit that
+ * includes <stdio.h> keeps compiling ordinary POSIX code.  (Two arguments are
+ * forwarded as well; the library then reports the arity error itself.) */
+#define CPLUS_GL_PICK(_1, _2, _3, NAME, ...) NAME
+#define CPLUS_GL_ONE(a)                                                       \
   do {                                                                        \
-    CPLUS_PICK16(__VA_ARGS__, CPLUS_L16, CPLUS_L15, CPLUS_L14, CPLUS_L13,     \
-                 CPLUS_L12, CPLUS_L11, CPLUS_L10, CPLUS_L9, CPLUS_L8,         \
-                 CPLUS_L7, CPLUS_L6, CPLUS_L5, CPLUS_L4, CPLUS_L3,            \
-                 CPLUS_L2, CPLUS_L1)(__VA_ARGS__);                            \
+    cplus_getline_one(a);                                                     \
   } while (0)
+#define CPLUS_GL_PASSTHRU(...) (getline)(__VA_ARGS__)
+#define getline(...)                                                          \
+  CPLUS_GL_PICK(__VA_ARGS__, CPLUS_GL_PASSTHRU, CPLUS_GL_PASSTHRU,            \
+                CPLUS_GL_ONE)(__VA_ARGS__)
 
 /* C+ exception support: ABI-neutral setjmp/longjmp frames. No C++ unwinding
  * tables and no pointer representation change are used. */
