@@ -9,8 +9,8 @@ static volatile int divisor = 0;
 static int divide(int a, int b) { return a / b; }
 
 int main(void) {
-  print("start");
+  println("start");
   int result = divide(10, divisor);
-  print("unreachable", result);
+  println("unreachable", result);
   return 0;
 }
