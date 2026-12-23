@@ -16,11 +16,30 @@ below assumes you started it yourself — the `curl` examples target
 `http://127.0.0.1:8080`, your own machine, never a website.
 
 If you do not want to run anything, the hosted `/api` deployment answers
-`version`, `health`, `check`, `compile` and `run` in the vocabulary of §3 with
-one difference that matters: it runs the WebAssembly lowering path, not the
-native compiler, so `/v1`'s ownership analysis is not part of it. See
-[`api/README.md`](../api/README.md) for that surface and §7 here for the
-divergences.
+`version`, `health`, `check`, `compile` and `run` in the vocabulary of §3.
+
+### Two HTTP surfaces, and the one field that tells them apart
+
+`memory_safety_checked` is the honest answer to "did the full compiler look at
+this program". It is `true` only for the self-hosted native service.
+
+| | Hosted `/api` — `https://cplus-api.vercel.app` | Self-hosted `/v1` |
+| --- | --- | --- |
+| Engine | WebAssembly: lowering frontend, Clang wasm, wasm-ld, WASI | the native `c+` toolchain |
+| `safety.memory_safety_checked` | **`false`** | **`true`** |
+| Static bounds, non-null, RAII lowering | yes | yes |
+| Native AST ownership analysis | **no** | yes |
+| A submitted program's filesystem / network | **denied** — no preopened directory, in-memory FS, no socket calls | not isolated / enabled, and reported as such per run |
+| Per-request bounds | source 1 MiB, stdin 64 KiB, output 64 KiB, compile 20 s, run 25 s | wall/cpu/file-size/output rlimits, 2 concurrent jobs |
+| Who runs it | Vercel functions, public URL, no setup | you, on your own machine |
+| Authentication | none configured today: **anyone with the URL can compile** | keys required for any non-loopback bind |
+| Latency | 6–9 s for a trivial compile and run, ~16 s with the managed-string header | sub-second to a few seconds |
+
+Both are documented as they behave. A `PASS` from the hosted functions means
+the lowering checks found nothing and Clang accepted the lowered C; it is never
+a claim that the ownership analysis ran. See
+[`api/README.md`](../api/README.md) for the hosted surface and §6 here for the
+native service's own non-claims.
 
 - **Contract of record:** [`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI
   3.1). Every field, enum and status in this document comes from there; the

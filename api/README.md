@@ -59,9 +59,18 @@ are instantiated per request. The function limit is 60 s.
 ## Authentication
 
 Set `CPLUS_API_KEYS` to a comma-separated list and every compile and run
-requires `Authorization: Bearer <key>`. Without it the compiler is public and
-`GET /api/version` reports `auth: "none"`; the WASI sandbox and the size and
-time budgets are then the only controls. There is no rate limiting here.
+requires `Authorization: Bearer <key>`. Without it `GET /api/version` reports
+`auth: "none"` and the compiler is public.
+
+**That is how the current deployment runs: anyone with the URL can compile and
+execute.** There is no rate limiting, no quota and no per-caller accounting, so
+the only backstops are the per-request budgets above and the platform's own
+function limits, and a busy URL is a bill. Set `CPLUS_API_KEYS` and redeploy to
+close it.
+
+Expect 6–9 s for a trivial compile and run and about 16 s once the managed-string
+header is involved: Clang and LLD are instantiated per request, which is the
+largest single cost on this surface.
 
 ## Run it locally
 
