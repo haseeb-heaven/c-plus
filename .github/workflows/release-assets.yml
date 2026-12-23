@@ -6,6 +6,11 @@ name: release-alpha-assets
 # LLVM system libs omit xml2s.lib / zstd.lib / z.lib so lld-link cannot produce
 # c+.exe.  No Windows binary is built, uploaded, or attached here; nothing is
 # fabricated.
+#
+# Use this workflow to add a target's binaries to an existing alpha tag, for
+# example a macOS tarball after its runner recovers.  The macOS tarball is built
+# by packaging/package-macos.sh, so what gets attached is relocatable: it carries
+# libLLVM/libz3/libzstd in lib/ and needs no Homebrew on the user's machine.
 
 on:
   workflow_dispatch:
@@ -13,15 +18,19 @@ on:
       tag:
         description: Existing alpha tag to attach compiler binaries to
         required: true
-        default: v0.3.0-alpha
+        default: v0.3.3-alpha
 
 permissions:
   contents: write
+
+env:
+  SOURCE_DATE_EPOCH: "1734998400"
 
 jobs:
   build:
     name: build-${{ matrix.target }} (${{ matrix.status }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install tools (macOS)
         if: matrix.os == 'macos' && matrix.verified
-        run: brew install llvm cmake ninja
+        run: brew install llvm cmake ninja && (brew install zstd || echo "zstd unavailable; Arch package will be skipped")
       - name: Install tools (Linux)
         if: matrix.os == 'linux' && matrix.verified
         run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
@@ -68,6 +77,15 @@ jobs:
           cmake --build build --target c+ cplus_runtime --parallel
           CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
           CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
+      - name: Record toolchain provenance
+        if: matrix.verified
+        shell: bash
+        run: |
+          set -eu
+          CPLUS_CXX="$(cmake -LA -N build | sed -n 's/^CMAKE_CXX_COMPILER:FILEPATH=//p')" \
+          CPLUS_BUILD_TYPE="$(cmake -LA -N build | sed -n 's/^CMAKE_BUILD_TYPE:STRING=//p')" \
+          CPLUS_SOURCE_COMMIT="${GITHUB_SHA:-unknown}" \
+            sh scripts/release_toolchain.sh "$RUNNER_TEMP/TOOLCHAIN.txt"
       - name: Package binary
         if: matrix.verified
         shell: bash
@@ -80,7 +98,19 @@ jobs:
           cmake --install build --prefix stage
           cp build/libc/libcplus_hardened.a stage/lib/
           cp build/safe/libcplus_safecrt.a stage/lib/
-          tar -czf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" -C stage .
+          cp "$RUNNER_TEMP/TOOLCHAIN.txt" stage/TOOLCHAIN.txt
+          if [ "${{ matrix.os }}" = macos ]; then
+            sh packaging/package-macos.sh stage . "$RELEASE_TARGET" "$RELEASE_TAG"
+          else
+            tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
+              --numeric-owner -czf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" -C stage .
+            # List first, grep the file: `tar -tzf ... | grep -q` makes grep
+            # exit on its first match, SIGPIPE kills tar, and the runner's
+            # `-o pipefail` turns that into a failed step.
+            tar -tzf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" >"$RUNNER_TEMP/listing.txt"
+            grep -qx './bin/c+' "$RUNNER_TEMP/listing.txt" ||
+              { echo "tarball has no ./bin/c+"; exit 1; }
+          fi
       - uses: actions/upload-artifact@v4
         if: matrix.verified
         with:
@@ -90,22 +120,37 @@ jobs:
   attach:
     name: attach
     needs: build
+    if: always()
     runs-on: ubuntu-24.04
     steps:
+      - name: Collect build job outcomes
+        id: outcomes
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const jobs = await github.paginate(
+              github.rest.actions.listJobsForWorkflowRun,
+              { owner: context.repo.owner, repo: context.repo.repo, run_id: context.runId, per_page: 100 });
+            const built = jobs.filter(j => j.name && j.name.startsWith('build-') && j.conclusion === 'success');
+            core.setOutput('count', String(built.length));
       - uses: actions/download-artifact@v4
+        if: steps.outcomes.outputs.count != '0'
         with:
           path: release-assets
           merge-multiple: true
       - name: Verify verified-only asset set
         run: |
           set -eu
-          test -d release-assets
-          assets=$(find release-assets -maxdepth 1 -type f -print)
-          test -n "$assets"
+          mkdir -p release-assets
+          assets=$(find release-assets -maxdepth 1 -type f -print | LC_ALL=C sort)
+          test -n "$assets" || { echo "no artifacts were produced by any build job"; exit 1; }
           printf 'Verified assets to attach:\n%s\n' "$assets"
           echo 'Windows targets are compile-only NOT_TESTED; no Windows binary is attached.'
       - name: Upload to existing pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" release-assets/* --clobber
+        run: |
+          set -eu
+          mapfile -t files < <(find release-assets -maxdepth 1 -type f -print | LC_ALL=C sort)
+          gh release upload "$TAG" "${files[@]}" --clobber

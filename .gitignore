@@ -194,13 +194,23 @@ tests/stdlib/scoped_mem/test_align
 # CI-required toolchain verifier.
 !/tools/verify_toolchain.sh
 /packaging/*
-# CI-required release packaging scripts referenced by release.yml.
+# CI-required release packaging scripts referenced by release.yml and
+# release-assets.yml.
 !/packaging/package-debian.sh
 !/packaging/package-arch.sh
 !/packaging/package-windows.sh
+!/packaging/package-macos.sh
 /scripts/*
 # CI-critical build helpers must be tracked even though /scripts is local-only.
 !/scripts/build_safecrt.sh
+# Release gate: decides what a release may publish and writes its notes.
+!/scripts/release_gate.sh
+# Per-target toolchain provenance record shipped inside every artifact.
+!/scripts/release_toolchain.sh
+# Release gate: decides what a release may publish and writes its notes.
+!/scripts/release_gate.sh
+# Per-target toolchain provenance record shipped inside every artifact.
+!/scripts/release_toolchain.sh
 !/scripts/build_safe_recover.sh
 /.sonarcloud.properties
 /sonar-project.properties

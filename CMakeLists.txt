@@ -316,6 +316,11 @@ install(TARGETS c+ cplus_runtime
   ARCHIVE DESTINATION lib)
 install(DIRECTORY runtime/include/cplus/ DESTINATION include/cplus
   FILES_MATCHING PATTERN "*.h")
+# The driver instruments runtime/cplus_runtime.c (bounds checks) for sanitizer
+# builds and looks for it relative to its own install tree.  Ship the source so
+# an extracted release tarball can do that without a source checkout; without
+# it the installed compiler warns that the runtime is not instrumented.
+install(FILES runtime/cplus_runtime.c DESTINATION runtime)
 install(FILES compiler/Analysis/libc_contracts.json DESTINATION share/cplus)
 install(DIRECTORY stdlib DESTINATION .
   FILES_MATCHING PATTERN "*.h" PATTERN "*.hp" PATTERN "*.cp" PATTERN "*.c" PATTERN "*.md")
