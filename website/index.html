@@ -486,7 +486,7 @@ int main(void) {
 }</code></pre>
             <p class="out-label">stdout, exit status 0</p>
 <pre class="terminal">2000 scopes x 1000 ints, 2000 complete</pre>
-            <p class="note">Measured with <code>/usr/bin/time -l</code> across three runs of exactly this binary: peak resident memory never exceeded <strong>1,982,464 bytes (1.9 MB)</strong> for the whole process, in 0.41–0.53 s of wall time. Nothing accumulated across the 2000 scopes.</p>
+            <p class="note">Measured with <code>/usr/bin/time -l</code> over six runs of exactly this binary: peak resident memory never exceeded <strong>1,982,464 bytes (1.9 MB)</strong> for the whole process, and every run finished in under 0.6 s of wall time. Nothing accumulated across the 2000 scopes.</p>
           </article>
         </div>
       </div>
