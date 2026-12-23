@@ -29,7 +29,15 @@ include/cplus_*.h             Installed C+ hardened/compat headers
 stdlib/                       Optional C+ SDK headers (.hp / .h)
 third_party/ctl/              Vendored C Template Library headers used by CTL templates
 share/cplus/libc_contracts.json  Verified libc safety contracts
+lib/pkgconfig/cplus.pc        pkg-config metadata (headers, runtime archive, driver path)
+lib/cmake/cplus/              CMake package metadata (find_package(cplus CONFIG))
 ```
+
+An external project consumes this tree without hardcoding paths:
+`pkg-config --cflags --libs cplus` for a plain C build, or
+`find_package(cplus CONFIG)` plus `cplus_add_executable()` for CMake. See
+[docs/INTEGRATING.md](docs/INTEGRATING.md) and the
+[CMake consumer example](examples/integration/cmake-consumer).
 
 ## Quick Verification
 

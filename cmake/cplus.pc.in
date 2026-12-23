@@ -1,0 +1,30 @@
+# pkg-config metadata for the C+ SDK.
+#
+# Paths are derived from the location of this file so an extracted release
+# tarball works wherever it is unpacked:
+#   PKG_CONFIG_PATH=/opt/cplus/lib/pkgconfig pkg-config --cflags --libs cplus
+#
+# Cflags/Libs describe the shipped headers and runtime archive for a build that
+# invokes a C compiler directly.  A build that invokes the c+ driver needs no
+# -I/-L at all: the driver resolves its own include/, stdlib/ and lib/ relative
+# to bin/c+ (see cplus_driver below).
+prefix=${pcfiledir}/../..
+exec_prefix=${prefix}
+bindir=${prefix}/bin
+includedir=${prefix}/include
+libdir=${prefix}/lib
+stdlibdir=${prefix}/stdlib
+sharedir=${prefix}/share/cplus
+
+Name: cplus
+Description: C+ compiler driver, runtime archive and SDK headers
+URL: https://github.com/haseeb-heaven/c-plus
+Version: @PROJECT_VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -lcplus_runtime
+
+# Extra variables for tooling that drives the packaged toolchain.
+cplus_version=@PROJECT_VERSION@
+cplus_driver=${bindir}/c+
+cplus_stdlibdir=${stdlibdir}
+cplus_sharedir=${sharedir}
