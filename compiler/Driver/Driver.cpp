@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -130,8 +131,19 @@ std::string findByLayout(const std::string &relative,
   return std::string();
 }
 
+/// Head of the backend log kept for the JSON diagnostics record. The backend's
+/// own text is the only part of a rejection that is not structured yet, so it
+/// is preserved verbatim rather than paraphrased.
+constexpr size_t kBackendLogLimit = 8192;
+
+/// Run a backend program. `captureErr`, when non-null, redirects the program's
+/// stderr into a temporary file, copies its head into the caller's string (so
+/// `--diagnostics-format=json` can report what the backend said) and replays it
+/// on stderr so the human transcript is byte-identical to the uncaptured run.
 int runProgram(const std::string &program,
-               const std::vector<std::string> &args) {
+               const std::vector<std::string> &args,
+               std::string *captureErr = nullptr,
+               bool *captureTruncated = nullptr) {
   std::vector<llvm::StringRef> argv;
   argv.reserve(args.size() + 1);
   argv.push_back(program);
@@ -139,8 +151,31 @@ int runProgram(const std::string &program,
     argv.push_back(a);
 
   std::string err;
-  int rc = llvm::sys::ExecuteAndWait(program, argv, std::nullopt, {}, 0, 0,
-                                     &err);
+  llvm::SmallString<256> logPath;
+  std::optional<llvm::StringRef> redirects[3];
+  bool capture = captureErr != nullptr;
+  if (capture) {
+    // A unique name per call: two concurrent runs must never share a log.
+    if (llvm::sys::fs::createTemporaryFile("cplus-backend", ".log", logPath)) {
+      capture = false;
+    } else {
+      redirects[2] = llvm::StringRef(logPath.str());
+    }
+  }
+  int rc = llvm::sys::ExecuteAndWait(program, argv, std::nullopt, redirects, 0,
+                                     0, &err);
+  if (capture) {
+    std::ifstream in(logPath.str().str(), std::ios::binary);
+    std::string head(kBackendLogLimit, '\0');
+    in.read(&head[0], static_cast<std::streamsize>(head.size()));
+    head.resize(static_cast<size_t>(in.gcount()));
+    const bool truncated = in.peek() != std::char_traits<char>::eof();
+    *captureErr += head;
+    if (captureTruncated)
+      *captureTruncated = truncated;
+    llvm::errs() << head;
+    llvm::sys::fs::remove(logPath);
+  }
   if (rc < 0) {
     llvm::errs() << "error: failed to execute '" << program << "'";
     if (!err.empty())
@@ -525,6 +560,151 @@ void printDiagnostics(const DiagnosticEngine &diags, llvm::raw_ostream &os,
     }
   }
 }
+
+namespace {
+
+std::string jsonEscape(llvm::StringRef text) {
+  std::string out;
+  out.reserve(text.size() + 8);
+  for (unsigned char c : text) {
+    switch (c) {
+    case '"': out += "\\\""; break;
+    case '\\': out += "\\\\"; break;
+    case '\b': out += "\\b"; break;
+    case '\f': out += "\\f"; break;
+    case '\n': out += "\\n"; break;
+    case '\r': out += "\\r"; break;
+    case '\t': out += "\\t"; break;
+    default:
+      if (c < 0x20) {
+        char buf[8];
+        std::snprintf(buf, sizeof buf, "\\u%04x", c);
+        out += buf;
+      } else {
+        out += static_cast<char>(c);
+      }
+    }
+  }
+  return out;
+}
+
+const char *diagLevelName(DiagLevel level) {
+  switch (level) {
+  case DiagLevel::Note: return "note";
+  case DiagLevel::Warning: return "warning";
+  case DiagLevel::Error: return "error";
+  case DiagLevel::Fatal: return "fatal";
+  }
+  return "error";
+}
+
+/// The [CPLUS-...] category tag is part of the rendered message today; the
+/// JSON record splits it into a stable `code` so consumers do not have to
+/// parse presentation text.
+std::string diagCode(const Diag &d) {
+  size_t tag = d.message.find("[CPLUS-");
+  if (tag == std::string::npos)
+    return std::string();
+  size_t close = d.message.find(']', tag);
+  if (close == std::string::npos)
+    return std::string();
+  return d.message.substr(tag + 1, close - tag - 1);
+}
+
+std::string diagMessageText(const Diag &d) {
+  size_t tag = d.message.find("[CPLUS-");
+  if (tag == std::string::npos)
+    return d.message;
+  size_t close = d.message.find(']', tag);
+  std::string text = d.message;
+  if (close != std::string::npos)
+    text.erase(tag, close - tag + 1);
+  else
+    text.erase(tag);
+  while (!text.empty() && text.front() == ' ')
+    text.erase(text.begin());
+  while (!text.empty() && text.back() == ' ')
+    text.pop_back();
+  return text;
+}
+
+const char *diagOrigin(const Diag &d) {
+  if (!diagCode(d).empty())
+    return "cplus_frontend";
+  return d.file.empty() ? "driver" : "backend";
+}
+
+/// Accumulates diagnostics for `--diagnostics-format=json` and writes exactly
+/// one record at the end of the run. Disabled unless the flag was given, in
+/// which case every method is a no-op and the existing behaviour is unchanged.
+struct JsonDiagRecord {
+  bool enabled = false;
+  std::string command;
+  std::vector<std::string> inputs;
+  std::vector<Diag> diagnostics;
+  std::string backendLog;
+  bool backendTruncated = false;
+  bool emitted = false;
+
+  bool hasErrors() const {
+    for (const auto &d : diagnostics)
+      if (d.level == DiagLevel::Error || d.level == DiagLevel::Fatal)
+        return true;
+    return false;
+  }
+
+  void writeDiag(const Diag &d, llvm::raw_ostream &os) const {
+    os << "{\"severity\":\"" << diagLevelName(d.level) << "\",\"code\":";
+    std::string code = diagCode(d);
+    if (code.empty())
+      os << "null";
+    else
+      os << "\"" << jsonEscape(code) << "\"";
+    os << ",\"message\":\"" << jsonEscape(diagMessageText(d)) << "\"";
+    os << ",\"file\":";
+    if (d.file.empty())
+      os << "null";
+    else
+      os << "\"" << jsonEscape(d.file) << "\"";
+    os << ",\"line\":" << (d.line ? std::to_string(d.line) : "null");
+    os << ",\"column\":" << (d.column ? std::to_string(d.column) : "null");
+    os << ",\"help\":";
+    if (d.help.empty())
+      os << "null";
+    else
+      os << "\"" << jsonEscape(d.help) << "\"";
+    os << ",\"origin\":\"" << diagOrigin(d) << "\",\"notes\":[";
+    for (size_t i = 0; i < d.notes.size(); ++i) {
+      if (i)
+        os << ",";
+      writeDiag(d.notes[i], os);
+    }
+    os << "]}";
+  }
+
+  int finish(int code, llvm::raw_ostream &os) {
+    if (!enabled || emitted)
+      return code;
+    emitted = true;
+    const char *status = hasErrors() ? "FAIL" : (code == 0 ? "PASS" : "INCOMPLETE");
+    os << "{\"schema\":\"cplus.diagnostics/1\",\"command\":\""
+       << jsonEscape(command) << "\",\"input\":\""
+       << jsonEscape(inputs.empty() ? std::string() : inputs.front())
+       << "\",\"units\":" << inputs.size() << ",\"status\":\"" << status
+       << "\",\"exit_code\":" << code << ",\"diagnostics\":[";
+    for (size_t i = 0; i < diagnostics.size(); ++i) {
+      if (i)
+        os << ",";
+      writeDiag(diagnostics[i], os);
+    }
+    os << "],\"backend_log\":\"" << jsonEscape(backendLog)
+       << "\",\"backend_log_truncated\":"
+       << (backendTruncated ? "true" : "false") << "}\n";
+    return code;
+  }
+};
+
+} // namespace
 
 /// Lower one translation unit (source file or header) to plain C.
 std::string lowerUnit(const std::string &text, const std::string &name,
@@ -1620,6 +1800,10 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   std::vector<std::string> inputs = opts.inputs.empty()
                                         ? std::vector<std::string>{opts.input}
                                         : opts.inputs;
+  JsonDiagRecord json;
+  json.enabled = opts.diagnosticsFormat == "json";
+  json.command = opts.command;
+  json.inputs = inputs;
   if (inputs.empty()) {
     errs << "error: no input files\n";
     return 1;
@@ -2091,8 +2275,11 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     }
 
     printDiagnostics(diags, errs, input);
+    if (json.enabled)
+      for (const auto &d : diags.diags())
+        json.diagnostics.push_back(d);
     if (diags.hasErrors())
-      return 1;
+      return json.finish(1, os);
     if (warningsAreErrors(opts) && diags.warningCount() > 0) {
       errs << "error: " << diags.warningCount()
            << " C+ warning(s) treated as errors (default warning policy)\n";
@@ -2101,7 +2288,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       // successful build of a rejected program.
       if (!output.empty())
         llvm::sys::fs::remove(output);
-      return 1;
+      return json.finish(1, os);
     }
     if (opts.mode == Mode::Safe && opts.command != "check") {
       // Runtime checks are inserted only after all static analysis, so an
@@ -2113,7 +2300,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     if (fileIndex == 0 && !opts.emitC.empty()) {
       if (!writeFile(opts.emitC, loweredText, &err)) {
         errs << "error: cannot write '" << opts.emitC << "': " << err << "\n";
-        return 1;
+        return json.finish(1, os);
       }
       if (opts.verbose)
         os << "lowered C written to " << opts.emitC << "\n";
@@ -2144,7 +2331,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
         err.clear();
       if (!err.empty() || !writeFd(tempFd, loweredText, &err)) {
         errs << "error: cannot write temporary file: " << err << "\n";
-        return 1;
+        return json.finish(1, os);
       }
     }
     TempFile guard;
@@ -2197,10 +2384,11 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
         os << "  " << a << "\n";
     }
     DRIVER_LOG(CLOG_INFO, "compile %s", input.c_str());
-    int rc = runProgram(clang, args);
+    int rc = runProgram(clang, args, json.enabled ? &json.backendLog : nullptr,
+                        &json.backendTruncated);
     if (rc != 0) {
       DRIVER_LOG(CLOG_ERROR, "compile failed: %s rc=%d", input.c_str(), rc);
-      return rc;
+      return json.finish(rc, os);
     }
     if (opts.command == "check")
       os << "check: " << input << " ok\n";
@@ -2208,7 +2396,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
 
   if (opts.command == "check" || opts.compileOnly || opts.preprocessOnly ||
       opts.assemblyOnly)
-    return 0;
+    return json.finish(0, os);
 
   std::vector<std::string> linkArgs = base;
   for (const auto &obj : objects)
@@ -2268,10 +2456,11 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   linkArgs.push_back(output);
 
   DRIVER_LOG(CLOG_INFO, "link %s", output.c_str());
-  int rc = runProgram(clang, linkArgs);
+  int rc = runProgram(clang, linkArgs, json.enabled ? &json.backendLog : nullptr,
+                      &json.backendTruncated);
   if (rc != 0) {
     DRIVER_LOG(CLOG_ERROR, "link failed rc=%d", rc);
-    return rc;
+    return json.finish(rc, os);
   }
 
   if (opts.command == "run") {
@@ -2282,7 +2471,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   }
   if (opts.verbose)
     os << "built " << output << "\n";
-  return 0;
+  return json.finish(0, os);
 }
 
 } // namespace cplus

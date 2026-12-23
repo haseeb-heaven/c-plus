@@ -46,6 +46,7 @@ struct Options {
   bool keepTemp = false;
   bool logging = false;
   std::string logLevel = "warn";
+  std::string diagnosticsFormat;
   bool disableWarnings = false;
   bool compileOnly = false;
   bool preprocessOnly = false;
@@ -90,6 +91,10 @@ void printUsage(raw_ostream &os) {
   os << "  -Werror          accepted for compatibility; warnings are already errors\n";
   os << "  --no-werror      opt out of warning-as-error (diagnostic only; not a safety\n";
   os << "                   gate, and unavailable as a proof in STRICT mode)\n";
+  os << "  --diagnostics-format=json\n";
+  os << "                   emit one JSON diagnostics record on stdout (exit codes\n";
+  os << "                   unchanged; not available with `run`, which forwards the\n";
+  os << "                   program's own stdout)\n";
   os << "  --verbose        show the backend command line\n";
   os << "  --log            enable compiler/runtime logging (off by default)\n";
   os << "  --log-level LVL  trace|debug|info|warn|error|fatal (default warn)\n";
@@ -363,6 +368,25 @@ int main(int argc, char **argv) {
       opts.extraArgs.emplace_back(value);
       continue;
     }
+    if (a == "--diagnostics-format" || a.rfind("--diagnostics-format=", 0) == 0) {
+      std::string value;
+      if (a == "--diagnostics-format") {
+        if (i + 1 >= argc) {
+          errs() << "error: --diagnostics-format requires a value\n";
+          return 1;
+        }
+        value = argv[++i];
+      } else {
+        value = a.substr(strlen("--diagnostics-format="));
+      }
+      if (value != "json") {
+        errs() << "error: invalid diagnostics format '" << value
+               << "' (expected json)\n";
+        return 1;
+      }
+      opts.diagnosticsFormat = value;
+      continue;
+    }
     if (a == "--emit-c") {
       if (i + 1 >= argc) {
         errs() << "error: --emit-c requires a value\n";
@@ -433,6 +457,16 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  // `run` forwards the program's stdout, so a diagnostics record on the same
+  // stream could not be told apart from program output. Build first, then run
+  // the artifact, when a machine-readable record is wanted.
+  if (opts.command == "run" && !opts.diagnosticsFormat.empty()) {
+    errs() << "error: --diagnostics-format cannot be combined with `run`: the "
+              "program's own stdout would be interleaved with the record; use "
+              "`c+ build` and execute the artifact separately\n";
+    return 1;
+  }
+
   if (opts.output.empty())
     opts.output.clear(); // driver picks a default
 
@@ -461,6 +495,7 @@ int main(int argc, char **argv) {
   d.extraArgs = opts.extraArgs;
   d.logging = opts.logging;
   d.logLevel = opts.logLevel;
+  d.diagnosticsFormat = opts.diagnosticsFormat;
   d.disableWarnings = opts.disableWarnings;
   d.compileOnly = opts.compileOnly;
   d.preprocessOnly = opts.preprocessOnly;
