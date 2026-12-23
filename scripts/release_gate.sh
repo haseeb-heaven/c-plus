@@ -16,6 +16,8 @@
 #                   timed_out, skipped).  A missing target names its cause
 #                   instead of guessing.
 #   SOURCE_DATE_EPOCH  recorded in the notes when set.
+#   ASSET_LIST_OUT  optional path to write the publishable asset paths to,
+#                   one per line, for the workflow's upload step.
 #
 # Exit status
 #   0  the asset set may be published as-is
@@ -37,9 +39,11 @@ NOTES=${3:-}
 EXPECTED_TARGETS="linux-x86_64 linux-arm64 macos-arm64 macos-x86_64"
 
 # --- collect ---------------------------------------------------------------
-# Only regular files: the artifact download leaves directories behind, and a
-# directory that merely shares an asset's name is not an asset.
-asset_list=$(find "$ASSETS" -type f | LC_ALL=C sort)
+# Only regular files, and only real artifact types: the artifact download
+# leaves directories behind, and the Python* packaging helpers leave a PKGBUILD
+# under dist/ that is part of the package build, not a release asset.
+asset_list=$(find "$ASSETS" -type f | LC_ALL=C sort |
+  grep -E '\.(tar\.gz|deb|pkg\.tar\.zst|zip)$')
 [ -n "$asset_list" ] || { echo "release_gate: no assets under $ASSETS" >&2; exit 3; }
 
 # status_for <target>: the build job conclusion recorded by the workflow, or
@@ -133,6 +137,11 @@ has_suffix '\.pkg\.tar\.zst' || core_missing="$core_missing arch-package"
 
 if [ -n "$NOTES" ]; then
   cat "$NOTES"
+fi
+
+if [ -n "${ASSET_LIST_OUT:-}" ]; then
+  # shellcheck disable=SC2086  # deliberate word splitting of the file list
+  printf '%s\n' $asset_list >"$ASSET_LIST_OUT"
 fi
 
 if [ -n "$core_missing" ]; then

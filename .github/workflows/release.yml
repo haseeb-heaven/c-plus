@@ -209,6 +209,7 @@ jobs:
         env:
           BUILD_STATUSES: ${{ steps.outcomes.outputs.statuses }}
           DRY_RUN: ${{ inputs.dry_run }}
+          ASSET_LIST_OUT: publishable-assets.txt
         run: |
           set -eu
           mkdir -p release-assets
@@ -223,7 +224,7 @@ jobs:
           set -eu
           echo "CPLUS-RELEASE-DRY-RUN: the gate accepted this asset set."
           echo "Would create pre-release $RELEASE_TAG with:"
-          find release-assets -type f | LC_ALL=C sort | sed 's/^/  /'
+          sed 's/^/  /' publishable-assets.txt
           echo "--- release notes that would be published ---"
           cat release-notes.md
       - name: Create pre-release
@@ -233,7 +234,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          mapfile -t assets < <(find release-assets -type f | LC_ALL=C sort)
+          mapfile -t assets < publishable-assets.txt
           test "${#assets[@]}" -gt 0 || { echo "no release assets"; exit 1; }
           gh release create "$RELEASE_TAG" "${assets[@]}" \
             --title "C+ $RELEASE_TAG" --prerelease --notes-file release-notes.md
