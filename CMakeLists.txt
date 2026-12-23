@@ -244,6 +244,20 @@ target_link_libraries(c+ PRIVATE cplus_core)
 set_target_properties(c+ PROPERTIES OUTPUT_NAME "c+")
 
 # ---------------------------------------------------------------------------
+# In-process fuzz target for the dependency-free frontend passes.
+#
+# EXCLUDE_FROM_ALL: ordinary builds never compile it; the fuzz job builds it
+# explicitly with `--target cplus_frontend_fuzz`.  It links the same
+# cplus_core the driver uses, so an invariant violation it reports is a
+# frontend defect and not a harness artefact.
+# ---------------------------------------------------------------------------
+add_executable(cplus_frontend_fuzz EXCLUDE_FROM_ALL
+  tests/compiler/fuzz/frontend_fuzz.cpp)
+target_link_libraries(cplus_frontend_fuzz PRIVATE cplus_core)
+target_compile_definitions(cplus_frontend_fuzz PRIVATE CPLUS_FUZZ_NO_LIBFUZZER)
+target_compile_options(cplus_frontend_fuzz PRIVATE -fno-rtti)
+
+# ---------------------------------------------------------------------------
 # The C+ runtime (linked into produced programs)
 # ---------------------------------------------------------------------------
 add_library(cplus_runtime STATIC runtime/cplus_runtime.c)
@@ -312,6 +326,11 @@ add_test(NAME cplus_demos
 add_test(NAME issue252_datastack
   COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
           /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/issue252_datastack/run.sh)
+# Every retained fuzz input must terminate with the frontend's own verdict:
+# a hang or a signal is a regression.  See tests/compiler/fuzz/README.md.
+add_test(NAME cplus_fuzz_corpus
+  COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
+          /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/fuzz/check_corpus.sh)
 
 # The #252 data-stack test binds the thread data stack to _stdlib_tls_datastack
 # from the hardened libc archive.  That archive is not a CMake target (it is
