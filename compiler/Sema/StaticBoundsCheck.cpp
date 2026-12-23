@@ -5209,6 +5209,12 @@ private:
       sig.paramDeclPos = declPos;
       sig.bodyOpen = nextSig(rp);
       sig.bodyClose = match(sig.bodyOpen, "{", "}");
+      // An unterminated body (unbalanced braces, or a comment that swallows
+      // the closing brace) has no usable range: `match` reports kNPos and the
+      // collectors that walk `bodyOpen..bodyClose` would run past the token
+      // stream.  Record nothing rather than a range that is not there.
+      if (sig.bodyClose == kNPos)
+        continue;
       funcs_[toks_[i].text] = sig;
     }
   }
