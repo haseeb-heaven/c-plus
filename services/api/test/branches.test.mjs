@@ -196,6 +196,13 @@ test("compilerArgs emits exactly the documented flags", () => {
     "/w/out",
   ]);
 
+  // Warnings are fatal by default, so only the opt-out carries a flag and a
+  // redundant -Werror is never added.
+  const relaxed = request({
+    options: { mode: "safe", opt: "debug", strict: false, sanitizers: [], defines: [], auto_runtime: false, warnings_as_errors: false },
+  });
+  assert.deepEqual(compilerArgs({ request: relaxed, filename: "main.cp", ...plan }), ["build", "main.cp", "--no-werror", "-o", "/w/out"]);
+
   assert.deepEqual(
     compilerArgs({ request: request({ emit: "object" }), filename: "m.cp", command: "build", outputPath: "/w/o", loweredPath: null }),
     ["build", "m.cp", "-c", "-o", "/w/o"],

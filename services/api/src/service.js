@@ -22,6 +22,17 @@ function cancelledWhileQueued() {
   return Object.assign(new Error("cancelled while queued"), { cancelled: true });
 }
 
+/**
+ * The warning policy that actually reached the toolchain, which is not always
+ * the requested one: warnings are fatal by default in safe mode, while
+ * `legacy_c` never promotes them unless `-Werror` is explicit and this service
+ * never sends it. Reporting the effective value is what stops a `PASS` under
+ * `warnings_as_errors: false` from being read as "the program is clean".
+ */
+function effectiveWarningsAsErrors(options) {
+  return options.mode === "safe" && options.warnings_as_errors;
+}
+
 class Semaphore {
   constructor(max) {
     this.max = max;
@@ -248,6 +259,7 @@ export function createService(config) {
             (outcome.status === "PASS" || outcome.status === "FAIL"),
           legacy_c: request.options.mode === "legacy_c",
           strict: request.options.strict,
+          warnings_as_errors: effectiveWarningsAsErrors(request.options),
           limits_only: outcome.status === "UNKNOWN" && outcome.reason === "analysis_budget_exhausted",
           sanitizer_probe_executed: command === "build" && request.options.sanitizers.length > 0,
         },
@@ -323,6 +335,7 @@ export function createService(config) {
         memory_safety_checked: false,
         legacy_c: request.options.mode === "legacy_c",
         strict: request.options.strict,
+        warnings_as_errors: effectiveWarningsAsErrors(request.options),
         limits_only: false,
         sanitizer_probe_executed: false,
       },
