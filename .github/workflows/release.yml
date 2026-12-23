@@ -111,11 +111,16 @@ jobs:
             sh packaging/package-macos.sh stage dist "$TARGET" "$RELEASE_TAG"
           else
             # Deterministic archive: sorted names, pinned mtime/owner, gzip -n.
+            # Not a tar|gzip pipeline: under the runner's `-o pipefail` a
+            # failure in either half only surfaced as "tar: stdout: write
+            # error" with the cause lost.  Two steps, two exit codes.
             mkdir -p dist
             ( cd stage && find . -print | LC_ALL=C sort >"$RUNNER_TEMP/filelist" )
-            tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
-              --numeric-owner -cf - -C stage -T "$RUNNER_TEMP/filelist" |
-              gzip -n -9 >"cplus-${RELEASE_TAG}-${TARGET}.tar.gz"
+            tar --sort=name --no-recursion --mtime="@$SOURCE_DATE_EPOCH" \
+              --owner=0 --group=0 --numeric-owner \
+              -cf "$RUNNER_TEMP/stage.tar" -C stage -T "$RUNNER_TEMP/filelist"
+            gzip -n -9 -c "$RUNNER_TEMP/stage.tar" >"cplus-${RELEASE_TAG}-${TARGET}.tar.gz"
+            rm -f "$RUNNER_TEMP/stage.tar"
             tar -tzf "cplus-${RELEASE_TAG}-${TARGET}.tar.gz" | grep -qx './bin/c+' ||
               { echo "tarball has no ./bin/c+"; exit 1; }
           fi
