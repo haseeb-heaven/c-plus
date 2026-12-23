@@ -35,8 +35,9 @@ Environment variables
   FUZZ_WORKERS        Parallel comparison workers (default 8)
   FUZZ_TIMEOUT        Per compile / run timeout in seconds (default 30)
   FUZZ_OPT            Primary optimization level: O0 or O2 (default O2)
-  FUZZ_MIN_BUDGET     Max minimizer predicate checks per failure (default 90)
-  FUZZ_MAX_MINIMIZED  Max failures to attempt minimizing (default 20)
+  FUZZ_MIN_BUDGET     Max minimizer predicate checks per failure (default 60)
+  FUZZ_MAX_MINIMIZED  Max failures to attempt minimizing (default 12)
+  FUZZ_STRICT         1 = exit non-zero when a mismatch reproduces (default 0)
 
 No files in ``build/`` are read or written except executing the supplied
 ``CPLUS_BIN``.  All artefacts are written under ``tests/compiler/fuzz/results``.
@@ -67,6 +68,8 @@ TIMEOUT = float(os.environ.get("FUZZ_TIMEOUT", "30"))
 OPT = os.environ.get("FUZZ_OPT", "O2")
 MIN_BUDGET = int(os.environ.get("FUZZ_MIN_BUDGET", "60"))
 MAX_MINIMIZED = int(os.environ.get("FUZZ_MAX_MINIMIZED", "12"))
+STRICT = os.environ.get("FUZZ_STRICT", "0").strip().lower() not in (
+    "", "0", "false", "no")
 
 
 def detect_sdk():
@@ -575,6 +578,15 @@ def main():
         meta_path = failures_dir / (tag + ".json")
         orig_path.write_text(res["source"])
 
+        # Re-run the *unmodified* source once before doing anything expensive:
+        # a divergence that does not survive a second run in a fresh directory
+        # is flaky, and a flaky case must never gate CI.
+        rdir = tmp_root / ("recheck_%05d" % res["index"])
+        rdir.mkdir()
+        recheck = compare_source(rdir, tag + "_recheck", res["source"],
+                                reference, ref_name, opt_cplus, opt_ref, TIMEOUT)
+        reproduced = bool(recheck["diverged"])
+
         minimized = res["source"]
         checks_used = 0
         converged = True
@@ -626,6 +638,8 @@ def main():
             "reproduce": "FUZZ_SEED=%d FUZZ_CASES=1 python3 tests/compiler/fuzz/fuzz.py" % case_seed,
             "classification": refined_class,
             "classification_raw": target,
+            "reproduced": reproduced,
+            "recheck_classification": recheck["classification"],
             "original_source_file": relpath(orig_path),
             "minimized_source_file": relpath(min_path) if idx < MAX_MINIMIZED else None,
             "minimizer_checks": checks_used,
@@ -649,6 +663,7 @@ def main():
 
     elapsed = time.time() - started
     by_class = Counter(r["classification"] for r in failure_records)
+    reproduced_count = sum(1 for r in failure_records if r["reproduced"])
 
     summary = {
         "tool": "deterministic C+ legacy differential fuzzer",
@@ -665,11 +680,14 @@ def main():
         "timeout_seconds": TIMEOUT,
         "seed_policy": "case_seed = base_seed + index; reproducible with FUZZ_SEED=<case_seed> FUZZ_CASES=1",
         "elapsed_seconds": round(elapsed, 2),
+        "strict": STRICT,
         "counts": {
             "both_compiled": compile_ok,
             "compile_outcome_divergences": compile_div,
             "run_divergences": run_div,
             "total_mismatches": len(failure_records),
+            "reproduced_mismatches": reproduced_count,
+            "unreproduced_mismatches": len(failure_records) - reproduced_count,
             "by_classification": {k: by_class.get(k, 0) for k in STATUSES},
         },
         "failures": failure_records,
@@ -694,6 +712,9 @@ def main():
     lines.append("compile-outcome divergences: %d" % compile_div)
     lines.append("runtime-output divergences : %d" % run_div)
     lines.append("total mismatches           : %d" % len(failure_records))
+    lines.append("  reproduced               : %d" % reproduced_count)
+    lines.append("  not reproduced           : %d"
+                 % (len(failure_records) - reproduced_count))
     for cls in STATUSES:
         lines.append("  %-10s: %d" % (cls, by_class.get(cls, 0)))
     lines.append("")
@@ -702,10 +723,12 @@ def main():
     if not failure_records:
         lines.append("none")
     for rec in failure_records:
-        lines.append("seed=%d (0x%s) case=%d class=%s lines=%d->%d min_checks=%d" % (
-            rec["case_seed"], rec["case_seed_hex"].replace("0x", ""), rec["index"],
-            rec["classification"], rec["original_lines"], rec["minimized_lines"],
-            rec["minimizer_checks"]))
+        lines.append("seed=%d (0x%s) case=%d class=%s reproduced=%s "
+                     "lines=%d->%d min_checks=%d" % (
+                         rec["case_seed"], rec["case_seed_hex"].replace("0x", ""),
+                         rec["index"], rec["classification"],
+                         str(rec["reproduced"]).lower(), rec["original_lines"],
+                         rec["minimized_lines"], rec["minimizer_checks"]))
         lines.append("  source   : %s" % rec["original_source_file"])
         lines.append("  minimized: %s" % rec["minimized_source_file"])
         lines.append("  repro    : %s" % rec["reproduce"])
@@ -721,12 +744,17 @@ def main():
     print("  mismatches    : %d" % len(failure_records))
     for cls in STATUSES:
         print("    %-10s %d" % (cls, by_class.get(cls, 0)))
+    print("  reproduced    : %d" % reproduced_count)
     print("  wrote %s" % (RESULTS / "summary.txt"))
 
     try:
         shutil.rmtree(tmp_root)
     except OSError:
         pass
+    if STRICT and reproduced_count:
+        print("FUZZ_STRICT: %d reproducible mismatch(es)" % reproduced_count,
+              file=sys.stderr)
+        return 1
     return 0
 
 
