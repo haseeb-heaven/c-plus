@@ -166,3 +166,177 @@ C+ pass and receives no automatic destruction (§17).
 `pass/tu_cross_unit_owner.cp` (a header-declared resource is destroyed in the
 including unit).
 
+## 3. Declarations, types and expressions
+
+C+ adds no new types. Every type is a C17 type; the additions below are
+declaration and expression forms that lower to plain C.
+
+### 3.1 Contextual keywords
+
+**DEC-1.** The C+ surface is spelled with these words, which the rewriter treats
+as C+ syntax only in the positions named in this section: `resource`, `class`,
+`owned`, `managed`, `defer`, `self`, `nullptr`, `cplus_new`,
+`cplus_new_array`, `cplus_alloc`, `cplus_release`, `cplus_move`, `template`,
+`typename` ([compiler/LangFeatures.h:50-62](../../compiler/LangFeatures.h#L50)).
+A program SHOULD NOT use them as ordinary identifiers: outside their C+
+positions they are copied through unchanged, so such a use is valid C but leaves
+the C+ meaning of the word ambiguous. Treating them as reserved is the safe
+convention.
+
+**DEC-2.** `nullptr` is a null pointer constant. It lowers to `((void *)0)`, so
+a C+ source needs no `<stddef.h>` for null
+([compiler/Sema/CPlusLexer.h:31-38](../../compiler/Sema/CPlusLexer.h#L31)).
+`NULL` is an ordinary identifier and is never rewritten.
+
+*Enforcement:* `s03-declarations/pass/dec_nullptr.cp`; the diagnostic form is in §8.
+
+### 3.2 Type inference and `auto`
+
+**DEC-3.** `auto name = init;` declares `name` with the type of `init`. The
+rewriter emits `__typeof__(init) name = init;`, which is not evaluated twice
+([compiler/Sema/CPlusRewriter.cpp:3082-3112](../../compiler/Sema/CPlusRewriter.cpp#L3082)).
+`auto` MAY appear in a `for` clause. `auto` is *not* general type inference
+(there is no `auto` parameter or return type lowering beyond templates, §11).
+
+*Enforcement:* `s03-declarations/pass/dec_auto.cp`,
+`pass/dec_auto_for.cp`.
+
+### 3.3 `for`-range
+
+**DEC-4.** `for (decl : expr) body` iterates a fixed-size array (element count
+known at compile time) or a C+ managed allocation (`managed T *p`, whose length
+is recorded, §6). The loop variable is a copy of the element. Each iteration is
+a scope of its own for destruction purposes (§4, §5)
+([compiler/Sema/CPlusRewriter.cpp:2539-2650](../../compiler/Sema/CPlusRewriter.cpp#L2539)).
+
+*Enforcement:* `s03-declarations/pass/dec_range_for.cp`,
+`s05-control-flow/pass/ctl_range_for_drop.cp`.
+
+### 3.4 Default arguments
+
+**DEC-5.** A trailing function parameter MAY have a default argument
+(`int f(int a, int b = 2)`); defaults trail, so a defaulted parameter followed by
+one without a default is rejected by the C front end. Defaults are applied at C+
+call sites in the same translation unit. A call that omits a parameter which has
+no default is rejected with `no default argument for parameter <n> in call to
+'<f>'` rather than reaching the C compiler's arity check
+([compiler/Sema/CPlusRewriter.cpp:1510-1730](../../compiler/Sema/CPlusRewriter.cpp#L1510)).
+
+*Enforcement:* `s03-declarations/pass/dec_default_arg.cp`,
+`fail/dec_default_arg_missing` expects `no default argument for parameter 1`.
+
+### 3.5 Declaration in an `if` condition
+
+**DEC-6.** `if (decl; cond)` declares `decl` in a scope covering the `if`, its
+`else` and its body
+([compiler/Sema/CPlusRewriter.cpp:3169-3215](../../compiler/Sema/CPlusRewriter.cpp#L3169)).
+
+*Enforcement:* `s03-declarations/pass/dec_if_decl.cp`.
+
+### 3.6 `.len`
+
+**DEC-7.** `.len` is a property, not a method call, and is defined only for a
+fixed-size array (folded to its element count) and for a C+ managed allocation
+(element count recorded by the allocator; §6). For a fixed-size allocation the
+value folds at compile time and may be used in a constant expression
+([compiler/Sema/CPlusRewriter.cpp:1447-1475](../../compiler/Sema/CPlusRewriter.cpp#L1447),
+[:3302-3346](../../compiler/Sema/CPlusRewriter.cpp#L3302)).
+
+**DEC-8.** `.len` without parentheses on any other object is not a C+
+construct; it is left to the C front end and reported as an ordinary member error
+(`no member named 'len'`). `.len()` as a *call* on an object that is neither an
+array nor a managed allocation is rejected by the rewriter with `'len()' cannot
+be called on '<name>'; use the .len property on a static array or C+ managed
+allocation` ([compiler/Sema/CPlusRewriter.cpp:3369](../../compiler/Sema/CPlusRewriter.cpp#L3369)).
+
+*Enforcement:* `s03-declarations/pass/dec_len_static.cp`,
+`fail/dec_len_call_on_object.err`.
+
+### 3.7 Statements not added
+
+**DEC-9.** C+ does not define new statement forms beyond `defer` (§5), `throw`
+and `try`/`catch` (§7), and the class/template declarations of §11. A C17
+statement keeps its C17 meaning.
+
+## 4. Resource types and deterministic destruction
+
+### 4.1 Declaration
+
+**RES-1.** `resource struct T { … };` declares a struct whose values are *owned*:
+each live value in automatic storage is destroyed exactly once, deterministically,
+when its scope ends. The keyword only annotates ownership; the struct has exactly
+the layout of the same struct without `resource`
+([compiler/Sema/CPlusRewriter.cpp:338-348](../../compiler/Sema/CPlusRewriter.cpp#L338),
+[compiler/Sema/RaiiLowering.h:1-20](../../compiler/Sema/RaiiLowering.h#L1)).
+
+**RES-2.** The destructor of `T` is the function `void T_drop(T *self)`
+([compiler/Sema/TypeChecker.cpp:62](../../compiler/Sema/TypeChecker.cpp#L62)).
+For a `class` the destructor may be written as the member `void drop(void)`
+(§11). A resource type with no destructor is a defect: the implementation lowers
+the call to an undeclared `T_drop` instead of reporting a C+ diagnostic (§18,
+issue tabled in §17).
+
+*Enforcement:* `s04-resources/pass/res_auto_drop.cp`,
+`pass/res_class_drop_method.cp`.
+
+### 4.2 When destruction runs
+
+**RES-3.** Live resource values of a scope are destroyed when the scope exits —
+at the closing brace, at `return`, at `break`/`continue` that leave the scope,
+and once per loop iteration for a declaration inside the loop body. Destruction
+is in reverse declaration order within a scope, and inner scopes before outer
+ones ([compiler/Sema/RaiiLowering.cpp:1780-1990](../../compiler/Sema/RaiiLowering.cpp#L1780)).
+
+*Enforcement:* `s04-resources/pass/res_two_owners_reverse_order.cp`,
+`pass/res_drop_on_return.cp`, `pass/res_drop_per_iteration.cp`,
+`pass/res_nested_scopes.cp`.
+
+### 4.3 Copying and transfer
+
+**RES-4.** A live resource value MUST NOT be copied implicitly. `T b = a;` on
+live `a` is rejected with `resource 'b' cannot be copied from 'a'` and the help
+`transfer ownership with cplus_move(a)`
+([compiler/Sema/AstSafetyCheck.cpp:5000-5100](../../compiler/Sema/AstSafetyCheck.cpp#L5000)).
+
+*Enforcement:* `s04-resources/fail/res_implicit_copy.err`.
+
+**RES-5.** Ownership is transferred with `cplus_move(a)`, which yields a value
+the destination owns and leaves `a` in a moved-from (zeroed) state that MUST NOT
+be used (§6).
+
+*Enforcement:* `s06-ownership/pass/own_move_once.cp`.
+
+### 4.4 Explicit destruction
+
+**RES-6.** Calling the destructor explicitly (`T_drop(&x)`) discharges the
+automatic obligation for `x`: the scope exit performs no second destruction when
+the explicit call provably dominates it, and a guarded drop-state flag is
+emitted when it does not (`if (c) T_drop(&x);` still destroys exactly once on
+both paths)
+([compiler/Sema/RaiiLowering.cpp:987-1090](../../compiler/Sema/RaiiLowering.cpp#L987)).
+
+*Enforcement:* `s04-resources/pass/res_explicit_drop_once.cp`,
+`pass/res_explicit_drop_conditional.cp`.
+
+**RES-7.** A resource value in automatic storage is destroyed even when its
+destructor runs on a zeroed value; a conforming destructor SHOULD therefore
+tolerate the moved-from state. A second *explicit* destructor call on the same
+object is not diagnosed (§17).
+
+### 4.5 Aggregates
+
+**RES-8.** An array of resource elements has no automatic element cleanup. The
+implementation reports `array of resource type '<T>' has no automatic element
+cleanup` with the help `drop each element explicitly, or use a managed
+allocation`; under the default warning policy that warning is fatal (§15), so
+such an array is a compile-time rejection by default and is permitted only with
+`--no-werror`
+([compiler/Sema/RaiiLowering.cpp:1877-1890](../../compiler/Sema/RaiiLowering.cpp#L1877)).
+
+*Enforcement:* `s04-resources/fail/res_array_of_resources.err`.
+
+**RES-9.** A resource value MAY be returned by value from a function and MAY be
+initialised with a brace initializer (`owned Res r = {10};`); the destination
+value is the owner and the temporary has no separate obligation.
+
+*Enforcement:* `s04-resources/pass/res_return_by_value.cp`.
