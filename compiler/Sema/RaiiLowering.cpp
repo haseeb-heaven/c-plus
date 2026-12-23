@@ -593,12 +593,29 @@ private:
   }
 
   void handleDefer(size_t i) {
-    size_t semi = statementEnd(i + 1);
-    if (semi == kNPos || semi == i + 1) {
-      errorAt("defer requires a statement", toks_[i]);
-      return;
+    // A braced cleanup body `defer { ... }` is its own statement: it ends at
+    // the matching `}` (with an optional trailing `;`), not at the next
+    // top-level `;`.  Scanning past the block pulled the statements that
+    // followed it into the defer text, so they ran at scope exit as cleanup
+    // and their source position was left empty (issue #339).
+    size_t end = kNPos;
+    bool braced = false;
+    size_t body = nextSig(i + 1);
+    if (body != kNPos && isPunct(body, "{")) {
+      size_t close = matchingBrace(body);
+      if (close != kNPos) {
+        braced = true;
+        end = close;
+      }
     }
-    for (size_t k = i + 1; k < semi; ++k) {
+    if (!braced) {
+      end = statementEnd(i + 1);
+      if (end == kNPos || end == i + 1) {
+        errorAt("defer requires a statement", toks_[i]);
+        return;
+      }
+    }
+    for (size_t k = i + 1; k < end; ++k) {
       if (toks_[k].kind != TokKind::Identifier)
         continue;
       const std::string &kw = toks_[k].text;
@@ -617,7 +634,7 @@ private:
     OwnedVar v;
     v.name = "__cplus_defer_" + std::to_string(deferCounter_++);
     v.isDefer = true;
-    v.deferText = joinTokens(i + 1, semi);
+    v.deferText = braced ? joinTokens(i + 1, end + 1) : joinTokens(i + 1, end);
     v.line = toks_[i].line;
     v.column = toks_[i].column;
     registerOwned(v);
@@ -627,7 +644,7 @@ private:
     // Record the token span so the explicit-drop guard can be folded into the
     // re-emitted defer text instead of an edit inside the deleted region.
     bool conditional = false;
-    for (size_t k = i + 1; k < semi; ++k) {
+    for (size_t k = i + 1; k < end; ++k) {
       if (toks_[k].kind == TokKind::Identifier) {
         const std::string &s = toks_[k].text;
         if (s == "if" || s == "while" || s == "for" || s == "switch")
@@ -636,12 +653,21 @@ private:
         conditional = true;
       }
     }
-    defers_.push_back(DeferInfo{i + 1, semi, toks_[i].offset,
-                                toks_[semi].offset, conditional, v.name});
+    // A braced body is removed through its closing brace (and a trailing `;`
+    // when one is written), so no stray `}` or `;` is left behind.
+    const size_t spanStart = toks_[i].offset;
+    size_t spanEnd = braced ? toks_[end].offset + toks_[end].text.size()
+                            : toks_[end].offset;
+    if (braced) {
+      size_t after = nextSig(end + 1);
+      if (after != kNPos && isPunct(after, ";"))
+        spanEnd = toks_[after].offset + toks_[after].text.size();
+    }
+    defers_.push_back(DeferInfo{i + 1, braced ? end + 1 : end, spanStart,
+                                spanEnd, conditional, v.name});
 
-    edits_.push_back(Edit{toks_[i].offset,
-                          toks_[semi].offset - toks_[i].offset,
-                          std::string(), seq_++});
+    edits_.push_back(Edit{spanStart, spanEnd - spanStart, std::string(),
+                          seq_++});
     atStmtStart_ = true;
   }
 

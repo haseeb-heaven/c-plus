@@ -1,0 +1,7 @@
+start
+body
+defer-b
+defer-a
+drop 9
+end
+main-defer
