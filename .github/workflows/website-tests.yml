@@ -2,7 +2,7 @@ name: website-tests
 
 on:
   push:
-    branches: [website, alpha-version, main]
+    branches: [website, alpha-version, develop, main]
     paths:
       - "website/**"
       - ".github/workflows/website-tests.yml"
