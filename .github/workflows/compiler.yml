@@ -302,6 +302,65 @@ jobs:
           fi
           echo "shared library link smoke: ok"
 
+  linux-x86-64-api:
+    # The compiler API suite (`services/api`): 148 tests that drive the real
+    # `c+` binary through `/v1/check|compile|run` and call the service modules
+    # in process. It is its own job so that a service regression never reads as
+    # a compiler regression, and it builds only the `c+` target it needs.
+    #
+    # Host sensitivity, stated rather than hidden: the suite was developed on
+    # an 8-core/8 GiB host and its budgets are the contract's maxima (10 s wall,
+    # 4 MiB artifact, 1 s CPU), which a slower runner must still meet. It runs
+    # serially (`--test-concurrency=1`, pinned in package.json) because two
+    # concurrent C+ compiles exceed the wall budget on a small host. If a
+    # verdict that genuinely depends on host speed ever reports UNKNOWN here,
+    # the fix is to make that one test say so explicitly, not to drop it.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build python3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Toolchain versions and feature probes
+        env:
+          CC: clang
+        run: sh tools/verify_toolchain.sh
+      - name: Configure
+        run: |
+          LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+          cmake -S . -B build -G Ninja \
+            -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Build c+
+        # Only the driver: the API suite compiles fixtures itself, so the
+        # runtime libraries and every other target are not needed here.
+        run: cmake --build build --target c+ --parallel
+      - name: API suite
+        # Any non-zero exit fails the job; the suite prints its own
+        # tests/pass/fail counts, and the one UNSUPPORTED skip is a documented
+        # assertion that isolation is absent, not a disabled test.
+        working-directory: services/api
+        env:
+          CPLUS_API_TOOLCHAIN: ${{ github.workspace }}/build/c+
+        run: |
+          node --version
+          "$CPLUS_API_TOOLCHAIN" --version
+          npm test
+      - name: Contract validators
+        # The same two validators TESTING.md calls CI-shaped: captured
+        # responses against openapi.yaml, and the contract's own invariants.
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml jsonschema
+          "$RUNNER_TEMP/venv/bin/python" services/api/test/check_responses.py services/api/test/.out
+          "$RUNNER_TEMP/venv/bin/python" docs/api/validate_contract.py
+
   linux-arm64-cplus:
     # ubuntu-24.04-arm is a valid public GitHub-hosted runner label (GitHub
     # changelog 2025-08-07; also available in private repos since 2026-01-29).
