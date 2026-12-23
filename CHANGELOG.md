@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Browser playground
+- **The WASM bundle is rebuilt from the current lowerer (#330, #328)**: the committed bundle was last produced in the v0.3.3-alpha release commit, from the sources as they stood at #321. `#330` then rewrote the managed-string key lowering in `compiler/Sema/StlTemplateLowering.cpp` and `#328` added `cplus_set_auto_runtime` to `runtime/include/cplus/cplus.h`, both without regenerating the bundle, so `build.sh --check` reported the lowering source and the 181 embedded SDK headers as stale and the `website-tests` workflow failed on that step for every PR. Regenerated with `build.sh` (emcc 7.0.5-git, clang 24.0.0git, node v26.15.1; two consecutive runs gave byte-identical artefacts). The playground now compiles `map<string<arena>, V, policy>` and `set<string<arena>, policy>`: on the previous bundle those were `invalid operands to binary expression` and `nested owning STL values are not supported in std::set`, and they now print exactly the outputs in `tests/cases/ctl_{map,set}_string_key.expected`. Sidecar `1,362,557 -> 1,387,157 B` (+1.8%), `cplus-sdk.js` `2,030,069 -> 2,030,753 B`.
+
 ## v0.3.3-alpha
 
 **What this release does not claim.** `/v1/run` has **no filesystem or network isolation**: a submitted program runs with the server user's own filesystem and network access, bounded only by the deadline, CPU-time, file-size and output budgets that every response states in `execution.sandbox`. The browser API (`window.CPlusCompiler`, which backs the playground) runs on the page's **main thread** — there is no Worker — so a runaway program blocks the tab. Neither surface is a sandbox, and this release does not claim one.
