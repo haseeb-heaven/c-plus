@@ -1437,6 +1437,158 @@ static std::string mangleTemplateName(const std::string &name, const std::vector
   return out;
 }
 
+/// A parameter or declared type split into the pieces template deduction needs:
+/// the written type name, its template arguments, and any `*`/`&` suffix.
+struct TypeNode {
+  std::string name;
+  std::vector<TypeNode> args;
+  std::string suffix;
+};
+
+static bool scalarTypeWord(const std::string &word) {
+  static const std::set<std::string> prim = {"int","char","float","double","void","long","short","signed","unsigned","size_t","bool","_Bool",
+    "int8_t","uint8_t","int16_t","uint16_t","int32_t","uint32_t","int64_t","uint64_t","ssize_t","ptrdiff_t","intptr_t","uintptr_t"};
+  return prim.count(word) != 0;
+}
+
+static void skipTypeSpaces(const std::string &text, size_t &pos) {
+  while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t' ||
+                               text[pos] == '\n' || text[pos] == '\r'))
+    ++pos;
+}
+
+/// Parse `name[<arg, ...>][*&]` into a node so a policy-container pattern and a
+/// declared argument type can be compared structurally.
+static bool parseTypeNode(const std::string &text, size_t &pos, TypeNode &node) {
+  skipTypeSpaces(text, pos);
+  std::string name;
+  for (;;) {
+    size_t start = pos;
+    while (pos < text.size() &&
+           (std::isalnum((unsigned char)text[pos]) || text[pos] == '_'))
+      ++pos;
+    if (pos == start) break;
+    if (!name.empty()) name += ' ';
+    name += text.substr(start, pos - start);
+    if (pos + 1 < text.size() && text[pos] == ':' && text[pos + 1] == ':') {
+      pos += 2;
+      name += "::";
+      continue;
+    }
+    size_t after = pos;
+    skipTypeSpaces(text, pos);
+    if (pos < text.size() &&
+        (std::isalnum((unsigned char)text[pos]) || text[pos] == '_'))
+      continue;
+    pos = after;
+    break;
+  }
+  if (name.empty()) return false;
+  node.name = name;
+  skipTypeSpaces(text, pos);
+  if (pos < text.size() && text[pos] == '<') {
+    ++pos;
+    for (;;) {
+      TypeNode arg;
+      if (!parseTypeNode(text, pos, arg)) return false;
+      node.args.push_back(arg);
+      skipTypeSpaces(text, pos);
+      if (pos < text.size() && text[pos] == ',') { ++pos; continue; }
+      break;
+    }
+    skipTypeSpaces(text, pos);
+    if (pos >= text.size() || text[pos] != '>') return false;
+    ++pos;
+  }
+  while (pos < text.size() && (text[pos] == '*' || text[pos] == '&')) {
+    node.suffix += text[pos];
+    ++pos;
+  }
+  return true;
+}
+
+static bool parseTypeText(const std::string &text, TypeNode &node) {
+  size_t pos = 0;
+  if (!parseTypeNode(text, pos, node)) return false;
+  skipTypeSpaces(text, pos);
+  return pos == text.size();
+}
+
+static std::string renderTypeNode(const TypeNode &node) {
+  std::string out = node.name;
+  if (!node.args.empty()) {
+    out += "<";
+    for (size_t i = 0; i < node.args.size(); ++i) {
+      if (i != 0) out += ",";
+      out += renderTypeNode(node.args[i]);
+    }
+    out += ">";
+  }
+  return out + node.suffix;
+}
+
+static bool typeMentionsParam(const TypeNode &node, const std::string &paramName) {
+  if (node.name == paramName) return true;
+  for (const TypeNode &arg : node.args)
+    if (typeMentionsParam(arg, paramName)) return true;
+  return false;
+}
+
+/// Bind `paramName` by matching the parameter pattern against the declared type
+/// of the argument.  A trailing `&`/`*` on either side does not take part: a
+/// container parameter is passed by reference, and callers may pass an address.
+static bool matchTypeParam(const TypeNode &pattern, const TypeNode &concrete,
+                           const std::string &paramName, std::string &binding) {
+  if (pattern.name == paramName && pattern.args.empty()) {
+    TypeNode rest = concrete;
+    if (!pattern.suffix.empty() && rest.suffix.size() >= pattern.suffix.size() &&
+        rest.suffix.compare(rest.suffix.size() - pattern.suffix.size(),
+                            pattern.suffix.size(), pattern.suffix) == 0)
+      rest.suffix.resize(rest.suffix.size() - pattern.suffix.size());
+    binding = renderTypeNode(rest);
+    return !binding.empty();
+  }
+  if (pattern.name != concrete.name) return false;
+  if (pattern.args.size() != concrete.args.size()) return false;
+  for (size_t i = 0; i < pattern.args.size(); ++i)
+    if (!matchTypeParam(pattern.args[i], concrete.args[i], paramName, binding))
+      return false;
+  return true;
+}
+
+/// Type text with punctuation tight and one space between words:
+/// `vector < int , data_stack > &` becomes `vector<int,data_stack>&`.
+static std::string canonicalTypeText(const std::vector<Token> &toks, size_t begin,
+                                     size_t end) {
+  std::string out;
+  bool prevWord = false;
+  for (size_t i = begin; i < end; ++i) {
+    if (trivia(toks[i])) continue;
+    bool word = toks[i].kind == TokKind::Identifier || toks[i].kind == TokKind::Number;
+    if (word && prevWord) out += ' ';
+    out += toks[i].text;
+    prevWord = word;
+  }
+  return out;
+}
+
+/// Split a parameter declaration into its type and declarator name.  `typeEnd`
+/// is left unchanged when the parameter has no name of its own.
+static void splitParamDecl(const std::vector<Token> &toks, size_t begin, size_t end,
+                           size_t &typeEnd) {
+  typeEnd = end;
+  size_t count = 0, last = end;
+  for (size_t k = begin; k < end; ++k)
+    if (!trivia(toks[k])) { ++count; last = k; }
+  if (count < 2 || last >= end || toks[last].kind != TokKind::Identifier) return;
+  if (scalarTypeWord(toks[last].text)) return;
+  size_t prev = begin;
+  for (size_t k = begin; k < last; ++k)
+    if (!trivia(toks[k])) prev = k;
+  if (punct(toks, prev, "::")) return;
+  typeEnd = last;
+}
+
 static std::map<std::string, std::string> collectSimpleVarTypes(const std::vector<Token> &toks) {
   std::map<std::string, std::string> vars;
   static std::set<std::string> prim = {"int","char","float","double","void","long","short","signed","unsigned","size_t","bool","_Bool",
@@ -1463,6 +1615,30 @@ static std::map<std::string, std::string> collectSimpleVarTypes(const std::vecto
     if (punct(toks,after,";") || punct(toks,after,"=") || punct(toks,after,",") || punct(toks,after,")") || punct(toks,after,"[")) {
       vars[name] = ptrType;
     }
+  }
+  // Policy containers: `vector<int, data_stack> integers;` and parameters.
+  // The full type is recorded so a `vector<T, policy> &` template parameter can
+  // be matched against it during deduction.
+  for (size_t i=0;i<toks.size();i++) {
+    if (toks[i].kind != TokKind::Identifier || !stlTemplateName(toks[i].text)) continue;
+    size_t open = next(toks, i+1);
+    if (!punct(toks, open, "<")) continue;
+    int depth = 0; size_t close = open;
+    for (; close < toks.size(); ++close) {
+      if (punct(toks, close, "<")) ++depth;
+      else if (punct(toks, close, ">")) { if (--depth == 0) break; }
+    }
+    if (close >= toks.size()) continue;
+    size_t name = next(toks, close+1);
+    while (name < toks.size() && (punct(toks,name,"*") || punct(toks,name,"&")))
+      name = next(toks, name+1);
+    if (name >= toks.size() || toks[name].kind != TokKind::Identifier) continue;
+    if (scalarTypeWord(toks[name].text)) continue;
+    size_t after = next(toks, name+1);
+    if (!(punct(toks,after,";") || punct(toks,after,"=") || punct(toks,after,",") ||
+          punct(toks,after,")") || punct(toks,after,"[") || punct(toks,after,"{")))
+      continue;
+    vars[toks[name].text] = canonicalTypeText(toks, i, close+1);
   }
   return vars;
 }
@@ -1563,9 +1739,11 @@ static std::vector<Token> substituteTemplateTokens(const std::vector<Token> &in,
         std::string cur;
         for (size_t c=0;c<=rep.size();c++) {
           char ch = (c<rep.size()?rep[c]:' ');
-          if (c==rep.size() || ch==' ' || ch=='*') {
+          bool split = c==rep.size() || ch==' ' || ch=='*' || ch=='<' || ch=='>' ||
+                       ch==',' || ch=='&';
+          if (split) {
             if (!cur.empty()) { Token nt=t; nt.text=cur; nt.kind=TokKind::Identifier; out.push_back(nt); cur.clear(); }
-            if (ch=='*') { Token nt=t; nt.text="*"; nt.kind=TokKind::Punct; out.push_back(nt); }
+            if (c<rep.size() && ch!=' ') { Token nt=t; nt.text=std::string(1,ch); nt.kind=TokKind::Punct; out.push_back(nt); }
           } else cur += ch;
         }
         continue;
@@ -1583,6 +1761,28 @@ static void replaceFunctionNameInTokens(std::vector<Token> &fnToks, const std::s
     if (fnToks[i].kind==TokKind::Identifier && fnToks[i].text==oldName) {
       size_t n = next(fnToks,i+1);
       if (punct(fnToks,n,"(")) { fnToks[i].text = newName; return; }
+    }
+  }
+}
+
+/// First token of the top-level declaration that contains `use`, scanning from
+/// `begin`.  Falls back to `begin` when `use` is not inside a declaration.
+static void declStartAtTopLevel(const std::vector<Token> &tokens, size_t begin,
+                                size_t use, size_t &out) {
+  out = begin;
+  int depth = 0;
+  bool boundary = true;
+  for (size_t k = begin; k < use && k < tokens.size(); ++k) {
+    if (trivia(tokens[k])) continue;
+    if (boundary) { out = k; boundary = false; }
+    if (tokens[k].kind != TokKind::Punct) continue;
+    if (tokens[k].text == "{") {
+      ++depth;
+    } else if (tokens[k].text == "}") {
+      if (depth > 0) --depth;
+      if (depth == 0) boundary = true;
+    } else if (tokens[k].text == ";" && depth == 0) {
+      boundary = true;
     }
   }
 }
@@ -1663,6 +1863,7 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
   };
 
   std::vector<Token> out2; out2.reserve(out.size());
+  size_t firstCallOut2 = std::string::npos;
   for (size_t i=0;i<out.size();i++) {
     bool handled=false;
     if (out[i].kind==TokKind::Identifier) {
@@ -1687,6 +1888,7 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
             while(!cur.empty()&&cur.back()==' ')cur.pop_back(); size_t s0=0; while(s0<cur.size()&&cur[s0]==' ')s0++; if(s0<cur.size()) args.push_back(cur.substr(s0));
             std::string mangled = ensureInstantiation(ft, args, out[i].line, out[i].column);
             if (mangled.empty()) return false;
+            if (firstCallOut2 == std::string::npos) firstCallOut2 = out2.size();
             Token rep = out[i]; rep.text = mangled; out2.push_back(rep);
             i = gt; handled=true; break;
           }
@@ -1695,37 +1897,68 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
           int pd=0; size_t rp=la; for(;rp<out.size();rp++){ if(punct(out,rp,"(")) pd++; else if(punct(out,rp,")")) { pd--; if(pd==0) break; } }
           if (rp>=out.size()) continue;
           auto callArgs = splitCallArgs(out, la, rp);
-          std::vector<std::string> paramTypeStrs;
+          // Parameter types, split on top-level commas only: a comma inside
+          // `vector<T, data_stack>` belongs to the type, not to the list.
+          std::vector<TypeNode> paramTypes;
           size_t fpp=0; for(;fpp<ft.tokens.size();fpp++) if(punct(ft.tokens,fpp,"(")) break;
           size_t fpr=fpp; int fpd2=0; for(;fpr<ft.tokens.size();fpr++){ if(punct(ft.tokens,fpr,"(")) fpd2++; else if(punct(ft.tokens,fpr,")")) { fpd2--; if(fpd2==0) break; } }
           {
-            std::vector<Token> curP; int p3=0;
-            for(size_t k=fpp+1;k<fpr;k++){ if(punct(ft.tokens,k,"(")) p3++; else if(punct(ft.tokens,k,")")) p3--; if(punct(ft.tokens,k,",")&&p3==0){ std::string ss; for(auto &tt:curP){ if(trivia(tt)) continue; if(!ss.empty()) ss+=' '; ss+=tt.text;} paramTypeStrs.push_back(ss); curP.clear(); continue;} curP.push_back(ft.tokens[k]); }
-            if(!curP.empty()){ std::string ss; for(auto &tt:curP){ if(trivia(tt)) continue; if(!ss.empty()) ss+=' '; ss+=tt.text;} paramTypeStrs.push_back(ss); }
+            size_t start = next(ft.tokens, fpp+1);
+            int pd3=0, bd3=0, brd3=0, ad3=0;
+            for (size_t k=start; k<=fpr; k++) {
+              bool split = (k == fpr);
+              if (!split && !trivia(ft.tokens[k]) && ft.tokens[k].kind==TokKind::Punct) {
+                const std::string &t = ft.tokens[k].text;
+                if (t=="(") ++pd3;
+                else if (t==")") { if (pd3>0) --pd3; }
+                else if (t=="[") ++bd3;
+                else if (t=="]") { if (bd3>0) --bd3; }
+                else if (t=="{") ++brd3;
+                else if (t=="}") { if (brd3>0) --brd3; }
+                else if (t=="<") ++ad3;
+                else if (t==">" && ad3>0) --ad3;
+                else if (t=="," && pd3==0 && bd3==0 && brd3==0 && ad3==0) split = true;
+              }
+              if (!split) continue;
+              size_t typeEnd = k;
+              splitParamDecl(ft.tokens, start, k, typeEnd);
+              TypeNode node;
+              if (parseTypeText(canonicalTypeText(ft.tokens, start, typeEnd), node))
+                paramTypes.push_back(node);
+              start = k + 1;
+            }
           }
           std::vector<std::string> args; bool ok=true;
+          std::string failedParam, failedType;
+          size_t failedArg = 0;
           for (size_t pi=0; pi<ft.params.size(); pi++) {
             const auto &tp = ft.params[pi];
             if (!tp.isType) { ok=false; break; }
             std::string deduced;
-            for (size_t ai=0; ai<paramTypeStrs.size() && ai<callArgs.size(); ai++) {
-              std::string pty = paramTypeStrs[ai];
-              std::vector<std::string> ptoks; std::string tok;
-              for(size_t c=0;c<=pty.size();c++){ char ch=(c<pty.size()?pty[c]:' '); if(ch==' '||ch=='*'||ch=='&'||ch=='['||ch==']'||ch==','||c==pty.size()){ if(!tok.empty()){ptoks.push_back(tok); tok.clear();} if(c<pty.size()&&(ch=='*'||ch=='&')) ptoks.push_back(std::string(1,ch)); } else tok+=ch; }
-              bool contains=false; for(auto &pt:ptoks) if(pt==tp.name) { contains=true; break; }
-              if (!contains) continue;
+            for (size_t ai=0; ai<paramTypes.size() && ai<callArgs.size(); ai++) {
+              if (!typeMentionsParam(paramTypes[ai], tp.name)) continue;
               std::string at = deduceArgType(callArgs[ai], vars);
               if (at.empty()) continue;
-              bool paramIsPtr = (pty.find(tp.name+" *")!=std::string::npos) || (pty.find(tp.name+"*")!=std::string::npos);
-              if (paramIsPtr && !at.empty() && at.back()=='*') { at.pop_back(); while(!at.empty()&&at.back()==' ') at.pop_back(); }
-              deduced = at; break;
+              TypeNode concrete;
+              if (!parseTypeText(at, concrete)) continue;
+              std::string binding;
+              if (matchTypeParam(paramTypes[ai], concrete, tp.name, binding)) { deduced = binding; break; }
+              if (failedParam.empty()) { failedParam = tp.name; failedType = at; failedArg = ai; }
             }
             if (deduced.empty()) { ok=false; break; }
             args.push_back(deduced);
           }
+          if (!ok && !failedParam.empty() && callArgs.size()==paramTypes.size()) {
+            diags.error("cannot deduce template parameter '" + failedParam + "' of '" +
+                            ft.name + "' from argument " + std::to_string(failedArg+1) +
+                            " of type '" + failedType + "'",
+                        filename, out[i].line, out[i].column);
+            return false;
+          }
           if (!ok || args.size()!=ft.params.size()) continue;
           std::string mangled = ensureInstantiation(ft, args, out[i].line, out[i].column);
           if (mangled.empty()) return false;
+          if (firstCallOut2 == std::string::npos) firstCallOut2 = out2.size();
           Token rep = out[i]; rep.text = mangled; out2.push_back(rep);
           handled=true; break;
         }
