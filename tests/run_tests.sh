@@ -363,6 +363,19 @@ if matches "auto_runtime"; then
   fi
 fi
 
+# --- machine-readable version output (issue #342) --------------------------
+
+if matches "version_json"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/cli/version_json_test.sh" \
+      >"$OUT/version_json.suite.log" 2>&1; then
+    pass "version_json"
+  else
+    cat "$OUT/version_json.suite.log" >&2
+    fail "version_json" "see $OUT/version_json.suite.log"
+  fi
+fi
+
 echo
 gap_word=gaps
 [ "$GAP" -eq 1 ] && gap_word=gap

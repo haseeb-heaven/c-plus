@@ -17,6 +17,7 @@
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Host.h"
 
 #include <string>
 #include <vector>
@@ -61,6 +62,26 @@ void printVersion(raw_ostream &os) {
   os << "Backend: host Clang/LLVM\n";
 }
 
+void printJsonStringOrNull(raw_ostream &os, const char *value) {
+  if (value && *value)
+    os << '"' << value << '"';
+  else
+    os << "null";
+}
+
+void printVersionJson(raw_ostream &os) {
+  std::string triple = sys::getDefaultTargetTriple();
+  os << "{\"schema\":\"cplus.version/1\""
+     << ",\"compiler_version\":\"" << kLanguageVersion << "\""
+     << ",\"language_version\":\"" << kLanguageVersion << "\""
+     << ",\"target_triple\":\"" << triple << "\""
+     << ",\"git_sha\":";
+  printJsonStringOrNull(os, CPLUS_BUILD_GIT_SHA);
+  os << ",\"build_id\":";
+  printJsonStringOrNull(os, CPLUS_BUILD_ID);
+  os << "}\n";
+}
+
 void printUsage(raw_ostream &os) {
   os << "usage: c+ <command> [options] <file>\n\n";
   os << "extensions: .cp/.hp recommended for modern C+; .c/.h remain supported\n\n";
@@ -72,6 +93,8 @@ void printUsage(raw_ostream &os) {
   os << "  bench [pattern]  run the benchmark suite\n";
   os << "  demos            build and run the demo programs\n";
   os << "  --version        print version information\n";
+  os << "  --version --format=json\n";
+  os << "                   print version information as one JSON object\n";
   os << "  --help           print this message\n\n";
   os << "options:\n";
   os << "  --release        -O2 (runtime safety checks stay on)\n";
@@ -145,7 +168,36 @@ int main(int argc, char **argv) {
       continue;
     }
     if (a == "--version" || a == "-V") {
-      printVersion(outs());
+      bool json = false;
+      for (int j = 1; j < argc; ++j) {
+        std::string fmt = argv[j];
+        if (fmt == "--")
+          break;
+        if (fmt == "--json" || fmt == "--format=json") {
+          json = true;
+        } else if (fmt == "--format") {
+          if (j + 1 >= argc) {
+            errs() << "error: --format requires a value\n";
+            return 1;
+          }
+          fmt = argv[++j];
+          if (fmt != "json") {
+            errs() << "error: invalid version format '" << fmt
+                   << "' (expected json)\n";
+            return 1;
+          }
+          json = true;
+        } else if (fmt.rfind("--format=", 0) == 0) {
+          errs() << "error: invalid version format '"
+                 << fmt.substr(strlen("--format="))
+                 << "' (expected json)\n";
+          return 1;
+        }
+      }
+      if (json)
+        printVersionJson(outs());
+      else
+        printVersion(outs());
       return 0;
     }
     if (a == "--print-sanitizers" || a == "--list-sanitizers") {

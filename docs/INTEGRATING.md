@@ -25,6 +25,32 @@ Language: C+ (C with memory safety, deterministic RAII, lightweight classes)
 Backend: host Clang/LLVM
 ```
 
+**Machine-readable version.** Tooling should not scrape that prose:
+
+```sh
+"$CPLUS_PREFIX/bin/c+" --version --format=json
+```
+
+It prints one JSON object on stdout (exit `0`, nothing on stderr):
+
+```json
+{"schema":"cplus.version/1","compiler_version":"0.3.3-alpha","language_version":"0.3.3-alpha","target_triple":"arm64-apple-darwin24.6.0","git_sha":"abc1234def56","build_id":"0.3.3+abc1234def56"}
+```
+
+Fields of schema `cplus.version/1`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `schema` | string | Always `cplus.version/1` |
+| `compiler_version` | string | Compiler release version (the version on the first line of `c+ --version`) |
+| `language_version` | string | C+ language version this compiler implements |
+| `target_triple` | string | Host target triple the compiler was built for |
+| `git_sha` | string or `null` | Build commit, or `null` when the build did not record one |
+| `build_id` | string or `null` | Opaque build identifier, or `null` when the build did not record one |
+
+`--format json` (separate argument) and `--json` are accepted as equivalents.
+An unknown format exits `1`. The default `c+ --version` output is unchanged.
+
 **Debian / Arch** — installs the same tree under `/usr` (`/usr/bin/c+`,
 `/usr/include`, `/usr/lib`, `/usr/lib/pkgconfig`, `/usr/lib/cmake/cplus`,
 `/usr/share/cplus`). Use the distribution's own installer for that artifact; the
@@ -166,5 +192,6 @@ Observed on this machine; the package metadata does not fix them:
 - **The published `v0.3.3-alpha` artifacts predate this metadata.** `cplus.pc`
   and the CMake package files are produced by the install rules, so they are in
   a from-source install and will be in the next packaged release.
-- **There is no machine-readable version output.** `c+ --version` prints the
-  text above; a JSON form is not implemented.
+- **The machine-readable version output reports only what the build embedded.**
+  `c+ --version --format=json` returns `null` for `git_sha` and `build_id` when
+  the build was not configured from a git checkout.

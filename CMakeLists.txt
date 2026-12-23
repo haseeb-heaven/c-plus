@@ -98,6 +98,27 @@ message(STATUS "Clang resource dir: ${CPLUS_CLANG_RESOURCE_DIR}")
 
 separate_arguments(LLVM_DEFINITIONS_LIST NATIVE_COMMAND "${LLVM_DEFINITIONS}")
 
+# Build identity reported by `c+ --version --format=json`.
+set(CPLUS_BUILD_GIT_SHA "")
+find_package(Git QUIET)
+if(GIT_FOUND)
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE CPLUS_BUILD_GIT_SHA
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE CPLUS_GIT_RC
+    ERROR_QUIET)
+  if(NOT CPLUS_GIT_RC EQUAL 0)
+    set(CPLUS_BUILD_GIT_SHA "")
+  endif()
+endif()
+if(CPLUS_BUILD_GIT_SHA)
+  set(CPLUS_BUILD_ID "${PROJECT_VERSION}+${CPLUS_BUILD_GIT_SHA}")
+else()
+  set(CPLUS_BUILD_ID "")
+endif()
+
 add_library(cplus_core STATIC
   compiler/Diagnostics.cpp
   compiler/SourceManager.cpp
@@ -122,7 +143,9 @@ target_include_directories(cplus_core PUBLIC
 target_compile_definitions(cplus_core PUBLIC
   ${LLVM_DEFINITIONS_LIST}
   CLANG_CPLUS_LANG_STRING="C+"
-  CPLUS_VERSION_STRING="${PROJECT_VERSION}")
+  CPLUS_VERSION_STRING="${PROJECT_VERSION}"
+  CPLUS_BUILD_GIT_SHA="${CPLUS_BUILD_GIT_SHA}"
+  CPLUS_BUILD_ID="${CPLUS_BUILD_ID}")
 
 target_compile_options(cplus_core PRIVATE -fno-rtti)
 
