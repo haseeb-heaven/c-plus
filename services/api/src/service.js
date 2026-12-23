@@ -7,7 +7,7 @@ import { problems } from "./problem.js";
 import { classify, compilerArgs, readSanitizers, readToolchainVersion, toolchainInfo } from "./pipeline.js";
 import { parseDiagnostics } from "./diagnostics.js";
 import { runToolchain } from "./toolchain.js";
-import { ENFORCED_LIMITS, ISOLATION, SANDBOX, UNENFORCED_LIMITS, executeProgram } from "./executor.js";
+import { ENFORCED_LIMITS, ISOLATION, UNENFORCED_LIMITS, executeProgram, sandboxReport } from "./executor.js";
 import { LIMITS } from "./config.js";
 import { assertRequest } from "./validate.js";
 
@@ -31,6 +31,19 @@ function cancelledWhileQueued() {
  */
 function effectiveWarningsAsErrors(options) {
   return options.mode === "safe" && options.warnings_as_errors;
+}
+
+/**
+ * A sanitizer runtime reserves a shadow address space of its own — ASan maps
+ * tens of terabytes of virtual memory before `main` runs — so an address-space
+ * ceiling would refuse to start every sanitized program and the compiler's own
+ * sanitizer probe, and report a working sanitizer as unusable. The sampled
+ * resident budget still applies to those runs; only the kernel VA ceiling is
+ * skipped, and `execution.sandbox.rlimits` says so by leaving `address_space`
+ * out.
+ */
+function addressSpaceCeiling(request, config) {
+  return request.options.sanitizers.length > 0 ? null : config.compileMemoryMb * 1024;
 }
 
 class Semaphore {
@@ -141,6 +154,7 @@ export function createService(config) {
           wall_time_ms: LIMITS.max_limits.wall_time_ms.max,
           cpu_time_ms: LIMITS.max_limits.cpu_time_ms.max,
           memory_mb: LIMITS.max_limits.memory_mb.max,
+          process_count: LIMITS.max_limits.process_count.max,
           output_bytes: LIMITS.max_limits.output_bytes.max,
         },
         artifact_ttl_seconds: Math.round(config.artifactTtlMs / 1000),
@@ -174,7 +188,7 @@ export function createService(config) {
             name: "execution_sandbox",
             status: "degraded",
             detail:
-              "child process, own process group, cpu/file-size/output/wall limits; " +
+              "child process, own process group, cpu/memory/process-count/file-size/output/wall limits; " +
               "filesystem and network are not denied",
           }
         : {
@@ -229,6 +243,14 @@ export function createService(config) {
           timeoutMs: request.limits.wall_time_ms,
           maxOutputBytes: request.limits.output_bytes,
           signal,
+          // The compile worker is not the submitted program: it gets the
+          // request's wall budget as a per-process CPU ceiling and the
+          // deployment's own address-space ceiling, so a source that makes the
+          // compiler allocate without bound stops here instead of taking the
+          // host down. Both are inherited by what the compiler spawns (the
+          // backend `clang`, the sanitizer probe program).
+          cpuTimeSec: Math.ceil(request.limits.wall_time_ms / 1000),
+          addressSpaceKb: addressSpaceCeiling(request, config),
         });
       } catch (error) {
         if (error.code === "ENOENT") throw problems.workerUnavailable(`toolchain '${config.toolchain}' is missing`);
@@ -269,6 +291,7 @@ export function createService(config) {
           wall_time_ms: request.limits.wall_time_ms,
           cpu_time_ms: request.limits.cpu_time_ms,
           memory_mb: request.limits.memory_mb,
+          process_count: request.limits.process_count,
           output_bytes: request.limits.output_bytes,
           clamped: false,
         },
@@ -371,7 +394,7 @@ export function createService(config) {
       wall_time_ms: 0,
       peak_memory_kb: null,
       isolation: "none_compile_only",
-      sandbox: SANDBOX,
+      sandbox: sandboxReport(),
     };
   }
 
@@ -382,6 +405,7 @@ export function createService(config) {
     try {
       const programPath = path.join(workspace, "program");
       writeFileSync(programPath, found.bytes, { mode: 0o700 });
+      const sanitized = request.options.sanitizers.length > 0;
       const outcome = await executeProgram({
         programPath,
         cwd: workspace,
@@ -389,7 +413,11 @@ export function createService(config) {
         stdin: request.stdin,
         timeoutMs: Math.max(100, deadline - Date.now()),
         cpuTimeMs: request.limits.cpu_time_ms,
+        memoryMb: request.limits.memory_mb,
+        processCount: request.limits.process_count,
+        sanitized,
         outputBytes: request.limits.output_bytes,
+        sampleIntervalMs: config.sampleIntervalMs,
         signal,
       });
       return {
@@ -407,9 +435,9 @@ export function createService(config) {
           stderr_truncated: outcome.stderrTruncated,
           cpu_time_ms: null,
           wall_time_ms: outcome.durationMs,
-          peak_memory_kb: null,
+          peak_memory_kb: outcome.peakMemoryKb,
           isolation: ISOLATION,
-          sandbox: SANDBOX,
+          sandbox: sandboxReport({ addressSpace: !sanitized }),
         },
       };
     } finally {

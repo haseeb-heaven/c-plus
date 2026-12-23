@@ -27,11 +27,19 @@ export const LIMITS = {
   stdin_bytes: 64 * 1024,
   max_limits: {
     wall_time_ms: { min: 100, max: 10_000, default: 4000 },
-    cpu_time_ms: { min: 100, max: 10_000 },
+    cpu_time_ms: { min: 100, max: 10_000, default: 2000 },
     memory_mb: { min: 16, max: 512, default: 256 },
+    process_count: { min: 1, max: 64, default: 32 },
     output_bytes: { min: 1024, max: 1024 * 1024, default: 64 * 1024 },
   },
   artifact_ttl_seconds: 600,
+  // The compile worker is not the submitted program, so it gets its own ceiling:
+  // no request field reaches it, and a source that makes the compiler allocate
+  // without bound must not take the host down with it. It is deliberately loose
+  // (see `docs/API.md`), because a legitimate deep-lowering unit is not a bug.
+  compile_memory_mb: 4096,
+  compile_cpu_headroom_ms: 1000,
+  sample_interval_ms: 50,
 };
 
 export const API_VERSION = "1.0.0";
@@ -96,5 +104,7 @@ export function loadConfig(overrides = {}) {
     executionMode: execution.mode,
     sweepIntervalMs: overrides.sweepIntervalMs ?? Math.min(artifactTtlMs, 60_000),
     requestBudgetMs: overrides.requestBudgetMs ?? 12_000,
+    compileMemoryMb: overrides.compileMemoryMb ?? intFromEnv("CPLUS_API_COMPILE_MEMORY_MB", LIMITS.compile_memory_mb),
+    sampleIntervalMs: overrides.sampleIntervalMs ?? intFromEnv("CPLUS_API_SAMPLE_INTERVAL_MS", LIMITS.sample_interval_ms),
   };
 }
