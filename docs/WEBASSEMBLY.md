@@ -1,0 +1,244 @@
+# C+ in the browser (WebAssembly)
+
+The [playground](https://haseeb-heaven.github.io/c-plus/playground/) compiles
+and runs the editor's source in the browser with the real C+ toolchain — there
+is no server round trip and no canned output. Diagnostics, program stdout,
+program stderr and the program exit code all come from a genuine compile.
+
+This document describes how that pipeline is assembled, which files ship, how to
+rebuild them, how the site is deployed, and — in the last section — what the
+browser target does **not** do. The bundle-level notes live in
+[`website/playground/cplus-wasm/README.md`](../website/playground/cplus-wasm/README.md);
+the feasibility decision and its known limitation are recorded in
+[`FEASIBILITY.md`](../website/playground/cplus-wasm/FEASIBILITY.md).
+
+## 1. The pipeline
+
+Four stages run per request, all inside the page:
+
+1. **C+ lowering** — the LLVM-free part of the C+ compiler, compiled to
+   WebAssembly with Emscripten (`cplus-frontend.v3.wasm` plus the
+   `cplus-frontend.js` glue). It runs the rewriter, `StlTemplateLowering`,
+   `RaiiLowering`, `StaticBoundsCheck`, `NonNullCheck`, RAII lowering, exception
+   frames and dynamic bounds instrumentation, and emits plain **lowered C**.
+   C+ headers (`.hp`) are lowered first, one at a time, and the includes are
+   rewritten to the generated `.h` names.
+2. **C → wasm object** — Clang built for wasm (`vendor/browsercc/clang.wasm`,
+   driver `clang.js`) compiles the lowered C with a fixed `cc1` argument list
+   (`compiler-flags.js`, `CC1_ARGS`) to `/tmp/cplus-main.o`.
+3. **Link** — `wasm-ld` (`vendor/browsercc/lld.wasm`, driver `lld.js`) links
+   that object with `cplus-runtime.wasmobj`, `mman-shim.wasmobj`,
+   `safelibs-shim.wasmobj`, wasi-libc from `sysroot.tar`, compiler-rt builtins,
+   `libsetjmp` and libm into `/tmp/cplus-main.wasm` (`LINK_ARGS`).
+4. **Execute** — the vendored browser WASI shim
+   (`cplus-wasm/vendor/wasi/index.js`, `@bjorn3/browser_wasi_shim`) instantiates
+   the module, wires stdin to the editor's stdin box, collects stdout/stderr and
+   returns `wasi.start(instance)` as the exit code.
+
+```mermaid
+flowchart TB
+  src["C+ source in the editor<br/>playground.js"]
+  adapter["compiler-adapter.js<br/>window.CPlusCompiler.run()"]
+  entry["cplus-wasm/compiler.js<br/>createCPlusCompiler()"]
+
+  subgraph wasm["WebAssembly modules (page main thread)"]
+    fe["cplus-frontend.v3.wasm<br/>C+ lowering frontend (Emscripten)"]
+    clang["vendor/browsercc/clang.wasm<br/>Clang cc1, wasm32-wasi"]
+    lld["vendor/browsercc/lld.wasm<br/>wasm-ld"]
+    wasi["vendor/wasi<br/>WASI shim"]
+  end
+
+  sdk["cplus-sdk.js<br/>embedded stdlib / runtime / CTL headers"]
+  runtime["cplus-runtime.wasmobj<br/>mman-shim.wasmobj<br/>safelibs-shim.wasmobj"]
+  sysroot["sysroot.tar<br/>wasm32-wasi libc"]
+  lowered["lowered C"]
+  obj["/tmp/cplus-main.o"]
+  mod["/tmp/cplus-main.wasm"]
+  out["stdout / stderr / exit code"]
+
+  src --> adapter --> entry
+  sdk -. headers .-> fe
+  entry --> fe
+  fe --> lowered
+  lowered --> clang
+  clang --> obj
+  runtime --> lld
+  sysroot --> clang
+  sysroot --> lld
+  obj --> lld
+  lld --> mod
+  mod --> wasi
+  wasi --> out
+```
+
+`run()` is exposed twice — as `run` and as `compileAndRun` — and returns
+`{ success, exitCode, stdout, stderr }`. `success` is `exitCode === 0` for a
+run, or "the module linked" when the playground's **Compile** action is
+selected (`opts.action === 'compile'`), which stops after stage 3 and reports
+the size of the generated module instead of executing it.
+
+The page reaches the compiler through a small indirection:
+`wasm-config.js` sets `window.CPLUS_WASM_CONFIG = { enabled: true, entry:
+"./cplus-wasm/compiler.js" }`, and `compiler-adapter.js` dynamically imports
+that entry and calls its `createCPlusCompiler()` factory. If the config is
+disabled or the module fails to load, the adapter falls back to a clearly
+labelled preview result and does not compile anything.
+
+**Where it runs.** Everything above happens on the page's **main thread**: there
+is no `Worker`, no `postMessage` and no background thread anywhere in
+`website/playground/`. A long compile or a program that does not terminate
+therefore blocks the tab (see §5).
+
+## 2. What runs where
+
+| Artefact | Role | Produced by |
+| --- | --- | --- |
+| `cplus-frontend.v3.wasm` | C+ lowering frontend: rewriter, static bounds, non-null, RAII, exception frames, dynamic bounds instrumentation | `build.sh` (Emscripten), from `compiler/Sema/*` + `src/frontend.cpp` |
+| `cplus-frontend.js` | Emscripten ES-module glue for the frontend; loads the `.wasm` sidecar next to itself | `build.sh` (Emscripten) |
+| `cplus-sdk.js` | Embedded tables of `stdlib/**`, `runtime/include/**` and `third_party/ctl/**` headers the browser compiles against | `build-assets.mjs`, called by `build.sh` |
+| `vendor/browsercc/clang.wasm`, `clang.js` | Clang for `wasm32-wasi` (upstream browsercc build) | Pinned, hash-verified only |
+| `vendor/browsercc/lld.wasm`, `lld.js` | `wasm-ld` for `wasm32-wasi` (upstream browsercc build) | Pinned, hash-verified only |
+| `sysroot.tar` | Trimmed `wasm32-wasi` sysroot: crt, libc, libm, `libsetjmp`, compiler-rt | Pinned, hash-verified only |
+| `cplus-runtime.wasmobj` | C+ runtime for `wasm32-wasi` | Built with `clang --target=wasm32-wasi` against `sysroot.tar`; pinned in the manifest |
+| `mman-shim.wasmobj` | Small `mmap` shim, because the WASI sysroot has no usable `mmap` | Built from `src/mman_shim.c`; pinned |
+| `safelibs-shim.wasmobj` | Safe-C (`*_s`) shim objects | Built from `src/safelibs_shim.c`; pinned |
+| `vendor/wasi/` | Browser WASI implementation that executes the linked module | Pinned (vendored, MIT/Apache-2.0) |
+
+`build.sh` regenerates the first three and **cannot** regenerate the rest. The
+split is enforced by `build-manifest.json`, which stores a SHA-256 for every
+lowering source, an aggregate digest over the 181 embedded SDK headers, the
+three generated artefacts, and each pinned artefact.
+
+The download is real: `clang.wasm` is 41 MB, `lld.wasm` 22 MB, `sysroot.tar`
+4.7 MB, `cplus-frontend.v3.wasm` 1.3 MB and `cplus-sdk.js` 1.9 MB — about 71 MB
+on first run, served as static files from `website/`.
+
+The browser target keeps three deliberate settings:
+
+- `CPLUS_FORCE_NO_THREAD_BACKEND=1` in the child environment passed to the WASI
+  shim (`run-wasm.js`): the browser runtime is single-threaded.
+- `-mllvm -wasm-enable-sjlj` and `-lsetjmp` in the fixed flags: `setjmp`/
+  `longjmp`, which C+ exception frames need, are not the default wasm path.
+- `-sINITIAL_MEMORY=16777216 -sALLOW_MEMORY_GROWTH=1` for the lowering frontend.
+
+## 3. Rebuilding the bundle
+
+The lowering frontend is compiled from `compiler/`, so it is a **snapshot** of
+the compiler at build time. A change under `compiler/Sema/**` — or a change to
+the headers that go into `cplus-sdk.js` (`stdlib/`, `runtime/include/`,
+`third_party/ctl/`) — does not reach the playground until the bundle is rebuilt.
+
+```sh
+./website/playground/cplus-wasm/build.sh           # rebuild, rewrite build-manifest.json
+./website/playground/cplus-wasm/build.sh --check   # verify the committed bundle matches the tree
+```
+
+`build.sh` needs `em++` (Emscripten) on `PATH`, `nice -n 10 em++ …` for the
+compile itself, and `node` for hashing. It records the exact versions it used
+under `toolchain` in `build-manifest.json`; the committed bundle was produced
+with Emscripten `7.0.5-git` (clang `24.0.0git`) and Node `v26.15.1`.
+
+`build.sh --check` does not build anything. It re-hashes every input and every
+artefact through `bundle-manifest.mjs` and fails if the committed bundle no
+longer matches the tree.
+
+### Why the sidecar version is bumped
+
+The wasm sidecar carries a tag in its file name — `cplus-frontend.v3.wasm`. The
+browser fetches it by plain path and it is loaded by the glue, so the *name* is
+the only cache-buster the binary has. Whenever a rebuild changes the module,
+bump `CPLUS_WASM_TAG` in `build.sh` (`v2` → `v3`) and bump the `?v=` query on
+the `cplus-frontend.js` import at the top of `compiler.js` in the same commit.
+The old sidecar is deleted by the script, so the bundle never ships two
+versions. If the two are bumped apart, a browser that cached the old pair can
+end up pairing new glue with the old module.
+
+### A stale bundle is silent drift
+
+Nothing fails when the committed bundle is older than `compiler/`. The
+playground simply keeps running the old lowering passes while `c+` on the
+command line behaves correctly — the site silently lags the compiler. That was
+the root cause of [#290](https://github.com/haseeb-heaven/c-plus/issues/290):
+compiler fixes did not appear on the published playground until somebody
+rebuilt by hand, and there was no way to tell whether the committed bundle
+matched the source tree. Fixed by making the bundle rebuildable and
+hash-recorded ([#311](https://github.com/haseeb-heaven/c-plus/pull/311)) and by
+running the check in CI ([#313](https://github.com/haseeb-heaven/c-plus/pull/313)).
+The last such rebuild also carried the lowering fixes for #286, #287, #288, #300
+and #307 into the browser.
+
+The rule that follows: **any commit that touches `compiler/Sema/**`, the headers
+under `stdlib/`, `runtime/include/`, `third_party/ctl/`, or
+`website/playground/cplus-wasm/src/**` must either include a rebuilt bundle or be
+known to fail `build.sh --check`.**
+
+## 4. Deployment and CI
+
+Two workflows, both in `.github/workflows/`:
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| `pages.yml` | push to `develop`, `alpha-version` or `feature/wasm-compiler` touching `website/**`, or `workflow_dispatch` | Uploads `website/` as a Pages artefact and deploys it |
+| `website-tests.yml` | push to `website`, `alpha-version`, `main` touching `website/**`, or any pull request touching `website/**` | Runs the three playground suites, then the staleness gate |
+
+The `pages` job deploys the directory as-is; there is no site build step, so a
+bundle that is committed is a bundle that ships. The tests job runs, in order:
+
+```sh
+node website/tests/playground.test.mjs
+node website/tests/compiler-examples.test.mjs
+node website/tests/compiler-wasm.test.mjs
+./website/playground/cplus-wasm/build.sh --check
+```
+
+The first two cover the page shell and each documented example; the third drives
+the real WASM pipeline in Node (all playground examples, lowering diagnostics,
+Clang syntax diagnostics, exit codes, repeated runs on one instance, and the
+#286/#287/#307 reproducers). The last step is the staleness gate: drift between
+`compiler/` and the committed bundle fails the job rather than shipping quietly.
+
+Locally the same pipeline test runs with Node 22 or newer — that is a hard
+requirement for the WebAssembly exception handling `setjmp`/`longjmp` rely on:
+
+```sh
+node website/tests/compiler-wasm.test.mjs
+```
+
+## 5. Known limits of the browser target
+
+These are properties of the current pipeline, not bugs in it. Read them before
+treating a playground `PASS` as equivalent to a `c+` `PASS`.
+
+- **Reduced analysis.** The browser frontend runs the lowering passes only. The
+  native Clang AST safety checks and the ownership analysis in `compiler/Sema/*`
+  are not part of this path (`FEASIBILITY.md`; `build.sh` compiles an explicit
+  source list that excludes `Driver.cpp`, `SourceManager.cpp`, the AST passes and
+  `SemaCPlus.cpp`). Where the HTTP API reports
+  `frontend.parity: reduced_lowering_only` for this front end, it is being
+  literal: a playground PASS does not mean the native Safe-mode analysis ran.
+- **Warnings are errors.** The playground's lowering path treats any C+ warning
+  as a failure (`cplus-lowering.js`), matching Safe mode's default
+  warnings-as-errors policy. There is no switch for `--strict`, `--legacy-c`,
+  sanitizers or optimisation level: the lowering call passes `strict = 0` and
+  `Mode::Safe`, and the `cc1` argument list is fixed. The **Compiler arguments**
+  box only filters a small allowlist (`-O*`, `-g`, `-D`, `-I`, some `-W`/`-f`
+  flags); anything else is reported as ignored, and `-D` applies to the C stage
+  only, never to the C+ lowering stage.
+- **No execution limits.** There is no wall-clock timeout, no CPU cap, no
+  memory cap and no fuel metering. A program with an infinite loop hangs the
+  tab until it is closed, and there is no way to cancel a run that has started.
+- **No worker isolation.** Compilation and execution run on the page's main
+  thread, so a long compile also blocks the UI.
+- **No isolation claim.** The executed module is WASM driven only through the
+  WASI imports the shim provides: stdin is the text box, stdout/stderr are
+  captured buffers, and no preopened directory is passed, so filesystem calls
+  fail rather than reaching a real disk. That holds because of how
+  `run-wasm.js` is configured, not because of an audited sandbox — and it says
+  nothing about the compiler itself, which parses untrusted source inside the
+  page.
+- **No threads, and memory is whatever the module asks for.** The runtime is
+  forced single-threaded; wasm32 caps the address space at 4 GiB and the module
+  itself fails when growth runs out.
+- **Not a CI substitute.** Native-only checks, the ABI gate and the full test
+  suite are unaffected by the playground; use `c+` and `tests/` for anything
+  that must be proven.
