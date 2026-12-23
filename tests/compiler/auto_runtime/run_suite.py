@@ -105,6 +105,10 @@ def add(rows, fails, name, ok, detail, **evidence):
     if not ok:
         fails.append(name)
     print("%-30s %s" % (name, row["status"]))
+    if not ok:
+        # The detail carries the evidence a failure needs; run_tests.sh echoes
+        # this log, so a CI failure is diagnosable without the results file.
+        print("    %s" % detail)
     return ok
 
 
