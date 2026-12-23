@@ -3328,6 +3328,50 @@ public:
       report(loc, "write to string literal '" + vd->getNameAsString() + "'");
   }
 
+  /// `cplus_move(x)` is a macro: it lowers to a GNU statement expression that
+  /// declares `_cplus_move_tmp = (x)` and then zeroes `x`. The checker never
+  /// sees a `cplus_move` call, so recognize that lowering by its temporary:
+  /// the named pointer is moved out and must not be used afterwards, and a
+  /// callee doing this to a parameter hands the obligation to its callers.
+  bool VisitStmtExpr(StmtExpr *se) {
+    if (!se)
+      return true;
+    const CompoundStmt *cs = se->getSubStmt();
+    if (!cs)
+      return true;
+    for (const Stmt *st : cs->body()) {
+      const auto *ds = dyn_cast<DeclStmt>(st);
+      if (!ds)
+        continue;
+      for (const Decl *d : ds->decls()) {
+        const auto *vd = dyn_cast<VarDecl>(d);
+        if (!vd || vd->getName() != "_cplus_move_tmp" || !vd->getInit())
+          continue;
+        const auto *ref =
+            dyn_cast<DeclRefExpr>(vd->getInit()->IgnoreParenImpCasts());
+        const auto *mvd = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
+        if (!mvd || conditionalDepth_ != 0)
+          return true;
+        // Only pointer handles: reading a moved-from value type (a resource
+        // struct the RAII lowering zeroed) is documented behaviour and is
+        // pinned by tests/cases/resource_move.c.
+        if (!mvd->getType()->isPointerType())
+          return true;
+        if (!report_) {
+          const auto *pvd = dyn_cast<ParmVarDecl>(mvd);
+          if (currentFnDecl_ && pvd &&
+              pvd->getDeclContext() ==
+                  static_cast<const DeclContext *>(currentFnDecl_))
+            movedParams_[currentFunction_].insert(pvd->getFunctionScopeIndex());
+          return true;
+        }
+        movedVars_.insert(mvd->getNameAsString());
+        return true;
+      }
+    }
+    return true;
+  }
+
   /// `malloc(strlen(src))` followed by strcpy/strcat overflows by the NUL.
   void checkStrcpyNul(const CallExpr *call) {
     if (call->getNumArgs() < 2)
@@ -6841,6 +6885,8 @@ public:
       if (!derivedFromReleasedPointer(rhsExpr) && !isReallocRebind) {
         std::string lhsVarName = varNameOf(lhsExpr);
         clearReleased(lhsVarName);
+        // A fresh value makes a moved-from pointer usable again.
+        movedVars_.erase(lhsVarName);
         maybeReleasedVars_.erase(lhsVarName);
         // Field-sensitive release state (`s.p = fresh` after `free(s.p)`).
         std::string lhsKey = lvalueKey(lhsExpr);
@@ -8192,6 +8238,26 @@ public:
             if (entry.second == moved)
               hasBorrow = true;
           if (hasBorrow)
+            report(call->getBeginLoc(), "borrow of '" + moved +
+                                            "' cannot cross a move");
+        }
+      }
+      // A callee that moves a pointer parameter takes ownership at the call
+      // site: the caller's argument is moved once the call returns, so using
+      // it afterwards is a use-after-move even though the `cplus_move` sits in
+      // another body.
+      for (const auto &target : calleeNames(call, callee)) {
+        auto mit = movedParams_.find(target);
+        if (mit == movedParams_.end())
+          continue;
+        for (int slot : mit->second) {
+          if (slot < 0 || (unsigned)slot >= call->getNumArgs())
+            continue;
+          std::string moved = castedVarName(call->getArg(slot));
+          if (moved.empty())
+            continue;
+          movedVars_.insert(moved);
+          if (borrowOwner_.count(moved))
             report(call->getBeginLoc(), "borrow of '" + moved +
                                             "' cannot cross a move");
         }
@@ -9555,6 +9621,8 @@ public:
   std::map<std::string, std::set<std::string>> aliasGroups_;
   int conditionalDepth_ = 0;
   std::map<std::string, std::set<int>> userFrees_;
+  // Function -> parameter slots its body moves out of with `cplus_move`.
+  std::map<std::string, std::set<int>> movedParams_;
   // Function -> function names it returns as a function pointer
   // (`void (*get(void))(void *) { return free; }`).
   std::map<std::string, std::set<std::string>> returnedFnPtr_;
@@ -9890,6 +9958,7 @@ void checkAstSafety(const std::string &loweredC, const std::string &filename,
       collect.hasLockCalls());
   check.setParamWriteSlots(collect.paramWriteSlots());
   check.userFrees_ = collect.userFrees_;
+  check.movedParams_ = collect.movedParams_;
   check.setGlobalPointsTo(collect.globalPointsTo());
   check.setUnionVars(collect.unionVars());
   check.setFnPtrVarTargets(collect.fnPtrVarTargets());
