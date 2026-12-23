@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { ApiError, problems } from "../../services/api/src/problem.js";
 import { LIMITS } from "../../services/api/src/config.js";
 import {
@@ -27,10 +27,24 @@ const ASSETS = [
   "cplus-runtime.wasmobj",
   "mman-shim.wasmobj",
   "safelibs-shim.wasmobj",
-  "cplus-frontend.v3.wasm",
   "vendor/browsercc/clang.wasm",
   "vendor/browsercc/lld.wasm",
 ];
+
+/**
+ * The lowering frontend's file name carries a cache-busting tag that a rebuild
+ * bumps, so health discovers it instead of pinning a version that a rebuild
+ * would leave behind.
+ */
+function frontendAsset() {
+  try {
+    const found = readdirSync(BUNDLE).find((name) => /^cplus-frontend\.v\d+\.wasm$/.test(name));
+    if (found) return found;
+  } catch {
+    /* reported as a missing asset below */
+  }
+  return "cplus-frontend.wasm";
+}
 
 const CLIENT_ID = /^[A-Za-z0-9._-]{8,64}$/;
 const OUTPUT_BYTES = LIMITS.max_limits.output_bytes.default;
@@ -106,7 +120,7 @@ function versionBody() {
 }
 
 function healthBody() {
-  const checks = ASSETS.map((name) => {
+  const checks = [...ASSETS, frontendAsset()].map((name) => {
     try {
       const size = statSync(new URL(name, BUNDLE)).size;
       return { name: `asset:${name}`, status: "ok", detail: `${size} bytes` };
