@@ -1,0 +1,7 @@
+a=[ alpha ] len= 5
+b=[ beta ] len= 4
+l1=[  tail ] len= 5
+l2=[ second line ] len= 11
+blank=[  ] len= 0
+long len= 400 first= x last= x
+scalar n= 42 d= 3.5 buf=[ nm ]
