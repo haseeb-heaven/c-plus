@@ -121,7 +121,11 @@ jobs:
               -cf "$RUNNER_TEMP/stage.tar" -C stage -T "$RUNNER_TEMP/filelist"
             gzip -n -9 -c "$RUNNER_TEMP/stage.tar" >"cplus-${RELEASE_TAG}-${TARGET}.tar.gz"
             rm -f "$RUNNER_TEMP/stage.tar"
-            tar -tzf "cplus-${RELEASE_TAG}-${TARGET}.tar.gz" | grep -qx './bin/c+' ||
+            # List first, grep the file: `tar -tzf ... | grep -q` makes grep
+            # exit on its first match, SIGPIPE kills tar, and the runner's
+            # `-o pipefail` turns that into a failed step.
+            tar -tzf "cplus-${RELEASE_TAG}-${TARGET}.tar.gz" >"$RUNNER_TEMP/listing.txt"
+            grep -qx './bin/c+' "$RUNNER_TEMP/listing.txt" ||
               { echo "tarball has no ./bin/c+"; exit 1; }
           fi
 

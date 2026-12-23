@@ -104,7 +104,11 @@ jobs:
           else
             tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
               --numeric-owner -czf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" -C stage .
-            tar -tzf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" | grep -qx './bin/c+' ||
+            # List first, grep the file: `tar -tzf ... | grep -q` makes grep
+            # exit on its first match, SIGPIPE kills tar, and the runner's
+            # `-o pipefail` turns that into a failed step.
+            tar -tzf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" >"$RUNNER_TEMP/listing.txt"
+            grep -qx './bin/c+' "$RUNNER_TEMP/listing.txt" ||
               { echo "tarball has no ./bin/c+"; exit 1; }
           fi
       - uses: actions/upload-artifact@v4
