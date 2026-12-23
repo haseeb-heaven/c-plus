@@ -34,3 +34,6 @@ jobs:
 
       - name: Run wasm compiler tests
         run: node website/tests/compiler-wasm.test.mjs
+
+      - name: Verify the WASM bundle matches the compiler sources
+        run: ./website/playground/cplus-wasm/build.sh --check
