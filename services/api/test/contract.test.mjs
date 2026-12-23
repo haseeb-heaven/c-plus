@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
+import net from "node:net";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -274,18 +275,28 @@ describe("C+ compiler API stage 1", { skip: HAVE_TOOLCHAIN ? false : `no toolcha
   });
 
   test("client disconnect cancels the worker and leaves the service healthy", async () => {
-    const controller = new AbortController();
-    const pending = fetch(baseUrl(server) + "/v1/check", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(request(read("spin.c"))),
-      signal: controller.signal,
-    }).catch(() => "aborted");
-    setTimeout(() => controller.abort(), 50);
-    assert.equal(await pending, "aborted");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // `fetch`'s AbortController stops waiting but leaves the socket open, and
+    // whether the compile is still running at that moment depends on the host.
+    // A raw socket destroyed mid-request is a real disconnect on every host.
+    const payload = JSON.stringify(request(read("spin.c")));
+    await new Promise((resolve, reject) => {
+      const socket = net.connect(new URL(baseUrl(server)).port, "127.0.0.1", () => {
+        socket.write(
+          `POST /v1/check HTTP/1.1\r\nHost: ${new URL(baseUrl(server)).host}\r\n` +
+            `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(payload)}\r\n\r\n${payload}`,
+        );
+        setTimeout(() => {
+          socket.destroy();
+          resolve();
+        }, 100);
+      });
+      socket.on("error", reject);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
     const health = await call(server, "GET", "/v1/health");
     assert.equal(health.status, 200);
     assert.ok(health.json.checks.find((check) => check.name === "compile_workers").status !== "unavailable");
+    const afterwards = await call(server, "POST", "/v1/check", { body: request(read("ok.cp")) });
+    assert.equal(afterwards.json.status, "PASS", "the service keeps serving after a caller vanished");
   });
 });

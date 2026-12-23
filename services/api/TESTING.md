@@ -23,10 +23,15 @@ npm run coverage      # same suites, with per-file coverage of src/**
 The pinned commands, which is what `npm test` / `npm run coverage` invoke:
 
 ```sh
-node --test --test-concurrency=1 --test-timeout=90000 test/
+node --test --test-concurrency=1 --test-timeout=90000 test/*.test.mjs
 node --test --test-concurrency=1 --test-timeout=90000 \
-     --experimental-test-coverage --test-coverage-include=src/** test/
+     --experimental-test-coverage --test-coverage-include=src/** test/*.test.mjs
 ```
+
+The `test/*.test.mjs` glob is expanded by the shell and passed as explicit
+files on purpose: `engines` allows Node >= 20, and on Node 20 and 22 a bare
+directory argument is resolved as a module (`Cannot find module …/test`) instead
+of being scanned. CI runs on Node 22, which is how that was found.
 
 Three suites run: `e2e.test.mjs` (HTTP end to end), `branches.test.mjs` (module
 decisions in process), `service.test.mjs` (service and server in process). The
@@ -209,14 +214,51 @@ assertion in this directory runs against `build/c+`.
    cancellation tests drop a raw TCP connection; before that change, a cancelled
    queued request stayed in the queue and was later promoted and executed.
 
-## Not wired into CI, and why
+## In CI
 
-The suite is deliberately local/manual. It needs a built `build/c+`, runs for
-about 90 seconds, spawns up to three compilers, and asserts host-specific facts
-(a CTL unit that takes 2–10 s, `RLIMIT_CPU` landing as `SIGXCPU`, `ulimit`
-availability). On a shared runner a CTL compile can exceed the contract's
-maximum `wall_time_ms` of 10 s and legitimately return `UNKNOWN`, which would
-make the suite flaky rather than wrong. The deterministic parts —
-`check_responses.py` and `validate_contract.py` — need no compiler and are the
-right candidates for CI; they currently run locally because PyYAML/jsonschema are
-not on this host's Python.
+The `linux-x86-64-api` job in `.github/workflows/compiler.yml` runs this suite on
+every push to the integration branch (`develop`) and every PR against it: it installs clang, LLVM,
+cmake, ninja and Node 22, builds the `c+` driver (only that target — the suite
+compiles its own fixtures), and runs `npm test` with `CPLUS_API_TOOLCHAIN`
+pointing at the binary it just built. Any non-zero exit fails the job. The two
+contract validators run after it in the same job, so a contract drift fails next
+to the suite that produced the responses it checks.
+
+It is a separate job rather than a step in `linux-x86-64-cplus` so that a
+service regression never reads as a compiler regression, and a compiler
+regression still fails its own job.
+
+**Host sensitivity, stated rather than hidden.** The suite was written on an
+8-core/8 GiB host and its budgets are the contract's maxima: 10 s wall clock per
+request, 4 MiB file size, 1 s CPU. A GitHub runner is slower per core, so a
+compile that takes 0.3 s here can take 2 s there. Two consequences, both
+deliberate:
+
+- The suite runs serially (`--test-concurrency=1`, pinned in `package.json`)
+  because two C+ compiles at once exceed the wall budget on a small host and a
+  correct `UNKNOWN` would read as a failure.
+- Every timing assertion states what it must observe rather than assuming a
+  schedule: the disconnect test requires the worker to be busy *before* the drop
+  and idle *after*, inside the budget; the CPU-budget test asks for a 1 s CPU
+  limit under a 10 s wall limit; the CTL compile uses the contract's 10 s
+  maximum. No test asserts a duration.
+
+If a verdict that genuinely depends on host speed ever reports `UNKNOWN` in CI,
+that test gets an explicit environmental skip with the reason in this file — the
+suite is not to be narrowed silently.
+
+### What differs by platform, and what the suite asserts instead
+
+The first Linux run failed four tests. None of them were Linux bugs; each was a
+darwin fact written as a universal one, so each is now stated as the property
+that actually holds:
+
+| Test | darwin | linux | What is asserted now |
+| --- | --- | --- | --- |
+| requested `sanitizers: ["address"]` | refused, `UNSUPPORTED` | linked, `PASS` | a sanitizer is built or refused, **never a `FAIL`**; the reason, null artifact and driver-only diagnostics are checked on the refusal side, an executable artifact and no diagnostics on the other |
+| `RLIMIT_CPU` overrun | killed by `SIGXCPU` | killed by `SIGKILL` (`ulimit -t N` sets hard == soft, and Linux kills at a hard limit) | `RESOURCE_EXCEEDED` with `limit_kind: cpu_time`, plus the signal that platform's kernel uses |
+| 100 ms wall budget | a 74-byte unit exceeds it | the same unit checks in ~47 ms | a 100-function unit whose analysis takes ~1 s here, with a companion request at the contract's 10 s maximum that must `PASS`, so `UNKNOWN` is attributable to the budget alone |
+| caller disconnect | `fetch` abort left the socket open | the compile finished before the abort fired | a raw socket destroyed mid-request, then a health check and a compile that must `PASS` |
+
+The executable header is the only other platform-specific assertion: Mach-O on
+darwin, ELF elsewhere, printed on failure.

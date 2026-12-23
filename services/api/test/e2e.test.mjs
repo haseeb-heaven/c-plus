@@ -235,26 +235,50 @@ describe("e2e: check verdicts stay distinct", { skip: HAVE_TOOLCHAIN ? false : `
     assert.ok(bounds.help === null || typeof bounds.help === "string");
   });
 
-  test("UNSUPPORTED: an unavailable sanitizer is a capability refusal, never a FAIL", async () => {
+  test("a requested sanitizer is either built or refused, never a FAIL", async (t) => {
+    // Whether `address` can be linked is a property of the host's C library, not
+    // the service: darwin refuses it, linux with libasan accepts it. The
+    // contract is the same either way, so the test asserts the contract and
+    // records which side of it this host fell on.
     const response = await postJson(server.base, "/v1/compile", {
       ...unit(fixture("ok.cp")),
       options: { mode: "safe", sanitizers: ["address"] },
       limits: { wall_time_ms: 10_000 },
     });
     assert.equal(response.status, 200);
-    assert.equal(response.json.status, "UNSUPPORTED");
-    assert.equal(response.json.reason, "sanitizer_unavailable_on_host");
-    assert.equal(response.json.artifact, null);
-    assert.equal(response.json.safety.memory_safety_checked, false);
+    t.diagnostic(`sanitizer address on ${process.platform}: ${response.json.status}`);
     assert.ok(
-      response.json.diagnostics.every((diagnostic) => diagnostic.origin === "driver"),
-      `a capability refusal must not carry source diagnostics: ${JSON.stringify(response.json.diagnostics)}`,
+      ["PASS", "UNSUPPORTED"].includes(response.json.status),
+      `a sanitizer is built or refused, never a verdict on the program: ${response.json.status} ${response.json.reason}`,
     );
+    if (response.json.status === "UNSUPPORTED") {
+      assert.equal(response.json.reason, "sanitizer_unavailable_on_host");
+      assert.equal(response.json.artifact, null);
+      assert.equal(response.json.safety.memory_safety_checked, false);
+      assert.ok(
+        response.json.diagnostics.every((diagnostic) => diagnostic.origin === "driver"),
+        `a capability refusal must not carry source diagnostics: ${JSON.stringify(response.json.diagnostics)}`,
+      );
+    } else {
+      assert.equal(response.json.reason, null);
+      assert.equal(response.json.artifact.kind, "executable");
+      assert.ok(response.json.diagnostics.length === 0, JSON.stringify(response.json.diagnostics));
+    }
   });
 
   test("UNKNOWN: a wall-clock budget that expires is not a verdict about the program", async () => {
+    // A 100 ms budget against a unit whose analysis takes ~1 s here and more on
+    // a slow runner. The old fixture was a 74-byte program that a fast host
+    // checks inside 100 ms, which made this test measure the machine rather
+    // than the budget. The companion request below proves the unit is otherwise
+    // checkable, so UNKNOWN is attributable to the budget alone.
+    const heavy = Array.from(
+      { length: 100 },
+      (_, index) => `int f${index}(int a, int b) { int t = a * ${index + 1}; if (t > b) { t -= b; } return t + a - b; }`,
+    ).join("\n");
+    const unitHeavy = unit(`${heavy}\nint main(void) { return 0; }\n`);
     const response = await postJson(server.base, "/v1/check", {
-      ...unit(fixture("spin_check.cp")),
+      ...unitHeavy,
       options: { mode: "safe" },
       limits: { wall_time_ms: 100 },
     });
@@ -263,6 +287,13 @@ describe("e2e: check verdicts stay distinct", { skip: HAVE_TOOLCHAIN ? false : `
     assert.equal(response.json.reason, "analysis_budget_exhausted");
     assert.equal(response.json.safety.limits_only, true);
     assert.equal(response.json.safety.memory_safety_checked, false);
+
+    const sameUnitWithBudget = await postJson(server.base, "/v1/check", {
+      ...unitHeavy,
+      options: { mode: "safe" },
+      limits: { wall_time_ms: 10_000 },
+    });
+    assert.equal(sameUnitWithBudget.json.status, "PASS", "the same unit must be checkable with the contract's maximum budget");
   });
 
   test("UNKNOWN: an output cap is reported as such and the log is bounded", async () => {
@@ -333,7 +364,9 @@ describe("e2e: compile emissions and artifacts", { skip: HAVE_TOOLCHAIN ? false 
     const bytes = Buffer.from(await download.arrayBuffer());
     assert.equal(bytes.length, artifact.size_bytes);
     assert.equal(sha256(bytes), artifact.sha256);
-    assert.equal(bytes.subarray(0, 4).toString("hex"), "cffaedfe", "expected a little-endian 64-bit Mach-O header");
+    const header = bytes.subarray(0, 4).toString("hex");
+    const expectedHeader = process.platform === "darwin" ? "cffaedfe" : "7f454c46";
+    assert.equal(header, expectedHeader, `expected a Mach-O header on darwin or an ELF header elsewhere, got ${header}`);
   });
 
   test("object: -c emission is an object file, not an executable", async () => {
@@ -569,7 +602,12 @@ describe("e2e: /v1/run executes submitted programs", { skip: HAVE_TOOLCHAIN ? fa
     t.diagnostic("RLIMIT_CPU has one-second granularity, so the wall budget is ten times the CPU budget here.");
     assert.equal(execution.status, "RESOURCE_EXCEEDED");
     assert.equal(execution.limit_kind, "cpu_time");
-    assert.equal(execution.signal, "SIGXCPU");
+    // `ulimit -t N` sets the soft and hard CPU limit to the same value: linux
+    // kills with SIGKILL when a program reaches a hard limit, darwin raises
+    // SIGXCPU first. Both are the kernel enforcing the limit, and the verdict
+    // above is what the contract promises.
+    const expectedSignal = process.platform === "linux" ? "SIGKILL" : "SIGXCPU";
+    assert.equal(execution.signal, expectedSignal, `expected the kernel's own signal for RLIMIT_CPU on ${process.platform}`);
   });
 
   test("args reach argv intact, including spaces and shell metacharacters", async () => {
