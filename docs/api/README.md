@@ -1,30 +1,34 @@
-# C+ Compiler API — v1 design
+# C+ Compiler API — v1
 
-**Status: design contract. Nothing here is implemented.** There is no service,
-no `/v1/*` endpoint and no change to the `c+` CLI in this workstream yet. This
-folder is the reviewable specification for
-[issue #291](https://github.com/haseeb-heaven/c-plus); implementation is staged
-in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and starts only after the
-maintainer approves this contract and the current bug-fix wave lands.
+**Status:** the `/v1` contract is specified here and **stage 1 is implemented** in
+[`services/api/`](../../services/api/README.md): `version`, `health`, `check`,
+`compile`, artifact download. `/v1/run` exists and **never executes submitted
+code** — it returns the compile verdict plus `execution.status: NOT_RUN`.
+
+Issue: [#291](https://github.com/haseeb-heaven/c-plus). Execution under a real
+sandbox is a later stage; see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+and the non-claims in
+[ISOLATION_AND_THREAT_MODEL.md](ISOLATION_AND_THREAT_MODEL.md).
 
 | Document | What it answers |
 | --- | --- |
-| [openapi.yaml](openapi.yaml) | The exact wire contract: paths, schemas, error model, examples |
-| [CLI_INVOCATION_AUDIT.md](CLI_INVOCATION_AUDIT.md) | What the `c+` driver actually does today: commands, flags, exit codes, streams — measured, not assumed |
+| [openapi.yaml](openapi.yaml) | The wire contract: paths, schemas, error model, examples |
+| [CLI_INVOCATION_AUDIT.md](CLI_INVOCATION_AUDIT.md) | What the `c+` driver does today: commands, flags, exit codes, streams — read from source, with the six claims still awaiting a measured exit code |
 | [ISOLATION_AND_THREAT_MODEL.md](ISOLATION_AND_THREAT_MODEL.md) | The execution boundary, resource limits, and an explicit list of what is **not** safe |
-| [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Six narrow PRs, sequenced, each with an acceptance test and a "what it proves" |
-| [`validate_contract.py`](validate_contract.py) | Dependency-free structural check used by CI and by the author |
+| [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Staged PRs, what each proves, and what each does not |
+| [`validate_contract.py`](validate_contract.py) | Dependency-light structural and example-conformance checks used by CI |
+| [`services/api/`](../../services/api/README.md) | The stage-1 service, its enforced limits and its non-enforced ones |
 
-## The five endpoints
+## The endpoints
 
-| Endpoint | Purpose | Can execute submitted code |
+| Endpoint | Implemented | Can execute submitted code |
 | --- | --- | --- |
-| `GET /v1/version` | Exact compiler build, targets, capabilities, limits | No |
-| `GET /v1/health` | Readiness per dependency, queue depth | No |
-| `POST /v1/check` | Analyse source, no artifact | No |
-| `POST /v1/compile` | Analyse and produce an artifact (executable, object, lowered C, assembly) | No |
-| `POST /v1/run` | Compile, then execute **`wasm32-wasi` only** in a capability sandbox | Sandboxed wasm only |
-| `GET /v1/artifacts/{id}` | Download a compile artifact by opaque capability | No |
+| `GET /v1/version` | yes | No |
+| `GET /v1/health` | yes | No |
+| `POST /v1/check` | yes | No |
+| `POST /v1/compile` | yes | No (an explicit sanitizer makes the toolchain run its own generated probe — reported in `safety.sanitizer_probe_executed`) |
+| `POST /v1/run` | compiles only | No — `execution.status: NOT_RUN` |
+| `GET /v1/artifacts/{id}` | yes | No |
 
 ## The result model, in one table
 
@@ -43,7 +47,7 @@ request in five genuinely different ways, and collapsing them into "HTTP 500" or
 | Program ran and exited | `200` | `execution.status: EXITED`, `exit_code` |
 | Program died from a signal/trap | `200` | `execution.status: SIGNALED` |
 | Program hit a limit | `200` | `execution.status: TIMEOUT` / `RESOURCE_EXCEEDED` |
-| Program did not run (compile failed, native disabled) | `200` | `execution.status: NOT_RUN` + `reason` |
+| Program did not run | `200` | `execution.status: NOT_RUN` + `reason` |
 
 `UNSUPPORTED` and `UNKNOWN` are deliberately distinct from both `PASS` and
 `FAIL`, because "we could not answer" is not "your program is wrong". A client
@@ -52,48 +56,46 @@ made.
 
 ## Reuse of the existing front ends
 
-No second compiler is invented. Two real front ends already exist, and the
-contract reports which one produced a verdict instead of hiding the difference:
+No second compiler is invented. Two real front ends exist, and the contract
+reports which one produced a verdict instead of hiding the difference:
 
 - **`native_cplus`** — `build/c+`, the full lowering plus AST safety and
-  ownership analysis. `safety.memory_safety_checked: true`.
+  ownership analysis. `safety.memory_safety_checked: true`. This is what stage 1
+  serves.
 - **`wasm_frontend_llvm_free`** — the browser pipeline under
   `website/playground/cplus-wasm/`. Real lowering, real clang-wasm, real
   execution — but by its own `FEASIBILITY.md` it does **not** run the native AST
-  safety checks or ownership analysis. `frontend.parity:
-  reduced_lowering_only`, `safety.memory_safety_checked: false`.
+  safety checks or ownership analysis, so `frontend.parity:
+  reduced_lowering_only` and `safety.memory_safety_checked: false`. A `PASS`
+  from that path means less, and the response says so.
 
-v1 executes only the second. That is a sandbox-honesty decision (see the threat
-model), and it has a real cost in compiler parity which the response states
-rather than implies.
+`c+` itself has no non-host target, so `/v1/compile` with
+`target: wasm32-wasi` returns `UNSUPPORTED` / `target_unavailable` today.
 
 ## Reviewing this contract
 
-Useful questions, in the order they are worth asking:
-
 1. Is every `PASS`/`FAIL`/`UNSUPPORTED`/`UNKNOWN` distinction reachable from a
-   real toolchain observable? (Cross-check with the audit's exit-code table.)
-2. Can any request field smuggle a filesystem path or a backend flag? (See the
-   threat model §5.1; `options` is a closed set with `additionalProperties:
-   false` and a grammar on `defines`.)
+   real toolchain observable? (Cross-check the audit's exit-code table and
+   `services/api/src/pipeline.js`.)
+2. Can any request field smuggle a filesystem path or a backend flag?
+   (`options` is a closed set with `additionalProperties: false`; `defines` has
+   an identifier grammar; `source.filename` is a validated label.)
 3. Does the contract promise anything the toolchain cannot do — for example
-   structured backend diagnostics, or native execution?
-4. Is the "not safe yet" list in the threat model complete enough that a
-   later PR cannot quietly upgrade a claim?
+   structured backend diagnostics, event-loop CPU limits, or native execution?
+4. Do the stage-1 non-claims in `services/api/README.md` stay honest as code
+   changes?
 
-## Validate the document locally
+## Validate locally
 
 ```sh
-# Structural invariants: refs resolve, unique operationIds, enum discipline.
-python3 docs/api/validate_contract.py
+python3 docs/api/validate_contract.py          # refs, enums, example conformance
+openapi-spec-validator docs/api/openapi.yaml   # full 3.1 validation (optional tool)
 
-# Full OpenAPI 3.1 validation (optional tool, not a project dependency).
-python3 -m venv /tmp/oa && /tmp/oa/bin/pip install openapi-spec-validator
-/tmp/oa/bin/openapi-spec-validator docs/api/openapi.yaml
+cd services/api
+node --test test/                              # behaviour against a real build/c+
+python3 test/check_responses.py test/.out      # captured responses vs this contract
 ```
 
-Both commands are expected to exit `0`; the recorded transcript is in
-[CLI_INVOCATION_AUDIT.md § Validation status](CLI_INVOCATION_AUDIT.md#10-validation-status-of-this-document).
-Runtime probes of the compiler were deliberately **not** run for this pass (the
-host is under load): the audit cites source lines instead and lists the six
-claims that still need a measured exit code in its §9.
+Recorded results for the current tree are in
+[CLI_INVOCATION_AUDIT.md § Validation status](CLI_INVOCATION_AUDIT.md#10-validation-status-of-this-document)
+and in the pull request body.

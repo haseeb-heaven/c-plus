@@ -476,7 +476,7 @@ components:
         client report can be correlated with server-side operations metadata.
       schema:
         type: string
-        pattern: "^req_[0-9a-z]{26}$"
+        pattern: "^[A-Za-z0-9._-]{8,64}$"
     RateLimitLimit:
       description: Requests permitted in the current window.
       schema:
@@ -618,8 +618,10 @@ components:
         Which stage produced the diagnostic. C+ front-end diagnostics are
         structured (file, line, column, category code). Backend diagnostics are
         the C compiler's own text; they are structured on a best-effort basis
-        and their `code` is usually null.
-      enum: [cplus_frontend, backend]
+        and their `code` is usually null. `driver` covers refusals raised by the
+        driver itself (configuration, capability probing), which carry no source
+        location.
+      enum: [cplus_frontend, backend, driver]
 
     Target:
       type: string
@@ -742,7 +744,7 @@ components:
           description: Request-scoped identifier for this occurrence (same value as `request_id`).
         request_id:
           type: string
-          pattern: "^req_[0-9a-z]{26}$"
+          pattern: "^[A-Za-z0-9._-]{8,64}$"
         retryable:
           type: boolean
           description: Whether an identical request may succeed later. Always false for 4xx shape errors.
@@ -921,7 +923,7 @@ components:
         filename:
           type: string
           default: main.cp
-          pattern: "^[A-Za-z0-9._-]{1,64}$"
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
           description: |
             Cosmetic name used in diagnostics and `#line` framing. It is a
             label, not a path: separators, `..`, a leading dot and absolute
@@ -1077,6 +1079,10 @@ components:
           description: Null when the host cannot enforce CPU time independently of wall clock.
         memory_mb:
           type: integer
+          description: |
+            Enforced where the host provides a reliable per-process cap. A
+            deployment that cannot enforce it must say so in
+            `/v1/version`; echoing an unenforced value here is a bug.
         output_bytes:
           type: integer
         clamped:
@@ -1108,7 +1114,7 @@ components:
       properties:
         request_id:
           type: string
-          pattern: "^req_[0-9a-z]{26}$"
+          pattern: "^[A-Za-z0-9._-]{8,64}$"
         api_version:
           type: string
           examples: ["1.0.0"]
@@ -1261,7 +1267,7 @@ components:
       properties:
         request_id:
           type: string
-          pattern: "^req_[0-9a-z]{26}$"
+          pattern: "^[A-Za-z0-9._-]{8,64}$"
         api_version:
           type: string
         compile:
@@ -1824,22 +1830,22 @@ components:
             build_id: null
           backend:
             family: clang
-            version: "Apple clang 17.0.0"
-            sanitizer_runtime: ubsan_standalone
+            version: null
+            sanitizer_runtime: null
           frontend:
             id: native_cplus
             parity: full_safety_analysis
           api_version: "1.0.0"
         capabilities:
-          targets: [native_host, wasm32-wasi]
+          targets: [native_host]
           emit_kinds: [executable, object, lowered_c, assembly]
           sanitizers: [undefined, address, leak, cfi, integer]
           modes: [safe, legacy_c]
           optimizations: [debug, release]
           execution:
-            runnable_targets: [wasm32-wasi]
+            runnable_targets: []
             native: disabled
-            isolation: wasmtime_capability
+            isolation: none_compile_only
         limits:
           source_bytes: 1048576
           stdin_bytes: 65536
@@ -1849,4 +1855,4 @@ components:
             memory_mb: 512
             output_bytes: 1048576
           artifact_ttl_seconds: 600
-        features: [idempotency_key, artifact_download, structured_backend_diagnostics]
+        features: [artifact_download]

@@ -101,9 +101,39 @@ Three consequences the API design has to compensate for:
    That classification table is stage 2 of
    [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
-**To verify** (needs a built binary; commands in §9): the concrete codes for
-(a) a C+ front-end rejection, (b) a backend syntax error under `check`,
-(c) a crashed program under `run`, (d) `--sanitize=memory` on arm64 macOS.
+### Measured
+
+Recorded against `C+ 0.3.2-alpha` built from a clean checkout of `alpha-version`
+at `2cb5ca7e` (see §10 for provenance). `rc` is the process exit code.
+
+| Command | `rc` | First line of stderr / stdout |
+| --- | --- | --- |
+| `c+ --version` | 0 | stdout `C+ 0.3.2-alpha` |
+| `c+ check ok.cp` | 0 | stdout `check: ok.cp ok` |
+| `c+ check bounds.cp` | 1 | `bounds.cp:3:4: error: [CPLUS-BOUNDS] constant array index 5 is outside the bounds of 'a'` |
+| `c+ check syntax.c` | 1 | `syntax.c:1:18: error: non-void function 'main' should return a value [-Wreturn-type]` (clang) |
+| `c+ check nosuch.c` | 1 | `error: cannot read 'nosuch.c': No such file or directory` |
+| `c+ build ok.cp -o X` | 0 | — |
+| `c+ run exit3.c` | **3** | — (the program's own exit code) |
+| `c+ run rtcrash.c` | 1 | `rtcrash.c:2:56: warning: [CPLUS-FFI] …` — refused statically; warnings are errors by default |
+| `c+ run rtcrash.c --legacy-c` | **127** | `error: failed to execute './rtcrash': Segmentation fault: 11` |
+| `c+ check ok.cp --sanitize=memory` | 0 | stdout `check: ok.cp ok` — `check` does not probe |
+| `c+ build ok.cp --sanitize=memory` | 1 | `error: sanitizer 'memory' is not supported by the selected backend (/usr/bin/clang); detected by a compile-and-run probe` |
+| `c+ check ok.cp --legacy-c --strict` | 0 | `ok.cp: note: [CPLUS-LEGACY] STRICT mode has no effect with --legacy-c …` |
+| `c+ check ok.cp --totally-unknown-flag` | 1 | `clang: error: unsupported option '--totally-unknown-flag'` |
+| `c+ check ok.cp --emit-c /nonexistent/dir/x.c` | 1 | `error: cannot write '/nonexistent/dir/x.c': No such file or directory` |
+
+Two of these change how the service classifies a response, and both are
+regression-tested in `services/api/test/diagnostics.test.mjs`:
+
+- **A runtime crash is `127` with a "failed to execute" message**, confirmed on
+  the legacy path (the safe path refuses the program statically). `127` is
+  therefore ambiguous between "could not start" and "crashed", which is why the
+  contract has explicit `SIGNALED`/`SANDBOX_ERROR` execution states instead of
+  deriving an outcome from an exit code.
+- **Warnings are fatal by default**, so an exit code of `1` can mean "one
+  warning" and not "one error". The service reports the diagnostics it parsed
+  and never infers severity from the code.
 
 ## 4. Stream conventions
 
@@ -220,10 +250,11 @@ So a `PASS` from the wasm path means less than a `PASS` from the native path.
 The contract says so in `toolchain.frontend.parity` and
 `safety.memory_safety_checked` rather than letting a client assume equality.
 
-## 9. Verification script (for when the machine is free)
+## 9. Verification script
 
-Nothing below is run for this pass. Expected values are what the source implies;
-a mismatch is a finding, not a nuisance.
+The table in §3 was produced with these commands. Re-run them against your own
+build to confirm the mapping on another host or toolchain; a mismatch is a
+finding, not a nuisance.
 
 ```sh
 PREFIX=/opt/homebrew/opt/llvm
@@ -276,12 +307,30 @@ The scripts are optional dev tools, not project build dependencies: without
 `jsonschema` the example check reports itself as skipped, and `pyyaml` is the
 only hard requirement.
 
-What was **not** run, by instruction: no compiler build, no test suite, and
-therefore none of the §9 probes. Every runtime statement in this document is
-read from source and cited; §9 lists the six claims that remain **to verify**
-with exact commands and expected values. None of them changes the contract
-shape — they would only confirm or correct the classification table in the
-staged plan.
+Provenance of the binary used for the §3 measurements: `build/c+` from
+`/Users/haseeb-mir/.capy/worktrees/jam_01MAG30M5TEVB9XJW46VXDRJW2/c-plus`,
+`git rev-parse HEAD` = `2cb5ca7e` with `git status --porcelain` empty — an
+unmodified checkout of the same commit this branch is based on. This workstream
+did not run its own build: the host was under heavy load from other
+workstreams (load average stayed above 25 while this was written), and a
+concurrent `c+` build is what OOM-killed an earlier attempt with exit 137.
+Nothing in the service depends on which checkout produced the binary; the tests
+take its path from `CPLUS_API_TOOLCHAIN`.
+
+The service was exercised against that binary:
+
+```
+$ CPLUS_API_TOOLCHAIN=…/jam_01MAG30M5TEVB9XJW46VXDRJW2/c-plus/build/c+ \
+    nice -n 10 node --test services/api/test/
+ℹ tests 23   ℹ pass 23   ℹ fail 0
+
+$ /tmp/oa/bin/python services/api/test/check_responses.py services/api/test/.out
+9/9 captured responses match docs/api/openapi.yaml       # exit 0
+```
+
+`openapi-spec-validator` and `jsonschema` were installed into a throwaway venv
+(`/tmp/oa`) for these checks; neither is a dependency of the service or of the
+repository build.
 
 ## 11. Summary: what the API must therefore do
 

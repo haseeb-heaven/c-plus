@@ -1,9 +1,12 @@
 # C+ Compiler API — isolation and threat model
 
-Status: **design only.** Nothing in this document is implemented. It exists so
-that the contract in [openapi.yaml](openapi.yaml) can be reviewed against an
-explicit boundary, and so that no later stage can quietly overstate what has
-been demonstrated.
+Status: **stage 1 is implemented; nothing executes submitted code yet.** The
+compile service in [`services/api/`](../../services/api/README.md) implements
+`version`, `health`, `check`, `compile` and artifact download, and `/v1/run`
+returns `NOT_RUN`. The execution boundary described in §5.3 below is design
+only — it does not exist. This document exists so the contract in
+[openapi.yaml](openapi.yaml) is reviewed against an explicit boundary, and so no
+later stage can quietly overstate what has been demonstrated.
 
 Scope: the service that answers `/v1/*`. The `c+` CLI, the compiler semantics
 and the C+ runtime are unchanged by this workstream; where they matter they are
@@ -220,8 +223,9 @@ Required, and asserted by a test in stage 3:
 
 Explicit non-claims:
 
-1. **There is no implementation.** No endpoint in this contract exists; this is
-   a design review artefact.
+1. **Only stage 1 exists.** `/v1/check` and `/v1/compile` are implemented and
+   never execute submitted code; `/v1/run` compiles and reports `NOT_RUN`; the
+   `/v1/run` sandbox in §5.3 is a design, not code.
 2. **Native execution is not sandboxed, and will not be by `sandbox-exec`.** Any
    document or UI that implies "C+ API runs your program safely" before the
    stage-4 boundary plus an independent review is wrong.

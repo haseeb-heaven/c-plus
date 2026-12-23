@@ -1,59 +1,66 @@
-# C+ Compiler API — staged implementation plan
+# C+ Compiler API — implementation plan and status
 
-Status: **proposal, not scheduled.** Issue [#291](https://github.com/haseeb-heaven/c-plus/issues/291).
+Issue [#291](https://github.com/haseeb-heaven/c-plus). Owner directive
+(2026-12-23): the online compiler API is priority 1; contract first, then a
+compile service that can be isolated cleanly today, and execution only when it
+can be isolated for real.
 
-Sequencing constraint from the owner: this workstream begins **after** the
-current bug-fix wave (Agent A #288, Agent B #292, Agent C #290). Only stage 1
-touches compiler sources, and it is an additive output mode that requires an
-explicit go-ahead; every later stage lives in a new `api/` tree behind a CMake
-option that defaults to `OFF`, so the compiler build is unaffected.
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 0 | `/v1` contract + threat model + invocation audit | **done** (docs in this folder) |
+| 1 | `version`, `health`, `check`, `compile`, artifact download, in `services/api/` | **done**, verified against a real `build/c+` |
+| 2 | Machine-readable diagnostics in the `c+` CLI | not started — the service currently parses rendered text |
+| 3 | `/v1/run` execution under a capability sandbox | not started — `/v1/run` returns `NOT_RUN` today |
+| 4 | Auth hardening, quotas, rate limits, observability | partial — bearer auth + concurrency cap exist; no quotas or per-tenant limits |
+| 5 | CI job + deployment notes for a hosted surface | not started |
 
-Ground rules inherited from the repository: small atomic commits (< 300 lines),
-one concern per PR, no new language features or keywords, no weakening of tests,
-C ABI untouched, and every claim backed by a command with an exit code.
+Each stage stays independently reviewable and revertable: 1 is a new directory,
+2 would be an additive CLI flag, 3 adds a separate worker binary, 4–5 add
+configuration and CI.
 
-## Shape of the work
+## Stage 1 — compile service (implemented)
 
-| Stage | PR | Touches | Proves | Size |
-| --- | --- | --- | --- | --- |
-| 0 | this one | `docs/api/**` | The contract is coherent, versioned and reviewable | docs only |
-| 1 | `cli: machine-readable diagnostics` | `compiler/Main.cpp`, `compiler/Driver/*`, `compiler/Diagnostics.*`, `tests/cli/**` | Diagnostics can be consumed without scraping ANSI text | ~150 lines + tests |
-| 2 | `api: typed client over the CLI` | `api/core/**`, `api/test/**` | Every JSON field the service will serve maps to a real toolchain observable | ~250 lines + tests |
-| 3 | `api: compile service` | `api/server/**`, `api/cmake/**` | `check`/`compile` work with per-request isolation, real limits, and a documented error model | ~900 lines + tests |
-| 4 | `api: wasm execution service` | `api/exec/**` | Execution has a reviewable boundary and survives the abuse suite | ~600 lines + tests |
-| 5 | `api: auth, quotas, observability` | `api/server/**` | Abuse controls work and logs carry no source | ~400 lines + tests |
-| 6 | `api: CI + deployment tutorial` | `.github/workflows/**`, `docs/api/DEPLOYMENT.md` | The contract suite runs on every PR; local dev is one command | ~150 lines |
+`services/api/`: Node ≥ 20, `node:http` only, no packaged dependencies, nothing
+added to the CMake build.
 
-Each stage is independently revertable: 1 is a CLI flag, 2–5 are additive files,
-6 is CI config.
+Endpoints: `GET /v1/version`, `GET /v1/health`, `POST /v1/check`,
+`POST /v1/compile`, `GET /v1/artifacts/{id}`, `POST /v1/run` (compiles, never
+executes).
 
----
+Design decisions that the code enforces:
 
-## Stage 0 — contract (this PR)
+| # | Decision | Why |
+| --- | --- | --- |
+| D1 | One child process per request, in its own process group | Compiler crashes and hangs are contained; killing the group also kills the backend `clang` the compiler spawned |
+| D2 | No execution in stage 1 | macOS has no reviewable native sandbox; `/v1/run` reports `NOT_RUN` instead of pretending |
+| D3 | Closed request schema, typed options only | No flag injection, no path input, no analysis/compile divergence |
+| D4 | `200` + `status` for verdicts, `4xx/5xx` for transport | A compile failure is not a transport failure; `UNSUPPORTED`/`UNKNOWN` stay visible |
+| D5 | Opaque 128-bit artifact ids | Removes traversal and cross-request access as a class |
+| D6 | Worker environment built from scratch | `CPLUS_ROOT`/`CPLUS_CLANG`/`CPLUS_RUNTIME_LIB`/… are a toolchain-substitution surface (threat model §6) |
+| D7 | Service outside the CMake build | The compiler build stays byte-identical for other workstreams |
 
-Deliverables: [openapi.yaml](openapi.yaml),
-[ISOLATION_AND_THREAT_MODEL.md](ISOLATION_AND_THREAT_MODEL.md),
-[CLI_INVOCATION_AUDIT.md](CLI_INVOCATION_AUDIT.md), this plan, and
-[README.md](README.md).
+Verification (commands and recorded results are in the pull request body):
+`node --test test/` plus `python3 test/check_responses.py test/.out`, which
+validates every captured response against this folder's `openapi.yaml`.
 
-Acceptance:
+What stage 1 proves: a real request against a real `c+` build produces a
+contract-valid body, verdicts are classified from real toolchain behaviour, and
+no code path executes a submitted program (a fixture that would write a marker
+file is compiled and served by `/v1/run` without the marker ever appearing).
 
-```sh
-python3 -c "import openapi_spec_validator" 2>/dev/null || pip install openapi-spec-validator
-openapi-spec-validator docs/api/openapi.yaml     # exit 0
-python3 docs/api/validate_contract.py            # exit 0, checks refs/enum invariants
-```
+What it does **not** prove: memory or CPU limits (not enforced — no reliable
+macOS primitive short of a container), kernel-level sandboxing of the compiler,
+execution safety, per-tenant quotas, or multi-tenant isolation of artifacts
+beyond file permissions and random ids.
 
-Proves: the surface, the result model and the threat model are reviewable
-without running anything. Does **not** prove any of it is implemented.
+## Stage 2 — machine-readable diagnostics in the CLI
 
-## Stage 1 — machine-readable diagnostics in the `c+` CLI
+Today `services/api/src/diagnostics.js` parses the rendered text
+(`file:line:col: severity: [CPLUS-CODE] message` + snippet + `help:`). That works
+and is tested, but it is a parser coupled to a human format, and backend (clang)
+diagnostics are only separable by the absence of a `CPLUS-` tag.
 
-The audit shows there is no structured output mode today: diagnostics are
-rendered as colourised text with source snippets on stderr, and the C
-compiler's own diagnostics pass straight through to the inherited stderr.
-
-Proposal: one opt-in flag, no behaviour change by default.
+Proposal — one opt-in flag, no behaviour change by default:
 
 ```sh
 c+ check main.cp --diagnostics-format=json
@@ -69,181 +76,60 @@ c+ check main.cp --diagnostics-format=json
  "backend_log":"","backend_log_truncated":false}
 ```
 
-Rules that keep it safe to add:
+Rules: exit codes unchanged; human output unchanged when the flag is absent;
+exactly one JSON object on stdout when it is present; `code` derived from the
+existing `[CPLUS-…]` tag at serialization time so no producer changes; backend
+stderr captured into `backend_log` (head-truncated) with `origin: backend`.
 
-1. **Exit codes are unchanged.** `0` success, `1` diagnostic/usage failure,
-   backend failure codes propagated as today.
-2. **Human output is unchanged when the flag is absent** — not one byte.
-3. With the flag, exactly one JSON object goes to stdout and the human rendering
-   is suppressed on stdout (it is still mirrored to stderr, so interactive use
-   is not blinded).
-4. `code` is derived from the existing `[CPLUS-…]` category tag at serialization
-   time, so no diagnostic producer changes and no message text changes.
-5. `origin` distinguishes C+ front-end diagnostics from backend ones. Backend
-   diagnostics are unstructured text today, so they arrive in `backend_log`
-   (head-truncated) with their raw text preserved — `code` stays null. This is
-   the honest mapping; pretending the clang output is structured would be
-   wrong.
-6. Capturing backend stderr requires piping and draining it in the child-wait
-   loop (no deadlock at the pipe buffer limit). That is the only non-trivial
-   part of the change and deserves its own commit.
+Two commits, each under 300 lines: (a) JSON record for front-end diagnostics,
+(b) backend stderr capture with a drained pipe. Acceptance: `tests/run_tests.sh`
+unchanged, JSON parses, and the human transcript is byte-identical without the
+flag.
 
-Two commits, each under 300 lines:
+Then `diagnostics.js` shrinks to a thin mapping from that record, and the
+service stops depending on presentation text.
 
-- `cli: emit C+ diagnostics as JSON --diagnostics-format=json` (front-end
-  diagnostics, `code` derivation, JSON writer, human output unchanged).
-- `cli: capture backend diagnostics into the JSON record` (pipe/drain, head
-  truncation, `backend_log_truncated`).
+## Stage 3 — execution under a capability sandbox
 
-Acceptance:
+`/v1/run` becomes real only for `target: wasm32-wasi`, executed by a separate
+worker process that does not link the compiler:
 
-```sh
-CPLUS_BIN="$PWD/build/c+" sh tests/run_tests.sh            # unchanged pass set
-python3 - <<'PY'                                           # JSON parses, 1 object
-import json,subprocess
-out=subprocess.run(["build/c+","check","tests/cases/bounds_vec.cp","--diagnostics-format=json"],
-                   capture_output=True,text=True)
-json.loads(out.stdout)
-PY
-diff <(build/c+ check good.cp 2>&1) <(build/c+ check good.cp --diagnostics-format=json 2>&1) >/dev/null
-# expected: differs only by the JSON line, human text still on stderr
-```
+- no network, one private scratch preopen, read-only toolchain;
+- wasmtime fuel budget for CPU and an epoch deadline for wall clock (both, since
+  fuel alone does not bound wall time);
+- linear-memory cap; output capped by killing, not by truncating a live process;
+- traps/times/limits mapped to `ExecutionStatus`, never to `EXITED 0`;
+- `execution.isolation: wasmtime_capability` and the frontend parity flag set to
+  `reduced_lowering_only`, because the wasm path skips the native AST safety and
+  ownership analysis.
 
-Proves: the service can obtain structured diagnostics without scraping text, so
-stage 3 needs no compiler surgery. Does **not** prove backend diagnostics are
-structured (they are not) and does not add a `code` field to `Diag` itself.
+Gate before public exposure: the abuse suite T1–T9 and T17 in the threat model
+green in CI on the deployment host, plus an independent review of the sandbox
+configuration. Native execution stays disabled: Docker on macOS gives a Linux VM
+boundary, but `c+` has no `linux-*` target, so there is nothing to run inside it.
 
-Alternative rejected: link `cplus_core` in-process and read
-`DiagnosticEngine` directly. Cheaper to write, but it puts a memory-unsafe
-parser inside the HTTP server (see the threat model, A3) and `Driver.cpp` keeps
-mutable globals (`g_strictSafePaths`, logging state) that make concurrent
-in-process use unsafe. Subprocess + JSON keeps the boundary.
+## Stage 4 — auth, quotas, observability
 
-## Stage 2 — typed client (`api/core`)
+Present today: bearer keys (`CPLUS_API_KEYS`), refusal to start unauthenticated
+on a non-loopback bind, a global concurrency cap, `Retry-After` on 429.
 
-A small typed layer that maps request objects to a `c+` invocation and parses
-the stage-1 JSON back into the contract's types, including the mapping decisions
-the contract depends on:
+Missing: per-tenant quotas (CPU-seconds, request counts), token-bucket rate
+limits with `RateLimit-*` headers, structured operational logs with a
+source-free retention policy, and a documented audit record for 5xx and
+`UNKNOWN` outcomes.
 
-| Toolchain observable | Contract result |
-| --- | --- |
-| exit 0, no diagnostics | `PASS` |
-| exit 1, `error`/`fatal` diagnostics | `FAIL` |
-| documented flag conflict or unavailable sanitizer/target | `UNSUPPORTED` + `reason` |
-| worker killed / crash / budget exhausted | `UNKNOWN` + `reason` |
-| spawn failure | infrastructure error (never a verdict) |
+## Stage 5 — CI and deployment
 
-The mapping is the product here: it is where `PASS`-vs-`UNKNOWN` mistakes are
-made, so it gets a table-driven test over the existing corpora
-(`tests/compile_pass`, `tests/compile_fail`, `tests/known_gaps`).
+CI job: build `c+` (`--parallel 2`, `nice`), run `node --test services/api`,
+run the response-vs-contract check, validate `openapi.yaml`, and fail on schema
+drift. Deployment notes: local dev (one command), CI (compile-only, no auth), and
+the hosted preconditions in threat model §9.
 
-Acceptance: for every case in a fixed corpus, the facade's `status` agrees with
-the CLI exit code under the documented mapping, and the raw CLI record is
-retained in the test output as evidence. `api/` is not part of the default
-build (`-DCPLUS_BUILD_API=ON` builds it), and no compiler source changes.
+## Open decisions
 
-## Stage 3 — compile service
-
-`/v1/version`, `/v1/health`, `/v1/check`, `/v1/compile`,
-`/v1/artifacts/{id}`. Runtime: **Node ≥ 24 with `node:http` and no packaged
-dependencies**, because the repository already requires Node for
-`website/tests/**` and a zero-dependency service adds nothing to the compiler
-build. Compilation happens in a spawned `c+` process per request:
-
-- per-request `mkdtemp` workspace (0700), removed on completion, sweeper for
-  orphans;
-- scrubbed environment (threat model §6), pinned toolchain paths;
-- `RLIMIT_*` set in the child, wall-clock kill, bounded output capture;
-- artifact store: 128-bit id → bytes in a 0700 directory, TTL 600 s, `410` on
-  expiry, `404` and `410` indistinguishable in shape;
-- error model exactly as in the contract (RFC 9457 problems, `retryable`).
-
-Acceptance:
-
-1. Schema conformance: every response from a matrix of ~40 requests validates
-   against the JSON Schema extracted from `openapi.yaml` (dev-only Python
-   `jsonschema`; not a service dependency).
-2. Model separation: a `FAIL` program returns `200` with `status: FAIL`; a
-   malformed request returns `422` with a JSON Pointer; a killed worker returns
-   `5xx`, never a verdict. Asserted individually.
-3. Isolation: T10–T16 from the threat model, including T17 (a native `/v1/run`
-   request spawns no child process).
-4. No source in logs: run a canary source containing a unique marker, then
-   assert the marker appears in no log line.
-5. `make -C . api-test` green plus `ctest` unchanged.
-
-Proves: compile/check is usable and honest, with per-request containment.
-Does **not** prove execution is safe — stage 3 cannot execute anything.
-
-## Stage 4 — wasm execution service
-
-`/v1/run` for `target: wasm32-wasi` only, in a separate process that does not
-link or invoke the compiler:
-
-- compile via the existing browser pipeline entry point
-  (`website/playground/cplus-wasm/compiler.js`), or via `c+` once a native
-  `wasm32-wasi` target exists — *the contract is stable either way, but the
-  front-end parity flag must report which one ran*;
-- execute with wasmtime: no network, one private scratch preopen, fuel budget
-  for CPU, epoch deadline for wall clock, linear-memory cap;
-- map traps/limits/times to `ExecutionStatus`, never to `EXITED 0`;
-- verify the exact wasmtime flags/embedding calls **at that stage** — this plan
-  deliberately does not assert flag names it has not run.
-
-Acceptance: threat-model tests T1–T9 and T17; `execution.status` distinct for
-exit/signal/timeout/memory/output; a compiler crash mapped to `5xx`/`UNKNOWN`
-with `/v1/health` still `ok` afterwards.
-
-Proves: an execution boundary that is a capability sandbox, with metered
-resources. Does **not** prove parity with the native compiler (it is lower) and
-does **not** permit native execution.
-
-## Stage 5 — auth, quotas, observability
-
-Bearer API keys (hashed at rest, per-tenant quotas), token-bucket rate limits
-with `RateLimit-*` headers and `Retry-After`, concurrency caps per tenant,
-separate limits for anonymous (`/v1/version`, `/v1/health`, and loopback-only
-`check`) versus authenticated traffic. Operational logs record route, status,
-compiler build, timing, request id and *no* source or program output; a
-retention config makes that a documented choice rather than an accident.
-
-Acceptance: `401`/`403`/`429` paths tested with exact problem types; quota
-exhaustion returns `urn:cplus:problem:quota-exceeded`; log-redaction canary test
-from stage 3 extended to execution output.
-
-## Stage 6 — CI and deployment tutorial
-
-CI job: build `c+` (existing matrix), build `api/` with
-`-DCPLUS_BUILD_API=ON`, start the service on loopback, run the stage-3/4
-contract suites, validate `openapi.yaml`, fail on any schema drift.
-`docs/api/DEPLOYMENT.md`: local dev (one command), CI usage (compile-only,
-no auth), and the hosted precondition list from the threat model §9.
-
----
-
-## Open decisions for the reviewer
-
-| # | Decision in this contract | Alternative | Why this one |
+| # | Decision | Alternative | Why |
 | --- | --- | --- | --- |
-| D1 | One-shot subprocess per request | in-process library call | Contains compiler memory-safety bugs; no shared mutable driver state |
-| D2 | v1 executes `wasm32-wasi` only | native execution under `sandbox-exec` | No reviewable native boundary on macOS; `sandbox-exec` is deprecated and not a security boundary |
-| D3 | Synchronous requests, cancellation on disconnect | async job queue with `202` | Smaller v1; the contract already carries `request_id` and `timing` to add jobs later without breaking clients |
-| D4 | Typed `options` allowlist | pass-through compiler flags | Flag injection and analysis/compile divergence are the two easiest ways to make a verdict meaningless |
-| D5 | `200` + `status` for outcomes, `4xx/5xx` for transport | HTTP status per outcome | Compile failure is not a transport failure; collapsing it loses `UNSUPPORTED`/`UNKNOWN` and encourages retry loops |
-| D6 | Opaque 128-bit artifact ids | path-based artifact URLs | Removes traversal and cross-request access as a class |
-| D7 | `api/` outside the CMake default build | service target in the main build | Keeps stabilization-mode compiler builds byte-identical |
-| D8 | No include paths / multi-file uploads in v1 | workspace upload API | Needs its own threat model (archive extraction, symlinks, include graph); deferred with a named gap |
-
-## Known gaps this plan does not close
-
-- **Cross-target compilation does not exist.** The driver always targets the
-  host triple, so a hosted Linux deployment cannot produce Linux binaries from
-  the current toolchain. This blocks the Docker/VM native-execution route until
-  a `linux-*` target and sysroot exist.
-- **`c+ run` conflates compile and execution.** The service must therefore never
-  call `c+ run`; it calls `build` and then executes separately. Documented so
-  nobody "simplifies" it back.
-- **Backend diagnostics stay unstructured** until a later stage; `backend_log`
-  is the honest interim representation.
-- **Async jobs, artifact sharing, multi-file projects, and include paths** are
-  deliberately out of v1.
+| D8 | Synchronous requests, cancel on disconnect | async job queue with `202` | Smaller surface; `request_id` and `timing` are already in the contract so jobs can be added later |
+| D9 | No include paths or multi-file uploads in v1 | workspace upload API | Needs its own threat model (archive extraction, symlinks, include graph) |
+| D10 | `cpu_time_ms` accepted but reported `null` and unenforced | silently ignore the field | The contract says a null means "not enforced"; echoing a limit that is not enforced would be a lie |
+| D11 | Text-parsing diagnostics until stage 2 | block stage 1 on a compiler change | The parser is tested against real output; waiting would delay the service for a presentation concern |
