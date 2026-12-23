@@ -1130,8 +1130,10 @@ private:
         }
         bool pointer = false, array = false;
         size_t eq = part.second;
+        size_t amp = kNPos;
         for (size_t k = type + 1; k < part.second; ++k) {
           if (ts.isPunct(k, "*")) pointer = true;
+          if (ts.isPunct(k, "&") && amp == kNPos) amp = k;
           if (ts.isPunct(k, "[")) array = true;
           if (ts.isPunct(k, "=")) { eq = k; break; }
         }
@@ -1148,6 +1150,9 @@ private:
         }
         flags.push_back(true);
         byRefStarAt_.insert(name);
+        // The pointer this parameter lowers to already carries the reference
+        // the author wrote, so `T &x` must not keep its `&`.
+        if (amp != kNPos) byRefAmpAt_.insert(amp);
         recordBinding(ts[name].text, name, ts[type].text, true);
         any = true;
       }
@@ -1822,6 +1827,8 @@ private:
     // pointer in the declaration while keeping the C+ spelling in source.
     if (byRefStarAt_.count(i))
       emit("*");
+    else if (byRefAmpAt_.count(i))
+      return;
     bool instance = ts.isIdent(i, "self") || ts.isIdent(i, "this");
     if (ctorBody_ && instance) {
       out_ += "_cplus_self";
@@ -3516,6 +3523,7 @@ private:
   std::map<std::string, std::vector<bool>> byRefFunctions_;
   std::set<size_t> byRefDeclNames_;
   std::set<size_t> byRefStarAt_;
+  std::set<size_t> byRefAmpAt_;
   std::map<std::string, FieldType> fieldTypes_;
   std::map<std::string, size_t> arrays_;
   std::vector<ScopedArrayExtent> scopedArrays_;
