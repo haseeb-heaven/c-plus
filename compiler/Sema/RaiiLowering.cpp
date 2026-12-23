@@ -53,6 +53,9 @@ struct OwnedVar {
   /// exactly once on both paths (zeroing is not enough: a user destructor is
   /// not idempotent).
   std::string dropState;
+  /// Offset of the statement whose re-arm already cleared `dropState`, so one
+  /// use site does not emit the reset twice.
+  size_t lastResetOffset = kNPos;
   /// The drop lives inside an unconditional `defer`, whose text IS the
   /// scope-exit cleanup, so the generated drop must be suppressed.
   bool deferDropped = false;
@@ -382,6 +385,19 @@ private:
                           set + ")" + (skipIfDropped ? ")" : ""), seq_++});
   }
 
+  /// Fold the zeroing guard into a conditional `defer` body that drops `name`:
+  /// the defer text is re-emitted as the cleanup, so the guard cannot be a
+  /// separate source edit inside the deleted span.
+  void foldConditionalDeferGuard(DeferInfo *defer, size_t rp,
+                                 const std::string &name) {
+    const std::string guard =
+        " , (void)cplus_zero(&" + name + ", sizeof(" + name + "))";
+    std::string text =
+        joinTokensWithInsert(defer->startTok, defer->endTok, rp, guard);
+    if (OwnedVar *guarded = ownerAt(findLiveOwner(defer->ownerName)))
+      guarded->deferText = text;
+  }
+
   /// Name the runtime drop-state flag of `id`, declaring it at the top of the
   /// binding's own block on first use.  `unsigned char` in block scope keeps it
   /// out of the C ABI and re-initialises it per loop pass.
@@ -427,6 +443,46 @@ private:
         return false;
     }
     return true;
+  }
+
+  /// Offset of the first token of the statement that contains token `i`.
+  /// kNPos when it cannot be located (a macro argument, an initialiser).
+  size_t statementStartOffset(size_t i) const {
+    int depth = 0;
+    for (size_t k = i; k != kNPos; k = prevSig(k)) {
+      if (isPunct(k, ")")) {
+        ++depth;
+      } else if (isPunct(k, "(")) {
+        if (depth == 0)
+          return kNPos;
+        --depth;
+      } else if (depth == 0 &&
+                 (isPunct(k, ";") || isPunct(k, "{") || isPunct(k, "}"))) {
+        size_t first = nextSig(k);
+        return first == kNPos ? kNPos : toks_[first].offset;
+      }
+    }
+    return kNPos;
+  }
+
+  /// A later use of a binding whose destructor ran may re-initialise it: a
+  /// dropped `string` is a valid empty string, and append/reserve/copy_from
+  /// allocate again.  Re-arm the obligation so the next destroy and the
+  /// scope-exit cleanup are emitted again, and clear the runtime drop-state flag
+  /// before the statement that may re-initialise the value.
+  void rearmOwner(DeclId id, size_t useTok) {
+    OwnedVar *v = ownerAt(id);
+    if (!v)
+      return;
+    v->explicitlyDropped = false;
+    v->dropDischarged = false;
+    if (v->dropState.empty())
+      return;
+    size_t start = statementStartOffset(useTok);
+    if (start == kNPos || start == v->lastResetOffset)
+      return;
+    edits_.push_back(Edit{start, 0, v->dropState + " = 0; ", seq_++});
+    v->lastResetOffset = start;
   }
 
   /// True when the token range contains the declaration of a C+ owner.  A
@@ -973,27 +1029,17 @@ private:
               const bool repeated = owner->explicitlyDropped;
               owner->explicitlyDropped = true;
               if (repeated) {
-                // A second explicit destroy of the same binding.  It is
-                // provably redundant when the first call dominated the exits
-                // (DEFAULT warns too); calls on alternative paths each run the
-                // destructor once, so only STRICT rejects those.  Either way the
-                // repeated call is a deterministic no-op in safe modes.
+                // A second explicit destroy of the same binding.  STRICT keeps
+                // the existing exactly-once rule; safe modes make the call a
+                // deterministic no-op instead, because a repeated `drop()` is
+                // legitimate for a re-initialisable value (a dropped `string` is
+                // an empty string) and must not be diagnosed there.
                 const bool redundant = owner->dropDischarged;
-                if (mode_ != Mode::LegacyC && (strict_ || redundant)) {
-                  if (strict_)
-                    errorAt("resource '" + name +
-                                "' is explicitly dropped more than once",
-                            t, "release each owner exactly once; a second drop "
-                               "may free already-freed memory");
-                  else
-                    warningAt("resource '" + name +
-                                  "' is explicitly dropped more than once",
-                              t, redundant ? "the earlier call already ran on "
-                                             "every path; the repeated call is "
-                                             "skipped at run time"
-                                           : "the repeated call is skipped at "
-                                             "run time");
-                }
+                if (strict_ && mode_ != Mode::LegacyC)
+                  errorAt("resource '" + name +
+                              "' is explicitly dropped more than once",
+                          t, "release each owner exactly once; a second drop "
+                             "may free already-freed memory");
                 if (mode_ != Mode::LegacyC) {
                   if (redundant)
                     // The earlier call ran on every path that reaches this one,
@@ -1018,13 +1064,7 @@ private:
                 // Conditional defer: the explicit drop runs on one branch only.
                 // Keep the automatic drop and fold a zeroing guard into the
                 // re-emitted defer text so the true branch cannot double-free.
-                const std::string guard =
-                    " , (void)cplus_zero(&" + name + ", sizeof(" + name + "))";
-                std::string text = joinTokensWithInsert(
-                    defer->startTok, defer->endTok, rp, guard);
-                if (OwnedVar *guarded =
-                        ownerAt(findLiveOwner(defer->ownerName)))
-                  guarded->deferText = text;
+                foldConditionalDeferGuard(defer, rp, name);
               } else if (dropDominatesExit(id)) {
                 // Every path that reaches the scope exit runs this call first,
                 // so the automatic destructor is not emitted for this binding.
@@ -1085,10 +1125,15 @@ private:
       atStmtStart_ = false;
       return;
     }
-    const OwnedVar *used = ownerAt(findLiveOwner(t.text));
-    if (used && used->dropDischarged && mode_ != Mode::LegacyC) {
-      // The destructor already ran unconditionally; any later read or write of
-      // the binding -- including a direct field access -- touches a dead value.
+    const DeclId usedId = findLiveOwner(t.text);
+    const OwnedVar *used = ownerAt(usedId);
+    if (used && used->dropDischarged && mode_ != Mode::LegacyC &&
+        (isPunct(nextSig(i), ".") || isPunct(nextSig(i), "->") ||
+         isPunct(nextSig(i), "["))) {
+      // The destructor already ran unconditionally, so this direct field read
+      // or write touches a dead value.  A method call or `&binding` instead
+      // re-arms the obligation below: a dropped C+ class value is a valid empty
+      // object that append/reserve/copy_from can re-initialise.
       if (strict_)
         errorAt("use-after-destroy: use of destroyed resource '" + t.text + "'",
                 t, "use the owner only before its destructor runs");
@@ -1096,6 +1141,8 @@ private:
         warningAt("use of destroyed resource '" + t.text + "'", t,
                   "use the owner only before its destructor runs");
     }
+    if (used && (used->explicitlyDropped || used->dropDischarged))
+      rearmOwner(usedId, i);
     if (used && used->movedByMove && mode_ != Mode::LegacyC) {
       if (strict_)
         errorAt("use-after-move: use of moved-from resource '" + t.text + "'",
