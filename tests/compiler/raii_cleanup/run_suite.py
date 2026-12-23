@@ -12,6 +12,7 @@ import datetime
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 
@@ -42,6 +43,14 @@ NEG = [
      "int main(void){ int j=setjmp(jb); if(j==0){ R x={1}; longjmp(jb,1); } "
      "printf(\"L\\n\"); return 0; }\n",
      "setjmp' bypasses C+ deterministic cleanup"),
+    # Issue #288: a second explicit destroy of the same binding is rejected.
+    ("neg_explicit_drop_repeat",
+     PRE + "int main(void){ R a={1}; R_drop(&a); R_drop(&a); return 0; }\n",
+     "explicitly dropped more than once"),
+    # Issue #288: a use after the destroy dominates the scope exit is rejected.
+    ("neg_use_after_drop",
+     PRE + "int main(void){ R a={1}; R_drop(&a); return a.id; }\n",
+     "use of destroyed resource 'a'"),
     ("neg_longjmp_from_callback",
      PRE + "#include <setjmp.h>\nstatic jmp_buf jb;\n"
      "static void escape(void){ longjmp(jb,1); }\n"
@@ -76,6 +85,43 @@ POS = [
     ("pos_separate_declarations",
      PRE + "int main(void){ R a={1}; R b={2}; printf(\"END\\n\"); return 0; }\n",
      "END\nD2 D1 "),
+    # Issue #288: an explicit destructor discharges that binding's automatic
+    # cleanup, so the destructor runs exactly once instead of being replayed on
+    # a destroyed value at scope exit.
+    ("pos_explicit_drop_once",
+     PRE + "int main(void){ R a={1}; R_drop(&a); printf(\"END\\n\"); "
+     "return 0; }\n", "D1 END\n"),
+    # A drop on one branch only keeps the automatic cleanup for the other path.
+    ("pos_explicit_drop_conditional",
+     PRE + "static void go(int c){ R a={5}; if(c) R_drop(&a); }\n"
+     "int main(void){ go(0); go(1); printf(\"END\\n\"); return 0; }\n",
+     "D5 D5 END\n"),
+    # Discharging follows the binding, not the name.
+    ("pos_explicit_drop_shadow",
+     PRE + "int main(void){ R a={1}; R_drop(&a); { R a={2}; R_drop(&a); } "
+     "printf(\"END\\n\"); return 0; }\n", "D1 D2 END\n"),
+    # A destroy inside a loop body belongs to that iteration's object.
+    ("pos_explicit_drop_loop_body",
+     PRE + "int main(void){ for(int i=1;i<=2;i++){ R a={i}; R_drop(&a); } "
+     "printf(\"END\\n\"); return 0; }\n", "D1 D2 END\n"),
+]
+
+# Issue #288 generated-C evidence: the emitted C must call the destructor
+# exactly once for an explicit destroy that dominates the scope exit.  Call
+# counts include the `void R_drop(R *r)` definition from PRE, hence the +1.
+CODE = [
+    ("code_explicit_drop_once",
+     PRE + "static void go(void){ R a={1}; R_drop(&a); }\n"
+     "int main(void){ go(); return 0; }\n",
+     {"calls": 2, "guarded": 0, "zeroing": 0}),
+    ("code_auto_drop_once",
+     PRE + "static void go(void){ R a={1}; printf(\"E\"); }\n"
+     "int main(void){ go(); return 0; }\n",
+     {"calls": 2, "guarded": 0, "zeroing": 0}),
+    ("code_conditional_drop_guarded",
+     PRE + "static void go(int c){ R a={c}; if(c) R_drop(&a); }\n"
+     "int main(void){ go(1); return 0; }\n",
+     {"calls": 3, "guarded": 1, "zeroing": 0}),
 ]
 
 # Control-flow fuzz: varying loop bound, branch shape and nesting depth.
@@ -136,6 +182,28 @@ def main():
             ok = r["rc"] == 0 and r["stdout"] == expected
         rows.append({"case": name, "status": "PASS" if ok else "FAIL",
                      "expected": expected, "steps": steps})
+        if not ok:
+            fails.append(name)
+        print("%-30s %s" % (name, "PASS" if ok else "FAIL"))
+    for name, src, checks in CODE:
+        path = os.path.join(CASE_DIR, name + ".cp")
+        with open(path, "w") as f:
+            f.write(src)
+        emitted = os.path.join(OUT, name + ".c")
+        b = run([BIN, "build", "--strict", "--sanitize=none", path,
+                 "--emit-c", emitted, "-o", os.path.join(OUT, name + ".bin")])
+        steps = [b]
+        ok = b["rc"] == 0 and os.path.exists(emitted)
+        seen = {}
+        if ok:
+            with open(emitted) as f:
+                text = f.read()
+            seen = {"calls": len(re.findall(r"R_drop\s*\(", text)),
+                    "guarded": text.count("if (!__cplus_dropped_"),
+                    "zeroing": text.count("cplus_zero(&a")}
+            ok = seen == checks
+        rows.append({"case": name, "status": "PASS" if ok else "FAIL",
+                     "expected": str(checks), "observed": seen, "steps": steps})
         if not ok:
             fails.append(name)
         print("%-30s %s" % (name, "PASS" if ok else "FAIL"))
