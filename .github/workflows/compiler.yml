@@ -46,6 +46,10 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
         run: CPLUS_BIN="$PWD/build/c+" sh tests/core/run.sh
+      - name: Specification conformance (docs/spec/cplus-0.3-spec.md)
+        # One directory per specification section: MUST-compile cases, MUST-fail
+        # cases with their expected diagnostic, and recorded UNSUPPORTED cases.
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/spec_conformance/run_spec_conformance.sh
       - name: "Bounded compiler fuzzing (issue #292)"
         # Fixed seed set and fixed case / iteration counts: the same commit
         # produces the same verdict. The step fails only on a divergence that
@@ -252,6 +256,10 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
         run: CPLUS_BIN="$PWD/build/c+" sh tests/core/run.sh
+      - name: Specification conformance (docs/spec/cplus-0.3-spec.md)
+        # One directory per specification section: MUST-compile cases, MUST-fail
+        # cases with their expected diagnostic, and recorded UNSUPPORTED cases.
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/spec_conformance/run_spec_conformance.sh
       - name: "Bounded compiler fuzzing (issue #292)"
         # Fixed seed set and fixed case / iteration counts: the same commit
         # produces the same verdict. The step fails only on a divergence that
@@ -486,6 +494,10 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
         run: CPLUS_BIN="$PWD/build/c+" sh tests/core/run.sh
+      - name: Specification conformance (docs/spec/cplus-0.3-spec.md)
+        # One directory per specification section: MUST-compile cases, MUST-fail
+        # cases with their expected diagnostic, and recorded UNSUPPORTED cases.
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/spec_conformance/run_spec_conformance.sh
       - name: C-ABI non-regression gate (issues #186/#187/#190)
         # One fail-closed command: layout/header purity, symbols, calling
         # conventions, every stdlib/*.hp boundary, tests/abi/c_to_cp and

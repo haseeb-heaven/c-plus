@@ -180,6 +180,9 @@ tests/stdlib/scoped_mem/scratch_view_owner
 tests/stdlib/scoped_mem/scratch_view_owner_release
 tests/stdlib/scoped_mem/test_align
 /docs/
+# The normative language specification is source, not generated output.
+!/docs/spec/
+!/docs/spec/**
 /apps/*
 # CI-required legacy demo runner and CRT examples referenced by workflows.
 !/apps/legacy_demos/

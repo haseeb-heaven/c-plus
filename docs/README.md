@@ -17,6 +17,7 @@ library layer: a checked, additive C API that keeps the ordinary C ABI.
 | Topic | Document |
 | --- | --- |
 | **Agent 2 scope: apps/GAME_SUITE freeze** | [archive/AGENT2_FOCUS.md](archive/AGENT2_FOCUS.md) |
+| **Normative language specification (C+ 0.3.x)** | [spec/cplus-0.3-spec.md](spec/cplus-0.3-spec.md), conformance suite [tests/spec_conformance/](../tests/spec_conformance/README.md) |
 | **Core memory philosophy (scoped-memory-style)** | [CORE_PHILOSOPHY.md](CORE_PHILOSOPHY.md) |
 | **Design provenance (Fil-C / C3 / Goose / scoped)** | [DESIGN_PROVENANCE.md](DESIGN_PROVENANCE.md) |
 | **Standard gfx libraries (Nuklear + microui)** | [GFX_LIBRARIES.md](GFX_LIBRARIES.md) |

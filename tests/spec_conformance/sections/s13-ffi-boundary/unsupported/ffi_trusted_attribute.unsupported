@@ -1,0 +1,2 @@
+status=accepted
+issue=#293 section 17 (cplus_trusted is not implemented; the compiler reports an unknown-attribute warning, fatal under the default warning policy)
