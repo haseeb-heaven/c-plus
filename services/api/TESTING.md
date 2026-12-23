@@ -212,7 +212,7 @@ assertion in this directory runs against `build/c+`.
 ## In CI
 
 The `linux-x86-64-api` job in `.github/workflows/compiler.yml` runs this suite on
-every push to `alpha-version` and every PR against it: it installs clang, LLVM,
+every push to the integration branch (`develop`) and every PR against it: it installs clang, LLVM,
 cmake, ninja and Node 22, builds the `c+` driver (only that target — the suite
 compiles its own fixtures), and runs `npm test` with `CPLUS_API_TOOLCHAIN`
 pointing at the binary it just built. Any non-zero exit fails the job. The two
