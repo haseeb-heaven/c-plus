@@ -172,12 +172,19 @@ resolves to file scope, so it is rejected when no such symbol exists — see
 borrow checking, typed
 lifetimes, sound aliasing/exclusivity rules; general temporal safety and UAF
 detection; data-race verification or a verified lock discipline; cross-TU
-resource registration; inheritance, virtual dispatch and access control;
-generic reflection; leak detection for borrowed pointers; full ISO C coverage.
+resource registration (free effects of sibling inputs in one invocation are
+summarized; raw pointers passed as arguments are not tracked); inheritance,
+virtual dispatch and access control; generic reflection; leak detection for
+borrowed pointers; full ISO C coverage. The borrow/exclusivity and data-race
+models, with what is enforced today, are written down in
+[spec/models](spec/models/borrow-exclusivity.md).
 
-Not caught with raw C idioms: missing terminator, macro double evaluation,
-flexible-array copy, signed-to-unsigned comparison warning, cross-TU ABI
-mismatch, pointer-reassignment leak, and general races. `goto`/`longjmp`
+Not caught with raw C idioms: missing terminator, flexible-array copy,
+signed-to-unsigned comparison warning, cross-TU ABI mismatch, and general
+races. Macro double evaluation and pointer-reassignment leaks are now reported
+(the first by the backend's unsequenced-modification warning, the second by the
+flow check); a stale handle that crosses a translation unit after the
+allocator reused its address is still not detected. `goto`/`longjmp`
 bypassing live cleanup is a STRICT error; plain jumps warn. `LangFeatures.h`
 names for `move`, `borrow`, `cplus_trusted`, `cplus_no_cleanup` are planned,
 not implemented. See [known gaps](../tests/known_gaps/README.md) and
