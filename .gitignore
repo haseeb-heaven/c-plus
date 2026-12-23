@@ -201,3 +201,6 @@ tests/stdlib/scoped_mem/test_align
 !/scripts/build_safe_recover.sh
 /.sonarcloud.properties
 /sonar-project.properties
+
+# Compiler fuzzing output (machine-specific; see tests/compiler/fuzz/README.md)
+tests/compiler/fuzz/results/
