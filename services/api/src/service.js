@@ -75,7 +75,7 @@ export function createService(config) {
   const cache = { toolchain: null, sanitizers: null, checkedAt: 0 };
   let accepted = 0;
 
-  const sweeper = setInterval(() => artifacts.sweep(), Math.min(config.artifactTtlMs, 60_000));
+  const sweeper = setInterval(() => artifacts.sweep(), config.sweepIntervalMs);
   sweeper.unref?.();
 
   async function refreshToolchain(force = false) {

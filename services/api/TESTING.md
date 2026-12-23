@@ -1,14 +1,19 @@
 # Testing the C+ compiler API
 
-Everything here drives the *deployed* service: real `bin/cplus-api.js` child
-processes answering HTTP requests, and the real `build/c+` compiler. The only
-test double is a stub toolchain, used where a real compiler cannot produce a
-deterministic failure (see [Why a stub toolchain exists](#why-a-stub-toolchain-exists)).
+`test/e2e.test.mjs` drives the *deployed* service: real `bin/cplus-api.js` child
+processes answering HTTP requests, and the real `build/c+` compiler. The other
+two suites call the same modules in-process — `test/branches.test.mjs` for
+module-level decision points (configuration, classification, argument building,
+stream limits) and `test/service.test.mjs` for the service and HTTP server
+objects directly — because several guards are only reachable through a seam that
+no HTTP client can produce deterministically. The only test double is a stub
+toolchain, used where a real compiler cannot produce a deterministic failure
+(see [Why a stub toolchain exists](#why-a-stub-toolchain-exists)).
 
 ## Commands
 
 Run from `services/api/`. They need Node >= 20, `build/c+` at the repository
-root (or `CPLUS_API_TOOLCHAIN` pointing at one), and about 90 seconds.
+root (or `CPLUS_API_TOOLCHAIN` pointing at one), and about two minutes.
 
 ```sh
 npm test              # every suite, serially
@@ -22,6 +27,12 @@ node --test --test-concurrency=1 --test-timeout=90000 test/
 node --test --test-concurrency=1 --test-timeout=90000 \
      --experimental-test-coverage --test-coverage-include=src/** test/
 ```
+
+Three suites run: `e2e.test.mjs` (HTTP end to end), `branches.test.mjs` (module
+decisions in process), `service.test.mjs` (service and server in process). The
+in-process suites exist for coverage, not convenience: they can hand the service
+a zero TTL, an unwritable artifact directory, or a toolchain path that cannot be
+executed, which an HTTP-only suite cannot arrange without racing the clock.
 
 `--test-concurrency=1` is deliberate: this host has 8 cores and 8 GiB, and two
 test files compiling at once makes a C+ compile exceed the contract's maximum
@@ -42,58 +53,70 @@ Last full run on the reference host (`C+ 0.3.2-alpha`, macOS arm64, Node 26.15):
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `npm test` | 0 | 103 tests, 102 pass, 1 skipped (UNSUPPORTED, see below), 0 fail |
+| `npm test` | 0 | 148 tests, 147 pass, 1 skipped (UNSUPPORTED, see below), 0 fail |
 | `npm run coverage` | 0 | same tests, coverage table below |
 | `python3 test/check_responses.py test/.out` | 0 | 9/9 captured responses conform |
 | `python3 ../../docs/api/validate_contract.py` | 0 | invariants hold, 8/8 examples conform |
 
 ## Coverage
 
+`npm run coverage` on the reference host, after the in-process suites landed:
+
 ```
 ---------------------------------------------------------------
 file            | line % | branch % | funcs % | uncovered lines
 ---------------------------------------------------------------
 src             |        |          |         |
- artifacts.js   | 100.00 |    90.91 |  100.00 |
- config.js      | 100.00 |    91.89 |  100.00 |
- diagnostics.js | 100.00 |    97.78 |  100.00 |
+ artifacts.js   | 100.00 |   100.00 |  100.00 |
+ config.js      | 100.00 |   100.00 |  100.00 |
+ diagnostics.js | 100.00 |    97.87 |  100.00 |
  executor.js    | 100.00 |    95.00 |  100.00 |
- pipeline.js    | 100.00 |    91.07 |  100.00 |
+ pipeline.js    | 100.00 |    98.44 |  100.00 |
  problem.js     | 100.00 |   100.00 |  100.00 |
- server.js      |  98.96 |    92.86 |   93.75 | 15-16
- service.js     | 100.00 |    93.94 |   93.94 |
- toolchain.js   |  96.76 |    94.00 |   94.12 | 26-31
- validate.js    | 100.00 |    99.10 |  100.00 |
+ server.js      | 100.00 |    98.68 |   93.75 |
+ service.js     | 100.00 |    99.19 |  100.00 |
+ toolchain.js   | 100.00 |    96.30 |  100.00 |
+ validate.js    | 100.00 |   100.00 |  100.00 |
 ---------------------------------------------------------------
-all files       |  99.51 |    94.87 |   96.67 |
+all files       | 100.00 |    98.81 |   99.17 |
 ---------------------------------------------------------------
 ```
 
-No `/* c8 ignore */`, no exclusions beyond `test/` itself, and no assertion was
-weakened to reach a number. Every line still uncovered is listed below.
+No `/* c8 ignore */`, no `/* node:coverage ignore */`, no exclusions beyond
+`test/` itself, and no assertion was weakened to reach a number. **Every line is
+covered.** What remains is ten guarded fallbacks, each argued below.
 
-### Lines that cannot be reached, and why
+### Test seams these suites needed
+
+Four small changes to `src/`, none of which changes behaviour:
+
+| Change | Why |
+| --- | --- |
+| `config.js`: `defaultToolchain(root = REPO_ROOT)` | The `"build/c+"` vs `"c+"` decision could only be exercised by moving a real build out of the tree. As a parameter, both halves are one call. |
+| `config.js`: `sweepIntervalMs` config field, default `Math.min(artifactTtlMs, 60_000)` | The sweeper timer was pinned to the TTL, so proving "a sweep does not reclaim a live artifact" needed a 60 s wait. The default is unchanged. |
+| `server.js`: `writeSafely` exported | Its two guards (`res.writableEnded`/`res.destroyed`, and the `writeHead` catch) are unreachable through a peer that behaves; they are now called directly with a destroyed response. |
+| `toolchain.js`: `killGroup` exported | Same reason: the process-group fallback needs a dead group, which a real child cannot be made into deterministically. |
+
+### Branches that coverage still reports as untaken
+
+Each is a guard whose condition cannot be false given the invariant above it.
+They stay because removing them turns a defensive fallback into a crash:
 
 | Location | Code | Why it cannot run |
 | --- | --- | --- |
-| `server.js:15-16` | `catch { res.destroy(); }` in `writeSafely` | Every header value is derived internally (`request_id` from a strict regex, `sha256` from hex, `media_type` from a fixed map), so `writeHead` cannot reject a value; a peer that vanishes mid-write is reported by Node as an `error` event on the response, which is already swallowed. The guard stays because the alternative is an uncaught throw in a request handler. |
-| `toolchain.js:26-31` | inner `try { child.kill(signal) } catch {}` inside `killGroup` | The outer `process.kill(-pid, …)` throws when the process group is already gone; the fallback then calls `child.kill()`, which returns `false` for an exited child instead of throwing. It cannot be made to throw without fabricating an invalid `pid`, and the guard is what stops a reaped child from faulting a timer callback. |
+| `diagnostics.js:34` | `match.groups.message ?? ""` | All three line patterns (`LOCATED`, `FILE_ONLY`, `UNLOCATED`) declare a required `(?<message>.*)` group, so a match without one is impossible; the fallback is a type guard over `RegExp` groups. |
+| `executor.js:45` | `run.code ?? null` | Reached only when the child neither timed out, nor exceeded its output cap, nor was signalled. In that case `child_process` always reports a numeric `code`; a null code means a signal, which returns at line 44. |
+| `pipeline.js:72` | second `return { status: "FAIL", reason: null }` | Dead by construction: `hadError` implies an `error`/`fatal` diagnostic, and such a diagnostic is either located (line 70 returns) or has no code and no file, so its origin is `driver` and line 71 returns `UNSUPPORTED` first. |
+| `server.js:68` | `req.url ?? "/"` | `http.createServer` always parses a request target into `req.url`; a message without one is rejected by the parser before a handler runs. |
+| `server.js:89` | `res.on("error", () => {})` | A response `error` fires only when a peer vanishes mid-write, and every write is already gated by `res.writableEnded`/`res.destroyed`; on this host the write to a dead socket returns instead of erroring, so the handler has nothing to observe. It stays so a vanished peer cannot crash the process. |
+| `service.js:90` | `cache.sanitizers ?? []` | `refreshToolchain()` always assigns `cache.sanitizers` (to `[]` at worst, through `.catch`), and `capabilities()` is only reachable after a successful refresh. |
+| `service.js:120`, `service.js:149` | `error.message ?? error` | `runToolchain` only rejects with an `Error` — a spawn failure or the child's own `error` event — so `.message` is always a string (possibly empty, which is not nullish). |
+| `toolchain.js:174`, `toolchain.js:177` | `if (settled) return;` and `if (killTimer) clearTimeout(killTimer);` in the child `error` handler | A child `error` fires for a spawn failure, which happens before any timer settles the job, or for a failed kill, which `killGroup` already catches. Node does not emit `error` for a child that has been reaped, so `settled` is false whenever this handler runs. |
 
-### Branches that coverage reports as untaken
-
-These are decision points whose *lines* run, so they do not show as uncovered
-lines, but the negative side is never taken on this host:
-
-- `config.js` — the `"c+"` fallback in `defaultToolchain()` runs only in a tree
-  that has no `build/c+`; every test tree has one.
-- `pipeline.js` — `reason: documented_flag_conflict` (an "unsupported sanitizer
-  combination" refused by the driver) and five of the seven infrastructure
-  patterns are never emitted by this toolchain.
-- `executor.js` — `RESOURCE_EXCEEDED`/`file_size` needs a program that writes
-  more than 4 MiB; the suite does not ship one, so that mapping is covered by a
-  unit test on `classifyExecution` instead of end to end.
-- `diagnostics.js` — a `help:` line with no preceding diagnostic (the service
-  always emits one first).
+Two guards listed in the previous revision of this file — `writeSafely`'s
+`catch` (`server.js:15-16`) and `killGroup`'s inner `try` (`toolchain.js:26-31`)
+— are now covered directly rather than argued, which is why both helpers are
+exported.
 
 ## What coverage does not prove
 

@@ -6,7 +6,7 @@ import { createService, newRequestId } from "./service.js";
 const MAX_BODY_BYTES = LIMITS.source_bytes + 256 * 1024;
 const CLIENT_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
-function writeSafely(res, status, payload, headers) {
+export function writeSafely(res, status, payload, headers) {
   if (res.writableEnded || res.destroyed) return;
   try {
     res.writeHead(status, headers);

@@ -70,9 +70,12 @@ async function startServer({ env = {}, args = [], toolchain = TOOLCHAIN } = {}) 
     stop: () =>
       new Promise((resolve) => {
         if (child.exitCode !== null) return resolve();
-        child.once("exit", resolve);
+        const kill = setTimeout(() => child.kill("SIGKILL"), 3000);
+        child.once("exit", () => {
+          clearTimeout(kill);
+          resolve();
+        });
         child.kill("SIGTERM");
-        setTimeout(() => child.kill("SIGKILL"), 300).unref();
       }),
   };
 }
@@ -236,6 +239,7 @@ describe("e2e: check verdicts stay distinct", { skip: HAVE_TOOLCHAIN ? false : `
     const response = await postJson(server.base, "/v1/compile", {
       ...unit(fixture("ok.cp")),
       options: { mode: "safe", sanitizers: ["address"] },
+      limits: { wall_time_ms: 10_000 },
     });
     assert.equal(response.status, 200);
     assert.equal(response.json.status, "UNSUPPORTED");
