@@ -6649,6 +6649,11 @@ private:
     FlowNull null = FlowNull::Unknown;
     FlowOwn own = FlowOwn::None;
     size_t allocPos = kNPos;
+    /// True only when this name was assigned an allocation expression itself,
+    /// not when it merely copied another name's block (`q = p`).  Aliases share
+    /// the block with their source, so releasing the source must not make the
+    /// alias look like an owner that was overwritten.
+    bool direct = false;
   };
   using FlowState = std::map<std::string, FlowFact>;
 
@@ -6668,6 +6673,7 @@ private:
     f.null = FlowNull::Unknown;
     f.own = FlowOwn::None;
     f.allocPos = kNPos;
+    f.direct = false;
   }
 
   static FlowFact flowJoinFact(const FlowFact &a, const FlowFact &b) {
@@ -6675,6 +6681,7 @@ private:
     r.null = (a.null == b.null) ? a.null : FlowNull::Unknown;
     r.own = (a.own == b.own) ? a.own : FlowOwn::Conflict;
     r.allocPos = (a.allocPos == b.allocPos) ? a.allocPos : kNPos;
+    r.direct = a.direct && b.direct;
     return r;
   }
 
@@ -6944,6 +6951,7 @@ private:
                               !isPunct(k, ","); ++k)
       if (!trivia(k))
         r.push_back(k);
+
     if (r.empty()) {
       auto it = state.find(name);
       if (it != state.end())
@@ -6954,10 +6962,21 @@ private:
     if (alloc == "malloc" || alloc == "calloc" || alloc == "cplus_alloc" ||
         alloc == "cplus_zalloc" || alloc == "cplus_new" ||
         alloc == "cplus_new_array") {
+      // A new allocation assigned to a name that still owns a live block on
+      // every path loses the only handle to the old one.  Clearing a pointer
+      // (`p = NULL`) and alias rebinding stay accepted: common C shapes that
+      // the suite pins.
+      {
+        auto prior = state.find(name);
+        if (prior != state.end() && prior->second.own == FlowOwn::Live &&
+            prior->second.allocPos != kNPos && prior->second.direct)
+          reportFlowReassignLeak(eq, name);
+      }
       FlowFact f;
       f.null = FlowNull::Unknown; // allocation may fail; never assume non-null
       f.own = FlowOwn::Live;
       f.allocPos = r[0];
+      f.direct = true;
       state[name] = f;
       return;
     }
@@ -6978,6 +6997,7 @@ private:
       FlowFact f;
       if (it != state.end()) {
         f = it->second;
+        f.direct = false; // a copy, not this name's own allocation
         if (f.own == FlowOwn::Live) { // ownership moves to the destination
           it->second.own = FlowOwn::None;
           it->second.allocPos = kNPos;
@@ -6995,6 +7015,14 @@ private:
     errorAt(toks_[pos], "[CPLUS-SAFECC] definite null dereference of '" + name +
                             "': null pointer dereference on every path to "
                             "this access");
+  }
+
+  void reportFlowReassignLeak(size_t pos, const std::string &name) {
+    if (!flowReported_.insert({pos, 2}).second)
+      return;
+    errorAt(toks_[pos], "[CPLUS-SAFECC] memory leak: allocation held by '" +
+                            name +
+                            "' is overwritten without being released");
   }
 
   void reportFlowLeak(size_t pos, const std::string &name) {
