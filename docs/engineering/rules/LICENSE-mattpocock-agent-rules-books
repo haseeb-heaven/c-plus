@@ -1,0 +1,47 @@
+MIT License
+
+Copyright (c) 2026 Maciej Ciemborowicz
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## Provenance
+
+The licence text above is the upstream `LICENSE` file, unmodified; its
+copyright holder is the author of the upstream rule sets.
+
+The rule sets in this directory are vendored, unmodified, from the `mini`
+release of <https://github.com/mattpocock/agent-rules-books> — MIT licensed
+agent rules distilled from classic software engineering books.
+
+| | |
+| --- | --- |
+| Upstream repository | <https://github.com/mattpocock/agent-rules-books> |
+| Upstream version | v0.5 (released 2026-05-04) |
+| Vendored on | 2026-12-23 |
+| Vendored files | `docs/engineering/rules/<book>.md`, one per book |
+| Upstream path per file | `<book>/<book>.mini.md` |
+| Edits | none — only this provenance note was added |
+
+The `mini` variant is vendored rather than the `full` variant because upstream
+[`docs/USAGE.md`](https://github.com/mattpocock/agent-rules-books/blob/main/docs/USAGE.md)
+names `mini` as the recommended size for task-scoped use ("the preferred skill
+body"), while the `full` sets are reference material that would add roughly
+250 KB to this repository.
