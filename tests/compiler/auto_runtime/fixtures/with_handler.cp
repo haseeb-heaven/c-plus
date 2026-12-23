@@ -8,13 +8,13 @@ static volatile int divisor = 0;
 static int divide(int a, int b) { return a / b; }
 
 int main(void) {
-  print("start");
+  println("start");
   try {
     int result = divide(10, divisor);
-    print("in try", result);
+    println("in try", result);
   } catch (Exception ex) {
-    print("caught", ex.code);
+    println("caught", ex.code);
   }
-  print("after try");
+  println("after try");
   return 0;
 }

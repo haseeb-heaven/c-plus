@@ -37,6 +37,40 @@ static void cplus_print_fatal(cplus_exit_code code, const char *kind,
  * pointers; raising with no active try is a deterministic fatal error. */
 static CPLUS_TLS CPlusExceptionFrame *cplus_exception_current = NULL;
 
+/* Opt-in catchable violations (--auto-runtime).  The compiler emits a
+ * constructor that calls cplus_set_auto_runtime(1) for those builds only, so
+ * every other program keeps the fatal path byte for byte.  A violation is
+ * translated into an exception only while a try frame is live: with the flag
+ * and no handler the program still terminates with its documented exit code.
+ * The flag is written once before main() and only read afterwards. */
+static int cplus_auto_runtime_enabled = 0;
+
+void cplus_set_auto_runtime(int enabled) {
+  cplus_auto_runtime_enabled = enabled ? 1 : 0;
+}
+
+static int cplus_auto_runtime_catchable(void) {
+  return cplus_auto_runtime_enabled && cplus_exception_current != NULL;
+}
+
+/* An exception message must outlive the frame that raised it: raising longjmps
+ * past the violating call site, so a pointer into that site's stack buffer
+ * would dangle by the time the handler reads ex.message.  Copies live in a
+ * small per-thread ring so a raise nested inside a handler cannot overwrite
+ * the text an enclosing handler still holds. */
+#define CPLUS_EXC_MSG_SLOTS 8
+#define CPLUS_EXC_MSG_BYTES 256
+static CPLUS_TLS char cplus_exc_msg[CPLUS_EXC_MSG_SLOTS][CPLUS_EXC_MSG_BYTES];
+static CPLUS_TLS int cplus_exc_msg_next = 0;
+
+static const char *cplus_exc_save_message(const char *text) {
+  char *slot = cplus_exc_msg[cplus_exc_msg_next];
+  cplus_exc_msg_next = (cplus_exc_msg_next + 1) % CPLUS_EXC_MSG_SLOTS;
+  snprintf(slot, CPLUS_EXC_MSG_BYTES, "%s",
+           text ? text : "safety violation");
+  return slot;
+}
+
 /* Per-thread print formatting state.  Every print(...) invocation owns one
  * buffer; nesting (a value-producing helper that prints itself) uses a stack
  * of slots.  All of it is thread-local so concurrent print() calls can never
@@ -123,9 +157,20 @@ void cplus_stl_fail(cplus_exit_code code, const char *message,
 size_t __cplus_bounds_check(size_t index, size_t length, const char *name) {
   if (index < length)
     return index;
-  fprintf(stderr,
-          "C+ error: index %zu is outside the bounds of '%s' (length %zu)\n",
-          index, name ? name : "array", length);
+  char buf[192];
+  snprintf(buf, sizeof(buf),
+           "index %zu is outside the bounds of '%s' (length %zu)", index,
+           name ? name : "array", length);
+  /* Every other violation reports through cplus_print_fatal, which flushes
+   * stdout before its diagnostic so the program's own output is not lost or
+   * interleaved.  abort() skips stdio flush entirely (glibc discards buffered
+   * output), so this path has to flush first to report in the same order. */
+  fflush(stdout);
+  fprintf(stderr, "C+ error: %s\n", buf);
+  fflush(stderr);
+  if (cplus_auto_runtime_catchable())
+    cplus_exception_raise((int)CPLUS_EXIT_BOUNDS, cplus_exc_save_message(buf),
+                          NULL, 0);
   abort();
 }
 
@@ -218,10 +263,15 @@ static size_t cplus_clamp_registered_size(const void *p, size_t bytes) {
 
 void (*cplus_fatal_hook)(cplus_exit_code, const char *) = NULL;
 
+/* Every runtime safety violation ends here.  The diagnostic is printed first,
+ * because it is the operator's evidence in both modes; the violation then
+ * either becomes a catchable C+ exception (--auto-runtime with a live try
+ * frame) or terminates the process with the violation's own exit code. */
 static void cplus_print_fatal(cplus_exit_code code, const char *kind,
                               const char *file, int line, const char *msg) {
+  const char *label = kind ? kind : "safety violation";
   fflush(stdout);
-  fprintf(stderr, "C+ runtime error: %s", kind ? kind : "safety violation");
+  fprintf(stderr, "C+ runtime error: %s", label);
   if (file) {
     fprintf(stderr, " at %s:%d", file, line);
   }
@@ -230,6 +280,15 @@ static void cplus_print_fatal(cplus_exit_code code, const char *kind,
   }
   fputc('\n', stderr);
   fflush(stderr);
+  if (cplus_auto_runtime_catchable()) {
+    char text[CPLUS_EXC_MSG_BYTES];
+    if (msg && *msg && strcmp(msg, label) != 0)
+      snprintf(text, sizeof(text), "%s: %s", label, msg);
+    else
+      snprintf(text, sizeof(text), "%s", label);
+    cplus_exception_raise((int)code, cplus_exc_save_message(text), file, line);
+    return;
+  }
   if (cplus_fatal_hook)
     cplus_fatal_hook(code, kind);
   _Exit((int)code);
