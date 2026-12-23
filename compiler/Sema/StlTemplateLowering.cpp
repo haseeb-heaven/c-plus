@@ -2102,72 +2102,60 @@ bool lowerStlTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
   std::string prefix;
   for (const auto &code : generated) prefix += code + "\n";
   std::vector<Token> wrappers = lexCPlus(prefix);
-  // place wrappers after top-level type declarations so element types are visible
-  size_t defInsert = insertAt;
+  // A wrapper must follow the element types it names, and must precede the
+  // first declaration that uses it -- a policy container used as a class field
+  // is such a use, so the field type has to be complete at the field.
+  std::set<std::string> wrapperNames;
+  for (const auto &tok : wrappers)
+    if (tok.kind == TokKind::Identifier)
+      wrapperNames.insert(tok.text);
+  size_t declaredEnd = insertAt;
+  size_t firstUse = output.size();
   {
     int depth = 0;
     int parenDepth = 0;
+    size_t declStart = insertAt;
+    bool inDecl = false;
+    bool declNamesWrapper = false;
     for (size_t i = insertAt; i < output.size(); ++i) {
       const Token &t = output[i];
+      if (trivia(t)) continue;
+      if (!inDecl) {
+        declStart = i;
+        inDecl = true;
+        declNamesWrapper = false;
+      }
+      if (t.kind == TokKind::Identifier) {
+        if (wrapperNames.count(t.text) != 0) declNamesWrapper = true;
+        if (t.text.rfind("__cplus_stl_", 0) == 0 && wrapperNames.count(t.text) != 0 &&
+            firstUse == output.size())
+          firstUse = declStart;
+      }
+      bool ends = false;
       if (t.kind == TokKind::Punct) {
         if (t.text == "{") {
-          if (depth == 0 && parenDepth == 0) {
-            bool funcDef = false;
-            bool typeBody = false;
-            for (size_t j = i; j > insertAt; ) {
-              --j;
-              if (trivia(output[j])) continue;
-              if (output[j].kind == TokKind::Punct && output[j].text == ")") { funcDef = true; break; }
-              if (output[j].kind == TokKind::Punct && (output[j].text == ";" || output[j].text == "}")) break;
-            }
-            for (size_t j = i; j > insertAt; ) {
-              --j;
-              if (trivia(output[j])) continue;
-              if (output[j].kind == TokKind::Identifier) {
-                const std::string &w = output[j].text;
-                if (w == "struct" || w == "union" || w == "enum" || w == "class") typeBody = true;
-              }
-              if (output[j].kind == TokKind::Punct && output[j].text == "=") typeBody = true;
-              break;
-            }
-            if (funcDef && !typeBody) {
-              size_t sigStart = i;
-              while (sigStart > insertAt) {
-                size_t prev = sigStart - 1;
-                if (output[prev].kind == TokKind::Punct && (output[prev].text == ";" || output[prev].text == "}")) { sigStart = prev + 1; break; }
-                if (sigStart == insertAt) break;
-                sigStart = prev;
-              }
-              defInsert = sigStart;
-              while (defInsert < i && trivia(output[defInsert])) ++defInsert;
-              goto got_insert;
-            }
-          }
-          depth++;
+          ++depth;
         } else if (t.text == "}") {
-          if (depth > 0) depth--;
+          if (depth > 0) --depth;
           if (depth == 0) {
-            size_t after = i + 1;
-            while (after < output.size() && trivia(output[after])) ++after;
-            if (after < output.size() && output[after].kind == TokKind::Punct && output[after].text == ";") {
-              ++after;
-              while (after < output.size() && trivia(output[after])) ++after;
-            }
-            defInsert = after;
+            size_t after = next(output, i + 1);
+            ends = !(after < output.size() && punct(output, after, ";"));
           }
         } else if (t.text == "(") {
-          if (depth == 0) parenDepth++;
+          ++parenDepth;
         } else if (t.text == ")") {
-          if (depth == 0 && parenDepth > 0) parenDepth--;
+          if (parenDepth > 0) --parenDepth;
         } else if (t.text == ";" && depth == 0 && parenDepth == 0) {
-          size_t after = i + 1;
-          while (after < output.size() && trivia(output[after])) ++after;
-          defInsert = after;
+          ends = true;
         }
+      }
+      if (ends) {
+        if (declNamesWrapper) declaredEnd = i + 1;
+        inDecl = false;
       }
     }
   }
-  got_insert:
+  size_t defInsert = declaredEnd < firstUse ? declaredEnd : firstUse;
   if (defInsert < insertAt) defInsert = insertAt;
   if (defInsert > output.size()) defInsert = output.size();
 
