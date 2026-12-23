@@ -1,18 +1,26 @@
 # C+ compiler APIs
 
-C+ has two programmatic surfaces. They run in different places, so pick
-deliberately:
+C+ has three programmatic surfaces. They run in different places on different
+engines, so pick deliberately:
 
 | Surface | Where it runs | Guide |
 | --- | --- | --- |
 | **Browser API** — `window.CPlusCompiler` | **In the page, on the published site.** The [playground](https://haseeb-heaven.github.io/c-plus/playground/) compiles and runs C+ as WebAssembly in your browser; any script on that origin can call the same object. | **[BROWSER-API.md](BROWSER-API.md)** — start here if you want to compile C+ from the web |
-| **HTTP API** — `/v1` | **A self-hosted service you run yourself**, from [`services/api/`](../services/api/README.md). There is no public `/v1` endpoint, and none is hosted on GitHub Pages. | This page |
+| **Hosted API** — `/api` | **A public deployment, no setup:** `https://cplus-api.vercel.app`. Vercel functions running the WebAssembly compiler, the same engine the playground uses but on the server rather than in your tab. | **[`api/README.md`](../api/README.md)** — start here if you want an HTTP endpoint today |
+| **Native HTTP API** — `/v1` | **A self-hosted service you run yourself**, from [`services/api/`](../services/api/README.md). It needs a machine with the real `c+` toolchain; there is no public `/v1` endpoint, and none is hosted on GitHub Pages. | This page |
 
 The rest of this page documents the `/v1` HTTP service: it exposes the C+
 toolchain over HTTP so an IDE, a CI job, a web front end or a coding agent can
 check, compile and run C+ without invoking an ad hoc shell command. Everything
 below assumes you started it yourself — the `curl` examples target
 `http://127.0.0.1:8080`, your own machine, never a website.
+
+If you do not want to run anything, the hosted `/api` deployment answers
+`version`, `health`, `check`, `compile` and `run` in the vocabulary of §3 with
+one difference that matters: it runs the WebAssembly lowering path, not the
+native compiler, so `/v1`'s ownership analysis is not part of it. See
+[`api/README.md`](../api/README.md) for that surface and §7 here for the
+divergences.
 
 - **Contract of record:** [`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI
   3.1). Every field, enum and status in this document comes from there; the
@@ -72,9 +80,12 @@ filesystem path — that is a security property of the contract.
 Two adjacent tables that are easy to confuse:
 
 - `limits` (`wall_time_ms` 100–10000, `cpu_time_ms` 100–10000, `memory_mb`
-  16–512, `output_bytes` 1024–1048576) — a request envelope, echoed back in
-  `limits_applied`. `memory_mb` is **not** enforced by the reference
-  deployment; it says so in `capabilities.execution.unenforced_limits`.
+  16–512, `process_count` 1–64, `output_bytes` 1024–1048576) — a request
+  envelope, echoed back in `limits_applied` and enforced on the executed
+  program (see [§4](#4-execution-and-what-its-limits-do-not-prove)). Defaults:
+  4000 ms, 2000 ms, 256 MiB, 32 processes, 64 KiB. Each names a distinct stop in
+  `execution.limit_kind`; `capabilities.execution.enforced_limits` says which
+  ones this deployment enforces.
 - `target` (`native_host`, `wasm32-wasi`) — a compilation target, not a flag.
 
 ## 3. Outcome vocabulary
@@ -100,7 +111,7 @@ A run's `execution.status` is reported separately, in the same response:
 | `EXITED` | The program ran to completion. Both 0 and non-zero exits are `EXITED`; read `exit_code` |
 | `SIGNALED` | It died from a signal inside the boundary (`signal`, e.g. `SIGSEGV`) |
 | `TIMEOUT` | The wall clock stopped it (`timed_out_at_ms`) |
-| `RESOURCE_EXCEEDED` | A limit stopped it (`limit_kind`: `cpu_time`, `file_size`, `output_bytes`, …) |
+| `RESOURCE_EXCEEDED` | A limit stopped it. `limit_kind` names which: `cpu_time` (the kernel), `memory` (the resident sampler), `process_count` (the process-group sampler), `output_bytes` (this service), `file_size` (the kernel) |
 | `CANCELLED` | The caller disconnected and the worker was killed |
 | `SANDBOX_ERROR` | In the contract's enum for a sandbox failure; the stage-1 service never emits it |
 | `NOT_RUN` | Nothing ran. `reason` says why: `compile_failed`, `native_execution_disabled`, `target_not_runnable` |
@@ -151,15 +162,29 @@ toolchain: /path/to/c-plus/build/c+
 | `CPLUS_API_KEYS` | unset (dev mode) | Comma-separated bearer keys. Setting it, or binding off loopback, turns the dev-mode defaults off |
 | `CPLUS_API_MAX_JOBS` | `2` | Compile workers admitted at once (each is a child process) |
 | `CPLUS_API_ARTIFACT_TTL_SECONDS` | `600` | Artifact lifetime before `410` |
+| `CPLUS_API_COMPILE_MEMORY_MB` | `4096` | Address-space ceiling for the compile worker (and for a run whose request asks for no sanitizer). A sanitized build is exempt: its runtime reserves a shadow address space of its own |
+| `CPLUS_API_SAMPLE_INTERVAL_MS` | `50` | How often the executed program's process group is sampled for resident memory and live process count |
 
 **What execution isolation is and is not.** A run is a child process in its own
-process group with a scrubbed environment, a private 0700 workspace, and
-enforced wall-clock, CPU-time, file-size, core and output limits — and it is
-**not** filesystem-, network- or memory-isolated, and the service does not claim
-otherwise: every response says `execution.isolation:
-process_group_rlimits`, `execution.sandbox.filesystem: not_isolated`,
-`execution.sandbox.network: enabled`, and `capabilities.execution.unenforced_limits`
-names `memory_mb` and `process_count`. See
+process group with a scrubbed environment and a private 0700 workspace, bounded
+by wall clock, CPU time, resident memory, process count, file size and captured
+output. It is **not** isolated from the filesystem or the network, and it runs on
+the same host as the service: every response says `execution.isolation:
+process_group_rlimits`, `execution.sandbox.filesystem: not_isolated` and
+`execution.sandbox.network: enabled`, and the service never calls itself a
+sandbox.
+
+Which limits are *enforced* is reported per deployment in
+`capabilities.execution.enforced_limits` (`unenforced_limits` is empty) and per
+run in `execution.sandbox.rlimits`, which lists the kernel limits this host
+applied. Two of them are enforced by sampling the program's process group rather
+than by `setrlimit`: `RLIMIT_AS` does not exist on macOS (the call returns
+`EINVAL`), and `RLIMIT_NPROC` counts a user's processes rather than a program
+tree. Sampling is also what lets the response name the limit that fired, so
+memory exhaustion is `RESOURCE_EXCEEDED` with `limit_kind: memory` and a
+measured `peak_memory_kb`, never a bare `SIGNALED`. The cost is a miss window of
+one sampling interval, bounded on linux by an `RLIMIT_AS` backstop at four times
+the memory budget. See
 [`ISOLATION_AND_THREAT_MODEL.md`](api/ISOLATION_AND_THREAT_MODEL.md) §5.3.
 
 ## 5. Testing every endpoint
@@ -171,6 +196,11 @@ nothing here runs against `haseeb-heaven.github.io`. If a command in this
 section fails with a connection error, the service is not running yet — start it
 as shown in §4. (`jq` is optional; the JSON is shown pretty-printed so the shape
 is visible.)
+
+If you want the same checks without starting anything, the hosted deployment at
+`https://cplus-api.vercel.app` answers the equivalents on `/api` — see
+[`api/README.md`](../api/README.md) for the exact `curl` commands and what it
+does differently.
 
 Every field name, nesting level and enum below is taken from
 [`openapi.yaml`](api/openapi.yaml) and from `services/api/src/*.js`.
@@ -202,7 +232,7 @@ curl -s http://127.0.0.1:8080/v1/health
     { "name": "toolchain", "status": "ok" },
     { "name": "compile_workers", "status": "ok", "detail": "0/2 busy, 0 queued" },
     { "name": "artifact_store", "status": "ok" },
-    { "name": "execution_sandbox", "status": "degraded", "detail": "child process, own process group, cpu/file-size/output/wall limits; filesystem and network are not denied" }
+    { "name": "execution_sandbox", "status": "degraded", "detail": "child process, own process group, cpu/memory/process-count/file-size/output/wall limits; filesystem and network are not denied" }
   ],
   "queue": { "depth": 0, "oldest_wait_ms": 0 },
   "uptime_seconds": 12,
@@ -245,14 +275,14 @@ and the deployment that answer, so read them from your own response.
       "runnable_targets": ["native_host"],
       "native": "sandboxed",
       "isolation": "process_group_rlimits",
-      "enforced_limits": ["wall_time_ms", "cpu_time_ms", "output_bytes", "file_size", "core"],
-      "unenforced_limits": ["memory_mb", "process_count"]
+      "enforced_limits": ["wall_time_ms", "cpu_time_ms", "memory_mb", "process_count", "output_bytes", "file_size", "core"],
+      "unenforced_limits": []
     }
   },
   "limits": {
     "source_bytes": 1048576,
     "stdin_bytes": 65536,
-    "max_limits": { "wall_time_ms": 10000, "cpu_time_ms": 10000, "memory_mb": 512, "output_bytes": 1048576 },
+    "max_limits": { "wall_time_ms": 10000, "cpu_time_ms": 10000, "memory_mb": 512, "process_count": 64, "output_bytes": 1048576 },
     "artifact_ttl_seconds": 600
   },
   "features": ["artifact_download"]
@@ -288,7 +318,7 @@ values (`cpu_time_ms` is `null` because no CPU budget was requested).
   "safety": { "memory_safety_checked": true, "legacy_c": false, "strict": false, "warnings_as_errors": true, "limits_only": false, "sanitizer_probe_executed": false },
   "artifact": null,
   "toolchain": { "…": "as in /v1/version" },
-  "limits_applied": { "wall_time_ms": 4000, "cpu_time_ms": null, "memory_mb": 256, "output_bytes": 65536, "clamped": false },
+  "limits_applied": { "wall_time_ms": 4000, "cpu_time_ms": 2000, "memory_mb": 256, "process_count": 32, "output_bytes": 65536, "clamped": false },
   "timing": { "queue_ms": 1, "analysis_ms": 140, "backend_ms": null, "execution_ms": null, "total_ms": 141 }
 }
 ```
@@ -430,13 +460,13 @@ Expected, inside the same `200` response:
     "stderr_truncated": false,
     "cpu_time_ms": null,
     "wall_time_ms": 3,
-    "peak_memory_kb": null,
+    "peak_memory_kb": 1536,
     "isolation": "process_group_rlimits",
     "sandbox": {
       "network": "enabled",
       "filesystem": "not_isolated",
       "ambient_env": "none",
-      "rlimits": ["cpu_time", "file_size", "core"],
+      "rlimits": ["core", "cpu_time", "process_count", "file_size"],
       "process_group": "isolated"
     }
   },
@@ -503,17 +533,39 @@ Stated so a reader does not infer a guarantee the code does not enforce:
   reference service executes a `native_host` binary as a bounded child process
   instead. `execution.isolation` and `execution.sandbox` are what to read for
   what actually applied.
-- **No memory or process-count limit.** `memory_mb` is echoed, not enforced;
-  `peak_memory_kb` is `null` rather than estimated. Both names appear in
-  `capabilities.execution.unenforced_limits`.
+- **Memory and process count are sampled, not set by the kernel.** `memory_mb`
+  and `process_count` are enforced by reading the program's process group every
+  `CPLUS_API_SAMPLE_INTERVAL_MS`, not by a per-process rlimit that would cap the
+  right thing (`RLIMIT_AS` does not exist on macOS; `RLIMIT_NPROC` is per user).
+  A program can therefore cross its budget by up to one sampling interval of
+  allocation before it is stopped, which is why the response reports the
+  `peak_memory_kb` it measured instead of claiming the budget was never
+  exceeded. On darwin `ps` also reports a freshly `exec`'d process's resident
+  size with a delay of a few hundred milliseconds, so the overshoot there is
+  larger than on linux, where `RLIMIT_AS` at four times the budget bounds it.
+- **No filesystem or network isolation.** The program can read and write
+  anything the service user can, and reach the network. §4 and
+  [`ISOLATION_AND_THREAT_MODEL.md`](api/ISOLATION_AND_THREAT_MODEL.md) say so per
+  response rather than in prose.
 - **The compile worker has no kernel sandbox.** A memory-safety bug in the C++
   front end fed attacker input is contained by a process boundary and a
   per-request temp directory, not by seccomp or a VM.
-- **Compilation has no CPU-time limit** — wall clock is the compile limit
-  (`limits.wall_time_ms`). A compile that runs out of that budget is a `200`
-  with `status: UNKNOWN`, `reason: analysis_budget_exhausted`; the contract's
-  `504` is not produced by this stage.
+- **The compile worker's limits are its own, not the request's.** It gets the
+  request's wall budget as a per-process `RLIMIT_CPU` ceiling, a fixed 4 MiB
+  `RLIMIT_FSIZE`, `RLIMIT_CORE=0`, and an address-space ceiling from
+  `CPLUS_API_COMPILE_MEMORY_MB`. Those are ceilings on the compiler, not
+  promises about `limits.memory_mb`, which applies to the executed program. A
+  compile that runs out of the wall budget is a `200` with `status: UNKNOWN`,
+  `reason: analysis_budget_exhausted`; the contract's `504` is not produced by
+  this stage.
 - **Rate limiting is a per-process concurrency gate**, not a per-tenant quota.
+- **The hosted `/api` deployment is not this service.** It runs the WebAssembly
+  lowering path, so `safety.memory_safety_checked` is always `false` there: the
+  static bounds, non-null and RAII passes run, the native AST ownership analysis
+  does not. It also takes no compiler flags (`options.strict`, `opt`,
+  `sanitizers`, `defines` are rejected with `422`) and supports `mode: "safe"`
+  only. In exchange a submitted program is denied the host filesystem and
+  sockets by WASI, which the native path cannot claim.
 - **A sanitizer probe executes a compiler-generated program.** Never submitted
   source, but `safety.sanitizer_probe_executed` is how a caller tells an
   execution-free compile from one that started it.

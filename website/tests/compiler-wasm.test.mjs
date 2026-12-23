@@ -169,6 +169,25 @@ test('wasm compiler reads tokens and lines into managed CTL strings (issue #287)
   assert.equal(result.stdout, 'word=[ alpha ] len= 5\nline=[  beta ] len= 5\n');
 });
 
+test('wasm compiler appends a managed string to another (issue #291 bug report)', async () => {
+  const src = [
+    '#include "stdlib/ctl/string.hp"',
+    '',
+    'int main(void) {',
+    '    string<arena> greeting = "Hello";',
+    '    string name;',
+    '    getline(name);',
+    '    greeting.append(name);',
+    '    print(greeting);',
+    '}',
+    ''
+  ].join('\n');
+  const result = await compiler.run(src, { stdin: 'World\n' });
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, 'HelloWorld');
+});
+
 test('wasm compiler supports generic swap via C _Generic', async () => {
   const src = [
     '#include <stdio.h>',

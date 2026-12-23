@@ -1,7 +1,14 @@
 # C+ compiler API
 
 A dependency-free HTTP service that wraps the `c+` toolchain. It implements the
-`/v1` contract in [docs/api/openapi.yaml](../../docs/api/openapi.yaml):
+`/v1` contract in [docs/api/openapi.yaml](../../docs/api/openapi.yaml).
+
+There are two deployments of that vocabulary. **A public one is running now** at
+`https://cplus-api.vercel.app` under `/api`, executing through the WebAssembly
+compiler; its guide and its differences from this service are in
+[`api/README.md`](../../api/README.md). **This page documents the native
+service**, which needs a machine with the real toolchain and runs the full
+compiler.
 
 | Endpoint | Implemented | Executes submitted code |
 | --- | --- | --- |
@@ -30,7 +37,40 @@ What a run actually enforces — and what it does not — is in
 [docs/api/ISOLATION_AND_THREAT_MODEL.md](../../docs/api/ISOLATION_AND_THREAT_MODEL.md) §5.3,
 and every response states it per run in `execution.sandbox`.
 
-## Run it
+## Call the hosted API
+
+These run as written against the public deployment (verified 2026-12-23):
+
+```sh
+BASE=https://cplus-api.vercel.app
+
+curl -s $BASE/api/version
+curl -s -X POST $BASE/api/check -H 'content-type: application/json' \
+  -d '{"source":{"content":"int main(void){int a[4]={0};return a[5];}","filename":"main.cp"},"options":{"mode":"safe"}}'
+```
+
+That second call answers `200` with `status: "FAIL"` and
+
+```json
+{"severity":"error","code":"CPLUS-BOUNDS","message":"constant array index 5 is outside the bounds of 'a'","file":"main.cp","line":1,"column":37,"help":"array contains 4 elements; valid indices are 0..3","origin":"cplus_frontend"}
+```
+
+```sh
+# compile only: returns the linked module as base64 with its digest
+curl -s -X POST $BASE/api/compile -H 'content-type: application/json' \
+  -d '{"source":{"content":"#include <stdio.h>\nint main(void){printf(\"hi\\n\");return 0;}\n"}}'
+
+# compile and execute, with stdin
+curl -s -X POST $BASE/api/run -H 'content-type: application/json' \
+  -d '{"source":{"content":"#include <stdio.h>\nint main(void){int a=0,b=0;scanf(\"%d %d\",&a,&b);printf(\"sum=%d\\n\",a+b);return 0;}","filename":"main.cp"},"stdin":"21 21\n"}'
+```
+
+The run answers `200` with `compile.status: "PASS"`, `execution.status: "EXITED"`,
+`exit_code: 0` and `execution.stdout: "sum=42\n"`. The deployed functions take
+`/api` paths and return `wasm_module` artifacts; they do not serve
+`/v1/artifacts/{id}`, because there is no store behind a serverless function.
+
+## Run the native service locally (development only)
 
 ```sh
 nice -n 10 cmake --build build --target c+ --parallel 2   # if build/c+ is missing
@@ -43,6 +83,7 @@ toolchain: /path/to/c-plus/build/c+
 ```
 
 ```sh
+# local development only: this base URL exists on your own machine
 curl -s localhost:8080/v1/version | jq .
 curl -s localhost:8080/v1/check -H 'content-type: application/json' \
   -d '{"source":{"content":"int main(void){int a[4];a[5]=1;return 0;}\n","filename":"main.cp"},"options":{"mode":"safe"}}' | jq .
@@ -61,7 +102,7 @@ mode and **refuses to start** unless it is bound to loopback.
 | Wall clock | Timer kills the process group (SIGTERM, then SIGKILL after 250 ms), so the backend compiler it spawned dies too. |
 | Output size | stdout/stderr are capped at `limits.output_bytes`; exceeding the cap kills the group and flags truncation. |
 | Cancellation | A client disconnect (response closed before it finished) aborts the request and kills the worker group; a request cancelled while queued never starts. |
-| Run resource limits | `RLIMIT_CPU` (`ulimit -t`), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, a combined stdout+stderr budget, and the request deadline; statuses are `EXITED` / `SIGNALED` / `TIMEOUT` / `RESOURCE_EXCEEDED`. |
+| Run resource limits | `RLIMIT_CPU` (`ulimit -t`), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, `RLIMIT_AS` where the host allows one, sampled resident-memory and process-count budgets over the program's process group, a combined stdout+stderr budget, and the request deadline; statuses are `EXITED` / `SIGNALED` / `TIMEOUT` / `RESOURCE_EXCEEDED` (`limit_kind` names the limit). |
 | Per-request filesystem isolation | Each request gets `mkdtemp` 0700, uses the validated label as the file name, and the directory is removed in a `finally`. |
 | Environment substitution | The worker environment is built from scratch (`PATH`, `TMPDIR`, `HOME`, `LANG`); `CPLUS_ROOT`, `CPLUS_CLANG`, `CPLUS_RUNTIME_LIB`, `CPLUS_CONTRACT_PATH`, `CPLUS_KEEP_TEMP` are never inherited. |
 | Flag injection | Requests carry typed options only; `defines` must match an identifier grammar; unknown fields are rejected with a JSON Pointer. |
@@ -73,13 +114,17 @@ mode and **refuses to start** unless it is bound to loopback.
   and write whatever the service user can, and can open sockets. Responses say
   `filesystem: not_isolated` and `network: enabled`. `sandbox-exec` was tried and
   rejected: a deny-default profile aborted a hello-world with SIGABRT.
-- **No memory limit.** `memory_mb` is echoed, not enforced (macOS has no
-  reliable per-process address-space cap); `peak_memory_kb` is `null` rather
-  than estimated. Named in `capabilities.execution.unenforced_limits`.
-- **No process-count limit.** `RLIMIT_NPROC` is per-user on macOS, so setting it
-  in a child would also cap the login session. Also in `unenforced_limits`.
-- **Compilation has no CPU-time limit.** `cpu_time_ms` applies to a run, not to
-  the compile worker; wall clock is the compile limit.
+- **Memory and process count are sampled, not set by the kernel.** `memory_mb`
+  and `process_count` are enforced by reading the program's process group every
+  `CPLUS_API_SAMPLE_INTERVAL_MS` (default 50), because `RLIMIT_AS` cannot be set
+  on macOS at all and `RLIMIT_NPROC` counts a user's processes rather than a
+  program tree. A program can cross a budget by up to one sampling interval
+  before it is stopped; the response reports the `peak_memory_kb` it measured
+  and names the limit (`limit_kind: memory | process_count`).
+- **The compile worker's limits are not the request's.** It gets the request's
+  wall budget as a per-process `RLIMIT_CPU` ceiling, a fixed 4 MiB
+  `RLIMIT_FSIZE`, `RLIMIT_CORE=0`, and an address-space ceiling from
+  `CPLUS_API_COMPILE_MEMORY_MB` (default 4096, skipped for sanitized builds).
 - **No kernel sandbox around the compiler.** A memory-safety bug in the C++
   front end running over attacker input is contained by a process boundary and
   a per-request temp directory, not by seccomp or a VM. See the threat model.

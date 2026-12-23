@@ -21,19 +21,24 @@ function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function defaultLimits() {
+  return {
+    wall_time_ms: LIMITS.max_limits.wall_time_ms.default,
+    cpu_time_ms: LIMITS.max_limits.cpu_time_ms.default,
+    memory_mb: LIMITS.max_limits.memory_mb.default,
+    process_count: LIMITS.max_limits.process_count.default,
+    output_bytes: LIMITS.max_limits.output_bytes.default,
+  };
+}
+
 function checkLimits(raw, out) {
-  if (raw === undefined) return { wall_time_ms: 4000, memory_mb: 256, output_bytes: 65536 };
+  if (raw === undefined) return defaultLimits();
   if (!isPlainObject(raw)) {
     out.push(issue("/limits", "must be an object"));
     return null;
   }
   const applied = {};
-  const spec = {
-    wall_time_ms: LIMITS.max_limits.wall_time_ms,
-    memory_mb: LIMITS.max_limits.memory_mb,
-    output_bytes: LIMITS.max_limits.output_bytes,
-    cpu_time_ms: LIMITS.max_limits.cpu_time_ms,
-  };
+  const spec = LIMITS.max_limits;
   for (const [key, value] of Object.entries(raw)) {
     if (!(key in spec)) {
       out.push(issue(`/limits/${key}`, "unknown limit"));
@@ -50,11 +55,13 @@ function checkLimits(raw, out) {
     }
     applied[key] = value;
   }
+  const defaults = defaultLimits();
   return {
-    wall_time_ms: applied.wall_time_ms ?? spec.wall_time_ms.default,
-    cpu_time_ms: applied.cpu_time_ms ?? null,
-    memory_mb: applied.memory_mb ?? spec.memory_mb.default,
-    output_bytes: applied.output_bytes ?? spec.output_bytes.default,
+    wall_time_ms: applied.wall_time_ms ?? defaults.wall_time_ms,
+    cpu_time_ms: applied.cpu_time_ms ?? defaults.cpu_time_ms,
+    memory_mb: applied.memory_mb ?? defaults.memory_mb,
+    process_count: applied.process_count ?? defaults.process_count,
+    output_bytes: applied.output_bytes ?? defaults.output_bytes,
   };
 }
 

@@ -9,7 +9,7 @@
  *
  * No output is predefined; every run compiles and executes the editor source.
  */
-import createFrontend from './cplus-frontend.js?v=20261223d';
+import createFrontend from './cplus-frontend.js?v=20261223e';
 import { Clang, LLD, setUpSysroot } from './vendor/browsercc/index.js';
 import { CC1_ARGS, LINK_ARGS } from './compiler-flags.js';
 import { formatDiagnostics, lowerSource } from './cplus-lowering.js';
@@ -132,8 +132,9 @@ export async function createCPlusCompiler() {
     const opts = options || {};
     const action = opts.action === 'compile' ? 'compile' : 'run';
     const parsedArgs = parseCompilerArgs(opts.args || '');
+    const filename = typeof opts.filename === 'string' && opts.filename ? opts.filename : 'main.cp';
 
-    const lowered = lowerSource(frontend, text);
+    const lowered = lowerSource(frontend, text, filename);
     if (!lowered.ok) {
       return {
         success: false,
@@ -201,16 +202,23 @@ export async function createCPlusCompiler() {
           success: true,
           exitCode: 0,
           stdout: '[playground] Compilation succeeded. Generated WebAssembly module (' + wasm.length + ' bytes).\n',
-          stderr: compileErr
+          stderr: compileErr,
+          wasm: wasm
         };
       }
 
-      const executed = await runWasm(wasm, opts.stdin || '');
+      const executed = await runWasm(wasm, opts.stdin || '', {
+        args: opts.programArgs || [],
+        maxOutputBytes: opts.maxOutputBytes
+      });
       return {
         success: executed.exitCode === 0,
         exitCode: executed.exitCode,
         stdout: executed.stdout,
-        stderr: compileErr + executed.stderr
+        stderr: compileErr + executed.stderr,
+        stdoutTruncated: executed.stdoutTruncated,
+        stderrTruncated: executed.stderrTruncated,
+        outputExceeded: executed.outputExceeded
       };
     } catch (error) {
       return {

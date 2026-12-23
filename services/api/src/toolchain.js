@@ -1,4 +1,7 @@
 import { spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import { limitScript } from "./limits.js";
+import { watchGroup } from "./supervisor.js";
 
 const MINIMAL_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 
@@ -32,25 +35,17 @@ export function killGroup(child, signal) {
 }
 
 /**
- * POSIX `ulimit` is the only per-process limit Node can reach without native
- * code. The values below are integers computed by this module, and the program
- * and its arguments travel as positional parameters, so no request-controlled
- * text is ever parsed by the shell: `exec "$@"` cannot re-split or expand it.
- */
-function limitScript({ cpuTimeSec, fileSizeBlocks }) {
-  const parts = ["ulimit -c 0 2>/dev/null || true"];
-  if (cpuTimeSec !== null) parts.push(`ulimit -t ${cpuTimeSec} 2>/dev/null || true`);
-  if (fileSizeBlocks !== null) parts.push(`ulimit -f ${fileSizeBlocks} 2>/dev/null || true`);
-  parts.push('exec "$0" "$@"');
-  return parts.join("; ");
-}
-
-/**
- * Run one child process in its own process group, with a wall-clock budget, a
- * hard cap on captured output, and optional CPU/file-size rlimits. The child is
- * started detached so that anything it spawns (the backend `clang`, a compiled
- * program's own children) is killed with it: killing only the direct child
- * would leave the rest of the tree running after a timeout or a cancellation.
+ * Run one child process in its own process group, under a wall-clock budget, a
+ * hard cap on captured output, kernel rlimits, and — when `supervise` is given —
+ * a sampler that enforces resident memory and live process count for the group.
+ * The child is started detached so that anything it spawns (the backend `clang`,
+ * a compiled program's own children) is killed with it: killing only the direct
+ * child would leave the rest of the tree running after a timeout or a
+ * cancellation.
+ *
+ * Whatever stops the child first is recorded as the stop cause, so a report can
+ * name the limit that fired instead of the one that happened to be observed
+ * last: a program killed for memory cannot then be reported as a timeout.
  */
 export function runToolchain({
   executable,
@@ -62,16 +57,32 @@ export function runToolchain({
   stdin = null,
   cpuTimeSec = null,
   fileSizeBlocks = null,
+  addressSpaceKb = null,
+  processCount = null,
+  supervise = null,
+  limitSupport = undefined,
   combinedOutput = false,
 }) {
   return new Promise((resolve, reject) => {
     const startedAt = process.hrtime.bigint();
-    const limited = cpuTimeSec !== null || fileSizeBlocks !== null;
+    const script = limitScript({ cpuTimeSec, fileSizeBlocks, addressSpaceKb, processCount, supported: limitSupport });
+    // A wrapped program is exec'd by the shell, so its absence surfaces as exit
+    // 127 instead of the `ENOENT` a caller needs to tell "your program is
+    // missing" from "your program ran and returned 127". Checking first keeps
+    // that distinction, which is what makes a missing toolchain a 503.
+    if (script !== null) {
+      try {
+        accessSync(executable, constants.X_OK);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+    }
     let child;
     try {
       child = spawn(
-        limited ? "/bin/sh" : executable,
-        limited ? ["-c", limitScript({ cpuTimeSec, fileSizeBlocks }), executable, ...args] : args,
+        script === null ? executable : "/bin/sh",
+        script === null ? args : ["-c", script, executable, ...args],
         {
           cwd,
           env: workerEnv(cwd),
@@ -95,9 +106,7 @@ export function runToolchain({
     let totalBytes = 0;
     let stdoutTruncated = false;
     let stderrTruncated = false;
-    let timedOut = false;
-    let aborted = false;
-    let outputExceeded = false;
+    let stopCause = null;
     let settled = false;
     let killTimer = null;
 
@@ -107,6 +116,7 @@ export function runToolchain({
       clearTimeout(timer);
       if (killTimer) clearTimeout(killTimer);
       signal?.removeEventListener?.("abort", onAbort);
+      const watched = supervise === null ? { peakMemoryKb: null } : stopWatch();
       const durationMs = Number((process.hrtime.bigint() - startedAt) / 1_000_000n);
       resolve({
         ...payload,
@@ -114,14 +124,19 @@ export function runToolchain({
         stderr: Buffer.concat(stderr).toString("utf8"),
         stdoutTruncated,
         stderrTruncated,
-        timedOut,
-        aborted,
-        outputExceeded,
+        stopCause,
+        timedOut: stopCause === "wall",
+        aborted: stopCause === "abort",
+        outputExceeded: stopCause === "output",
+        breach: stopCause === "memory" || stopCause === "process_count" ? stopCause : null,
+        peakMemoryKb: watched.peakMemoryKb,
         durationMs,
       });
     };
 
-    const stop = () => {
+    const stop = (cause) => {
+      if (stopCause === null) stopCause = cause;
+      if (killTimer !== null) return;
       killGroup(child, "SIGTERM");
       killTimer = setTimeout(() => {
         killGroup(child, "SIGKILL");
@@ -129,16 +144,21 @@ export function runToolchain({
       killTimer.unref?.();
     };
 
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stop();
-    }, timeoutMs);
+    const stopWatch =
+      supervise === null
+        ? null
+        : watchGroup({
+            pgid: child.pid,
+            memoryBytes: supervise.memoryBytes ?? null,
+            processCount: supervise.processCount ?? null,
+            intervalMs: supervise.intervalMs,
+            onBreach: (kind) => stop(kind),
+          });
+
+    const timer = setTimeout(() => stop("wall"), timeoutMs);
     timer.unref?.();
 
-    const onAbort = () => {
-      aborted = true;
-      stop();
-    };
+    const onAbort = () => stop("abort");
     signal?.addEventListener?.("abort", onAbort, { once: true });
 
     // `combinedOutput` spends one budget across both streams, which is what the
@@ -162,8 +182,7 @@ export function runToolchain({
       else stderrBytes += take;
       if (take < chunk.length) {
         markTruncated();
-        outputExceeded = true;
-        stop();
+        stop("output");
       }
     };
 
@@ -175,6 +194,7 @@ export function runToolchain({
       settled = true;
       clearTimeout(timer);
       if (killTimer) clearTimeout(killTimer);
+      if (supervise !== null) stopWatch();
       reject(error);
     });
 

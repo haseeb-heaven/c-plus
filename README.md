@@ -53,7 +53,7 @@ Besides the `c+` command line there are two programmatic ways in. The [playgroun
 - **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
 - **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
 - **Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are completely optional**: choose original ISO C headers (`<stdio.h>`, `<stdlib.h>`), checked Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`), or zero-heap Goose-style datastacks/arenas (`stdlib/datastack.hp`, `stdlib/arena.hp`, `stdlib/mempool.hp`, `stdlib/no_heap.hp`). See [`SDK_README.md`](SDK_README.md) and [`CHANGELOG.md`](CHANGELOG.md).
-- **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
+- **Native packages**: this release publishes Linux `.deb` and `.pkg.tar.zst` + `PKGBUILD` next to the tarballs, all built from the same installed stage; the Windows SDK `.zip` is produced only when a Windows runner actually builds a binary, and `v0.3.3-alpha` publishes no Windows artifact. See [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
 tar -xzf cplus-v0.3.3-alpha-macos-arm64.tar.gz
@@ -64,6 +64,10 @@ c+ --version   # C+ 0.3.3-alpha
 #   sudo dpkg -i cplus_0.3.3-alpha_amd64.deb
 #   sudo pacman -U cplus-0.3.3_alpha-x86_64.pkg.tar.zst
 ```
+
+Using C+ from a project of your own — install, `find_package(cplus CONFIG)` or
+`pkg-config`, build — is covered in [docs/INTEGRATING.md](docs/INTEGRATING.md),
+with a buildable [CMake consumer example](examples/integration/cmake-consumer).
 
 ## 🚀 C+ & Safe-C Examples
 
@@ -135,6 +139,16 @@ int main(void) {
 ```sh
 ./build/c+ examples/stdlibs/example_011_language_tour.cp -o /tmp/ex11 && /tmp/ex11
 ```
+
+**Method bodies must name their own fields as `this->field`.** There is no
+implicit member access: a bare `value` inside a method is an ordinary
+identifier that resolves to file scope, so it is `error: use of undeclared
+identifier 'value'` unless a global of that name exists — and if one does, the
+bare name silently means the global, not the field. The rule keeps the C
+lowering readable as well, since `class Counter` becomes `struct Counter` plus
+free functions taking `self` (`int Counter_get(Counter *self)`), where the
+member has to be reached through `self` anyway. It holds for class templates
+too. See [#323](https://github.com/haseeb-heaven/c-plus/issues/323).
 
 ### Safe-C `_s` (`examples/safelibs/`)
 

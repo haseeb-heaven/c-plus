@@ -4,11 +4,15 @@ on:
   push:
     branches: [website, alpha-version, develop, main]
     paths:
+      - "api/**"
       - "website/**"
+      - "vercel.json"
       - ".github/workflows/website-tests.yml"
   pull_request:
     paths:
+      - "api/**"
       - "website/**"
+      - "vercel.json"
       - ".github/workflows/website-tests.yml"
 
 permissions:
@@ -34,6 +38,11 @@ jobs:
 
       - name: Run wasm compiler tests
         run: node website/tests/compiler-wasm.test.mjs
+
+      # The deployed functions and the tests share one handler, so this compiles
+      # and executes real programs through the same path Vercel runs.
+      - name: Run serverless API tests
+        run: node --test website/tests/api-serverless.test.mjs
 
       - name: Verify the WASM bundle matches the compiler sources
         run: ./website/playground/cplus-wasm/build.sh --check

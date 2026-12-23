@@ -47,12 +47,17 @@ info:
        fields of the request schema. There is no field that carries a raw
        command line, and no field accepts a filesystem path. This is a security
        property of the contract, not a client convention.
-    6. **The service never executes native code submitted by a user.** In v1
-       `/v1/run` executes only `wasm32-wasi` artifacts, inside a capability
-       sandbox with no network and no ambient filesystem access. A `run`
-       request whose `target` is `native_host` returns `200` with
-       `execution.status: NOT_RUN` and `execution.reason:
-       native_execution_disabled`; the compile verdict is still reported.
+    6. **Execution is a deployment policy, and it is never presented as a
+       sandbox it is not.** `/v1/run` executes a compiled binary as a child
+       process in its own process group, in a private workspace, with a
+       scrubbed environment and enforced CPU-time, memory, process-count,
+       file-size, output and wall-clock limits. It does **not** deny the
+       filesystem or the network, and it runs on the service's own host:
+       `execution.sandbox` says so in every response and
+       `capabilities.execution` says so per deployment. A deployment that does
+       not execute returns `200` with `execution.status: NOT_RUN` and
+       `execution.reason: native_execution_disabled`; the compile verdict is
+       still reported.
 
     ## Request lifetime and cancellation
 
@@ -297,10 +302,19 @@ paths:
         Compiles the submitted unit and, if it compiles and the target is
         runnable, executes the resulting binary as a child process with a
         private working directory, a scrubbed environment, its own process
-        group, and enforced CPU, file-size, output and wall-clock limits. What
-        that boundary does and does not contain is reported per response in
-        `execution.isolation` and `execution.sandbox`, and per deployment in
+        group, and enforced CPU-time, resident-memory, process-count,
+        file-size, output and wall-clock limits. What that boundary does and
+        does not contain is reported per response in `execution.isolation` and
+        `execution.sandbox`, and per deployment in
         `capabilities.execution.enforced_limits`.
+
+        CPU time, address space and file size are kernel limits on the child;
+        resident memory and process count are sampled on the child's process
+        group, because no portable rlimit expresses either for one program run.
+        Sampling is what lets the response name the limit that fired
+        (`limit_kind`) instead of inferring it from a signal, at the cost of a
+        miss window of one sampling interval, reported honestly as the measured
+        `peak_memory_kb`.
 
         Compilation and execution are reported separately and neither is
         collapsed into an HTTP status. The three ways a run can disappoint a
@@ -808,13 +822,35 @@ components:
           type: integer
           minimum: 100
           maximum: 10000
-          description: CPU-time budget for the worker process, where the host can enforce it.
+          default: 2000
+          description: |
+            CPU-time budget, set as `RLIMIT_CPU` on the child (whole seconds) and
+            as a per-process ceiling on the compile worker.
         memory_mb:
           type: integer
           minimum: 16
           maximum: 512
           default: 256
-          description: Address-space budget for the worker (and for the sandboxed program on `run`).
+          description: |
+            Resident-memory budget for the executed program's process group,
+            sampled every sampling interval; a run that crosses it is stopped
+            and reported as `RESOURCE_EXCEEDED` with `limit_kind: memory`.
+            Where the host has a settable address-space limit, the kernel
+            enforces a ceiling above the budget as well, so a burst between two
+            samples is still bounded. The measured peak comes back in
+            `execution.peak_memory_kb`.
+        process_count:
+          type: integer
+          minimum: 1
+          maximum: 64
+          default: 32
+          description: |
+            Maximum number of processes alive at once in the executed program's
+            process group, counting the program itself. Enforced by the same
+            sampler that enforces `memory_mb`, with `RLIMIT_NPROC` relative to
+            the service user's live process count as a kernel backstop; a run
+            that crosses it is `RESOURCE_EXCEEDED` with `limit_kind:
+            process_count`.
         output_bytes:
           type: integer
           minimum: 1024
@@ -1110,21 +1146,28 @@ components:
     LimitsApplied:
       type: object
       description: The envelope actually enforced, after clamping the request to the service maximum.
-      required: [wall_time_ms, memory_mb, output_bytes]
+      required: [wall_time_ms, memory_mb, process_count, output_bytes]
       properties:
         wall_time_ms:
           type: integer
         cpu_time_ms:
           type: [integer, "null"]
-          description: Null when the host cannot enforce CPU time independently of wall clock.
+          description: Null only where the host cannot enforce CPU time independently of wall clock.
         memory_mb:
           type: integer
           description: |
-            Enforced only where the host provides a reliable per-process cap.
-            A deployment that cannot enforce it names it in
-            `capabilities.execution.unenforced_limits` and reports the measured
-            usage as `peak_memory_kb: null`; the echoed value is then an
-            advisory ceiling, never a guarantee.
+            Resident-memory budget for the executed program's process group,
+            enforced by sampling. A deployment that cannot enforce it names it
+            in `capabilities.execution.unenforced_limits` and reports the
+            measured usage as `peak_memory_kb: null`; the echoed value is then
+            an advisory ceiling, never a guarantee.
+        process_count:
+          type: integer
+          description: |
+            Live-process budget for the executed program's process group,
+            counted with the program itself. Enforced by sampling plus
+            `RLIMIT_NPROC`; named in `unenforced_limits` by a deployment that
+            cannot enforce it.
         output_bytes:
           type: integer
         clamped:
@@ -1277,7 +1320,14 @@ components:
         limit_kind:
           type: [string, "null"]
           enum: [cpu_time, memory, output_bytes, process_count, file_size, null]
-          description: Which limit was hit for `RESOURCE_EXCEEDED`.
+          description: |
+            Which limit was hit for `RESOURCE_EXCEEDED`, and never a judgement
+            inferred from a signal: `cpu_time` and `file_size` are kernel
+            rlimits, `memory` and `process_count` are the supervisor's sampled
+            budgets, `output_bytes` is this service's captured-output cap. A
+            program stopped by one of these reports `signal: null` for the two
+            sampled limits (the terminating signal is the service's, not the
+            program's) and never `TIMEOUT`.
         stdout:
           type: string
           description: Captured standard output, UTF-8 with invalid sequences replaced.
@@ -1296,6 +1346,10 @@ components:
           minimum: 0
         peak_memory_kb:
           type: [integer, "null"]
+          description: |
+            Peak resident memory the supervisor measured across the program's
+            process group, in KiB; `null` when nothing was sampled (no run, or a
+            run that ended inside the first sampling interval).
         isolation:
           $ref: "#/components/schemas/IsolationMode"
         sandbox:
@@ -1316,10 +1370,16 @@ components:
               const: none
             rlimits:
               type: array
-              description: Kernel resource limits applied to the child, if any.
+              description: |
+                Kernel resource limits this host actually applied to the child,
+                probed rather than assumed. `address_space` is absent on a host
+                that cannot set `RLIMIT_AS` (macOS returns `EINVAL`), and is
+                absent for a run built with a sanitizer, whose runtime reserves
+                its own shadow address space. Memory and process count are
+                enforced by sampling in addition to whatever appears here.
               items:
                 type: string
-                enum: [cpu_time, file_size, core, process_count]
+                enum: [cpu_time, address_space, file_size, core, process_count]
             process_group:
               type: string
               enum: [isolated, shared]
@@ -1427,9 +1487,10 @@ components:
                   type: array
                   description: |
                     Limit names that are accepted and echoed but not enforced.
-                    `memory_mb` is here wherever the host gives no reliable
-                    per-process address-space cap, and `process_count` wherever
-                    a per-user process limit cannot be set without side effects.
+                    This build enforces every documented limit, so the array is
+                    empty; it exists so a deployment that cannot sample a
+                    process group (no `ps`, an unsupported platform) can say so
+                    instead of implying enforcement.
                   items:
                     type: string
         limits:
@@ -1530,6 +1591,7 @@ components:
           wall_time_ms: 4000
           cpu_time_ms: 4000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -1583,6 +1645,7 @@ components:
           wall_time_ms: 4000
           cpu_time_ms: 4000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -1643,6 +1706,7 @@ components:
           wall_time_ms: 4000
           cpu_time_ms: 4000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -1698,6 +1762,7 @@ components:
           wall_time_ms: 4000
           cpu_time_ms: 4000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -1743,6 +1808,7 @@ components:
           wall_time_ms: 4000
           cpu_time_ms: 4000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -1801,6 +1867,7 @@ components:
             wall_time_ms: 4000
             cpu_time_ms: 4000
             memory_mb: 256
+            process_count: 32
             output_bytes: 65536
             clamped: false
           timing:
@@ -1846,6 +1913,7 @@ components:
           wall_time_ms: 4000
           cpu_time_ms: 4000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -1904,6 +1972,7 @@ components:
             wall_time_ms: 4000
             cpu_time_ms: 4000
             memory_mb: 256
+            process_count: 32
             output_bytes: 65536
             clamped: false
           timing:
@@ -1945,6 +2014,7 @@ components:
           wall_time_ms: 4000
           cpu_time_ms: 4000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -2002,8 +2072,9 @@ components:
             api_version: "1.0.0"
           limits_applied:
             wall_time_ms: 4000
-            cpu_time_ms: null
+            cpu_time_ms: 2000
             memory_mb: 256
+            process_count: 32
             output_bytes: 65536
             clamped: false
           timing:
@@ -2025,13 +2096,13 @@ components:
           stderr_truncated: false
           cpu_time_ms: null
           wall_time_ms: 12
-          peak_memory_kb: null
+          peak_memory_kb: 1536
           isolation: process_group_rlimits
           sandbox:
             network: enabled
             filesystem: not_isolated
             ambient_env: none
-            rlimits: [cpu_time, file_size, core]
+            rlimits: [core, cpu_time, address_space, process_count, file_size]
             process_group: isolated
         toolchain:
           compiler:
@@ -2049,8 +2120,9 @@ components:
           api_version: "1.0.0"
         limits_applied:
           wall_time_ms: 4000
-          cpu_time_ms: null
+          cpu_time_ms: 2000
           memory_mb: 256
+          process_count: 32
           output_bytes: 65536
           clamped: false
         timing:
@@ -2128,6 +2200,7 @@ components:
             wall_time_ms: 10000
             cpu_time_ms: 10000
             memory_mb: 512
+            process_count: 64
             output_bytes: 1048576
           artifact_ttl_seconds: 600
         features: [artifact_download]

@@ -1,0 +1,75 @@
+# cplus-config.cmake -- CMake package metadata for the C+ SDK.
+#
+#   find_package(cplus CONFIG REQUIRED)
+#
+# sets
+#   CPLUS_VERSION      SDK version, numeric (e.g. 0.3.3)
+#   CPLUS_DRIVER       absolute path to the c+ driver
+#   CPLUS_INCLUDE_DIR  directory holding the C+ headers (cplus/cplus.h, ...)
+#   CPLUS_LIBRARY      libcplus_runtime.a
+#   CPLUS_STDLIB_DIR   optional C+ stdlib headers (stdlib/)
+#   CPLUS_SHARE_DIR    share/cplus (libc_contracts.json)
+# defines the imported target
+#   cplus::runtime     links the runtime archive and its include directory
+# and the function
+#   cplus_add_executable(<target> <source> [<source> ...])
+#
+# Every path is resolved from this file's own location, so the SDK keeps
+# working after the install tree is moved or copied elsewhere.
+
+if(TARGET cplus::runtime)
+  return()
+endif()
+
+get_filename_component(CPLUS_PREFIX "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+
+set(CPLUS_VERSION "@PROJECT_VERSION@")
+set(CPLUS_DRIVER "${CPLUS_PREFIX}/bin/c+@CMAKE_EXECUTABLE_SUFFIX@")
+set(CPLUS_INCLUDE_DIR "${CPLUS_PREFIX}/include")
+set(CPLUS_LIBRARY "${CPLUS_PREFIX}/lib/libcplus_runtime.a")
+set(CPLUS_STDLIB_DIR "${CPLUS_PREFIX}/stdlib")
+set(CPLUS_SHARE_DIR "${CPLUS_PREFIX}/share/cplus")
+
+set(_cplus_missing "")
+foreach(_cplus_path IN ITEMS "${CPLUS_DRIVER}" "${CPLUS_INCLUDE_DIR}/cplus/cplus.h" "${CPLUS_LIBRARY}")
+  if(NOT EXISTS "${_cplus_path}")
+    list(APPEND _cplus_missing "${_cplus_path}")
+  endif()
+endforeach()
+unset(_cplus_path)
+
+if(_cplus_missing)
+  set(cplus_FOUND FALSE)
+  set(cplus_NOT_FOUND_MESSAGE
+    "cplus: install tree at ${CPLUS_PREFIX} is incomplete; missing: ${_cplus_missing}")
+  return()
+endif()
+unset(_cplus_missing)
+
+set(cplus_FOUND TRUE)
+
+add_library(cplus::runtime STATIC IMPORTED)
+set_target_properties(cplus::runtime PROPERTIES
+  IMPORTED_LOCATION "${CPLUS_LIBRARY}"
+  INTERFACE_INCLUDE_DIRECTORIES "${CPLUS_INCLUDE_DIR}")
+
+# Compile C+ sources through the packaged driver.  The driver is not a drop-in
+# Clang (it takes a `build` subcommand and resolves its own include/lib tree),
+# so it is driven from a custom command rather than from CMAKE_C_COMPILER.
+# The executable lands in <build>/bin/<target>; extra driver flags go in
+# CPLUS_BUILD_FLAGS (e.g. -DCPLUS_BUILD_FLAGS=--strict).
+function(cplus_add_executable target)
+  if(NOT ARGN)
+    message(FATAL_ERROR "cplus_add_executable(${target}): no source files given")
+  endif()
+  set(_output "${CMAKE_CURRENT_BINARY_DIR}/bin/${target}")
+  add_custom_command(
+    OUTPUT "${_output}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/bin"
+    COMMAND "${CPLUS_DRIVER}" build ${CPLUS_BUILD_FLAGS} ${ARGN} -o "${_output}"
+    DEPENDS ${ARGN}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "c+ build ${target}"
+    VERBATIM)
+  add_custom_target(${target} ALL DEPENDS "${_output}")
+endfunction()

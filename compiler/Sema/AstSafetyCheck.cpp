@@ -934,6 +934,50 @@ public:
                                                     : SourceLocation();
   }
 
+  /// Record that `dst` is an interior pointer into the object named by a base
+  /// pointer: `T *r = p + k;` with k != 0.  A zero offset is
+  /// the same object and canonicalPointer() already folds it, but any other
+  /// offset used to yield a name no alias edge reached, so `cplus_release(p);
+  /// *r = 1;` escaped the release state.  Interior views stay dangling when
+  /// their owner is released, so they inherit it here.
+  void noteInteriorAlias(const std::string &dst, const Expr *init) {
+    if (dst.empty() || !init)
+      return;
+    const Expr *e = init->IgnoreParenImpCasts();
+    while (const auto *ce = dyn_cast<ExplicitCastExpr>(e))
+      e = ce->getSubExpr()->IgnoreParenImpCasts();
+    if (const auto *uo = dyn_cast<UnaryOperator>(e))
+      if (uo->getOpcode() == UO_AddrOf)
+        e = uo->getSubExpr()->IgnoreParenImpCasts();
+    const Expr *ptr = nullptr;
+    const Expr *off = nullptr;
+    if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
+      if (bo->getOpcode() != BO_Add && bo->getOpcode() != BO_Sub)
+        return;
+      if (bo->getLHS()->getType()->isPointerType()) {
+        ptr = bo->getLHS();
+        off = bo->getRHS();
+      } else if (bo->getOpcode() == BO_Add &&
+                 bo->getRHS()->getType()->isPointerType()) {
+        ptr = bo->getRHS();
+        off = bo->getLHS();
+      } else {
+        return;
+      }
+    } else {
+      return;
+    }
+    const std::string base = castedVarName(ptr);
+    if (base.empty() || base == dst)
+      return;
+    llvm::APSInt k;
+    if (off && knownConst(off, k) && k.isZero())
+      return;
+    interiorSource_[dst] = base;
+    if (releasedVars_.count(base))
+      markReleased(dst);
+  }
+
   /// `memcpy(&q, &p, sizeof p)` copies pointer bytes, so q and p refer to the
   /// same object.  Propagate the alias/release state instead of treating the
   /// copy as an opaque byte write (integer/pointer-byte laundering UAF).
@@ -3456,6 +3500,11 @@ public:
         work.insert(git->second.begin(), git->second.end());
       for (const auto &kv : globalPointsTo_)
         if (kv.second.count(cur))
+          work.insert(kv.first);
+      // Interior views ('T *r = p + k') are dangling once their base object
+      // is released, exactly like a plain alias of the same allocation.
+      for (const auto &kv : interiorSource_)
+        if (kv.second == cur)
           work.insert(kv.first);
       auto pit = provenanceSource_.find(cur);
       if (pit != provenanceSource_.end())
@@ -6054,6 +6103,8 @@ public:
       if (sit != stackArrayExtents_.end())
         stackArrayExtents_[vd->getNameAsString()] = sit->second;
     }
+    if (report_ && vd->getInit() && conditionalDepth_ == 0)
+      noteInteriorAlias(vd->getNameAsString(), vd->getInit());
     // A heap factory (`return malloc(N)`) gives the call result a proven
     // extent; carry it into the variable that receives the result.
     if (conditionalDepth_ == 0 && vd->getInit())
@@ -6787,6 +6838,14 @@ public:
           releasedFields_.erase(lhsKey);
         }
         releasedFields_.erase(lhsVarName);
+      }
+      if (lhsVar && lhsVar->getType()->isPointerType() &&
+          conditionalDepth_ == 0) {
+        // Rebinding drops the previous interior edge before the new one is
+        // recorded: a pointer that now refers to a different object must not
+        // inherit the release of an owner it no longer aliases.
+        interiorSource_.erase(lhsVar->getNameAsString());
+        noteInteriorAlias(lhsVar->getNameAsString(), op->getRHS());
       }
       if ((isa<MemberExpr>(lhsExpr) || isa<ArraySubscriptExpr>(lhsExpr))) {
         std::string lk = lvalueKey(lhsExpr);
@@ -9465,6 +9524,10 @@ public:
   // Integer laundering: provenance integer variable -> pointer variable it
   // was derived from, so `(int *)u` inherits p's release state (provenance).
   std::map<std::string, std::string> provenanceSource_;
+  // Interior-pointer derivation: pointer variable -> base pointer its address
+  // is offset from ('int *r = p + 2;'). Function-scoped and rebuilt by the
+  // reporting pass, like provenanceSource_.
+  std::map<std::string, std::string> interiorSource_;
   std::map<std::string, std::string> formatFnAliases_;
   std::map<std::string, std::string> snprintfResults_;
   std::map<std::string, std::string> freadResults_;
