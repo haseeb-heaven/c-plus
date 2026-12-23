@@ -1,0 +1,76 @@
+import { Worker } from "node:worker_threads";
+
+/**
+ * A program that never returns cannot be signalled once it is inside
+ * `wasi.start`, so execution runs in a worker thread the caller can terminate.
+ * The worker outlives a warm invocation, which is what makes the cached
+ * lowering frontend worth keeping.
+ */
+let worker = null;
+let sequence = 0;
+const pending = new Map();
+
+function failAll(error) {
+  for (const entry of pending.values()) {
+    clearTimeout(entry.timer);
+    entry.reject(error);
+  }
+  pending.clear();
+}
+
+function ensureWorker() {
+  if (worker) return worker;
+  const started = new Worker(new URL("./worker.js", import.meta.url));
+  started.on("message", (message) => {
+    const entry = pending.get(message.id);
+    if (!entry) return;
+    pending.delete(message.id);
+    clearTimeout(entry.timer);
+    if (message.error) entry.reject(new Error(message.error));
+    else entry.resolve(message);
+  });
+  const drop = (error) => {
+    // A worker terminated for a timeout exits after its replacement has already
+    // been started; its exit must not fail requests queued on the new one.
+    if (worker !== started) return;
+    worker = null;
+    failAll(error);
+  };
+  started.on("error", drop);
+  started.on("exit", (code) => {
+    if (code !== 0) drop(new Error(`compiler worker exited with code ${code}`));
+    else if (worker === started) worker = null;
+  });
+  worker = started;
+  return worker;
+}
+
+/** Drop the worker and everything waiting on it; used by tests and on shutdown. */
+export async function shutdown() {
+  const current = worker;
+  worker = null;
+  failAll(new Error("compiler worker was shut down"));
+  if (current) await current.terminate().catch(() => {});
+}
+
+/** Returns `{ timedOut: true }` when the budget expires, else the worker's reply. */
+export function submit(payload, budgetMs) {
+  return new Promise((resolve, reject) => {
+    let current;
+    try {
+      current = ensureWorker();
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    const id = `job_${++sequence}`;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      if (worker === current) worker = null;
+      current.terminate().catch(() => {});
+      resolve({ timedOut: true });
+    }, budgetMs);
+    pending.set(id, { resolve, reject, timer });
+    current.postMessage({ ...payload, id });
+  });
+}

@@ -1,18 +1,26 @@
 # C+ compiler APIs
 
-C+ has two programmatic surfaces. They run in different places, so pick
-deliberately:
+C+ has three programmatic surfaces. They run in different places on different
+engines, so pick deliberately:
 
 | Surface | Where it runs | Guide |
 | --- | --- | --- |
 | **Browser API** — `window.CPlusCompiler` | **In the page, on the published site.** The [playground](https://haseeb-heaven.github.io/c-plus/playground/) compiles and runs C+ as WebAssembly in your browser; any script on that origin can call the same object. | **[BROWSER-API.md](BROWSER-API.md)** — start here if you want to compile C+ from the web |
-| **HTTP API** — `/v1` | **A self-hosted service you run yourself**, from [`services/api/`](../services/api/README.md). There is no public `/v1` endpoint, and none is hosted on GitHub Pages. | This page |
+| **Hosted API** — `/api` | **A public deployment, no setup:** `https://cplus-api.vercel.app`. Vercel functions running the WebAssembly compiler, the same engine the playground uses but on the server rather than in your tab. | **[`api/README.md`](../api/README.md)** — start here if you want an HTTP endpoint today |
+| **Native HTTP API** — `/v1` | **A self-hosted service you run yourself**, from [`services/api/`](../services/api/README.md). It needs a machine with the real `c+` toolchain; there is no public `/v1` endpoint, and none is hosted on GitHub Pages. | This page |
 
 The rest of this page documents the `/v1` HTTP service: it exposes the C+
 toolchain over HTTP so an IDE, a CI job, a web front end or a coding agent can
 check, compile and run C+ without invoking an ad hoc shell command. Everything
 below assumes you started it yourself — the `curl` examples target
 `http://127.0.0.1:8080`, your own machine, never a website.
+
+If you do not want to run anything, the hosted `/api` deployment answers
+`version`, `health`, `check`, `compile` and `run` in the vocabulary of §3 with
+one difference that matters: it runs the WebAssembly lowering path, not the
+native compiler, so `/v1`'s ownership analysis is not part of it. See
+[`api/README.md`](../api/README.md) for that surface and §7 here for the
+divergences.
 
 - **Contract of record:** [`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI
   3.1). Every field, enum and status in this document comes from there; the
@@ -188,6 +196,11 @@ nothing here runs against `haseeb-heaven.github.io`. If a command in this
 section fails with a connection error, the service is not running yet — start it
 as shown in §4. (`jq` is optional; the JSON is shown pretty-printed so the shape
 is visible.)
+
+If you want the same checks without starting anything, the hosted deployment at
+`https://cplus-api.vercel.app` answers the equivalents on `/api` — see
+[`api/README.md`](../api/README.md) for the exact `curl` commands and what it
+does differently.
 
 Every field name, nesting level and enum below is taken from
 [`openapi.yaml`](api/openapi.yaml) and from `services/api/src/*.js`.
@@ -546,6 +559,13 @@ Stated so a reader does not infer a guarantee the code does not enforce:
   `reason: analysis_budget_exhausted`; the contract's `504` is not produced by
   this stage.
 - **Rate limiting is a per-process concurrency gate**, not a per-tenant quota.
+- **The hosted `/api` deployment is not this service.** It runs the WebAssembly
+  lowering path, so `safety.memory_safety_checked` is always `false` there: the
+  static bounds, non-null and RAII passes run, the native AST ownership analysis
+  does not. It also takes no compiler flags (`options.strict`, `opt`,
+  `sanitizers`, `defines` are rejected with `422`) and supports `mode: "safe"`
+  only. In exchange a submitted program is denied the host filesystem and
+  sockets by WASI, which the native path cannot claim.
 - **A sanitizer probe executes a compiler-generated program.** Never submitted
   source, but `safety.sanitizer_probe_executed` is how a caller tells an
   execution-free compile from one that started it.

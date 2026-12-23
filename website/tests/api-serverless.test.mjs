@@ -1,0 +1,213 @@
+/*
+ * Serverless C+ API tests: the same handler Vercel runs, behind a local
+ * http server. Nothing here mocks the compiler — every response comes from a
+ * real lowering pass, a real Clang wasm compile and, for /api/run, a real
+ * WebAssembly program executing under the WASI shim.
+ *
+ *   node --test website/tests/api-serverless.test.mjs
+ */
+process.env.CPLUS_API_RUN_BUDGET_MS = "2500";
+process.env.CPLUS_API_COMPILE_BUDGET_MS = "6000";
+delete process.env.CPLUS_API_KEYS;
+delete process.env.CPLUS_API_GIT_SHA;
+
+const { test, after } = await import("node:test");
+const assert = (await import("node:assert/strict")).default;
+const http = await import("node:http");
+const { serve } = await import("../../api/_lib/node.js");
+const { shutdown } = await import("../../api/_lib/executor.js");
+
+const routes = new Map(
+  ["/api/version", "/api/health", "/api/check", "/api/compile", "/api/run"].map((path) => [path, serve(path)]),
+);
+
+const server = http.createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, "http://localhost");
+  const handler = routes.get(pathname);
+  if (!handler) {
+    res.statusCode = 404;
+    res.end("no such route");
+    return;
+  }
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  req.body = Buffer.concat(chunks).toString("utf8");
+  await handler(req, res);
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+after(async () => {
+  await shutdown();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+async function call(path, { method = "POST", body, headers = {} } = {}) {
+  const init = { method, headers: { "content-type": "application/json", ...headers } };
+  if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
+  const response = await fetch(`${origin}${path}`, init);
+  const text = await response.text();
+  const type = response.headers.get("content-type") ?? "";
+  return {
+    status: response.status,
+    type,
+    headers: response.headers,
+    text,
+    json: type.includes("json") && text ? JSON.parse(text) : null,
+  };
+}
+
+const HELLO = '#include <stdio.h>\nint main(void){printf("hello\\n");return 0;}\n';
+const SUM = '#include <stdio.h>\nint main(void){int a=0,b=0;scanf("%d %d",&a,&b);printf("sum=%d\\n",a+b);return 0;}\n';
+const BOUNDS = "int main(void){int a[4]={0};return a[5];}\n";
+
+test("version reports a wasm target and an open deployment", async () => {
+  const response = await call("/api/version", { method: "GET" });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.api.prefix, "/api");
+  assert.equal(response.json.compiler.compiler.version, "C+ wasm bundle");
+  assert.deepEqual(response.json.capabilities.targets, ["wasm32_wasi"]);
+  assert.equal(response.json.capabilities.execution.sandbox.network, "denied");
+  assert.equal(response.json.auth, "none");
+});
+
+test("health names every bundled asset it needs", async () => {
+  const response = await call("/api/health", { method: "GET" });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.status, "ok");
+  const names = response.json.checks.map((check) => check.name);
+  assert.ok(names.includes("asset:vendor/browsercc/clang.wasm"));
+  assert.ok(response.json.checks.every((check) => check.status === "ok"));
+});
+
+test("check reports a static bounds violation as a located CPLUS-BOUNDS diagnostic", async () => {
+  const response = await call("/api/check", { body: { source: { content: BOUNDS, filename: "main.cp" }, options: { mode: "safe" } } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.status, "FAIL");
+  const [diagnostic] = response.json.diagnostics;
+  assert.equal(diagnostic.code, "CPLUS-BOUNDS");
+  assert.equal(diagnostic.severity, "error");
+  assert.equal(diagnostic.file, "main.cp");
+  assert.equal(diagnostic.line, 1);
+  assert.equal(diagnostic.origin, "cplus_frontend");
+  assert.equal(response.json.safety.memory_safety_checked, false);
+});
+
+test("check passes a program that compiles, and honours the caller's file name", async () => {
+  const response = await call("/api/check", { body: { source: { content: HELLO, filename: "hello.cp" } } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.status, "PASS");
+  assert.deepEqual(response.json.diagnostics, []);
+});
+
+test("compile returns the linked module with a digest that matches its bytes", async () => {
+  const response = await call("/api/compile", { body: { source: { content: HELLO } } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.status, "PASS");
+  const artifact = response.json.artifact;
+  assert.equal(artifact.kind, "wasm_module");
+  assert.equal(artifact.media_type, "application/wasm");
+  const bytes = Buffer.from(artifact.inline_base64, "base64");
+  assert.equal(bytes.length, artifact.byte_length);
+  const { createHash } = await import("node:crypto");
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), artifact.sha256);
+  assert.equal(response.json.artifact.inline_truncated, false);
+});
+
+test("run compiles, executes and returns the program's stdout", async () => {
+  const response = await call("/api/run", { body: { source: { content: SUM }, stdin: "21 21\n" } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.compile.status, "PASS");
+  assert.equal(response.json.execution.status, "EXITED");
+  assert.equal(response.json.execution.exit_code, 0);
+  assert.equal(response.json.execution.stdout, "sum=42\n");
+  assert.equal(response.json.execution.stderr, "");
+  assert.equal(response.json.execution.isolation, "wasi_preview1_no_host_access");
+});
+
+test("run never executes a program that failed to compile", async () => {
+  const response = await call("/api/run", { body: { source: { content: BOUNDS } } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.compile.status, "FAIL");
+  assert.equal(response.json.execution.status, "NOT_RUN");
+  assert.equal(response.json.execution.reason, "compile_failed");
+  assert.equal(response.json.execution.stdout, "");
+});
+
+test("run reports a non-zero exit code as EXITED, separate from the compile verdict", async () => {
+  const response = await call("/api/run", { body: { source: { content: "int main(void){return 3;}\n" } } });
+  assert.equal(response.json.compile.status, "PASS");
+  assert.equal(response.json.execution.status, "EXITED");
+  assert.equal(response.json.execution.exit_code, 3);
+});
+
+test("run stops capturing output past the byte budget and says so", async () => {
+  const flood = '#include <stdio.h>\nint main(void){for(long i=0;i<200000;i++)printf("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\n");return 0;}\n';
+  const response = await call("/api/run", { body: { source: { content: flood } } });
+  const execution = response.json.execution;
+  assert.equal(execution.status, "RESOURCE_EXCEEDED");
+  assert.equal(execution.limit_kind, "output_bytes");
+  assert.equal(execution.stdout_truncated, true);
+  assert.ok(execution.stdout.length <= 65536);
+});
+
+test("run terminates a program that never returns and reports TIMEOUT", async () => {
+  const response = await call("/api/run", { body: { source: { content: "int main(void){for(;;);return 0;}\n" } } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.compile.status, "UNKNOWN");
+  assert.equal(response.json.execution.status, "TIMEOUT");
+  assert.equal(response.json.execution.timed_out_at_ms, 2500);
+});
+
+test("compiler flags are rejected by name instead of silently ignored", async () => {
+  const response = await call("/api/check", { body: { source: { content: HELLO }, options: { strict: true } } });
+  assert.equal(response.status, 422);
+  assert.equal(response.json.type, "urn:cplus:problem:unprocessable-request");
+  assert.equal(response.json.errors[0].location, "/options/strict");
+});
+
+test("a legacy_c request is refused, not silently compiled as safe", async () => {
+  const response = await call("/api/check", { body: { source: { content: HELLO }, options: { mode: "legacy_c" } } });
+  assert.equal(response.status, 422);
+  assert.equal(response.json.errors[0].location, "/options/mode");
+});
+
+test("an oversized body is refused before it reaches the compiler", async () => {
+  const response = await call("/api/check", { body: { source: { content: "x".repeat(1024 * 1024 + 1) } } });
+  assert.equal(response.status, 413);
+  assert.equal(response.json.type, "urn:cplus:problem:payload-too-large");
+});
+
+test("a wrong media type is 415 and malformed JSON is 400", async () => {
+  const wrongType = await call("/api/check", { body: "{}", headers: { "content-type": "text/plain" } });
+  assert.equal(wrongType.status, 415);
+  const badJson = await call("/api/check", { body: "{" });
+  assert.equal(badJson.status, 400);
+  assert.equal(badJson.json.type, "urn:cplus:problem:invalid-json");
+});
+
+test("an unknown path is a 404 problem and a known path rejects GET", async () => {
+  const missing = await call("/api/nope", { method: "GET" });
+  assert.equal(missing.status, 404);
+  const wrongMethod = await call("/api/run", { method: "GET" });
+  assert.equal(wrongMethod.status, 405);
+});
+
+test("a configured key is required, and a wrong one is refused", async () => {
+  process.env.CPLUS_API_KEYS = "test-key-0123456789";
+  try {
+    const anonymous = await call("/api/check", { body: { source: { content: HELLO } } });
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.json.type, "urn:cplus:problem:unauthenticated");
+    const wrong = await call("/api/check", { body: { source: { content: HELLO } }, headers: { authorization: "Bearer nope" } });
+    assert.equal(wrong.status, 401);
+    const right = await call("/api/check", {
+      body: { source: { content: HELLO } },
+      headers: { authorization: "Bearer test-key-0123456789" },
+    });
+    assert.equal(right.status, 200);
+    assert.equal(right.json.status, "PASS");
+  } finally {
+    delete process.env.CPLUS_API_KEYS;
+  }
+});

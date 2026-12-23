@@ -50,7 +50,8 @@ export function formatDiagnostics(diagnostics) {
   }).join('\n') + '\n';
 }
 
-export function lowerSource(frontend, source) {
+export function lowerSource(frontend, source, filename) {
+  const sourceName = filename || 'main.cp';
   const extraFiles = { ...HEADER_FILES };
   const loweredHeaders = new Map();
   const diagnostics = [];
@@ -112,13 +113,13 @@ export function lowerSource(frontend, source) {
   }
 
   const expanded = expandIncludes(source);
-  const result = lowerText(frontend, expanded, 'main.cp', 0);
-  parseDiagLines(diagnostics, result.diagnostics, 'main.cp');
+  const result = lowerText(frontend, expanded, sourceName, 0);
+  parseDiagLines(diagnostics, result.diagnostics, sourceName);
   if (result.rc !== 0 || result.warnings > 0) failed = true;
   if (result.warnings > 0) {
     diagnostics.push({
       level: 'error',
-      file: 'main.cp',
+      file: sourceName,
       line: 0,
       column: 0,
       message: result.warnings + ' C+ warning(s) treated as errors (default warning policy)',
