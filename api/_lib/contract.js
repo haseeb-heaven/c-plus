@@ -24,8 +24,12 @@ function budget(name, fallback) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-export const COMPILE_BUDGET_MS = budget("CPLUS_API_COMPILE_BUDGET_MS", 6000);
-export const RUN_BUDGET_MS = budget("CPLUS_API_RUN_BUDGET_MS", 8000);
+// Measured on the deployed runtime, not on a laptop: a cold compile-and-run took
+// 8.6 s there against 0.8 s locally (Clang and LLD are instantiated per
+// request), so a tighter budget would report TIMEOUT for a program that was
+// about to finish.
+export const COMPILE_BUDGET_MS = budget("CPLUS_API_COMPILE_BUDGET_MS", 12000);
+export const RUN_BUDGET_MS = budget("CPLUS_API_RUN_BUDGET_MS", 15000);
 
 export const TOOLCHAIN = {
   compiler: {
