@@ -1241,6 +1241,28 @@ private:
     }
   }
 
+  /// Class type of a field of `c`, resolved from that class's own fields.
+  /// `fieldTypes_` is keyed by field name across the whole file, so two
+  /// classes that declare the same field name with different types would
+  /// otherwise share whichever declaration was recorded last.
+  std::string classFieldType(const ClassInfo &c, const std::string &field) const {
+    for (const auto &range : c.fields) {
+      size_t name = kNPos;
+      bool hasParen = false;
+      for (size_t k = range.first; k <= range.second; ++k) {
+        if (ts.isPunct(k, "(")) hasParen = true;
+        if (ts[k].kind == TokKind::Identifier) name = k;
+      }
+      if (hasParen || name == kNPos) continue;
+      if (ts[name].text != field) continue;
+      for (size_t k = range.first; k < name; ++k)
+        if (ts[k].kind == TokKind::Identifier && classNames_.count(ts[k].text))
+          return ts[k].text;
+      return "";
+    }
+    return "";
+  }
+
   /// Built-in type words / qualifiers that may follow `owned` or `managed`
   /// in a genuine C+ declaration.  Kept here (rather than local to
   /// isDeclarationName) so both helpers agree on what a type token is.
@@ -3370,6 +3392,10 @@ private:
       op = ts.nextSig(close);
     }
     std::string receiverName = ts[i].text;
+    // `this->field.m()` names the field of the class being lowered, not a
+    // field of some other class that happens to use the same name.
+    const bool receiverFromThis =
+        ts.isIdent(i, "this") || ts.isIdent(i, kw::kSelf);
     bool arrow = false;
     size_t methodIdx = kNPos, lparen = kNPos;
     while (ts.isPunct(op, ".") || ts.isPunct(op, "->")) {
@@ -3402,6 +3428,15 @@ private:
     // that `collectVariableTypes()` cannot see inside a class body), and
     // finally `this`/`self` inside a method.
     std::string className = classOfVar(receiverName, i);
+    if (className.empty() && selfClass != nullptr && receiverFromThis) {
+      auto field = selfClass->fieldClasses.find(receiverName);
+      if (field != selfClass->fieldClasses.end())
+        className = field->second;
+      else if (receiverName == kw::kSelf || receiverName == "this")
+        className = selfClass->name;
+      else
+        className = classFieldType(*selfClass, receiverName);
+    }
     if (className.empty()) {
       auto fit = fieldTypes_.find(receiverName);
       if (fit != fieldTypes_.end())
