@@ -8,8 +8,25 @@
 
 #include <ctype.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include "stdlib/ctl/runtime.hp"
+
+/* Live-state tag for managed string storage.  scan()/getline() accept any
+ * struct destination at the type level (the wrapper lowers to a single state
+ * pointer), so the reader verifies this tag before touching the state and
+ * fails deterministically for a foreign struct instead of misreading it. */
+#define CPLUS_STL_STRING_MAGIC ((uint64_t)0x43504C5553585452ULL) /* "CPLUSXTR" */
+
+/* Wrapper tags the STL lowering emits for `string<policy>`.  Forward declared so
+ * the scan()/getline() destination check can name them in a type comparison
+ * even in a translation unit that instantiates only some policies. */
+struct __cplus_stl_string_arena;
+struct __cplus_stl_string_stack;
+struct __cplus_stl_string_data_stack;
+struct __cplus_stl_string_scope;
+struct __cplus_stl_string_pool;
 
 typedef struct cplus_stl_string_region {
     stdlib_datastack stack;
@@ -65,6 +82,7 @@ static inline void cplus_stl_string_dealloc(void *ptr) {
 #endif
 
 typedef struct cplus_stl_string_state {
+    uint64_t magic;
     str value;
     cplus_stl_string_region region;
     cplus_stl_mark mark;
@@ -89,6 +107,7 @@ static inline cplus_stl_string_state *cplus_stl_string_create(int policy,
         return state;
     }
     memset(state, 0, sizeof(*state));
+    state->magic = CPLUS_STL_STRING_MAGIC;
     state->policy = policy;
     state->mark = mark;
     state->owns_mark = mark.policy >= 0;
@@ -118,6 +137,7 @@ static inline cplus_stl_string_state *cplus_stl_string_create_owned(
         policy, sizeof(*state), (size_t)_Alignof(cplus_stl_string_state), &e);
     if (state == (cplus_stl_string_state*)0) return state;
     memset(state, 0, sizeof(*state));
+    state->magic = CPLUS_STL_STRING_MAGIC;
     state->policy = policy;
     state->owns_mark = 0;
     if (stdlib_datastack_init_vm(&state->region.stack,
@@ -141,6 +161,7 @@ static inline void cplus_stl_string_release(cplus_stl_string_state *state) {
     error e = error();
     if (state == (cplus_stl_string_state*)0 || state->released) return;
     state->released = 1;
+    state->magic = 0u;
     cplus_stl_string_current = &state->region;
     str_free(&state->value);
     cplus_stl_string_current = (cplus_stl_string_region*)0;
@@ -236,6 +257,108 @@ static inline void cplus_stl_string_clear(cplus_stl_string_state *state) {
     str_clear(&state->value);
     cplus_stl_string_current = (cplus_stl_string_region*)0;
 }
+
+/* scan()/getline() destination reader.  `slot` is the address of a
+ * string<policy> lvalue, whose only field is the state pointer.  Storage is
+ * replaced, never truncated: each character is appended through the policy
+ * allocator and a refused growth is a deterministic CPLUS_EXIT_RESOURCE
+ * failure (the token/line is drained first by the fatal exit). */
+static inline void cplus_stl_string_scan_slot(void *slot, int whole_line,
+                                              const char *expr,
+                                              const char *file, int line) {
+    cplus_stl_string_state *state;
+    const char *target =
+        (expr != (const char*)0 && *expr != '\0') ? expr : "variable";
+    char detail[384];
+    size_t stored = 0u;
+    int ch;
+
+    if (slot == (void*)0)
+        cplus_fatal(CPLUS_EXIT_IO, "input error", file, line,
+                    "scan destination is null");
+    state = *(cplus_stl_string_state**)slot;
+    if (state == (cplus_stl_string_state*)0) {
+        snprintf(detail, sizeof(detail),
+                 "managed string '%s' was never allocated", target);
+        cplus_fatal(CPLUS_EXIT_RESOURCE, "out of memory", file, line, detail);
+    }
+    if (state->magic != CPLUS_STL_STRING_MAGIC || state->released) {
+        snprintf(detail, sizeof(detail),
+                 "scan destination '%s' is not a live managed string", target);
+        cplus_fatal(CPLUS_EXIT_TYPE_CONFUSION, "input error", file, line,
+                    detail);
+    }
+
+    cplus_stl_string_clear(state);
+
+    if (whole_line) {
+        ch = fgetc(stdin);
+        if (ch == EOF) return;  /* empty line at end of input */
+        if (ch == '\n') return; /* empty line */
+    } else {
+        do {
+            ch = fgetc(stdin);
+        } while (ch != EOF && isspace((unsigned char)ch));
+        if (ch == EOF) {
+            snprintf(detail, sizeof(detail),
+                     "could not read input for '%s' (string) - input ended "
+                     "unexpectedly",
+                     target);
+            cplus_fatal(CPLUS_EXIT_IO, "input error", file, line, detail);
+        }
+    }
+
+    while (whole_line ? (ch != '\n' && ch != EOF)
+                      : (ch != EOF && !isspace((unsigned char)ch))) {
+        cplus_stl_string_push(state, (char)ch);
+        if (state->value.size != stored + 1u) {
+            snprintf(detail, sizeof(detail),
+                     "cannot store the input%s into '%s' (managed string, "
+                     "%zu byte(s) stored) - the allocator refused to grow; "
+                     "input is never truncated",
+                     whole_line ? " line" : " token", target, stored);
+            cplus_fatal(CPLUS_EXIT_RESOURCE, "out of memory", file, line,
+                        detail);
+        }
+        ++stored;
+        ch = fgetc(stdin);
+    }
+    if (!whole_line && ch != EOF) ungetc(ch, stdin);
+}
+
+/* Install the reader for the scan()/getline() macros.  Included after
+ * <cplus/cplus.h>, so the two definitions below replace its stubs and every
+ * call site in this translation unit dispatches here. */
+#undef CPLUS_SCAN_MANAGED_AVAILABLE
+#undef CPLUS_SCAN_MANAGED_SLOT
+#define CPLUS_SCAN_MANAGED_AVAILABLE 1
+
+/* A managed destination must be one of the generated wrappers, not any struct
+ * that happens to reach the managed branch.  Both sides of the comparison are
+ * always well-typed, so the assertion is inert for scalar destinations. */
+#define CPLUS_SCAN_IS_MANAGED_TYPE(x)                                         \
+    (__builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_arena) ||          \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_stack) ||          \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_data_stack) ||     \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_scope) ||          \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_pool))
+
+#define CPLUS_SCAN_MANAGED_SLOT(x, whole_line, expr, file, line)              \
+    __extension__({                                                           \
+        _Static_assert(                                                       \
+            CPLUS_SCAN_CLASS(x) != CPLUS_SCAN_MANAGED ||                      \
+                CPLUS_SCAN_IS_MANAGED_TYPE(x),                                \
+            "scan()/getline() destination '" #x "' is not a CTL string<policy>; "\
+            "use string<arena>, string<stack>, string<data_stack>, "          \
+            "string<scope> or string<pool>");                                 \
+        cplus_stl_string_scan_slot((void *)&(x), (whole_line), (expr), (file), \
+                                   (line));                                   \
+    })
 
 /* Split by whitespace (delim == NULL/""/" ") or by a single delimiter char.
  * Returns items/count in a data-stack-backed struct. */
