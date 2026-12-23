@@ -1,0 +1,9 @@
+size 2 apple 11 pear 2
+has pear 1 has fig 0
+miss 0
+first apple last pear
+remove fig 0 remove pear 1
+size 1 apple 11
+swapped policies size 2 first alpha beta 3
+cleared 0 empty true
+rounds 40 short 0 copies recycled 1

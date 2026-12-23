@@ -1,0 +1,11 @@
+insert beta 0
+insert alpha 0
+insert beta again 0
+size 2 first alpha last beta
+has alpha true has gamma false
+remove gamma 0 remove beta 1
+size 1
+find alpha 0
+swapped size 2 first alpha last zulu
+cleared 0 empty true
+rounds 40 short 0 copies recycled 1
