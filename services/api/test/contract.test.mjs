@@ -119,6 +119,7 @@ describe("C+ compiler API stage 1", { skip: HAVE_TOOLCHAIN ? false : `no toolcha
     assert.equal(response.json.status, "PASS");
     assert.equal(response.json.diagnostics.length, 0);
     assert.equal(response.json.safety.memory_safety_checked, true);
+    assert.equal(response.json.safety.warnings_as_errors, true);
     capture("check-pass", "CheckResult", response);
   });
 
@@ -200,6 +201,20 @@ describe("C+ compiler API stage 1", { skip: HAVE_TOOLCHAIN ? false : `no toolcha
     });
     assert.equal(conflict.status, 422);
     assert.ok(conflict.json.errors.some((e) => e.location === "/options/strict"));
+
+    const warningConflict = await call(server, "POST", "/v1/check", {
+      body: { source: { content: "int main(void){return 0;}\n" }, options: { mode: "safe", strict: true, warnings_as_errors: false } },
+    });
+    assert.equal(warningConflict.status, 422);
+    assert.equal(warningConflict.json.type, "urn:cplus:problem:unprocessable-request");
+    assert.ok(warningConflict.json.errors.some((e) => e.location === "/options/warnings_as_errors"));
+    capture("problem-unprocessable-warnings", "Problem", warningConflict);
+
+    const warningType = await call(server, "POST", "/v1/check", {
+      body: { source: { content: "int main(void){return 0;}\n" }, options: { mode: "safe", warnings_as_errors: "no" } },
+    });
+    assert.equal(warningType.status, 422);
+    assert.ok(warningType.json.errors.some((e) => e.location === "/options/warnings_as_errors"));
 
     const injection = await call(server, "POST", "/v1/compile", {
       body: { source: { content: "int main(void){return 0;}\n" }, options: { mode: "safe", defines: ["-include evil.h"] } },

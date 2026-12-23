@@ -612,11 +612,16 @@ describe("e2e: /v1/run executes submitted programs", { skip: HAVE_TOOLCHAIN ? fa
 
   test("args reach argv intact, including spaces and shell metacharacters", async () => {
     const argv = ["two words", "a;b$(whoami)", "q'uote"];
+    // Safe mode with the warning opt-out, not `legacy_c`: the only diagnostic
+    // is the unverifiable `argv` extent warning, which must not force a caller
+    // out of the memory-safe mode.
     const response = await postJson(server.base, "/v1/run", {
       ...unit(fixture("argv.cp")),
-      options: { mode: "legacy_c" },
+      options: { mode: "safe", warnings_as_errors: false },
       args: argv,
     });
+    assert.equal(response.json.compile.status, "PASS");
+    assert.equal(response.json.compile.safety.legacy_c, false);
     assert.equal(response.json.execution.status, "EXITED");
     assert.equal(response.json.execution.stdout, "[two words][a;b$(whoami)][q'uote]|4\n");
   });
@@ -815,6 +820,32 @@ describe("e2e: every option field reaches the toolchain", { skip: HAVE_TOOLCHAIN
     assert.equal(response.status, 422);
     assert.ok(response.json.errors.some((error) => error.location === "/options/strict"));
   });
+
+  test("warnings_as_errors: false is the only value that adds a warning flag", async () => {
+    const relaxed = await postJson(server.base, "/v1/check", {
+      ...unit("int main(void) { return 0; }\n"),
+      options: { mode: "safe", warnings_as_errors: false },
+    });
+    assert.equal(relaxed.status, 200);
+    assert.deepEqual(flags(stub.read().args), ["--no-werror"]);
+
+    const fatal = await postJson(server.base, "/v1/check", {
+      ...unit("int main(void) { return 0; }\n"),
+      options: { mode: "safe", warnings_as_errors: true },
+    });
+    assert.equal(fatal.status, 200);
+    assert.deepEqual(flags(stub.read().args), [], "warnings are already fatal, so no -Werror is needed");
+  });
+
+  test("the documented rejection of strict with warnings_as_errors: false is a 422, not a silent no-op", async () => {
+    const response = await postJson(server.base, "/v1/check", {
+      ...unit("int main(void) { return 0; }\n"),
+      options: { mode: "safe", strict: true, warnings_as_errors: false },
+    });
+    assert.equal(response.status, 422);
+    assert.equal(response.json.type, "urn:cplus:problem:unprocessable-request");
+    assert.ok(response.json.errors.some((error) => error.location === "/options/warnings_as_errors"));
+  });
 });
 
 describe("e2e: options change what the real compiler does", { skip: HAVE_TOOLCHAIN ? false : `no toolchain at ${TOOLCHAIN}` }, () => {
@@ -844,6 +875,30 @@ describe("e2e: options change what the real compiler does", { skip: HAVE_TOOLCHA
     const errors = strict.json.diagnostics.filter((diagnostic) => diagnostic.severity === "error");
     assert.ok(errors.length > 0);
     assert.ok(errors.some((diagnostic) => diagnostic.line !== null));
+  });
+
+  test("warnings_as_errors: false compiles a program that only warns, and the default still rejects it", async () => {
+    const relaxed = await postJson(server.base, "/v1/compile", {
+      ...unit(fixture("argv.cp")),
+      options: { mode: "safe", warnings_as_errors: false },
+    });
+    assert.equal(relaxed.status, 200);
+    assert.equal(relaxed.json.status, "PASS");
+    assert.ok(relaxed.json.artifact, "a program that only warns must still produce an artifact");
+    assert.equal(relaxed.json.safety.legacy_c, false, "this must not need the memory-unsafe mode");
+    assert.equal(relaxed.json.safety.warnings_as_errors, false);
+    // The warning is reported, not silenced: nothing here proves the subscript
+    // is in bounds, so the PASS carries no safety claim.
+    assert.ok(
+      relaxed.json.diagnostics.some((diagnostic) => diagnostic.severity === "warning" && diagnostic.code === "CPLUS-FFI"),
+      `the downgraded warning must still be reported, saw ${JSON.stringify(relaxed.json.diagnostics)}`,
+    );
+
+    const byDefault = await postJson(server.base, "/v1/compile", { ...unit(fixture("argv.cp")), options: { mode: "safe" } });
+    assert.equal(byDefault.status, 200);
+    assert.equal(byDefault.json.status, "FAIL");
+    assert.equal(byDefault.json.artifact, null);
+    assert.equal(byDefault.json.safety.warnings_as_errors, true);
   });
 
   test("defines: a build-time gate flips from FAIL to PASS when the define is sent", async () => {

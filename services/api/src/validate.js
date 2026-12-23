@@ -67,6 +67,7 @@ function checkOptions(raw, out) {
     mode: raw.mode,
     opt: raw.opt ?? "debug",
     strict: raw.strict ?? false,
+    warnings_as_errors: raw.warnings_as_errors ?? true,
     sanitizers: raw.sanitizers ?? [],
     auto_runtime: raw.auto_runtime ?? false,
     defines: raw.defines ?? [],
@@ -77,9 +78,18 @@ function checkOptions(raw, out) {
   if (!MODES.has(options.mode)) out.push(issue("/options/mode", "must be safe or legacy_c", MODES));
   if (!OPTS.has(options.opt)) out.push(issue("/options/opt", "must be debug or release", OPTS));
   if (typeof options.strict !== "boolean") out.push(issue("/options/strict", "must be a boolean"));
+  if (typeof options.warnings_as_errors !== "boolean") {
+    out.push(issue("/options/warnings_as_errors", "must be a boolean"));
+  }
   if (typeof options.auto_runtime !== "boolean") out.push(issue("/options/auto_runtime", "must be a boolean"));
   if (options.strict === true && options.mode === "legacy_c") {
     out.push(issue("/options/strict", "must be false when options.mode is legacy_c"));
+  }
+  // STRICT mode rejects unverified operations as errors whatever the warning
+  // policy says, so `warnings_as_errors: false` cannot take effect there: it
+  // would let a caller believe a STRICT build passed with warnings allowed.
+  if (options.strict === true && options.warnings_as_errors === false) {
+    out.push(issue("/options/warnings_as_errors", "must be true when options.strict is true"));
   }
   if (!Array.isArray(options.sanitizers)) {
     out.push(issue("/options/sanitizers", "must be an array"));

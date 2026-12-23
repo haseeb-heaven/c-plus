@@ -29,6 +29,9 @@ export function compilerArgs({ request, filename, command, outputPath, loweredPa
   if (request.options.mode === "legacy_c") args.push("--legacy-c");
   if (request.options.opt === "release") args.push("--release");
   if (request.options.strict) args.push("--strict");
+  // Warnings are fatal by default, so only the opt-out needs a flag; `-Werror`
+  // would be redundant and is documented as accepted only for compatibility.
+  if (request.options.warnings_as_errors === false) args.push("--no-werror");
   if (request.options.auto_runtime) args.push("--auto-runtime");
   if (request.options.sanitizers.length > 0) args.push(`--sanitize=${request.options.sanitizers.join(",")}`);
   for (const define of request.options.defines) args.push(`-D${define}`);
