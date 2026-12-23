@@ -339,6 +339,12 @@ add_test(NAME cplus_demos
 add_test(NAME issue252_datastack
   COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
           /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/issue252_datastack/run.sh)
+# The installed tree is what third-party builds consume, so the package
+# metadata and the CMake consumer example are exercised against a real
+# `cmake --install` of this build.
+add_test(NAME sdk_integration
+  COMMAND /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/sdk_metadata.sh
+          $<TARGET_FILE:c+> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
 
 # The #252 data-stack test binds the thread data stack to _stdlib_tls_datastack
 # from the hardened libc archive.  That archive is not a CMake target (it is
