@@ -366,19 +366,18 @@ iteration, so it runs on every iteration
 
 *Enforcement:* `s05-control-flow/pass/ctl_defer_return.cp`.
 
-**CTL-4.** A `defer` operand MUST be a single statement. `return`, `break`,
-`continue` and `goto` inside a deferred statement are rejected: `'goto' cannot
-jump out of a defer cleanup` / `'return' cannot jump out of a defer cleanup`
+**CTL-4.** A `defer` operand may be a single statement or a braced block. A
+`return`, `break`, `continue` or `goto` inside a deferred statement is rejected
+with `'<keyword>' cannot jump out of a defer cleanup`
 ([compiler/Sema/RaiiLowering.cpp:598-620](../../compiler/Sema/RaiiLowering.cpp#L598)).
 
 *Enforcement:* `s05-control-flow/fail/ctl_defer_jump_out.cp`.
 
-**CTL-5.** A braced block as the `defer` operand is **not** a deferred region in
-0.3.3: the block runs immediately and again at scope exit. This is a defect, not
-a rule; it is tracked as issue #339 and recorded in §18. A conforming program
-MUST use the single-statement form.
+**CTL-5.** A braced `defer { … }` block is one deferred region: its statements
+run once, in source order, when the scope exits (issue #339 fixed the earlier
+behaviour where the block ran immediately as well).
 
-*Enforcement:* `s05-control-flow/unsupported/ctl_defer_block.cp`,
+*Enforcement:* `s05-control-flow/pass/ctl_defer_block_once.cp`,
 `fail/ctl_defer_requires_statement.cp`.
 
 ### 5.2 Non-local exits
@@ -544,11 +543,11 @@ without a handler it stays fatal
 caught with code 101), and `s09-bounds/runtrap/bnd_runtime_oob.cp` for the fatal
 case.
 
-**EXC-6.** The type of the catch parameter is not checked: `catch (int e)`
-compiles and reinterprets the `Exception`. This is a defect (issue #337), not a
-rule; §18 records it. Conforming programs MUST write `catch (Exception e)`.
+**EXC-6.** The catch parameter type MUST be `Exception`. Any other type is
+rejected: `[CPLUS-EXC] catch parameter type must be 'Exception': C+ has a single
+exception type` (issue #337).
 
-*Enforcement:* `s07-exceptions/unsupported/exc_wrong_handler_type.cp`.
+*Enforcement:* `s07-exceptions/fail/exc_wrong_handler_type.cp`.
 
 ## 8. Nullability
 
@@ -711,14 +710,12 @@ pins the layout).
 
 **CLS-3.** A constructor is written `T(<params>) { … }` and invoked with the
 constructor-call sugar `T x = T(args);` or `T x;`. `= default` is accepted and
-`= delete` suppresses the constructor. A field initializer is applied only when
-the class has no user-written constructor — a constructor plus in-class
-initializers silently drops the initializers, which is a defect (issue #336) and
-not a rule (§18).
+`= delete` suppresses the constructor. An in-class field initializer
+(`int width = 5;`) is applied to every construction path, including classes that
+also declare a constructor (issue #336 fixed the earlier drop).
 
 *Enforcement:* `s11-classes-templates/pass/cls_constructor.cp`,
-`pass/cls_deleted_constructor.cp`,
-`unsupported/cls_field_init_with_ctor.cp`.
+`pass/cls_deleted_constructor.cp`, `pass/cls_field_init_with_ctor.cp`.
 
 **CLS-4.** A method may be declared in the class and defined out of line as
 `ret T::m(params) { … }`, including the constructor form `T::T(params)`.
@@ -924,6 +921,7 @@ conformance suite observes, with what produces them:
 | `CPLUS-ALIAS` | alias of a reallocated object | error | `s06-ownership/fail/own_realloc_self.cp` |
 | `CPLUS-REALLOC` | reallocating into the binding that is its own source | error | `s06-ownership/fail/own_realloc_self.cp` |
 | `CPLUS-NONNULL` | null constant assigned to, returned from, or passed as a non-nullable pointer | error | `s08-nullability/fail/*` |
+| `CPLUS-EXC` | a `catch` clause whose parameter type is not `Exception` | error | `s07-exceptions/fail/exc_wrong_handler_type.cp` |
 | `CPLUS-RAII` | `longjmp` across a live owner; array of resource type | warning (fatal by default) | `s05-control-flow/fail/ctl_longjmp_skips_owner.cp`, `s04-resources/fail/res_array_of_resources.cp` |
 | `CPLUS-ARITH` | signed overflow; division by zero | warning (error in STRICT) | `s10-arithmetic/fail/*` |
 | `CPLUS-FFI` | `setjmp` across a live owner; format/field-width/precision/overflow diagnostics on a call | warning (error in STRICT) | `s13-ffi-boundary/fail/ffi_format_mismatch.cp` |
@@ -1024,28 +1022,19 @@ attribute (`tests/spec_conformance/sections/s13-ffi-boundary/unsupported/ffi_tru
 `cplus_borrow` is not defined and a call to it is an undeclared-function error
 (`tests/spec_conformance/sections/s06-ownership/unsupported/own_borrow_operator.cp`).
 
-**NIM-7.** `defer` accepts one statement; a braced block executes eagerly and
-twice (issue #339).
-
-**NIM-8.** A second explicit destructor call on the same object is not
+**NIM-7.** A second explicit destructor call on the same object is not
 diagnosed (`.../s04-resources/unsupported/res_second_explicit_drop.cp`).
 
-**NIM-9.** Class field initializers are dropped when the class has a constructor
-(issue #336).
-
-**NIM-10.** The catch parameter type is not checked; `catch (int e)` compiles and
-reinterprets the `Exception` (issue #337).
-
-**NIM-11.** No checked arithmetic instrumentation for `+`, `-`, `*` in general;
+**NIM-8.** No checked arithmetic instrumentation for `+`, `-`, `*` in general;
 only the compile-time findings of §10 and the library helpers of ARI-5 exist.
 
-**NIM-12.** No data-race verification and no lock discipline: the `CPLUS-RACE`
+**NIM-9.** No data-race verification and no lock discipline: the `CPLUS-RACE`
 path exists in the source but is not exercised or claimed here.
 
-**NIM-13.** No WASM safety claim (§14, TGT-4), no Windows runtime claim, and no
+**NIM-10.** No WASM safety claim (§14, TGT-4), no Windows runtime claim, and no
 clean-check-is-safety claim (§1, GEN-6).
 
-**NIM-14.** Not guaranteed to catch: a missing string terminator, macro double
+**NIM-11.** Not guaranteed to catch: a missing string terminator, macro double
 evaluation, flexible-array copies, a leak on pointer reassignment, a signed/
 unsigned comparison hazard, and cross-TU ABI mismatch. These are the classes the
 tree documents as `tests/known_gaps/` and they are outside this document.
@@ -1058,15 +1047,24 @@ divergence is not lost.
 
 | # | Divergence | Tracked by | Recorded in |
 | --- | --- | --- | --- |
-| 1 | A braced `defer { … }` block runs immediately and again at scope exit instead of deferring. | issue #339 | §5 CTL-5, NIM-7 |
-| 2 | A class field initializer is silently dropped when the class also declares a constructor (garbage field values). | issue #336 | §11 CLS-3, NIM-9 |
-| 3 | A `catch` clause whose parameter type is not `Exception` compiles and reinterprets the `Exception`. | issue #337 | §7 EXC-6, NIM-10 |
-| 4 | `nullptr` is exempt from the `[CPLUS-NONNULL]` null-constant check while `NULL` and `0` are rejected, so the preferred C+ spelling of a null constant is the one that escapes the check. | #293 §18 | §8 NULL-2 |
-| 5 | A resource type with no destructor is not reported as such: the lowered code calls an undeclared `T_drop`, and the user sees a C undeclared-function error. | #293 §18 | §4 RES-2 |
-| 6 | A `~T()` destructor spelling produces `a constructor cannot declare a return type` rather than a diagnostic naming the destructor convention (`T_drop` / `drop`). | #293 §18 | §16 CMP-2 |
-| 7 | `cplus_no_cleanup` is referenced by the RAII lowering but is not a documented, tested annotation; only `--legacy-c` and the `goto`/`longjmp` diagnostics cover that ground. | #293 §18 | §17 |
-| 8 | The `[CPLUS-ANALYSIS]` fail-closed path was observed once in STRICT mode and could not be reproduced, so DIA-8 is recorded as intent, not as behaviour. | #293 §18 | §15 DIA-8 |
+| 1 | `nullptr` is exempt from the `[CPLUS-NONNULL]` null-constant check while `NULL` and `0` are rejected, so the preferred C+ spelling of a null constant is the one that escapes the check. | #293 §18 | §8 NULL-2 |
+| 2 | A resource type with no destructor is not reported as such: the lowered code calls an undeclared `T_drop`, and the user sees a C undeclared-function error. | #293 §18 | §4 RES-2 |
+| 3 | A `~T()` destructor spelling produces `a constructor cannot declare a return type` rather than a diagnostic naming the destructor convention (`T_drop` / `drop`). | #293 §18 | §16 CMP-2 |
+| 4 | `cplus_no_cleanup` is referenced by the RAII lowering but is not a documented, tested annotation; only `--legacy-c` and the `goto`/`longjmp` diagnostics cover that ground. | #293 §18 | §17 |
+| 5 | The `[CPLUS-ANALYSIS]` fail-closed path was observed once in STRICT mode and could not be reproduced, so DIA-8 is recorded as intent, not as behaviour. | #293 §18 | §15 DIA-8 |
 
-Rows 4–8 are diagnostic-quality and honesty issues rather than defects: they
-change no program's meaning. Rows 1–3 change or hide a program's meaning and are
-filed as defects with reproductions.
+These are diagnostic-quality and honesty issues rather than defects: they change
+no program's meaning.
+
+### 18.1 Divergences that were defects, and are resolved
+
+Three behaviours were written into this document as rules, failed their
+conformance cases, and were filed as defects. Each is now fixed on `develop`;
+the case has been turned from a recorded `unsupported/` entry into a passing or
+must-fail case, and the rule above is the corrected truth.
+
+| Former divergence | Issue | Fixed by | Case now |
+| --- | --- | --- | --- |
+| a braced `defer { … }` block ran immediately and again at scope exit | #339 | `sema: reject a non-Exception catch type and defer a braced block once` | `s05-control-flow/pass/ctl_defer_block_once.cp` |
+| an in-class field initializer was dropped when the class had a constructor | #336 | `Sema: construct a bare class declaration so field initializers run` | `s11-classes-templates/pass/cls_field_init_with_ctor.cp` |
+| `catch (int e)` compiled and reinterpreted the `Exception` | #337 | same commit as #339 | `s07-exceptions/fail/exc_wrong_handler_type.cp` |

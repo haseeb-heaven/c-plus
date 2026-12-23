@@ -39,7 +39,7 @@ by requirement id); the case column is the test under
 | Destruction on `return` / per iteration | — | Supported | RES-3 | `s04/pass/res_drop_on_return.cp` |
 | Implicit copy rejected | `T b = a;` | Supported | RES-4 | `s04/fail/res_implicit_copy.cp` |
 | Explicit destruction once | `T_drop(&x)` | Supported | RES-6 | `s04/pass/res_explicit_drop_once.cp` |
-| Second explicit destruction | `T_drop(&x); T_drop(&x);` | Unsupported (not diagnosed) | NIM-8 | `s04/unsupported/res_second_explicit_drop.cp` |
+| Second explicit destruction | `T_drop(&x); T_drop(&x);` | Unsupported (not diagnosed) | NIM-7 | `s04/unsupported/res_second_explicit_drop.cp` |
 | Arrays of resource elements | `T arr[2];` | Unsupported (rejected under the default policy) | RES-8 | `s04/fail/res_array_of_resources.cp` |
 | Return by value | `return r;` | Supported | RES-9 | `s04/pass/res_return_by_value.cp` |
 
@@ -48,7 +48,7 @@ by requirement id); the case column is the test under
 | Feature | Syntax | Status | Spec | Case |
 | --- | --- | --- | --- | --- |
 | Deferred statement | `defer stmt;` | Supported (LIFO) | CTL-1, CTL-2 | `s05/pass/ctl_defer_lifo.cp` |
-| Braced defer block | `defer { … }` | Unsupported (runs eagerly and twice, #339) | CTL-5 | `s05/unsupported/ctl_defer_block.cp` |
+| Braced defer block | `defer { … }` | Supported (runs once at scope exit; #339 fixed the double run) | CTL-5 | `s05/pass/ctl_defer_block_once.cp` |
 | Jump out of a deferred statement | `defer return x;` | Rejected | CTL-4 | `s05/fail/ctl_defer_jump_out.cp` |
 | `goto` across a live owner | — | Rejected (warning, fatal by default) | CTL-6 | `s05/fail/ctl_goto_skips_owner.cp` |
 | `longjmp` across a live owner | — | Rejected | CTL-6 | `s05/fail/ctl_longjmp_skips_owner.cp` |
@@ -76,7 +76,7 @@ by requirement id); the case column is the test under
 | Nested try and rethrow | — | Supported | EXC-4 | `s07/pass/exc_nested_rethrow.cp` |
 | Multiple catch clauses | `catch (…) { } catch (…) { }` | Unsupported (rejected) | EXC-2 | `s07/fail/exc_second_catch.cp` |
 | `throw` with a live owner | — | Rejected | EXC-3 | `s07/fail/exc_throw_past_owner.cp` |
-| Catch parameter type checking | `catch (int e)` | Unsupported (#337) | EXC-6 | `s07/unsupported/exc_wrong_handler_type.cp` |
+| Catch parameter type checking | `catch (int e)` | Rejected: `[CPLUS-EXC]` (#337) | EXC-6 | `s07/fail/exc_wrong_handler_type.cp` |
 | Catchable runtime violations | `--auto-runtime` | Supported | EXC-5 | `s07/pass/exc_auto_runtime.cp` |
 | Destructor unwinding on propagation | — | Unsupported (no unwinding) | EXC-3 | — |
 
@@ -104,7 +104,7 @@ by requirement id); the case column is the test under
 | Division by zero | `10 / zero` | Rejected | ARI-2 | `s10/fail/ari_div_zero.cp` |
 | Allocation extent wrap | `malloc(sizeof(T) * n)` | Rejected | ARI-4 | `s10/fail/ari_alloc_wrap.cp` |
 | Checked arithmetic helpers | `int32_add_checked(…)` | Supported (library) | ARI-5 | `s10/pass/ari_checked_helpers.cp` |
-| Instrumented `+`, `-`, `*` at run time | — | Unsupported | ARI-6, NIM-11 | — |
+| Instrumented `+`, `-`, `*` at run time | — | Unsupported | ARI-6, NIM-8 | — |
 
 ## Classes and templates
 
@@ -115,7 +115,7 @@ by requirement id); the case column is the test under
 | Layout is the field layout | — | Supported | CLS-2 | `s11/pass/cls_layout.cp` |
 | Constructor and call sugar | `T x = T(args);` | Supported | CLS-3 | `s11/pass/cls_constructor.cp` |
 | `= default` / `= delete` | — | Supported | CLS-3 | `s11/pass/cls_deleted_constructor.cp` |
-| Field initializers with a constructor | `int x = 5;` + `T(void){}` | Unsupported (#336) | CLS-3, NIM-9 | `s11/unsupported/cls_field_init_with_ctor.cp` |
+| Field initializers with a constructor | `int x = 5;` + `T(void){}` | Supported (#336) | CLS-3 | `s11/pass/cls_field_init_with_ctor.cp` |
 | Out-of-line method definition | `int T::m(void) { }` | Supported | CLS-4 | `s11/pass/cls_out_of_line.cp` |
 | Class / struct templates | `template <typename T> struct Box` | Supported (monomorphised) | CLS-5 | `s11/pass/cls_template_box.cp` |
 | Function templates | `template <typename T> T f(T)` | Supported | CLS-5 | `s11/pass/cls_function_template.cp` |
@@ -138,7 +138,7 @@ by requirement id); the case column is the test under
 | Trust annotation | `__attribute__((cplus_trusted))` | Unsupported (unknown attribute) | FFI-1, NIM-5 | `s13/unsupported/ffi_trusted_attribute.cp` |
 | Native target | host Clang | Supported | TGT-1 | `s14/pass/tgt_host_native.cp` |
 | `c+ --target=wasm32-wasi` | — | Unsupported (no such driver target) | TGT-2 | `s14/targets/policy.md` |
-| WebAssembly safety claims | — | Not claimed | TGT-4, NIM-13 | — |
+| WebAssembly safety claims | — | Not claimed | TGT-4, NIM-10 | — |
 
 ## Diagnostics and modes
 
