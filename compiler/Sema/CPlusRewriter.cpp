@@ -8272,6 +8272,50 @@ std::string catchNameFromDecl(const std::string &decl) {
   return name;
 }
 
+/// True when a catch parameter declaration names only the C+ `Exception`
+/// type: `Exception`, `Exception e`, `const Exception &e`, `Exception &e`.
+/// The handler always binds an `Exception` value, so any other type would
+/// silently bind the struct as the wrong type (issue #337).
+bool catchDeclIsException(const std::string &decl) {
+  size_t i = 0;
+  bool sawType = false;
+  bool sawName = false;
+  while (i < decl.size()) {
+    while (i < decl.size() &&
+           std::isspace(static_cast<unsigned char>(decl[i])))
+      ++i;
+    if (i >= decl.size())
+      break;
+    if (decl[i] == '&') {
+      if (!sawType || sawName)
+        return false;
+      ++i;
+      continue;
+    }
+    if (!isIdentCharC(decl[i]) || (decl[i] >= '0' && decl[i] <= '9'))
+      return false;
+    const size_t b = i;
+    while (i < decl.size() && isIdentCharC(decl[i]))
+      ++i;
+    const std::string word = decl.substr(b, i - b);
+    if (word == "const" || word == "volatile") {
+      if (sawType)
+        return false;
+      continue;
+    }
+    if (word == "Exception") {
+      if (sawType)
+        return false;
+      sawType = true;
+      continue;
+    }
+    if (!sawType || sawName)
+      return false;
+    sawName = true;
+  }
+  return sawType;
+}
+
 /// True when `word` is a C type spelling that can introduce a cast, e.g.
 /// `(int)expr`.  Used only to distinguish a cast from two adjacent operands.
 static bool isCastTypeWordC(const std::string &word) {
@@ -8487,8 +8531,8 @@ std::string lowerExceptionsImpl(const std::string &source, unsigned &counter,
       size_t rp = matchParenText(source, lp);
       if (rp == std::string::npos || rp <= lp)
         break;
-      const std::string name =
-          catchNameFromDecl(source.substr(lp + 1, rp - lp - 1));
+      const std::string decl = source.substr(lp + 1, rp - lp - 1);
+      const std::string name = catchNameFromDecl(decl);
       size_t ho = skipSpace(source, rp + 1);
       if (ho >= source.size() || source[ho] != '{')
         break;
@@ -8496,6 +8540,11 @@ std::string lowerExceptionsImpl(const std::string &source, unsigned &counter,
       if (hc == std::string::npos)
         break;
       if (firstHandler) {
+        if (!catchDeclIsException(decl) && diags) {
+          diags->error("[CPLUS-EXC] catch parameter type must be 'Exception': "
+                       "C+ has a single exception type",
+                       filename);
+        }
         const std::string handler = lowerExceptionsImpl(
             lowerThrows(source.substr(ho + 1, hc - ho - 1), changed), counter,
             changed, diags, filename);
