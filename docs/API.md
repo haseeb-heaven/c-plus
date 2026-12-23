@@ -1,0 +1,463 @@
+# C+ compiler API (`/v1`)
+
+The compiler API exposes the C+ toolchain over HTTP so an IDE, a CI job, a web
+front end or a coding agent can check, compile and run C+ without invoking an ad
+hoc shell command.
+
+- **Contract of record:** [`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI
+  3.1). Every field, enum and status in this document comes from there; the
+  contract wins if this page ever disagrees with it.
+- **Implementation:** [`services/api/`](../services/api/README.md) — Node >= 20,
+  `node:http` only, **zero dependencies**, not part of the CMake build. Every
+  request compiles in a **child process**; the server process never compiles or
+  executes anything itself.
+- **Related:** [`ISOLATION_AND_THREAT_MODEL.md`](api/ISOLATION_AND_THREAT_MODEL.md)
+  for the execution boundary, [`services/api/TESTING.md`](../services/api/TESTING.md)
+  for the suite and its coverage.
+- **Issue:** [#291](https://github.com/haseeb-heaven/c-plus/issues/291).
+
+## 1. Endpoints
+
+| Method | Path | What it does | Request body | Success | Failure statuses |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/v1/version` | Reports the API version, the exact compiler that would serve a request, the resolved backend, and the targets/emit kinds/sanitizers/modes and execution policy this deployment offers | none | `200` `VersionInfo` | `503` |
+| `GET` | `/v1/health` | Liveness and readiness: one entry per dependency (`toolchain`, `compile_workers`, `artifact_store`, `execution_sandbox`). The body, not the status code, carries the verdict | none | `200` `HealthInfo` | `503` |
+| `POST` | `/v1/check` | Runs the C+ front end plus the backend's syntax-only pass (`c+ check`). Diagnostics and a verdict, no artifact | `CheckRequest` (`source`, `options`; optional `target`, `limits`) | `200` `CheckResult` | `400`, `401`, `413`, `415`, `422`, `429`, `500`, `503`, `504` |
+| `POST` | `/v1/compile` | Compiles the unit and returns diagnostics plus an artifact descriptor; textual emissions also come back inline when small enough | `CompileRequest` (`source`, `options`; optional `target`, `emit`, `limits`) | `200` `CompileResult` | `400`, `401`, `413`, `415`, `422`, `429`, `500`, `503`, `504` |
+| `POST` | `/v1/run` | Compiles, then executes the produced binary in a bounded child process when the deployment allows it; otherwise reports `execution.status: NOT_RUN` | `RunRequest` (`source`, `options`; optional `target`, `limits`, `stdin`, `args`) | `200` `RunResult` | `400`, `401`, `403`, `413`, `415`, `422`, `429`, `500`, `503`, `504` |
+| `GET` | `/v1/artifacts/{artifact_id}` | Downloads the bytes behind an id issued by `/v1/compile`. `artifact_id` is a 128-bit opaque capability, `^[0-9a-f]{32}$` | none | `200` bytes (+ `X-Artifact-Sha256`) | `401`, `404`, `410`, `429`, `500` |
+
+Notes that matter in practice:
+
+- `/v1/version` and `/v1/health` are unauthenticated; the `POST` endpoints
+  require `Authorization: Bearer <key>` as soon as `CPLUS_API_KEYS` is set.
+- A compile **verdict** is a `200`. `FAIL` is a successful API call. `4xx`/`5xx`
+  are transport, shape or service problems and never carry a fabricated verdict.
+- Beyond the contract, the reference service also answers `405` for a wrong
+  method on a known path and `404` for an unknown path
+  (`services/api/src/server.js`). Those are implementation behaviour, not part
+  of the `openapi.yaml` path list.
+- The reference deployment advertises `capabilities.targets: ["native_host"]`
+  only. A `wasm32-wasi` request is answered `200` with
+  `status: UNSUPPORTED`, `reason: target_unavailable`.
+
+## 2. Compile options
+
+`options` is required on every `POST`. It is a closed object
+(`additionalProperties: false`): an unknown field is `422`, not an ignored one.
+There is no field anywhere in the request that carries a raw command line or a
+filesystem path — that is a security property of the contract.
+
+| Option | Type / values | Default | What it does | Documented rejections |
+| --- | --- | --- | --- | --- |
+| `mode` | `safe`, `legacy_c` | `safe` (**required field**) | `safe` is C+ with checks; `legacy_c` is the compatibility escape hatch and is **not memory safe** (results are marked `safety.legacy_c: true`) | A value outside the enum is `422` |
+| `opt` | `debug`, `release` | `debug` | Maps to `--debug`/`--release`. Safety checks stay enabled in both | Outside the enum: `422` |
+| `strict` | boolean | `false` | STRICT mode: unverified operations are rejected instead of warned | `strict: true` **with** `mode: legacy_c` is `422` (`/options/strict`: "must be false when options.mode is legacy_c"). Non-boolean: `422` |
+| `sanitizers` | array of `address`, `undefined`, `memory`, `thread`, `leak`, `cfi`, `integer`; `maxItems: 4`, unique | `[]` (none) | Mapped to `--sanitize=…`. On `compile`/`run` an explicit set is validated by compiling **and running a compiler-generated probe**, reported as `safety.sanitizer_probe_executed: true`. Always `false` on `check` | A name outside the set is `422`; a sanitizer this host cannot build is `200` + `UNSUPPORTED` with `reason: sanitizer_unavailable_on_host` (never `FAIL`) |
+| `auto_runtime` | boolean | `false` | Runtime safety violations become catchable C+ exceptions inside `try`/`catch` (`--auto-runtime`) | Non-boolean: `422` |
+| `defines` | array of `NAME` or `NAME=VALUE`, `maxItems: 64`, pattern `^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_.+-]+)?$` | `[]` | Preprocessor definitions, passed as `-D…` | A leading `-`, whitespace, `/` or `@` is `422` at `/options/defines/<index>` — so `-include evil.h` cannot become a backend flag |
+| `emit` | `executable`, `object`, `lowered_c`, `assembly` | `executable` | **`/v1/compile` only.** What to produce: `executable`/`object` are binary artifacts, `lowered_c`/`assembly` are textual and may also arrive inline as `artifact.inline_text` | Sent to `check` or `run`: `422` ("not accepted by this endpoint"). Outside the enum: `422` |
+
+Two adjacent tables that are easy to confuse:
+
+- `limits` (`wall_time_ms` 100–10000, `cpu_time_ms` 100–10000, `memory_mb`
+  16–512, `output_bytes` 1024–1048576) — a request envelope, echoed back in
+  `limits_applied`. `memory_mb` is **not** enforced by the reference
+  deployment; it says so in `capabilities.execution.unenforced_limits`.
+- `target` (`native_host`, `wasm32-wasi`) — a compilation target, not a flag.
+
+## 3. Outcome vocabulary
+
+A compile result's `status` is exactly one of four values. They are not
+interchangeable, and a client must not fold them together:
+
+| Status | Meaning | `reason` | `artifact` |
+| --- | --- | --- | --- |
+| `PASS` | The requested analysis completed and reported no errors | `null` | present on `/v1/compile` |
+| `FAIL` | The toolchain produced at least one `error`/`fatal` diagnostic **for the submitted program** | `null` | `null` |
+| `UNSUPPORTED` | The request was valid but this build, target or host cannot answer it — an unavailable sanitizer, an unavailable target, a flag combination the toolchain documents as rejected. **No claim is made about the program** | e.g. `sanitizer_unavailable_on_host`, `target_unavailable`, `documented_flag_conflict` | `null` |
+| `UNKNOWN` | The toolchain could not reach a verdict: analysis budget exhausted, analyzer crash, interrupted worker, or an exit code with no reportable diagnostic | e.g. `analysis_budget_exhausted`, `analyzer_crashed`, `verdict_not_reported` | `null` |
+
+`UNKNOWN` must never be rendered or treated as `PASS`, and an infrastructure
+failure is not an outcome at all — it is a `5xx` `application/problem+json` with
+`retryable`, never a fabricated verdict.
+
+A run's `execution.status` is reported separately, in the same response:
+
+| Execution status | Meaning |
+| --- | --- |
+| `EXITED` | The program ran to completion. Both 0 and non-zero exits are `EXITED`; read `exit_code` |
+| `SIGNALED` | It died from a signal inside the boundary (`signal`, e.g. `SIGSEGV`) |
+| `TIMEOUT` | The wall clock stopped it (`timed_out_at_ms`) |
+| `RESOURCE_EXCEEDED` | A limit stopped it (`limit_kind`: `cpu_time`, `file_size`, `output_bytes`, …) |
+| `CANCELLED` | The caller disconnected and the worker was killed |
+| `SANDBOX_ERROR` | In the contract's enum for a sandbox failure; the stage-1 service never emits it |
+| `NOT_RUN` | Nothing ran. `reason` says why: `compile_failed`, `native_execution_disabled`, `target_not_runnable` |
+
+**Why a verdict is never inferred from an exit code.** `c+` uses the same small
+integers for different failures, a driver refusal and a rejected program both
+look like exit 1, and a killed process has no exit code at all. So
+`services/api/src/pipeline.js` classifies in this order: cancellation and
+timeouts first (as non-verdicts), then driver-level capability refusals (as
+`UNSUPPORTED`), then — only if a **located** diagnostic exists — `FAIL`. Exit 0
+additionally has to be corroborated: `c+ check` reports success with a
+`check: <file> ok` line, and exit 0 without it is reported `UNKNOWN` with
+`reason: verdict_not_reported` rather than being taken as a pass. On a
+`/v1/run`, the compile verdict is decided first and separately, so a `FAIL`
+compile yields `execution.status: NOT_RUN` and can never be confused with a
+program that ran and failed at runtime.
+
+## 4. Running it locally
+
+Node >= 20, no install step. Point the service at a `c+` binary — either
+`build/c+` in the checkout (the default when it exists) or an absolute path:
+
+```sh
+# optional: build the toolchain first (one heavy build at a time on the reference host)
+nice -n 10 cmake --build build --target c+ --parallel 2
+
+CPLUS_API_TOOLCHAIN="$PWD/build/c+" \
+CPLUS_API_PORT=8080 \
+node services/api/bin/cplus-api.js
+```
+
+```
+cplus-api listening on http://127.0.0.1:8080 (auth: dev)
+toolchain: /path/to/c-plus/build/c+
+```
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `CPLUS_API_TOOLCHAIN` | `build/c+` if present, else `c+` on `PATH` | Which compiler binary serves requests |
+| `CPLUS_API_PORT` | `8080` | Listening port |
+| `CPLUS_API_HOST` | `127.0.0.1` | Bind address. Non-loopback requires `CPLUS_API_KEYS`, and the service refuses to start without it |
+| `CPLUS_API_EXECUTION` | `local` on loopback in dev mode, `disabled` when keys are set | `local` executes `/v1/run`; `disabled` compiles only and returns `NOT_RUN` |
+| `CPLUS_API_KEYS` | unset (dev mode) | Comma-separated bearer keys. Setting it, or binding off loopback, turns the dev-mode defaults off |
+| `CPLUS_API_MAX_JOBS` | `2` | Compile workers admitted at once (each is a child process) |
+| `CPLUS_API_ARTIFACT_TTL_SECONDS` | `600` | Artifact lifetime before `410` |
+
+**What execution isolation is and is not.** A run is a child process in its own
+process group with a scrubbed environment, a private 0700 workspace, and
+enforced wall-clock, CPU-time, file-size, core and output limits — and it is
+**not** filesystem-, network- or memory-isolated, and the service does not claim
+otherwise: every response says `execution.isolation:
+process_group_rlimits`, `execution.sandbox.filesystem: not_isolated`,
+`execution.sandbox.network: enabled`, and `capabilities.execution.unenforced_limits`
+names `memory_mb` and `process_count`. See
+[`ISOLATION_AND_THREAT_MODEL.md`](api/ISOLATION_AND_THREAT_MODEL.md) §5.3.
+
+## 5. Testing every endpoint
+
+Copy-pasteable against the local server above (`jq` is optional; the JSON is
+shown pretty-printed so the shape is visible).
+
+Every field name, nesting level and enum below is taken from
+[`openapi.yaml`](api/openapi.yaml) and from `services/api/src/*.js`. Values that
+cannot be fixed — request ids, artifact ids, byte counts, timings, and the
+compiler's own diagnostic text — appear as illustrative samples; read them as
+"this field is populated with this kind of value", not as measurements of your
+machine.
+
+### 5.1 `GET /v1/health`
+
+```bash
+curl -s http://127.0.0.1:8080/v1/health
+```
+
+```json
+{
+  "status": "ok",
+  "checks": [
+    { "name": "toolchain", "status": "ok" },
+    { "name": "compile_workers", "status": "ok", "detail": "0/2 busy, 0 queued" },
+    { "name": "artifact_store", "status": "ok" },
+    { "name": "execution_sandbox", "status": "degraded", "detail": "child process, own process group, cpu/file-size/output/wall limits; filesystem and network are not denied" }
+  ],
+  "queue": { "depth": 0, "oldest_wait_ms": 0 },
+  "uptime_seconds": 12,
+  "api_version": "1.0.0"
+}
+```
+
+Proves the service started, found a usable `c+`, and can write artifacts. Note
+that `status` is `ok` while `execution_sandbox` is `degraded` — deliberate: a
+degraded execution sandbox does not make compilation unusable, and only an
+`unavailable` non-execution check flips the top-level status.
+
+### 5.2 `GET /v1/version`
+
+```bash
+curl -s http://127.0.0.1:8080/v1/version
+```
+
+```json
+{
+  "api": { "version": "1.0.0", "prefix": "/v1" },
+  "compiler": {
+    "compiler": { "version": "C+ 0.3.2-alpha", "language_version": "C+ 0.3.2", "git_sha": null, "build_id": null },
+    "backend": { "family": "clang", "version": null, "sanitizer_runtime": null },
+    "frontend": { "id": "native_cplus", "parity": "full_safety_analysis" },
+    "api_version": "1.0.0"
+  },
+  "capabilities": {
+    "targets": ["native_host"],
+    "emit_kinds": ["executable", "object", "lowered_c", "assembly"],
+    "sanitizers": ["address", "undefined", "…"],
+    "modes": ["safe", "legacy_c"],
+    "optimizations": ["debug", "release"],
+    "execution": {
+      "runnable_targets": ["native_host"],
+      "native": "sandboxed",
+      "isolation": "process_group_rlimits",
+      "enforced_limits": ["wall_time_ms", "cpu_time_ms", "output_bytes", "file_size", "core"],
+      "unenforced_limits": ["memory_mb", "process_count"]
+    }
+  },
+  "limits": {
+    "source_bytes": 1048576,
+    "stdin_bytes": 65536,
+    "max_limits": { "wall_time_ms": 10000, "cpu_time_ms": 10000, "memory_mb": 512, "output_bytes": 1048576 },
+    "artifact_ttl_seconds": 600
+  },
+  "features": ["artifact_download"]
+}
+```
+
+Proves which compiler would answer, and lets a client decide *before* sending a
+request whether the target or sanitizer it needs is available here. The
+`sanitizers` list is read from `c+ --print-sanitizers`, cached for 60 s.
+
+### 5.3 `POST /v1/check` — a valid program (`PASS`)
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/v1/check -H 'content-type: application/json' \
+  -d '{"source":{"content":"#include <stdio.h>\nint main(void){printf(\"ok\\n\");return 0;}","filename":"main.cp"},"options":{"mode":"safe"}}'
+```
+
+```json
+{
+  "request_id": "req_…",
+  "api_version": "1.0.0",
+  "status": "PASS",
+  "reason": null,
+  "diagnostics": [],
+  "diagnostics_truncated": false,
+  "diagnostics_omitted": 0,
+  "backend_log": "",
+  "backend_log_truncated": false,
+  "safety": { "memory_safety_checked": true, "legacy_c": false, "strict": false, "limits_only": false, "sanitizer_probe_executed": false },
+  "artifact": null,
+  "toolchain": { "…": "as in /v1/version" },
+  "limits_applied": { "wall_time_ms": 4000, "cpu_time_ms": null, "memory_mb": 256, "output_bytes": 65536, "clamped": false },
+  "timing": { "queue_ms": 1, "analysis_ms": 140, "backend_ms": null, "execution_ms": null, "total_ms": 141 }
+}
+```
+
+Proves the full C+ front end ran (not just a parse): `safety.memory_safety_checked`
+is `true` only when the native analysis actually ran on a `safe`/`native_host`
+request. `filename` is optional and defaults to `main.cp`.
+
+### 5.4 `POST /v1/check` — a broken program (`FAIL`, still HTTP 200)
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/v1/check -H 'content-type: application/json' \
+  -d '{"source":{"content":"int main(void){ int x = ; return 0; }","filename":"main.cp"},"options":{"mode":"safe"}}'
+```
+
+```json
+{
+  "request_id": "req_…",
+  "api_version": "1.0.0",
+  "status": "FAIL",
+  "reason": null,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": null,
+      "message": "…",
+      "file": "main.cp",
+      "line": 1,
+      "column": 25,
+      "help": null,
+      "origin": "backend",
+      "notes": []
+    }
+  ],
+  "diagnostics_truncated": false,
+  "diagnostics_omitted": 0,
+  "backend_log": "main.cp:1:25: error: …\n",
+  "backend_log_truncated": false,
+  "safety": { "memory_safety_checked": true, "legacy_c": false, "strict": false, "limits_only": false, "sanitizer_probe_executed": false },
+  "artifact": null,
+  "toolchain": { "…": "as in /v1/version" },
+  "limits_applied": { "…": "as in 5.3" },
+  "timing": { "…": "as in 5.3" }
+}
+```
+
+Proves that a rejection is a *successful* API call: HTTP `200`, `status: FAIL`,
+at least one `error` diagnostic with a real file/line/column, and
+`artifact: null` (the `main.cp:1:25` above is illustrative — the message, line
+and column are whatever the toolchain reports for the source you send). Which
+stage spoke is visible in the diagnostic: a C+ rejection carries a `CPLUS-…`
+category in `code` with `origin: cplus_frontend`, while a rejection raised by the
+lowered-C compile is `origin: backend` with `code: null`. Anything the parser
+cannot attribute is kept verbatim in `backend_log` rather than guessed at. A
+program the C+ front end rejects never reaches the backend, so `main.cp` in
+`diagnostics[].file` and `backend_log` empty is the normal shape for that case.
+
+### 5.5 `POST /v1/compile` — then download the artifact
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/v1/compile -H 'content-type: application/json' \
+  -d '{"source":{"content":"#include <stdio.h>\nint main(void){printf(\"ok\\n\");return 0;}","filename":"main.cp"},"options":{"mode":"safe"},"emit":"executable"}'
+```
+
+```json
+{
+  "request_id": "req_…",
+  "status": "PASS",
+  "reason": null,
+  "diagnostics": [],
+  "safety": { "…": "as in 5.3" },
+  "artifact": {
+    "artifact_id": "<artifact_id>",
+    "kind": "executable",
+    "media_type": "application/octet-stream",
+    "size_bytes": 48216,
+    "sha256": "…64 hex…",
+    "target": "native_host",
+    "created_at": "2026-12-23T04:12:33.000Z",
+    "expires_at": "2026-12-23T04:22:33.000Z",
+    "inline_text": null,
+    "truncated": false
+  },
+  "toolchain": { "…": "as in /v1/version" },
+  "limits_applied": { "…": "as in 5.3" },
+  "timing": { "…": "as in 5.3" }
+}
+```
+
+```bash
+curl -s -D- -o prog http://127.0.0.1:8080/v1/artifacts/<artifact_id> -w '%{http_code}\n'
+./prog          # runs the downloaded executable
+```
+
+Proves artifact production, the capability id, and the digest contract: the
+download's `X-Artifact-Sha256` header must equal `artifact.sha256`. The id is a
+128-bit random capability — the only way to reach the bytes — and it expires
+(`410`) after `limits.artifact_ttl_seconds`. `emit: "lowered_c"` returns the
+lowered C both as an artifact (`text/x-c`) and inline in `artifact.inline_text`
+when it fits in 16 KiB.
+
+### 5.6 `POST /v1/run` — with stdin
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/v1/run -H 'content-type: application/json' \
+  -d '{"source":{"content":"#include <stdio.h>\nint main(void){int a=0,b=0;scanf(\"%d %d\",&a,&b);printf(\"sum=%d\\n\",a+b);return 0;}","filename":"main.cp"},"options":{"mode":"safe"},"stdin":"21 21\n"}'
+```
+
+Expected, in the same response:
+
+```json
+{
+  "request_id": "req_…",
+  "api_version": "1.0.0",
+  "compile": { "status": "PASS", "artifact": { "artifact_id": "<artifact_id>", "…": "…" }, "…": "…" },
+  "execution": {
+    "status": "EXITED",
+    "reason": null,
+    "exit_code": 0,
+    "signal": null,
+    "timed_out_at_ms": null,
+    "limit_kind": null,
+    "stdout": "sum=42\n",
+    "stderr": "",
+    "stdout_truncated": false,
+    "stderr_truncated": false,
+    "cpu_time_ms": null,
+    "wall_time_ms": 3,
+    "peak_memory_kb": null,
+    "isolation": "process_group_rlimits",
+    "sandbox": {
+      "network": "enabled",
+      "filesystem": "not_isolated",
+      "ambient_env": "none",
+      "rlimits": ["cpu_time", "file_size", "core"],
+      "process_group": "isolated"
+    }
+  },
+  "toolchain": { "…": "as in /v1/version" },
+  "limits_applied": { "…": "as in 5.3" },
+  "timing": { "…": "…" }
+}
+```
+
+Proves end to end that the submitted program really ran: stdin was delivered,
+the program's own stdout was captured byte for byte (`"sum=42\n"`), and the exit
+code is separate from the compile verdict. `args: ["a", "b"]` works the same way
+(max 16 entries, each passed as a distinct argv element, never through a shell).
+With `CPLUS_API_EXECUTION=disabled` the identical request returns
+`execution.status: NOT_RUN`, `reason: native_execution_disabled`, empty
+stdout/stderr and `isolation: none_compile_only`.
+
+### 5.7 Error paths
+
+Each of these is a shape or transport problem, never a statement about the
+program:
+
+| Test | Command | Expect |
+| --- | --- | --- |
+| Bad JSON | `curl -s -o- -w '\n%{http_code}\n' -X POST localhost:8080/v1/check -H 'content-type: application/json' -d '{'` | `400`, `type: urn:cplus:problem:invalid-json` |
+| Unknown route | `curl -s localhost:8080/v1/nope` | `404`, `urn:cplus:problem:not-found` |
+| Wrong method | `curl -s localhost:8080/v1/check` | `405` (implementation behaviour) |
+| Oversized source | `curl -s -X POST localhost:8080/v1/check -H 'content-type: application/json' -d "{\"source\":{\"content\":\"$(head -c 2000000 /dev/zero \| tr '\0' 'x')\"},\"options\":{\"mode\":\"safe\"}}"` | `413`, `urn:cplus:problem:payload-too-large`, `errors[].location: /source/content` |
+| Wrong content type | `curl -s -X POST localhost:8080/v1/check -H 'content-type: text/plain' -d '{}'` | `415`, `urn:cplus:problem:unsupported-media-type` |
+| `strict` + `legacy_c` | `curl -s -X POST localhost:8080/v1/check -H 'content-type: application/json' -d '{"source":{"content":"int main(void){return 0;}"},"options":{"mode":"legacy_c","strict":true}}'` | `422`, `errors[]` contains `location: /options/strict` |
+| Unknown field | add `"flags":["-O3"]` to any body | `422`, `errors[].location: /flags` |
+| Path traversal in `filename` | `"filename":"../../etc/passwd"` | `422`, `errors[].location: /source/filename` |
+| Missing / wrong bearer key (with `CPLUS_API_KEYS=test-key`) | omit the header, then send `authorization: Bearer nope` | `401`, `urn:cplus:problem:unauthenticated` both times |
+| Rate / concurrency limit | fire more than `4 × CPLUS_API_MAX_JOBS` requests without waiting (admission counts queued work too) | `429`, `urn:cplus:problem:rate-limited`, `Retry-After: 1` |
+| Unknown artifact id | `curl -s localhost:8080/v1/artifacts/0123456789abcdef0123456789abcdef` | `404`, `urn:cplus:problem:artifact-not-found`. An expired id is `410` and deliberately indistinguishable in shape from one that never existed |
+
+### 5.8 What the automated suite pins
+
+`services/api/test/` covers the paths above (`npm test` from `services/api/`,
+which needs `build/c+` or `CPLUS_API_TOOLCHAIN`):
+
+| Suite | Pins |
+| --- | --- |
+| `test/e2e.test.mjs` | The deployed `bin/cplus-api.js` over real HTTP: every endpoint, real compiles, artifact download and hash, unknown/malformed artifact ids as `404` never `500`, the `/v1/health` shape including `execution_sandbox: degraded` with the not-denied wording, and `X-Request-Id` echoed when well formed (`400` `invalid-request-id` when not) |
+| `test/contract.test.mjs` | Contract conformance: `422` for unknown fields, traversal, `strict`+`legacy_c`, `defines` injection; `400`/`415`/`413`/`404`/`405` transport errors; `401` with and without a valid key; `UNSUPPORTED` for an unavailable sanitizer; `200`+`NOT_RUN` with execution off (asserted with a marker file that must not exist); every response captured to `test/.out` for `check_responses.py` |
+| `test/service.test.mjs` | Service and server in process: `404` for artifacts, the `429` admission gate counting queued work and releasing every slot, `401`, `415` |
+| `test/branches.test.mjs` | Module decisions: the `413` field pointers for `/source/content` and `/stdin`, limit clamping, argument building, stream caps |
+| `test/unit.test.mjs` | Problem-document statuses and slugs (`400/401/404/413/415/422/429`), an oversized chunked body with no declared length as `413` |
+| `test/check_responses.py` | Captured responses still validate against `openapi.yaml` (`SKIP` without PyYAML + jsonschema) |
+| `docs/api/validate_contract.py` | The contract's own invariants and its worked examples |
+
+The run in `services/api/TESTING.md` is 148 tests, 147 pass, 1 skipped, 0 fail,
+with 100 % line coverage of `src/**`.
+
+## 6. Known divergences and non-claims
+
+Stated so a reader does not infer a guarantee the code does not enforce:
+
+- **`/v1/run` executes native binaries on the service host.** The contract's
+  result-model note 6 describes a future `wasm32-wasi` capability sandbox; the
+  reference service executes a `native_host` binary as a bounded child process
+  instead. `execution.isolation` and `execution.sandbox` are what to read for
+  what actually applied.
+- **No memory or process-count limit.** `memory_mb` is echoed, not enforced;
+  `peak_memory_kb` is `null` rather than estimated. Both names appear in
+  `capabilities.execution.unenforced_limits`.
+- **The compile worker has no kernel sandbox.** A memory-safety bug in the C++
+  front end fed attacker input is contained by a process boundary and a
+  per-request temp directory, not by seccomp or a VM.
+- **Compilation has no CPU-time limit** — wall clock is the compile limit
+  (`limits.wall_time_ms`). A compile that runs out of that budget is a `200`
+  with `status: UNKNOWN`, `reason: analysis_budget_exhausted`; the contract's
+  `504` is not produced by this stage.
+- **Rate limiting is a per-process concurrency gate**, not a per-tenant quota.
+- **A sanitizer probe executes a compiler-generated program.** Never submitted
+  source, but `safety.sanitizer_probe_executed` is how a caller tells an
+  execution-free compile from one that started it.
