@@ -1591,20 +1591,18 @@ static void splitParamDecl(const std::vector<Token> &toks, size_t begin, size_t 
 
 static std::map<std::string, std::string> collectSimpleVarTypes(const std::vector<Token> &toks) {
   std::map<std::string, std::string> vars;
-  static std::set<std::string> prim = {"int","char","float","double","void","long","short","signed","unsigned","size_t","bool","_Bool",
-    "int8_t","uint8_t","int16_t","uint16_t","int32_t","uint32_t","int64_t","uint64_t","ssize_t","ptrdiff_t","intptr_t","uintptr_t"};
   static std::set<std::string> banned = {"return","case","goto","if","while","for","switch","sizeof","else","do","typedef","struct","union","enum"};
   for (size_t i=0;i<toks.size();i++) {
     if (trivia(toks[i]) || toks[i].kind != TokKind::Identifier) continue;
     if (banned.count(toks[i].text)) continue;
     std::string base = toks[i].text;
-    bool isPrim = prim.count(base) != 0;
+    bool isPrim = scalarTypeWord(base);
     bool isTypeLike = isPrim || std::isupper((unsigned char)base[0]) || base.find("_t")!=std::string::npos;
     if (!isTypeLike) continue;
     size_t j = next(toks, i+1);
     std::string type = base;
     if (isPrim) {
-      while (j < toks.size() && toks[j].kind==TokKind::Identifier && prim.count(toks[j].text)) { type += " " + toks[j].text; j = next(toks,j+1); }
+      while (j < toks.size() && toks[j].kind==TokKind::Identifier && scalarTypeWord(toks[j].text)) { type += " " + toks[j].text; j = next(toks,j+1); }
     }
     std::string ptrType = type;
     size_t k=j;
