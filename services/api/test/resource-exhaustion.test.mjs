@@ -108,6 +108,7 @@ describe("resource limits stop the program", { skip: HAVE_TOOLCHAIN ? false : `n
     assert.equal(response.json.compile.status, "PASS");
     assert.equal(execution.status, "RESOURCE_EXCEEDED", `got ${execution.status}: ${JSON.stringify(execution)}`);
     assert.equal(execution.limit_kind, "memory");
+    assert.equal(execution.exit_code, null, "a stop the supervisor caused is not the program's own exit");
     assert.equal(execution.timed_out_at_ms, null, "a memory stop must not be reported as a wall-clock timeout");
     assert.ok(execution.wall_time_ms < 5000, `the run must not have reached the wall budget: ${execution.wall_time_ms}ms`);
     assert.ok(execution.peak_memory_kb >= 16 * 1024, `the peak must include the overrun: ${execution.peak_memory_kb}kB`);
