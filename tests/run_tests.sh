@@ -376,6 +376,23 @@ if matches "version_json"; then
   fi
 fi
 
+# --- specification conformance (opt-in) ------------------------------------
+#
+# The C+ specification conformance suite (docs/spec/cplus-0.3-spec.md) is
+# section-per-directory and takes about a minute; keep it out of the default
+# run so this suite's counts stay comparable, and let CI or a reviewer ask for
+# it with CPLUS_SPEC_CONFORMANCE=1. A conformance failure is a real failure of
+# this run, not a note.
+if [ "${CPLUS_SPEC_CONFORMANCE:-0}" = "1" ] && [ -z "$PATTERN" ]; then
+  if CPLUS_BIN="$CPLUS" sh "$ROOT/tests/spec_conformance/run_spec_conformance.sh" \
+      >"$OUT/spec_conformance.log" 2>&1; then
+    pass "spec_conformance ($(grep -c '^    pass' "$OUT/spec_conformance.log") cases)"
+  else
+    tail -20 "$OUT/spec_conformance.log" >&2
+    fail "spec_conformance" "see tests/out/spec_conformance.log"
+  fi
+fi
+
 echo
 gap_word=gaps
 [ "$GAP" -eq 1 ] && gap_word=gap
