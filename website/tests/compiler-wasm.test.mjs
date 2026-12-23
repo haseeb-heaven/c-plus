@@ -118,6 +118,57 @@ test('wasm compiler supports source-level function templates (issue #286)', asyn
   assert.equal(result.stdout, 'i=2,1 d=2.5,1.5\n');
 });
 
+test('wasm compiler instantiates function templates over policy containers (issue #307)', async () => {
+  const src = [
+    '#include "stdlib/ctl/vector.hp"',
+    '#include "stdlib/io.hp"',
+    '',
+    'template <typename T>',
+    'bool swap_vector(vector<T, data_stack> &vec, size_t a, size_t b) {',
+    '    size_t len = vec.length();',
+    '    if (a >= len || b >= len) return false;',
+    '    T temp = vec.at(a);',
+    '    vec[a] = vec.at(b);',
+    '    vec[b] = temp;',
+    '    return true;',
+    '}',
+    '',
+    'int main(void) {',
+    '    vector<int, data_stack> v;',
+    '    v.push(10); v.push(20); v.push(30);',
+    '    swap_vector(v, 0, 2);',
+    '    println("Integers: {}", v);',
+    '    return 0;',
+    '}',
+    ''
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, 'Integers: [30, 20, 10]\n');
+});
+
+test('wasm compiler reads tokens and lines into managed CTL strings (issue #287)', async () => {
+  const src = [
+    '#include "stdlib/ctl/string.hp"',
+    '',
+    'int main(void) {',
+    '    string<data_stack> word;',
+    '    string<data_stack> line;',
+    '    scan(word);',
+    '    getline(line);',
+    '    println("word=[", word.c_str(), "] len=", word.size());',
+    '    println("line=[", line.c_str(), "] len=", line.size());',
+    '    return 0;',
+    '}',
+    ''
+  ].join('\n');
+  const result = await compiler.run(src, { stdin: 'alpha beta\nthe rest of it\n' });
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, 'word=[ alpha ] len= 5\nline=[  beta ] len= 5\n');
+});
+
 test('wasm compiler supports generic swap via C _Generic', async () => {
   const src = [
     '#include <stdio.h>',
