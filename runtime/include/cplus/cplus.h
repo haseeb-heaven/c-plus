@@ -853,6 +853,12 @@ void cplus_exception_raise(int code, const char *message, const char *file,
 void cplus_stl_fail(cplus_exit_code code, const char *message,
                     const char *file, int line);
 
+/* Switch the runtime into catchable-violation mode (--auto-runtime).  The
+ * compiler's generated constructor calls this before main(); a safety
+ * violation with a live try frame then becomes a C+ exception carrying the
+ * violation's exit code, and stays fatal if no handler is entered. */
+void cplus_set_auto_runtime(int enabled);
+
 #ifdef __cplusplus
 }
 #endif
