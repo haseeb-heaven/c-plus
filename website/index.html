@@ -345,6 +345,203 @@ await CPlusCompiler.run(source, { action: 'compile' });</code></pre>
         <p class="api-outcomes">A compile gets one verdict — <code>PASS</code>, <code>FAIL</code>, <code>UNSUPPORTED</code> or <code>UNKNOWN</code> — and <code>/v1/run</code> reports execution separately as <code>EXITED</code>, <code>SIGNALED</code>, <code>TIMEOUT</code>, <code>RESOURCE_EXCEEDED</code>, <code>CANCELLED</code>, <code>SANDBOX_ERROR</code> or <code>NOT_RUN</code>. <code>UNKNOWN</code> is never a pass.</p>
       </div>
     </section>
+
+    <!-- Modern CTL -->
+    <section class="section" id="ctl">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Standard library</span>
+          <h2>Modern C+ with CTL</h2>
+          <p>Containers keep the literal template spelling, with the memory policy as one more type argument. No namespaces, no <code>new</code>, no operator overloading to learn — and the element type is an ordinary C struct. Every output below is the exact stdout of the source above it, compiled and run with <code>build/c+</code>.</p>
+        </div>
+
+        <div class="showcase-grid">
+          <article class="install-card" data-reveal>
+            <h3><code>vector&lt;int, arena&gt;</code></h3>
+            <p>The allocator is a template argument, so where the memory comes from is visible at the declaration and invisible at every call site.</p>
+<pre><code>#include "stdlib/ctl/vector.hp"
+
+int main(void) {
+    vector&lt;int, arena&gt; scores;
+    scores.push(10);
+    scores.push(20);
+    scores.push(30);
+    scores[1] = 25;
+    println("size {} at(1) {} last {}",
+            scores.size(), scores.at(1),
+            scores.at(scores.size() - 1));
+    return 0;
+}</code></pre>
+            <p class="out-label">stdout, exit status 0</p>
+<pre class="terminal">size 3 at(1) 25 last 30</pre>
+            <div class="install-actions">
+              <a class="text-link" href="playground/?example=vector">Run a vector in the playground →</a>
+            </div>
+          </article>
+
+          <article class="install-card" data-reveal>
+            <h3><code>string&lt;arena&gt;</code> with <code>scan()</code> / <code>getline()</code></h3>
+            <p>Input lands in managed storage directly — no character buffer, no length to pass, no fixed size to guess. <code>scan()</code> takes one whitespace-delimited token, <code>getline()</code> the rest of the line.</p>
+<pre><code>#include "stdlib/ctl/string.hp"
+
+int main(void) {
+    string&lt;arena&gt; token;
+    string&lt;arena&gt; line;
+    scan(token);
+    getline(line);
+    println("token=[{}] len={}",
+            token.c_str(), token.size());
+    println("line=[{}] len={}",
+            line.c_str(), line.size());
+    return 0;
+}</code></pre>
+            <p class="out-label">stdout for stdin <code>Haseeb Mir</code></p>
+<pre class="terminal">token=[Haseeb] len=6
+line=[ Mir] len=4</pre>
+          </article>
+
+          <article class="install-card" data-reveal>
+            <h3><code>map&lt;int, int, data_stack&gt;</code></h3>
+            <p>A key/value container whose nodes live on the LIFO scratch stack: lookup is checked, and the nodes go away with the scope that made them.</p>
+<pre><code>#include "stdlib/ctl/map.hp"
+
+int main(void) {
+    map&lt;int, int, data_stack&gt; stock;
+    stock.insert({7, 42});
+    stock.insert({9, 10});
+    int value = stock.at(7);
+    println("size {} stock[7]={} has(9)={}",
+            stock.size(), value, stock.contains(9));
+    return 0;
+}</code></pre>
+            <p class="out-label">stdout, exit status 0</p>
+<pre class="terminal">size 2 stock[7]=42 has(9)=1</pre>
+            <div class="install-actions">
+              <a class="text-link" href="playground/?example=map">Run a map in the playground →</a>
+            </div>
+          </article>
+
+          <article class="install-card" data-reveal>
+            <h3><code>vector&lt;Employee, arena&gt;</code></h3>
+            <p>The element type is a plain C struct with the C layout you declared. Iteration is an index loop, and <code>.at()</code> is the checked read.</p>
+<pre><code>#include "stdlib/ctl/vector.hp"
+
+typedef struct Employee { int id; int salary; } Employee;
+
+int main(void) {
+    vector&lt;Employee, arena&gt; staff;
+    staff.push((Employee){1, 500});
+    staff.push((Employee){2, 700});
+    int total = 0;
+    for (size_t i = 0; i &lt; staff.size(); i++)
+        total += staff.at(i).salary;
+    println("staff {} payroll {}",
+            staff.size(), total);
+    return 0;
+}</code></pre>
+            <p class="out-label">stdout, exit status 0</p>
+<pre class="terminal">staff 2 payroll 1200</pre>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Memory model -->
+    <section class="section" id="memory">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Memory model</span>
+          <h2>Memory without a garbage collector</h2>
+          <p>The policy is explicit and the scope is the lifetime. Where C++ makes you pick between per-object <code>new</code>/<code>delete</code>, a smart pointer, or a separate pool library, here the allocator is one more template argument and the region it owns is released at once when the owning scope ends.</p>
+        </div>
+
+        <div class="showcase-grid">
+          <article class="install-card" data-reveal>
+            <h3>Four policies, one container API</h3>
+            <ul class="code-points">
+              <li><strong><code>stack</code></strong> — fixed capacity, no allocation at all.</li>
+              <li><strong><code>arena</code></strong> — a bump region: many objects, one release, no fragmentation.</li>
+              <li><strong><code>pool</code></strong> — fixed-size slots on a free list, O(1) reuse under churn.</li>
+              <li><strong><code>data_stack</code></strong> — LIFO scratch storage, rewound when its scope drops.</li>
+            </ul>
+            <p>Nothing pauses for a collector, because there is none: no GC thread, no tracing pass, no hidden global allocator behind the container. With <code>-DCPLUS_NO_HEAP</code>, direct heap calls in C+ source become compile-time errors, so a no-heap build cannot quietly reach <code>malloc</code> through the standard library.</p>
+          </article>
+
+          <article class="install-card" data-reveal>
+            <h3>A region per scope</h3>
+            <p>This builds 2000 arena regions of 1000 ints each, one scope at a time. Each scope returns its region when it ends, so only the live one is resident.</p>
+<pre><code>#include "stdlib/ctl/vector.hp"
+
+int main(void) {
+    int sizes_ok = 0;
+    for (int round = 0; round &lt; 2000; round++) {
+        vector&lt;int, arena&gt; region;
+        for (int i = 0; i &lt; 1000; i++)
+            region.push(i);
+        if (region.size() == 1000) sizes_ok++;
+    }
+    println("{} scopes x 1000 ints, {} complete",
+            2000, sizes_ok);
+    return sizes_ok == 2000 ? 0 : 1;
+}</code></pre>
+            <p class="out-label">stdout, exit status 0</p>
+<pre class="terminal">2000 scopes x 1000 ints, 2000 complete</pre>
+            <p class="note">Measured with <code>/usr/bin/time -l</code> over six runs of exactly this binary: peak resident memory never exceeded <strong>1,982,464 bytes (1.9 MB)</strong> for the whole process, and every run finished in under 0.6 s of wall time. Nothing accumulated across the 2000 scopes.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety model -->
+    <section class="section" id="safety">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Safety model</span>
+          <h2>Safe at compile time, checked at run time</h2>
+          <p>Two halves of one model: what the compiler can prove it rejects before any code runs; what it cannot prove it guards at run time and stops deterministically instead of reading memory it should not.</p>
+        </div>
+
+        <div class="showcase-wide">
+          <article class="install-card" data-reveal>
+            <h3>Compile time — rejected before it runs</h3>
+            <p>A constant index outside the array is not a warning here. The compile fails and names the index, the bound and the valid range.</p>
+<pre><code>int main(void) {
+    int values[4];
+    values[7] = 1;
+    return 0;
+}</code></pre>
+            <p class="out-label">compiler output, exit status 1</p>
+<pre class="terminal">main.cp:3:11: error: [CPLUS-BOUNDS] constant array index 7 is outside the bounds of 'values'
+      values[7] = 1;
+            ^
+help: array contains 4 elements; valid indices are 0..3</pre>
+            <p>What C+ proved: <code>values</code> has exactly 4 elements, so index 7 can never be valid — no run is needed to find out.</p>
+          </article>
+
+          <article class="install-card" data-reveal>
+            <h3>Run time — stopped by a guard</h3>
+            <p>When the index is only known at run time, the compiler cannot prove it, so the access is checked instead. The guard fires before the read, and the process stops with a defined exit status rather than corrupting memory.</p>
+<pre><code>#include &lt;stdio.h&gt;
+
+static volatile int bad_index = 7;
+
+int main(void) {
+    int values[4];
+    for (int i = 0; i &lt; 4; i++) values[i] = i;
+    printf("in range %d\n", values[3]);
+    printf("out of range %d\n", values[bad_index]);
+    return 0;
+}</code></pre>
+            <p class="out-label">stdout, then stderr, exit status 134</p>
+<pre class="terminal">in range 3</pre>
+<pre class="terminal">C+ error: index 7 is outside the bounds of 'values' (length 4)</pre>
+            <p>What C+ checked: the index is compared against the real length at the access, so the out-of-range read never happens.</p>
+          </article>
+        </div>
+
+        <p class="note">This is static analysis plus runtime guards, not a proof. C+ does not claim to be memory safe: reads the analysis cannot see, and code written in legacy C mode, are not covered. See <a href="https://github.com/haseeb-heaven/c-plus/blob/develop/docs/LIMITATIONS.md" target="_blank" rel="noopener noreferrer">docs/LIMITATIONS.md</a> for the scope of the guarantee.</p>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
