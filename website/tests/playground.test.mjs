@@ -26,6 +26,15 @@ function test(name, fn) {
   tests.push({ name, fn });
 }
 
+// The release the compiler reports. The landing page and the binary must agree:
+// a release where `c+ --version` disagrees with the download link is a bug.
+function compilerVersion() {
+  const header = fs.readFileSync(path.join(root, '..', 'compiler', 'LangFeatures.h'), 'utf8');
+  const match = header.match(/kLanguageVersion\s*=\s*"([^"]+)"/);
+  assert.ok(match, 'compiler/LangFeatures.h must declare kLanguageVersion');
+  return match[1];
+}
+
 function read(relativePath) {
   return fs.readFileSync(path.join(root, relativePath), 'utf8');
 }
@@ -60,8 +69,12 @@ test('landing page uses GitHub Pages canonical URL', () => {
   assert.match(html, /href="playground\/"/);
   assert.match(html, /href="docs\/"/);
   assert.match(html, /The safest next version C\+\+ never shipped/);
-  assert.match(html, /releases\/tag\/v0\.3\.2-alpha/);
-  assert.doesNotMatch(html, /v0\.3\.1-alpha/);
+  const version = compilerVersion();
+  const links = html.match(/releases\/tag\/v[^"/]+/g) ?? [];
+  assert.ok(links.length > 0, 'landing page must link a release');
+  for (const link of links) {
+    assert.equal(link, `releases/tag/v${version}`, `landing page must link the compiler's release, not ${link}`);
+  }
 });
 
 test('docs and playground pages exist with expected content', () => {
