@@ -602,7 +602,7 @@ cmake --build build --target c+ -- -j4
 C+ 0.3.3-alpha is an active alpha compiler and SDK release (evaluate carefully before production use; full ISO C replacement is intentionally out of scope — see [limitations](docs/LIMITATIONS.md)).
 
 What is built and verified on `alpha-version`:
-- **Compiler & core safety**: `tests/run_tests.sh` (`286 passed, 0 failed`), `tests/core/run.sh` (`163 passed, 0 failed`), `tests/libc/run_libc_tests.sh` (`118 passed, 0 failed`), `tests/crt/unit/run_unit_tests.sh` (`106 passed, 0 failed`), `tests/abi/run_abi_layouts.sh` (`70/70 layouts match`).
+- **Compiler & core safety**: `tests/run_tests.sh` (`296 passed, 0 failed`), `tests/core/run.sh` (`163 passed, 0 failed`), `tests/libc/run_libc_tests.sh` (`118 passed, 0 failed`), `tests/crt/unit/run_unit_tests.sh` (`106 passed, 0 failed`), `tests/abi/run_abi_layouts.sh` (`70/70 layouts match`).
 - **Heap-free CTL & C++ syntax**: `tests/cplus_stl/run_all.sh` (`214 passed, 0 failed` across all 10 gates including `cpp_compat` 57/57, `abi_compat` 31/31, `no_heap` 55/55), `tests/stdlib/run_deep_tests.sh` (`87 passed, 0 failed`), `tests/memory_model/run.sh` (`MEMORY_MODEL_TEST 3 3 0`).
 - **Real GPU graphics games & GUIs**: `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`, `OLIVE_SDL_TEST 6 6 0`, `examples/games/pacman`, `examples/games/retro_maze_3d`, `examples/sokol_demos`, `examples/stb_demos`.
 - **Optional stdlibs guarantee**: Traditional C programs using standard libc (`<stdio.h>`, `<stdlib.h>`) keep unmodified C source and C ABI; Safe-C `_s` (`stdlib/safe/`) and heap-free CTL (`third_party/ctl/`, `stdlib/*.hp`) are opt-in.
