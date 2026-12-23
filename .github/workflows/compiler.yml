@@ -319,9 +319,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
+        # The `c+` driver links protobuf/grpc/absl, so the API job needs the
+        # same system packages as the compiler job even though it builds no
+        # other target. Missing these fails at link with "cannot find -lgrpc".
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build python3
+          sudo apt-get install -y clang llvm-dev libclang-dev cmake \
+                                  ninja-build python3 \
+                                  libprotobuf-dev protobuf-compiler-grpc \
+                                  libgrpc++-dev libabsl-dev libzstd-dev
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
