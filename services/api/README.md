@@ -45,6 +45,7 @@ These run as written against the public deployment (verified 2026-12-23):
 BASE=https://cplus-api.vercel.app
 
 curl -s $BASE/api/version
+curl -s $BASE/api/health
 curl -s -X POST $BASE/api/check -H 'content-type: application/json' \
   -d '{"source":{"content":"int main(void){int a[4]={0};return a[5];}","filename":"main.cp"},"options":{"mode":"safe"}}'
 ```
