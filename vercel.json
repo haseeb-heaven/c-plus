@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/check.js": { "maxDuration": 60, "includeFiles": ["website/playground/cplus-wasm/**", "api/_lib/worker.js"] },
+    "api/compile.js": { "maxDuration": 60, "includeFiles": ["website/playground/cplus-wasm/**", "api/_lib/worker.js"] },
+    "api/run.js": { "maxDuration": 60, "includeFiles": ["website/playground/cplus-wasm/**", "api/_lib/worker.js"] },
+    "api/version.js": { "includeFiles": ["website/playground/cplus-wasm/**", "api/_lib/worker.js"] },
+    "api/health.js": { "includeFiles": ["website/playground/cplus-wasm/**", "api/_lib/worker.js"] }
+  }
+}
