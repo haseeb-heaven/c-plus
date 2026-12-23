@@ -1,8 +1,18 @@
-# C+ compiler API (`/v1`)
+# C+ compiler APIs
 
-The compiler API exposes the C+ toolchain over HTTP so an IDE, a CI job, a web
-front end or a coding agent can check, compile and run C+ without invoking an ad
-hoc shell command.
+C+ has two programmatic surfaces. They run in different places, so pick
+deliberately:
+
+| Surface | Where it runs | Guide |
+| --- | --- | --- |
+| **Browser API** — `window.CPlusCompiler` | **In the page, on the published site.** The [playground](https://haseeb-heaven.github.io/c-plus/playground/) compiles and runs C+ as WebAssembly in your browser; any script on that origin can call the same object. | **[BROWSER-API.md](BROWSER-API.md)** — start here if you want to compile C+ from the web |
+| **HTTP API** — `/v1` | **A self-hosted service you run yourself**, from [`services/api/`](../services/api/README.md). There is no public `/v1` endpoint, and none is hosted on GitHub Pages. | This page |
+
+The rest of this page documents the `/v1` HTTP service: it exposes the C+
+toolchain over HTTP so an IDE, a CI job, a web front end or a coding agent can
+check, compile and run C+ without invoking an ad hoc shell command. Everything
+below assumes you started it yourself — the `curl` examples target
+`http://127.0.0.1:8080`, your own machine, never a website.
 
 - **Contract of record:** [`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI
   3.1). Every field, enum and status in this document comes from there; the
@@ -109,6 +119,11 @@ program that ran and failed at runtime.
 
 ## 4. Running it locally
 
+This service is **self-hosted**: you run it on the machine that should do the
+compiling, and clients reach it over the network you expose it on. Nothing in
+this repository hosts it for you — GitHub Pages serves `website/`, which has no
+`/v1` route.
+
 Node >= 20, no install step. Point the service at a `c+` binary — either
 `build/c+` in the checkout (the default when it exists) or an absolute path:
 
@@ -148,8 +163,13 @@ names `memory_mb` and `process_count`. See
 
 ## 5. Testing every endpoint
 
-Copy-pasteable against the local server above (`jq` is optional; the JSON is
-shown pretty-printed so the shape is visible).
+Every command below talks to the service **you started in §4, on your own
+machine**, at `http://127.0.0.1:8080`. There is no public `/v1` endpoint to
+point them at: `127.0.0.1` is loopback, the docs site is static files, and
+nothing here runs against `haseeb-heaven.github.io`. If a command in this
+section fails with a connection error, the service is not running yet — start it
+as shown in §4. (`jq` is optional; the JSON is shown pretty-printed so the shape
+is visible.)
 
 Every field name, nesting level and enum below is taken from
 [`openapi.yaml`](api/openapi.yaml) and from `services/api/src/*.js`.
