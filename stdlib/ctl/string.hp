@@ -19,6 +19,15 @@
  * fails deterministically for a foreign struct instead of misreading it. */
 #define CPLUS_STL_STRING_MAGIC ((uint64_t)0x43504C5553585452ULL) /* "CPLUSXTR" */
 
+/* Wrapper tags the STL lowering emits for `string<policy>`.  Forward declared so
+ * the scan()/getline() destination check can name them in a type comparison
+ * even in a translation unit that instantiates only some policies. */
+struct __cplus_stl_string_arena;
+struct __cplus_stl_string_stack;
+struct __cplus_stl_string_data_stack;
+struct __cplus_stl_string_scope;
+struct __cplus_stl_string_pool;
+
 typedef struct cplus_stl_string_region {
     stdlib_datastack stack;
     size_t bytes;
@@ -323,8 +332,33 @@ static inline void cplus_stl_string_scan_slot(void *slot, int whole_line,
 #undef CPLUS_SCAN_MANAGED_AVAILABLE
 #undef CPLUS_SCAN_MANAGED_SLOT
 #define CPLUS_SCAN_MANAGED_AVAILABLE 1
-#define CPLUS_SCAN_MANAGED_SLOT(slot, whole_line, expr, file, line)           \
-    cplus_stl_string_scan_slot((slot), (whole_line), (expr), (file), (line))
+
+/* A managed destination must be one of the generated wrappers, not any struct
+ * that happens to reach the managed branch.  Both sides of the comparison are
+ * always well-typed, so the assertion is inert for scalar destinations. */
+#define CPLUS_SCAN_IS_MANAGED_TYPE(x)                                         \
+    (__builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_arena) ||          \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_stack) ||          \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_data_stack) ||     \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_scope) ||          \
+     __builtin_types_compatible_p(__typeof__(x),                              \
+                                  struct __cplus_stl_string_pool))
+
+#define CPLUS_SCAN_MANAGED_SLOT(x, whole_line, expr, file, line)              \
+    __extension__({                                                           \
+        _Static_assert(                                                       \
+            CPLUS_SCAN_CLASS(x) != CPLUS_SCAN_MANAGED ||                      \
+                CPLUS_SCAN_IS_MANAGED_TYPE(x),                                \
+            "scan()/getline() destination '" #x "' is not a CTL string<policy>; "\
+            "use string<arena>, string<stack>, string<data_stack>, "          \
+            "string<scope> or string<pool>");                                 \
+        cplus_stl_string_scan_slot((void *)&(x), (whole_line), (expr), (file), \
+                                   (line));                                   \
+    })
 
 /* Split by whitespace (delim == NULL/""/" ") or by a single delimiter char.
  * Returns items/count in a data-stack-backed struct. */

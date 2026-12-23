@@ -445,6 +445,11 @@ static inline uint32_t cplus_rotr32(uint32_t value, unsigned count) {
  * getline(dest) form is this reader: it requires a managed string (use scan()
  * for a char buffer), and any other arity is the C library getline() call,
  * forwarded unchanged.
+ *
+ * A destination that is not a supported scalar, a writable char buffer, or a
+ * string<policy> wrapper (for example long double, _Bool, char ** or an
+ * unrelated struct) is rejected by a static assertion while compiling, so a
+ * type error is never reported as an input or allocation failure.
  * ------------------------------------------------------------------------- */
 
 typedef enum {
@@ -461,7 +466,10 @@ typedef enum {
   /* A CTL managed-string wrapper (`string<policy>`).  It is not a C scalar or
    * buffer: the destination lvalue holds a `cplus_stl_string_state *` and the
    * reader in stdlib/ctl/string.hp fills managed storage directly. */
-  CPLUS_SCAN_MANAGED
+  CPLUS_SCAN_MANAGED,
+  /* Any other destination (an unsupported scalar, a non-char pointer, a union,
+   * an array): rejected at compile time instead of being misread. */
+  CPLUS_SCAN_UNSUPPORTED
 } cplus_scan_kind;
 
 /* Internal printer state.  This is a C struct with functions operating on
@@ -609,17 +617,32 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                   unsigned long long: CPLUS_SCAN_ULLONG,                      \
                   float: CPLUS_SCAN_FLOAT,                                    \
                   double: CPLUS_SCAN_DOUBLE,                                  \
-                  default: CPLUS_SCAN_MANAGED))
+                  default: CPLUS_SCAN_UNSUPPORTED))
+
+/* True when the destination is a struct.  `__builtin_classify_type` reports 12
+ * for a record and something else for every scalar, pointer, array and union,
+ * so this is a valid expression for any destination and can sit in an
+ * unselected branch without a type error. */
+#define CPLUS_SCAN_IS_RECORD(x)                                               \
+  (__builtin_classify_type(*(__typeof__(x) *)0) == 12)
+
+/* The destination class actually dispatched on: scalars and char buffers keep
+ * their kind, a struct is a managed-string candidate, everything else stays
+ * CPLUS_SCAN_UNSUPPORTED and is rejected by a static assertion. */
+#define CPLUS_SCAN_CLASS(x)                                                   \
+  (CPLUS_SCAN_KIND(x) == CPLUS_SCAN_UNSUPPORTED && CPLUS_SCAN_IS_RECORD(x)    \
+       ? CPLUS_SCAN_MANAGED                                                   \
+       : CPLUS_SCAN_KIND(x))
 
 /* Managed-string hook.  stdlib/ctl/string.hp redefines this pair to its own
- * reader; without that header a managed destination is a compile-time error
- * instead of a bad conversion.  `slot` is the address of the destination
- * lvalue (a pointer to the wrapper's state pointer).  Guarded so the CTL
- * header may be processed first (the STL template runtime does that) without
- * this default clobbering the real reader. */
+ * reader; without that header a struct destination is a compile-time error
+ * instead of a bad conversion.  `x` is the destination lvalue (the header
+ * needs its type to prove it is a wrapper).  Guarded so the CTL header may be
+ * processed first (the STL template runtime does that) without this default
+ * clobbering the real reader. */
 #ifndef CPLUS_SCAN_MANAGED_AVAILABLE
 #define CPLUS_SCAN_MANAGED_AVAILABLE 0
-#define CPLUS_SCAN_MANAGED_SLOT(slot, whole_line, expr, file, line) ((void)0)
+#define CPLUS_SCAN_MANAGED_SLOT(x, whole_line, expr, file, line) ((void)0)
 #endif
 
 /* One scan/getline destination.  Type-level dispatch keeps every branch
@@ -631,27 +654,29 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
   __extension__({                                                             \
     _Static_assert(!CPLUS_SCAN_IS_CONST_PTR(x),                               \
                    "scan() needs a writable char buffer, not const char *");  \
-    _Static_assert(CPLUS_SCAN_KIND(x) == CPLUS_SCAN_MANAGED || !(whole_line), \
+    _Static_assert(CPLUS_SCAN_CLASS(x) != CPLUS_SCAN_UNSUPPORTED,             \
+                   "scan()/getline() cannot read into '" #x "': use a scalar, "\
+                   "a writable char buffer, or a CTL string<policy>");        \
+    _Static_assert(CPLUS_SCAN_CLASS(x) == CPLUS_SCAN_MANAGED || !(whole_line), \
                    "getline() needs a managed string destination; use scan() "\
                    "for a char buffer");                                      \
-    _Static_assert(CPLUS_SCAN_KIND(x) != CPLUS_SCAN_MANAGED ||                \
+    _Static_assert(CPLUS_SCAN_CLASS(x) != CPLUS_SCAN_MANAGED ||               \
                        CPLUS_SCAN_MANAGED_AVAILABLE,                          \
-                   "scan() into a managed string needs "                      \
-                   "#include \"stdlib/ctl/string.hp\"");                      \
+                   "scan()/getline() destination '" #x "' is a struct, and a "\
+                   "managed string needs #include \"stdlib/ctl/string.hp\""); \
     void *_cplus_scan_lvalue = (void *)&(x);                                  \
     void *_cplus_scan_buffer = _cplus_scan_lvalue;                            \
     if (CPLUS_SCAN_IS_PTR(x))                                                 \
       __builtin_memcpy(&_cplus_scan_buffer, _cplus_scan_lvalue,               \
                        sizeof(_cplus_scan_buffer));                           \
-    (CPLUS_SCAN_KIND(x) == CPLUS_SCAN_MANAGED                                 \
-         ? CPLUS_SCAN_MANAGED_SLOT(_cplus_scan_lvalue, (whole_line), #x,      \
-                                   __FILE__, __LINE__)                        \
+    (CPLUS_SCAN_CLASS(x) == CPLUS_SCAN_MANAGED                                \
+         ? CPLUS_SCAN_MANAGED_SLOT(x, (whole_line), #x, __FILE__, __LINE__)   \
          : (void)cplus_scan_value_at(                                         \
                (CPLUS_SCAN_IS_PTR(x) ? _cplus_scan_buffer                     \
                                      : _cplus_scan_lvalue),                   \
                (CPLUS_SCAN_IS_PTR(x) ? CPLUS_SCAN_TRACKED_CAPACITY            \
                                      : sizeof(x)),                            \
-               CPLUS_SCAN_KIND(x), #x, __FILE__, __LINE__));                  \
+               CPLUS_SCAN_CLASS(x), #x, __FILE__, __LINE__));                 \
   })
 
 #define cplus_scan_one(x) CPLUS_SCAN_SLOT(x, 0)
