@@ -340,3 +340,160 @@ initialised with a brace initializer (`owned Res r = {10};`); the destination
 value is the owner and the temporary has no separate obligation.
 
 *Enforcement:* `s04-resources/pass/res_return_by_value.cp`.
+
+## 5. Scope exit, control flow and `defer`
+
+### 5.1 `defer`
+
+**CTL-1.** `defer <statement>;` runs `<statement>` when the enclosing scope
+exits, before the automatic destruction of that scope's resource values
+([compiler/Sema/RaiiLowering.cpp:500-660](../../compiler/Sema/RaiiLowering.cpp#L500)).
+
+*Enforcement:* `s05-control-flow/pass/ctl_defer_before_drop.cp`.
+
+**CTL-2.** Several `defer` statements in one scope run in reverse order (last
+deferred runs first), and a `defer` inside a loop body belongs to that
+iteration, so it runs on every iteration
+([compiler/Sema/RaiiLowering.cpp:983-1010](../../compiler/Sema/RaiiLowering.cpp#L983)).
+
+*Enforcement:* `s05-control-flow/pass/ctl_defer_lifo.cp`,
+`pass/ctl_defer_per_iteration.cp`.
+
+**CTL-3.** A `defer` runs on every path out of its scope, including `return`,
+`break` and `continue`; the deferred statement observes the scope's final state.
+
+*Enforcement:* `s05-control-flow/pass/ctl_defer_return.cp`.
+
+**CTL-4.** A `defer` operand MUST be a single statement. `return`, `break`,
+`continue` and `goto` inside a deferred statement are rejected: `'goto' cannot
+jump out of a defer cleanup` / `'return' cannot jump out of a defer cleanup`
+([compiler/Sema/RaiiLowering.cpp:598-620](../../compiler/Sema/RaiiLowering.cpp#L598)).
+
+*Enforcement:* `s05-control-flow/fail/ctl_defer_jump_out.cp`.
+
+**CTL-5.** A braced block as the `defer` operand is **not** a deferred region in
+0.3.3: the block runs immediately and again at scope exit. This is a defect, not
+a rule; it is tracked as issue #339 and recorded in §18. A conforming program
+MUST use the single-statement form.
+
+*Enforcement:* `s05-control-flow/unsupported/ctl_defer_block.cp`,
+`fail/ctl_defer_requires_statement.cp`.
+
+### 5.2 Non-local exits
+
+**CTL-6.** `goto` and `throw` that skip the destruction of a live resource are
+diagnosed with `'goto' bypasses C+ cleanup; destructors may not run` and
+`'throw' bypasses C+ cleanup; destructors may not run`. `setjmp`/`longjmp` are
+diagnosed separately with `'setjmp' bypasses C+ deterministic cleanup`
+(`[CPLUS-FFI]`) and `'longjmp' bypasses C+ deterministic cleanup`
+(`[CPLUS-RAII]`). All of these are warnings in the default mode and errors in
+`--strict`; under the default warning policy a warning is fatal (§15), so the
+construct is rejected by default as well
+([compiler/Sema/RaiiLowering.cpp:1180-1300](../../compiler/Sema/RaiiLowering.cpp#L1180),
+strict/`warning` selection at
+[:676-689](../../compiler/Sema/RaiiLowering.cpp#L676)).
+
+*Enforcement:* `s05-control-flow/fail/ctl_goto_skips_owner.cp` (default mode
+rejects because the warning is fatal), `pass/ctl_goto_skips_owner_no_werror.cp`
+with `--no-werror` (compiles and the owner is not destroyed — the documented,
+unsafe outcome of ignoring the warning).
+
+**CTL-7.** An indirect call whose target cannot be seen is a STRICT finding: a
+warning in the default mode, an error in `--strict`
+([compiler/Sema/RaiiLowering.cpp:1310-1325](../../compiler/Sema/RaiiLowering.cpp#L1310)).
+
+*Enforcement:* `s05-control-flow/fail/ctl_longjmp_skips_owner.cp` (rejected in
+the default mode because the `[CPLUS-RAII]` warning is fatal).
+
+**CTL-8.** Ordinary `return`, `break` and `continue` always destroy the owners
+they leave behind; they are never "non-local" in this sense (§4, RES-3).
+
+## 6. Ownership, move, borrowing, lifetime and aliasing
+
+### 6.1 What C+ tracks
+
+**OWN-1.** C+ tracks exactly three kinds of value: resource values (§4),
+`managed` allocations, and the borrows formed by taking the address of a tracked
+value or passing it to a function. Everything else is plain C and is outside the
+ownership model (§17).
+
+### 6.2 Move
+
+**OWN-2.** `cplus_move(a)` transfers ownership from `a` to the destination
+expression. The destination becomes the owner; `a` is left zeroed and is still
+destroyed at scope exit, so a conforming destructor MUST tolerate the
+moved-from state
+([compiler/Sema/CPlusRewriter.cpp:1632](../../compiler/Sema/CPlusRewriter.cpp#L1632),
+[compiler/Sema/AstSafetyCheck.cpp:8116](../../compiler/Sema/AstSafetyCheck.cpp#L8116)).
+
+*Enforcement:* `s06-ownership/pass/own_move_once.cp`.
+
+**OWN-3.** A second `cplus_move` of the same binding is diagnosed as
+`resource '<a>' is moved more than once`, and reading a moved-from binding as
+`use of moved-from resource '<a>'` — an error in `--strict`
+(`use-after-move: use of moved-from resource '<a>'`), a warning otherwise. Both
+are fatal under the default warning policy (§15); the program compiles only
+with `--no-werror`, and a conforming program MUST treat a moved-from binding as
+dead ([compiler/Sema/AstSafetyCheck.cpp:8100-8135](../../compiler/Sema/AstSafetyCheck.cpp#L8100)).
+
+*Enforcement:* `s06-ownership/fail/own_double_move.cp`,
+`fail/own_use_after_move.cp`.
+
+**OWN-4.** `owned T x = init;` states explicitly that `x` owns its value. The
+keyword requires a resource type: `'owned' requires a resource type, but '<T>'
+is not a resource`
+([compiler/Sema/CPlusRewriter.cpp:2263](../../compiler/Sema/CPlusRewriter.cpp#L2263)).
+
+*Enforcement:* `s06-ownership/pass/own_owned_declaration.cp`,
+`fail/own_owned_non_resource.cp`.
+
+### 6.3 Managed allocation
+
+**OWN-5.** `managed T *p = cplus_new(T);` (and `cplus_new_array(T, n)`,
+`cplus_alloc`, `cplus_zalloc`, and the arrays they produce) allocate tracked heap
+storage that the binding owns; it is released at scope exit without an explicit
+`cplus_release`. `p.len` is the element count (§3, DEC-7).
+
+*Enforcement:* `s06-ownership/pass/own_managed_scope.cp`.
+
+**OWN-6.** A double release is rejected: `[CPLUS-OWNER] double free of '<p>'`.
+A use of a released pointer is rejected with
+`[CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] use-after-free: dereference of released
+pointer '<p>'` (an aliased case reports `possible use-after-free` against the
+alias)
+([compiler/Sema/StaticBoundsCheck.cpp:348-362](../../compiler/Sema/StaticBoundsCheck.cpp#L348),
+[compiler/Sema/AstSafetyCheck.cpp:9190-9230](../../compiler/Sema/AstSafetyCheck.cpp#L9190)).
+
+*Enforcement:* `s06-ownership/fail/own_double_release.cp`,
+`fail/own_use_after_release.cp`.
+
+**OWN-7.** `p = realloc(p, …)` — reallocating into the binding that is its own
+source — is rejected (`[CPLUS-REALLOC]`, with `[CPLUS-ALIAS]` where the saved
+alias is the problem), because a failed reallocation loses the original block.
+
+*Enforcement:* `s06-ownership/fail/own_realloc_self.cp`.
+
+### 6.4 Borrowing
+
+**OWN-8.** Taking the address of a tracked value, or passing a tracked value's
+address to a function, forms a *borrow* for the lifetime of that access. Using
+the borrow after the owner was destroyed is rejected: `borrow '<x>' of '<r>' is
+used after that resource was destroyed`
+([compiler/Sema/AstSafetyCheck.cpp:8937](../../compiler/Sema/AstSafetyCheck.cpp#L8937)).
+
+*Enforcement:* `s06-ownership/fail/own_borrow_after_destroy.cp`,
+`pass/own_borrow_use.cp`.
+
+**OWN-9.** There is no explicit borrow operator. `LangFeatures.h` names a
+`borrow`/`cplus_borrow` spelling but no such keyword or function exists in
+0.3.3, and a call to it is an ordinary undeclared-function error (§17).
+
+*Enforcement:* `s06-ownership/unsupported/own_borrow_operator.cp`.
+
+### 6.5 What is not enforced
+
+**OWN-10.** C+ does not implement a Rust-style borrow checker: there are no
+lexical lifetimes, no exclusivity rule between aliases, and no temporal
+guarantee for raw C pointers that C+ did not allocate. Aliasing diagnostics
+cover the tracked cases only; §17 lists the specific classes that pass. This is
+a statement about the specification, not a guarantee.

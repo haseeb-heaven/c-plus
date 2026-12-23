@@ -72,11 +72,21 @@ check_output() {
   cat "$1" 2>/dev/null
 }
 
+# A case may carry a sibling `<name>.args` file with extra compiler arguments
+# (for example `--strict`), so a mode-dependent rule is tested in the mode the
+# specification names instead of whatever the default mode happens to do.
+case_args() {
+  if [ -f "$1" ]; then
+    sed -e 's/#.*$//' "$1"
+  fi
+}
+
 run_pass() {
-  local src="$1" name="$2" exe log
+  local src="$1" name="$2" exe log extra
   exe="$OUT/$name.bin"
   log="$OUT/$name.build.log"
-  if ! "$CPLUS" build "$src" -o "$exe" >"$log" 2>&1; then
+  extra=$(case_args "${src%.*}.args")
+  if ! "$CPLUS" build $extra "$src" -o "$exe" >"$log" 2>&1; then
     fail_case "$name" "expected compilation to succeed; see tests/spec_conformance/out/$(basename "$log")"
     return
   fi
@@ -98,14 +108,15 @@ run_pass() {
 }
 
 run_fail() {
-  local src="$1" name="$2" want log
+  local src="$1" name="$2" want log extra
   log="$OUT/$name.check.log"
+  extra=$(case_args "${src%.*}.args")
   if [ ! -f "${src%.*}.err" ]; then
     error_case "$name" "missing $(basename "${src%.*}").err (a must-fail case owes its expected diagnostic)"
     return
   fi
   want=$(head -1 "${src%.*}.err")
-  if "$CPLUS" check "$src" >"$log" 2>&1; then
+  if "$CPLUS" check $extra "$src" >"$log" 2>&1; then
     fail_case "$name" "expected rejection, but the compiler accepted it"
     return
   fi
