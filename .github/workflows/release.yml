@@ -1,17 +1,47 @@
 name: release-alpha
 
+# Publishes the alpha release for a tag.  Two ways in:
+#   * pushing a `v*-alpha*` tag (the normal path);
+#   * workflow_dispatch, which also supports a dry run that builds, decides and
+#     prints the release notes it would publish without creating the release.
+#     That is how the gate below is exercised against a real runner failure.
+#
+# The release is no longer all-or-nothing.  A target whose runner produces no
+# artifact is named in the generated notes and left out, because refusing to
+# publish anything turned one hung macOS runner into a release that had to be
+# assembled by hand (v0.3.3-alpha).  What must never ship is a set without the
+# core Linux packages; scripts/release_gate.sh refuses that with exit 3.
 on:
   push:
     tags:
       - 'v*-alpha*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build and publish (e.g. v0.3.3-alpha)
+        required: true
+      dry_run:
+        description: Build and decide, but do not create the release
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+
+env:
+  # Fixed archive mtime, so two builds of one commit produce comparable bytes.
+  # scripts/release_gate.sh records it in the release notes.
+  SOURCE_DATE_EPOCH: "1734998400"
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
     name: build-${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
+    # A runner that hangs inside `brew install` must fail here instead of
+    # holding the publish job open until GitHub's 6-hour default.  v0.3.3-alpha
+    # lost macOS x86_64 to a job that sat in brew install for 94 minutes.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -54,21 +84,45 @@ jobs:
           cmake --build build --target c+ cplus_runtime --parallel
           CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
           CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
+      - name: Record toolchain provenance
+        shell: bash
+        run: |
+          set -eu
+          # Exact versions this target was built with, printed here and shipped
+          # inside the artifact as TOOLCHAIN.txt.
+          CPLUS_CXX="$(cmake -LA -N build | sed -n 's/^CMAKE_CXX_COMPILER:FILEPATH=//p')" \
+          CPLUS_BUILD_TYPE="$(cmake -LA -N build | sed -n 's/^CMAKE_BUILD_TYPE:STRING=//p')" \
+          CPLUS_SOURCE_COMMIT="${GITHUB_SHA:-unknown}" \
+            sh scripts/release_toolchain.sh "$RUNNER_TEMP/TOOLCHAIN.txt"
       - name: Package
         shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           set -eu
           rm -rf stage
           cmake --install build --prefix stage
           cp build/libc/libcplus_hardened.a stage/lib/
           cp build/safe/libcplus_safecrt.a stage/lib/
-          tar -czf "cplus-${GITHUB_REF_NAME}-${{ matrix.target }}.tar.gz" -C stage .
+          cp "$RUNNER_TEMP/TOOLCHAIN.txt" stage/TOOLCHAIN.txt
+          if [ "${{ runner.os }}" = macOS ]; then
+            # Bundles LLVM/z3/zstd, rewrites them to @rpath, re-signs ad-hoc and
+            # verifies the result; also writes the SDK .zip.
+            sh packaging/package-macos.sh stage dist "$TARGET" "$RELEASE_TAG"
+          else
+            # Deterministic archive: sorted names, pinned mtime/owner, gzip -n.
+            mkdir -p dist
+            ( cd stage && find . -print | LC_ALL=C sort >"$RUNNER_TEMP/filelist" )
+            tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
+              --numeric-owner -cf - -C stage -T "$RUNNER_TEMP/filelist" |
+              gzip -n -9 >"cplus-${RELEASE_TAG}-${TARGET}.tar.gz"
+            tar -tzf "cplus-${RELEASE_TAG}-${TARGET}.tar.gz" | grep -qx './bin/c+' ||
+              { echo "tarball has no ./bin/c+"; exit 1; }
+          fi
 
       # Distribution packages built from the same installed stage.  The Debian
       # and Arch packages are Linux distribution formats, so they are produced
-      # on the Linux runners only; macOS publishes the tarball and a .zip, and
-      # Windows publishes the SDK .zip.  Every artifact carries the identical
-      # compiler + SDK tree.
+      # on the Linux runners only; macOS publishes the tarball and a .zip.
       - name: Distribution packages (deb / Arch)
         if: runner.os == 'Linux'
         shell: bash
@@ -104,14 +158,6 @@ jobs:
           fi
           echo "distribution package checks: ok"
 
-      - name: Distribution packages (macOS zip)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -eu
-          mkdir -p dist
-          sh packaging/package-windows.sh stage dist "${{ matrix.target }}"
-
       - uses: actions/upload-artifact@v4
         with:
           name: cplus-${{ matrix.target }}
@@ -122,33 +168,63 @@ jobs:
   publish:
     name: publish
     needs: build
+    # `always()` is the point: the gate must see the artifacts that exist even
+    # when a sibling build job failed or timed out.
+    if: always()
     runs-on: ubuntu-24.04
     steps:
       # `gh release create` resolves the repository from the working tree, and
       # without a checkout the job failed with "fatal: not a git repository".
       - uses: actions/checkout@v4
+      - name: Collect build job outcomes
+        id: outcomes
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const jobs = await github.paginate(
+              github.rest.actions.listJobsForWorkflowRun,
+              { owner: context.repo.owner, repo: context.repo.repo, run_id: context.runId, per_page: 100 });
+            const statuses = jobs
+              .filter(j => j.name && j.name.startsWith('build-'))
+              .map(j => `${j.name.replace(/^build-/, '')}=${j.conclusion || j.status}`);
+            core.setOutput('statuses', statuses.join(' '));
+            core.setOutput('built', String(statuses.length));
       - uses: actions/download-artifact@v4
+        if: steps.outcomes.outputs.built != '0'
         with:
           path: release-assets
           merge-multiple: true
+      - name: Decide what may be published and write the notes
+        id: gate
+        shell: bash
+        env:
+          BUILD_STATUSES: ${{ steps.outcomes.outputs.statuses }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -eu
+          mkdir -p release-assets
+          sh scripts/release_gate.sh release-assets "$RELEASE_TAG" release-notes.md
+          echo "notes<<EOF" >> "$GITHUB_OUTPUT"
+          cat release-notes.md >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+      - name: Dry run -- print what would be published
+        if: inputs.dry_run == true || inputs.dry_run == 'true'
+        shell: bash
+        run: |
+          set -eu
+          echo "CPLUS-RELEASE-DRY-RUN: the gate accepted this asset set."
+          echo "Would create pre-release $RELEASE_TAG with:"
+          find release-assets -type f | LC_ALL=C sort | sed 's/^/  /'
+          echo "--- release notes that would be published ---"
+          cat release-notes.md
       - name: Create pre-release
+        if: inputs.dry_run != true && inputs.dry_run != 'true'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          # Each build artifact contains the tarball at its root and the
-          # distribution packages under dist/, so search the whole tree --
-          # a -maxdepth 1 search silently published the tarballs only.
-          assets=$(find release-assets -type f | sort)
-          test -n "$assets" || { echo "no release assets downloaded"; exit 1; }
-          printf 'Assets to publish:\n%s\n' "$assets"
-          # A release with tarballs only is not the promised artifact set.
-          printf '%s\n' "$assets" | grep -q '\.deb$' ||
-            { echo "no .deb among the release assets"; exit 1; }
-          printf '%s\n' "$assets" | grep -q '\.pkg\.tar\.zst$' ||
-            { echo "no Arch package among the release assets"; exit 1; }
-          printf '%s\n' "$assets" | grep -q '\.zip$' ||
-            { echo "no SDK zip among the release assets"; exit 1; }
-          # shellcheck disable=SC2086  # deliberate word splitting of the list
-          gh release create "$GITHUB_REF_NAME" $assets \
-            --title "C+ $GITHUB_REF_NAME" --prerelease --generate-notes
+          mapfile -t assets < <(find release-assets -type f | LC_ALL=C sort)
+          test "${#assets[@]}" -gt 0 || { echo "no release assets"; exit 1; }
+          gh release create "$RELEASE_TAG" "${assets[@]}" \
+            --title "C+ $RELEASE_TAG" --prerelease --notes-file release-notes.md
