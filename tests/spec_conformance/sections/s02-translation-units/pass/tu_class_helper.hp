@@ -1,0 +1,6 @@
+#ifndef TU_CLASS_HELPER_HP
+#define TU_CLASS_HELPER_HP
+class Counter { int n; Counter(int start){ this->n = start; } int get(void){ return this->n; } };
+resource struct Handle { int id; };
+void Handle_drop(Handle *h);
+#endif
