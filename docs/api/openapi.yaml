@@ -292,11 +292,15 @@ paths:
     post:
       operationId: runSource
       tags: [execute]
-      summary: Compile C+ source and execute it in a sandbox
+      summary: Compile C+ source and execute it in a bounded child process
       description: |
         Compiles the submitted unit and, if it compiles and the target is
-        runnable, executes it in a disposable sandbox with no network, no
-        ambient filesystem and hard CPU, memory, wall-clock and output limits.
+        runnable, executes the resulting binary as a child process with a
+        private working directory, a scrubbed environment, its own process
+        group, and enforced CPU, file-size, output and wall-clock limits. What
+        that boundary does and does not contain is reported per response in
+        `execution.isolation` and `execution.sandbox`, and per deployment in
+        `capabilities.execution.enforced_limits`.
 
         Compilation and execution are reported separately and neither is
         collapsed into an HTTP status. The three ways a run can disappoint a
@@ -306,11 +310,12 @@ paths:
         - `execution.status: TIMEOUT | RESOURCE_EXCEEDED` — the sandbox stopped it.
         - `execution.status: SIGNALED` — it died from a signal inside the sandbox.
 
-        Native execution is disabled in v1. This is a policy of the service, not
-        a capability of the toolchain: `target: native_host` returns the compile
-        verdict with `execution.status: NOT_RUN` and
-        `execution.reason: native_execution_disabled`. Do not treat a `NOT_RUN`
-        execution as evidence that the program is safe or well behaved.
+        Execution is a deployment policy on top of the toolchain. A deployment
+        that does not execute returns `execution.status: NOT_RUN` with
+        `execution.reason: native_execution_disabled`, and every `NOT_RUN` means
+        nothing ran — it is not evidence that the program is safe or well
+        behaved. A run that did execute reports what the program wrote to stdout
+        and stderr, how it ended, and which limit stopped it if one did.
       parameters:
         - $ref: "#/components/parameters/RequestId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -341,6 +346,8 @@ paths:
                   $ref: "#/components/examples/RunTimeout"
                 native_disabled:
                   $ref: "#/components/examples/RunNativeDisabled"
+                native_exited:
+                  $ref: "#/components/examples/RunNativeExited"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -530,7 +537,11 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     PayloadTooLarge:
-      description: Source, stdin or header exceeded the documented limit.
+      description: |
+        Source, stdin or the request body exceeded the documented limit
+        (`limits.source_bytes` and `limits.stdin_bytes` in `VersionInfo`,
+        1 MiB and 64 KiB by default). `errors` names the offending field when
+        the limit was reached by a field rather than by the transport.
       content:
         application/problem+json:
           schema:
@@ -704,8 +715,11 @@ components:
         The mechanism that constrained the executed program. Reported factually
         so that a consumer can judge what the result proves.
         `wasmtime_capability` is a capability sandbox (no ambient authority).
+        `process_group_rlimits` is a child process in its own process group with
+        kernel rlimits and bounded I/O; it bounds resources but denies neither
+        filesystem nor network, which `execution.sandbox` states per response.
         `none_compile_only` means nothing was executed.
-      enum: [wasmtime_capability, none_compile_only]
+      enum: [wasmtime_capability, process_group_rlimits, none_compile_only]
 
     # ---------------------------------------------------------------------
     # Problems (RFC 9457)
@@ -1080,9 +1094,11 @@ components:
         memory_mb:
           type: integer
           description: |
-            Enforced where the host provides a reliable per-process cap. A
-            deployment that cannot enforce it must say so in
-            `/v1/version`; echoing an unenforced value here is a bug.
+            Enforced only where the host provides a reliable per-process cap.
+            A deployment that cannot enforce it names it in
+            `capabilities.execution.unenforced_limits` and reports the measured
+            usage as `peak_memory_kb: null`; the echoed value is then an
+            advisory ceiling, never a guarantee.
         output_bytes:
           type: integer
         clamped:
@@ -1249,17 +1265,29 @@ components:
           $ref: "#/components/schemas/IsolationMode"
         sandbox:
           type: object
-          description: The boundary the program actually ran under.
+          description: |
+            The boundary the program actually ran under. `network: enabled` and
+            `filesystem: not_isolated` are honest answers: they mean the program
+            could reach the network and files the service user can.
           properties:
             network:
               type: string
               enum: [disabled, enabled]
             filesystem:
               type: string
-              const: private_tmp_readonly_toolchain
+              enum: [private_tmp_readonly_toolchain, not_isolated]
             ambient_env:
               type: string
               const: none
+            rlimits:
+              type: array
+              description: Kernel resource limits applied to the child, if any.
+              items:
+                type: string
+                enum: [cpu_time, file_size, core, process_count]
+            process_group:
+              type: string
+              enum: [isolated, shared]
 
     RunResult:
       type: object
@@ -1318,7 +1346,13 @@ components:
                 $ref: "#/components/schemas/EmitKind"
             sanitizers:
               type: array
-              description: Sanitizers usable on this host. A sanitizer outside this set yields `UNSUPPORTED`.
+              description: |
+                Sanitizer names this toolchain knows. Membership is not a promise
+                that the host can build with it: the toolchain validates an
+                explicit set at build time by compiling and running its own probe
+                program, and a sanitizer the backend refuses yields `UNSUPPORTED`
+                with `reason: sanitizer_unavailable_on_host`, never `FAIL`. A name
+                outside this set is rejected as `422`.
               items:
                 $ref: "#/components/schemas/Sanitizer"
             modes:
@@ -1333,9 +1367,10 @@ components:
               type: object
               description: |
                 Execution capability, which is a policy decision on top of the
-                toolchain. `native` is `disabled` in v1 even though the compiler
-                can build native binaries, because no reviewed sandbox exists
-                for native code on macOS.
+                toolchain. `native: sandboxed` means runs are bounded by the
+                mechanism named in `isolation`; the limit names below say which
+                of the documented limits that mechanism actually enforces, so a
+                caller never has to infer enforcement from an echoed value.
               required: [runnable_targets, native]
               properties:
                 runnable_targets:
@@ -1347,6 +1382,21 @@ components:
                   enum: [disabled, sandboxed]
                 isolation:
                   $ref: "#/components/schemas/IsolationMode"
+                enforced_limits:
+                  type: array
+                  description: Limit names this deployment enforces for a run.
+                  items:
+                    type: string
+                    enum: [wall_time_ms, cpu_time_ms, memory_mb, output_bytes, file_size, core, process_count]
+                unenforced_limits:
+                  type: array
+                  description: |
+                    Limit names that are accepted and echoed but not enforced.
+                    `memory_mb` is here wherever the host gives no reliable
+                    per-process address-space cap, and `process_count` wherever
+                    a per-user process limit cannot be set without side effects.
+                  items:
+                    type: string
         limits:
           type: object
           required: [source_bytes, max_limits]
@@ -1802,6 +1852,111 @@ components:
           backend_ms: 588
           execution_ms: 0
           total_ms: 629
+    RunNativeExited:
+      summary: A native run that executed in a bounded child process
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v72
+        api_version: "1.0.0"
+        compile:
+          request_id: req_01jq8z3k9m2v4n6p8r0s2t4v72
+          api_version: "1.0.0"
+          status: PASS
+          reason: null
+          diagnostics: []
+          diagnostics_truncated: false
+          diagnostics_omitted: 0
+          backend_log: ""
+          backend_log_truncated: false
+          safety:
+            memory_safety_checked: true
+            legacy_c: false
+            strict: false
+            limits_only: false
+            sanitizer_probe_executed: false
+          artifact:
+            artifact_id: a805eecf0e3a3b43063f981eb415cd04
+            kind: executable
+            media_type: application/octet-stream
+            size_bytes: 149568
+            sha256: "15455a7d88fdc2e39c3207473f81922b9d27629bb21d3072380877d3d8063ba8"
+            target: native_host
+            created_at: "2026-12-23T05:06:49Z"
+            expires_at: "2026-12-23T05:16:49Z"
+            inline_text: null
+            truncated: false
+          toolchain:
+            compiler:
+              version: "C+ 0.3.2-alpha"
+              language_version: "C+ 0.3.2-alpha"
+              git_sha: null
+              build_id: null
+            backend:
+              family: clang
+              version: null
+              sanitizer_runtime: null
+            frontend:
+              id: native_cplus
+              parity: full_safety_analysis
+            api_version: "1.0.0"
+          limits_applied:
+            wall_time_ms: 4000
+            cpu_time_ms: null
+            memory_mb: 256
+            output_bytes: 65536
+            clamped: false
+          timing:
+            queue_ms: 0
+            analysis_ms: 1245
+            backend_ms: null
+            execution_ms: null
+            total_ms: 1246
+        execution:
+          status: EXITED
+          reason: null
+          exit_code: 0
+          signal: null
+          timed_out_at_ms: null
+          limit_kind: null
+          stdout: "2 3\n"
+          stderr: ""
+          stdout_truncated: false
+          stderr_truncated: false
+          cpu_time_ms: null
+          wall_time_ms: 12
+          peak_memory_kb: null
+          isolation: process_group_rlimits
+          sandbox:
+            network: enabled
+            filesystem: not_isolated
+            ambient_env: none
+            rlimits: [cpu_time, file_size, core]
+            process_group: isolated
+        toolchain:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2-alpha"
+            git_sha: null
+            build_id: null
+          backend:
+            family: clang
+            version: null
+            sanitizer_runtime: null
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: null
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 0
+          analysis_ms: 1245
+          backend_ms: null
+          execution_ms: 12
+          total_ms: 1258
     ProblemUnprocessable:
       summary: A rejected flag combination
       value:
