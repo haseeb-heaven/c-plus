@@ -152,17 +152,27 @@ Copy-pasteable against the local server above (`jq` is optional; the JSON is
 shown pretty-printed so the shape is visible).
 
 Every field name, nesting level and enum below is taken from
-[`openapi.yaml`](api/openapi.yaml) and from `services/api/src/*.js`. Values that
-cannot be fixed — request ids, artifact ids, byte counts, timings, and the
-compiler's own diagnostic text — appear as illustrative samples; read them as
-"this field is populated with this kind of value", not as measurements of your
-machine.
+[`openapi.yaml`](api/openapi.yaml) and from `services/api/src/*.js`.
+
+Each example carries one of two labels, so you can tell what was real:
+
+- **Observed live** — the response that came back from a running service on
+  `alpha-version`, for that exact command.
+- **Shape-only** — the field is present and correctly typed, but the value is a
+  sample: request ids, artifact ids, byte counts, timings, uptime, and the
+  compiler's own diagnostic text all differ on your machine. Read those as "this
+  field is populated with this kind of value", never as a measurement.
 
 ### 5.1 `GET /v1/health`
 
 ```bash
 curl -s http://127.0.0.1:8080/v1/health
 ```
+
+**Observed live:** `200`, `status: ok`, and the four check names
+(`toolchain`, `compile_workers`, `artifact_store`, `execution_sandbox`) with
+`execution_sandbox` reporting `degraded`. **Shape-only:** `uptime_seconds`, the
+`queue` counters and the numbers inside `compile_workers.detail`.
 
 ```json
 {
@@ -189,6 +199,11 @@ degraded execution sandbox does not make compilation unusable, and only an
 ```bash
 curl -s http://127.0.0.1:8080/v1/version
 ```
+
+**Observed live:** `200` with `api`, `compiler`, `capabilities` and `limits`
+present. **Shape-only:** every version string and number inside them — the
+sanitizer list, the limit maxima and the `execution` policy come from the binary
+and the deployment that answer, so read them from your own response.
 
 ```json
 {
@@ -234,6 +249,10 @@ curl -s -X POST http://127.0.0.1:8080/v1/check -H 'content-type: application/jso
   -d '{"source":{"content":"#include <stdio.h>\nint main(void){printf(\"ok\\n\");return 0;}","filename":"main.cp"},"options":{"mode":"safe"}}'
 ```
 
+**Observed live:** `200` and `status: PASS` for this source.
+**Shape-only:** `request_id`, the `timing` block, and the `limits_applied`
+values (`cpu_time_ms` is `null` because no CPU budget was requested).
+
 ```json
 {
   "request_id": "req_…",
@@ -263,6 +282,11 @@ request. `filename` is optional and defaults to `main.cp`.
 curl -s -X POST http://127.0.0.1:8080/v1/check -H 'content-type: application/json' \
   -d '{"source":{"content":"int main(void){ int x = ; return 0; }","filename":"main.cp"},"options":{"mode":"safe"}}'
 ```
+
+**Observed live:** `200` and `status: FAIL` with a located diagnostic for this
+source. **Shape-only:** the diagnostic's `message`, `line` and `column`, and the
+`backend_log` text — those are whatever the toolchain reports for the source you
+send.
 
 ```json
 {
@@ -313,6 +337,10 @@ curl -s -X POST http://127.0.0.1:8080/v1/compile -H 'content-type: application/j
   -d '{"source":{"content":"#include <stdio.h>\nint main(void){printf(\"ok\\n\");return 0;}","filename":"main.cp"},"options":{"mode":"safe"},"emit":"executable"}'
 ```
 
+**Observed live:** `200`, `status: PASS`, and `artifact.artifact_id` plus
+`artifact.sha256` populated. **Shape-only:** `size_bytes`, the two timestamps, and
+the id itself.
+
 ```json
 {
   "request_id": "req_…",
@@ -357,7 +385,11 @@ curl -s -X POST http://127.0.0.1:8080/v1/run -H 'content-type: application/json'
   -d '{"source":{"content":"#include <stdio.h>\nint main(void){int a=0,b=0;scanf(\"%d %d\",&a,&b);printf(\"sum=%d\\n\",a+b);return 0;}","filename":"main.cp"},"options":{"mode":"safe"},"stdin":"21 21\n"}'
 ```
 
-Expected, in the same response:
+Expected, inside the same `200` response:
+
+**Observed live:** `compile.status: PASS`, `execution.status: EXITED`,
+`exit_code: 0`, and `stdout` exactly `"sum=42\n"`. **Shape-only:** `request_id`,
+`wall_time_ms`, and the `timing` block.
 
 ```json
 {
@@ -404,7 +436,9 @@ stdout/stderr and `isolation: none_compile_only`.
 ### 5.7 Error paths
 
 Each of these is a shape or transport problem, never a statement about the
-program:
+program. **Shape-only**, and pinned rather than sampled: every status below is
+asserted by a suite in `services/api/test/` (see §5.8) and produced by
+`services/api/src/server.js`.
 
 | Test | Command | Expect |
 | --- | --- | --- |
