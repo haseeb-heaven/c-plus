@@ -5,8 +5,13 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, "../../..");
 
-function defaultToolchain() {
-  const candidate = path.join(REPO_ROOT, "build", "c+");
+/**
+ * The repository build is the default so a checkout works out of the box; the
+ * bare name is the fallback for a deployment that installs `c+` on PATH. The
+ * root is a parameter so both halves are testable without moving a build.
+ */
+export function defaultToolchain(root = REPO_ROOT) {
+  const candidate = path.join(root, "build", "c+");
   return existsSync(candidate) ? candidate : "c+";
 }
 
@@ -75,6 +80,7 @@ export function loadConfig(overrides = {}) {
     );
   }
   const execution = resolveExecution({ explicit: overrides.execution, loopback: isLoopback, authMode });
+  const artifactTtlMs = overrides.artifactTtlMs ?? intFromEnv("CPLUS_API_ARTIFACT_TTL_SECONDS", LIMITS.artifact_ttl_seconds) * 1000;
 
   return {
     host,
@@ -85,10 +91,10 @@ export function loadConfig(overrides = {}) {
     apiVersion: API_VERSION,
     maxConcurrentJobs: overrides.maxConcurrentJobs ?? intFromEnv("CPLUS_API_MAX_JOBS", 2),
     artifactDir: overrides.artifactDir ?? path.join(process.env.TMPDIR ?? "/tmp", `cplus-api-artifacts-${process.pid}`),
-    artifactTtlMs:
-      overrides.artifactTtlMs ?? intFromEnv("CPLUS_API_ARTIFACT_TTL_SECONDS", LIMITS.artifact_ttl_seconds) * 1000,
+    artifactTtlMs,
     executionEnabled: execution.enabled,
     executionMode: execution.mode,
+    sweepIntervalMs: overrides.sweepIntervalMs ?? Math.min(artifactTtlMs, 60_000),
     requestBudgetMs: overrides.requestBudgetMs ?? 12_000,
   };
 }
