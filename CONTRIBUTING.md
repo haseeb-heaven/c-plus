@@ -17,6 +17,7 @@
 3. Keep commits small and focused (< 300 lines changed per `AGENTS.md`).
 4. Every behaviour change must include executable verification:
    `ctest --test-dir build --output-on-failure`, `tests/cplus_stl/run_all.sh`, and `tests/cplus_stl/run_matrix.sh`.
+5. Design decisions the guardrails do not cover — module boundaries, naming, test shape, refactor scope — follow [docs/engineering/CODE_QUALITY.md](docs/engineering/CODE_QUALITY.md).
 
 ## Local setup
 
