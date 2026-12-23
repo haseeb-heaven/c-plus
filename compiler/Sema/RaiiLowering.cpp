@@ -40,10 +40,19 @@ struct OwnedVar {
   bool movedByMove = false;
   /// The moved-more-than-once warning has already been issued.
   bool moveWarned = false;
-  /// A destructor call naming this binding was seen.  Only used for
-  /// duplicate-drop detection; the automatic drop stays (the explicit call is
-  /// guarded by `cplus_zero`, so it is a no-op instead of a double free).
+  /// An explicit destructor call naming this binding was seen.  Drives the
+  /// duplicate-drop and use-after-destroy diagnostics.
   bool explicitlyDropped = false;
+  /// An explicit destructor call that provably dominates every later exit
+  /// discharged this binding's automatic cleanup (a call on one branch only
+  /// must not: the untaken path still needs the drop).
+  bool dropDischarged = false;
+  /// Emitted-C name of this binding's runtime drop-state flag, allocated only
+  /// when a destroy cannot be proven to dominate the exits.  It records that
+  /// the destructor already ran, so `if (!flag) drop(&x);` keeps cleanup
+  /// exactly once on both paths (zeroing is not enough: a user destructor is
+  /// not idempotent).
+  std::string dropState;
   /// The drop lives inside an unconditional `defer`, whose text IS the
   /// scope-exit cleanup, so the generated drop must be suppressed.
   bool deferDropped = false;
@@ -77,6 +86,11 @@ struct Scope {
   /// borrow in one function is never visible in a sibling function.
   std::map<std::string, std::string> borrows;
   bool functionBody = false;
+  /// 0 = plain block, 1 = body of an `if`/`else`/loop, 2 = body of a `switch`
+  /// (partitioned by its `case` labels).  A destroy inside one cannot discharge
+  /// an obligation of a binding declared outside it: the body may be skipped or
+  /// run more than once.
+  int bodyKind = 0;
   /// A `try { ... }` or `catch (...) { ... }` body.  Owners declared inside
   /// one of these are skipped by a `throw` (lowered to a longjmp); owners
   /// declared before it survive and are cleaned up after the handler.
@@ -316,23 +330,29 @@ private:
     return found;
   }
 
-  /// Emit the idempotence guard that makes the scope-exit drop a no-op after an
-  /// explicit drop.  At statement level we wrap the call in a compound block
-  /// and add a real second statement; this avoids introducing a comma at the
-  /// top level of a macro argument (`WRAP(drop(&r))` would otherwise be parsed
-  /// as two macro arguments).  Inside any parenthesis (macro argument, `for`
-  /// header, expression) we instead parenthesise the comma expression so the
-  /// comma stays at nesting depth 1 and the surrounding grammar is untouched.
-  void emitExplicitDropGuard(size_t callTok, size_t rp,
-                             const std::string &name) {
-    const std::string zero =
-        ", (void)cplus_zero(&" + name + ", sizeof(" + name + "))";
+  /// Emit the drop-state update that follows an explicit destructor call whose
+  /// automatic cleanup is still emitted: `state` becomes 1 after the call so
+  /// the automatic drop can tell the destructor already ran, and with
+  /// `skipIfDropped` the call itself is skipped when that flag is already set.
+  ///
+  /// At statement level we wrap the call in a compound block and add a real
+  /// second statement; this avoids introducing a comma at the top level of a
+  /// macro argument (`WRAP(drop(&r))` would otherwise be parsed as two macro
+  /// arguments).  Inside a parenthesis (macro argument, `for` header,
+  /// expression) we instead parenthesise the comma so it stays at nesting depth
+  /// 1 and the surrounding grammar is untouched.
+  void emitExplicitDropState(size_t callTok, size_t rp,
+                             const std::string &state, bool skipIfDropped) {
+    const std::string open = skipIfDropped
+                                 ? "(" + state + " ? (void)0 : ("
+                                 : std::string("(");
+    const std::string set = ", (" + state + " = 1)";
     if (parenDepth_ > 0) {
       // Wrap the *whole call*: wrapping only the owner token would let the
       // call's own `)` close the wrapper for cast/paren forms (`drop((R*)&r)`).
-      edits_.push_back(Edit{toks_[callTok].offset, 0, "(", seq_++});
-      edits_.push_back(
-          Edit{toks_[rp].offset + toks_[rp].text.size(), 0, zero + ")", seq_++});
+      edits_.push_back(Edit{toks_[callTok].offset, 0, open, seq_++});
+      edits_.push_back(Edit{toks_[rp].offset + toks_[rp].text.size(), 0,
+                            set + ")" + (skipIfDropped ? ")" : ""), seq_++});
       return;
     }
     size_t semi = statementEnd(rp + 1);
@@ -346,18 +366,67 @@ private:
     if (callEndsStatement) {
       // Consume the statement's own semicolon: no stray `;` before `else`.
       std::string call = joinTokens(callTok, rp + 1);
-      edits_.push_back(Edit{
-          toks_[callTok].offset,
-          toks_[semi].offset + toks_[semi].text.size() - toks_[callTok].offset,
-          "{ " + call + "; (void)cplus_zero(&" + name + ", sizeof(" + name +
-              ")); }",
-          seq_++});
+      std::string body = call + "; (" + state + " = 1);";
+      if (skipIfDropped)
+        body = "if (!" + state + ") { " + body + " }";
+      edits_.push_back(
+          Edit{toks_[callTok].offset,
+               toks_[semi].offset + toks_[semi].text.size() -
+                   toks_[callTok].offset,
+               "{ " + body + " }", seq_++});
       return;
     }
     // Larger expression at statement level: keep the parenthesised form.
-    edits_.push_back(Edit{toks_[callTok].offset, 0, "(", seq_++});
-    edits_.push_back(
-        Edit{toks_[rp].offset + toks_[rp].text.size(), 0, zero + ")", seq_++});
+    edits_.push_back(Edit{toks_[callTok].offset, 0, open, seq_++});
+    edits_.push_back(Edit{toks_[rp].offset + toks_[rp].text.size(), 0,
+                          set + ")" + (skipIfDropped ? ")" : ""), seq_++});
+  }
+
+  /// Name the runtime drop-state flag of `id`, declaring it at the top of the
+  /// binding's own block on first use.  `unsigned char` in block scope keeps it
+  /// out of the C ABI and re-initialises it per loop pass.
+  std::string ensureDropState(DeclId id) {
+    OwnedVar *v = ownerAt(id);
+    if (!v)
+      return std::string();
+    if (!v->dropState.empty())
+      return v->dropState;
+    const Scope &scope = scopes_[id.scope];
+    std::string state = "__cplus_dropped_" + std::to_string(++dropStateCounter_);
+    // `closeOffset` is the block's `{`; the declaration goes just after it.
+    edits_.push_back(Edit{scope.closeOffset + 1, 0,
+                          "\nunsigned char " + state + " = 0;\n#line " +
+                              std::to_string(scope.closeLine) + " \"" +
+                              quoteFile(filename_) + "\"\n",
+                          seq_++});
+    v->dropState = state;
+    return state;
+  }
+
+  /// True when the explicit destroy at the current scan point runs on every
+  /// path reaching the binding's scope exit: a whole statement of the block,
+  /// every block between the binding and the call is a plain block, and no loop
+  /// owns the binding from outside its body (one iteration's drop would not
+  /// cover the others).
+  bool dropDominatesExit(DeclId id) const {
+    if (!atStmtStart_ || parenDepth_ != 0)
+      return false;
+    const size_t current = scopes_.size() - 1;
+    // A construct body entered after the declaration (`if (c) { drop; }`) may
+    // not run at all.  A drop in the binding's own block does dominate that
+    // block's exit, except in a `switch` body, whose `case` labels partition it.
+    for (size_t p = id.scope + 1; p <= current; ++p)
+      if (scopes_[p].bodyKind != 0)
+        return false;
+    if (id.scope == current && scopes_[current].bodyKind == 2)
+      return false;
+    for (const LoopInfo &l : loops_) {
+      if (l.bodyPos < 0 || static_cast<size_t>(l.bodyPos) >= scopes_.size())
+        continue;
+      if (id.scope < static_cast<size_t>(l.bodyPos))
+        return false;
+    }
+    return true;
   }
 
   /// True when the token range contains the declaration of a C+ owner.  A
@@ -801,6 +870,7 @@ private:
     s.closeOffset = t.offset;
     s.closeLine = t.line;
     s.functionBody = isFunction;
+    s.bodyKind = isFunction ? 0 : blockKind(i);
     s.exceptionBlock = isFunction ? false : isExceptionBlockOpen(i);
     scopes_.push_back(std::move(s));
 
@@ -860,11 +930,13 @@ private:
     }
     // Track explicit destructors.  Historically `explicitlyDropped_` suppressed
     // the automatic drop for the whole scope, but that set is path-insensitive:
-    // a drop inside `if (cond)` leaked on the fall-through path.  We now keep
-    // the automatic drop on every path and make the explicit drop idempotent by
-    // zeroing the handle right after it (the same guard `cplus_move` uses).
-    // `OwnedVar::explicitlyDropped` is retained only to detect a second
-    // explicit drop.
+    // a drop inside `if (cond)` leaked on the fall-through path.  Zeroing the
+    // handle after the call is not a fix either -- an arbitrary user destructor
+    // is not idempotent and still observes a destroyed value at scope exit.
+    // A drop that provably dominates every later exit now discharges the
+    // obligation (the destructor is emitted once); a drop on only one path
+    // keeps the automatic drop but makes it consult a per-binding drop-state
+    // flag that the explicit call sets.
     if (t.text.size() > 5 &&
         t.text.compare(t.text.size() - 5, 5, "_drop") == 0) {
       size_t lp = nextSig(i);
@@ -884,35 +956,85 @@ private:
             // The obligation is the innermost live binding of that name; the
             // dropped flag is per binding, so dropping an inner shadow does
             // not mark the outer owner as already released.
-            OwnedVar *owner = ownerAt(findLiveOwner(name));
-            if (owner && owner->explicitlyDropped && strict_ &&
-                mode_ != Mode::LegacyC)
-              errorAt("resource '" + name +
-                          "' is explicitly dropped more than once",
-                      t, "release each owner exactly once; a second drop may "
-                         "free already-freed memory");
-            if (owner)
+            const DeclId id = findLiveOwner(name);
+            OwnedVar *owner = ownerAt(id);
+            // Only this binding's own destructor discharges its obligation: a
+            // `*_drop`-named helper that happens to take `&name` is not its
+            // destructor, so `log_drop(&r)` must not suppress r's cleanup.
+            // Candidate calls are still found by the `_drop` spelling; the
+            // binding's declared destructor symbol confirms them, which is why
+            // an unrelated helper or alias cannot false-suppress cleanup.
+            const bool destructor =
+                owner && !owner->drop.empty() && owner->drop == t.text;
+            if (destructor) {
+              // The owner argument of the destructor call itself is not a
+              // use-after-destroy use.
+              suppressUseCheck_ = ownerTok;
+              const bool repeated = owner->explicitlyDropped;
               owner->explicitlyDropped = true;
-            if (defer && !defer->conditional) {
-              // Unconditional defer: its text *is* the scope-exit cleanup, so
-              // suppress the automatic drop.  No source edit is needed (the
-              // defer span is deleted from the output).
-              if (owner)
+              if (repeated) {
+                // A second explicit destroy of the same binding.  It is
+                // provably redundant when the first call dominated the exits
+                // (DEFAULT warns too); calls on alternative paths each run the
+                // destructor once, so only STRICT rejects those.  Either way the
+                // repeated call is a deterministic no-op in safe modes.
+                const bool redundant = owner->dropDischarged;
+                if (mode_ != Mode::LegacyC && (strict_ || redundant)) {
+                  if (strict_)
+                    errorAt("resource '" + name +
+                                "' is explicitly dropped more than once",
+                            t, "release each owner exactly once; a second drop "
+                               "may free already-freed memory");
+                  else
+                    warningAt("resource '" + name +
+                                  "' is explicitly dropped more than once",
+                              t, redundant ? "the earlier call already ran on "
+                                             "every path; the repeated call is "
+                                             "skipped at run time"
+                                           : "the repeated call is skipped at "
+                                             "run time");
+                }
+                if (mode_ != Mode::LegacyC) {
+                  if (redundant)
+                    // The earlier call ran on every path that reaches this one,
+                    // so this call can only destroy a destroyed value.
+                    edits_.push_back(
+                        Edit{toks_[i].offset,
+                             toks_[rp].offset + toks_[rp].text.size() -
+                                 toks_[i].offset,
+                             "(void)0", seq_++});
+                  else if (!owner->dropState.empty())
+                    // The earlier call was conditional: skip this one when its
+                    // drop-state flag shows the destructor already ran.
+                    emitExplicitDropState(i, rp, owner->dropState,
+                                          /*skipIfDropped=*/true);
+                }
+              } else if (defer && !defer->conditional) {
+                // Unconditional defer: its text *is* the scope-exit cleanup, so
+                // suppress the automatic drop.  No source edit is needed (the
+                // defer span is deleted from the output).
                 owner->deferDropped = true;
-            } else if (defer) {
-              // Conditional defer: the explicit drop runs on one branch only.
-              // Keep the automatic drop and fold a zeroing guard into the
-              // re-emitted defer text so the true branch cannot double-free.
-              const std::string guard =
-                  " , (void)cplus_zero(&" + name + ", sizeof(" + name + "))";
-              std::string text = joinTokensWithInsert(
-                  defer->startTok, defer->endTok, rp, guard);
-              if (OwnedVar *guarded = ownerAt(findLiveOwner(defer->ownerName)))
-                guarded->deferText = text;
-            } else {
-              // `cplus_zero` is a no-op on an already empty handle, so the
-              // automatic drop inserted at scope exit cannot double-free.
-              emitExplicitDropGuard(i, rp, name);
+              } else if (defer) {
+                // Conditional defer: the explicit drop runs on one branch only.
+                // Keep the automatic drop and fold a zeroing guard into the
+                // re-emitted defer text so the true branch cannot double-free.
+                const std::string guard =
+                    " , (void)cplus_zero(&" + name + ", sizeof(" + name + "))";
+                std::string text = joinTokensWithInsert(
+                    defer->startTok, defer->endTok, rp, guard);
+                if (OwnedVar *guarded =
+                        ownerAt(findLiveOwner(defer->ownerName)))
+                  guarded->deferText = text;
+              } else if (dropDominatesExit(id)) {
+                // Every path that reaches the scope exit runs this call first,
+                // so the automatic destructor is not emitted for this binding.
+                owner->dropDischarged = true;
+              } else {
+                // Reached on some paths only: keep the automatic cleanup and
+                // let it observe whether this call already destroyed the value.
+                std::string state = ensureDropState(id);
+                emitExplicitDropState(i, rp, state, /*skipIfDropped=*/false);
+              }
             }
           } else {
             size_t amp = nextSig(lp);
@@ -958,7 +1080,22 @@ private:
       atStmtStart_ = false;
       return;
     }
+    if (i == suppressUseCheck_) {
+      suppressUseCheck_ = kNPos;
+      atStmtStart_ = false;
+      return;
+    }
     const OwnedVar *used = ownerAt(findLiveOwner(t.text));
+    if (used && used->dropDischarged && mode_ != Mode::LegacyC) {
+      // The destructor already ran unconditionally; any later read or write of
+      // the binding -- including a direct field access -- touches a dead value.
+      if (strict_)
+        errorAt("use-after-destroy: use of destroyed resource '" + t.text + "'",
+                t, "use the owner only before its destructor runs");
+      else
+        warningAt("use of destroyed resource '" + t.text + "'", t,
+                  "use the owner only before its destructor runs");
+    }
     if (used && used->movedByMove && mode_ != Mode::LegacyC) {
       if (strict_)
         errorAt("use-after-move: use of moved-from resource '" + t.text + "'",
@@ -1313,6 +1450,28 @@ private:
     return false;
   }
 
+  /// Classify the block opened at `openBrace` for dropDominatesExit(): 0 = plain
+  /// block, 1 = body of a control statement, 2 = body of a `switch`.
+  int blockKind(size_t openBrace) const {
+    size_t p = prevSig(openBrace);
+    if (p == kNPos)
+      return 0;
+    if (isIdent(p, "else") || isIdent(p, "do"))
+      return 1;
+    if (!isPunct(p, ")"))
+      return 0;
+    size_t open = matchingParenBackward(p);
+    if (open == kNPos)
+      return 0;
+    size_t keyword = prevSig(open);
+    if (isIdent(keyword, "switch"))
+      return 2;
+    return isIdent(keyword, "if") || isIdent(keyword, "for") ||
+                   isIdent(keyword, "while")
+               ? 1
+               : 0;
+  }
+
   /// Does the `{` at `openBrace` open a try/catch body?  Exception lowering
   /// consumes these braces and turns them into a setjmp/longjmp frame, so
   /// they are the boundary a `throw` unwinds out of.
@@ -1363,11 +1522,12 @@ private:
   /// an unrelated later binding with the same spelling still gets its drop and
   /// a move on an untaken branch cannot suppress cleanup on the other path.
   ///
-  /// Explicit drops no longer suppress the automatic drop: a drop on only one
-  /// branch must not leak on the other.  Instead the explicit drop is guarded
-  /// with `cplus_zero`, so the automatic destructor sees an empty handle and
-  /// becomes a no-op.  The only remaining suppression is for a drop embedded
-  /// in `defer`, whose text is itself the scope-exit cleanup.
+  /// An explicit destructor suppresses the automatic drop only when it
+  /// provably dominates every later exit (`dropDischarged`); a drop on one
+  /// branch alone would leak on the other, so in that case the cleanup is kept
+  /// and guarded by the binding's drop-state flag instead.  A drop embedded in
+  /// `defer` needs no separate drop either, because that text is itself the
+  /// scope-exit cleanup.
   std::string dropsFor(size_t from, size_t to,
                        const std::vector<DeclId> &exclude) {
     std::string out;
@@ -1376,7 +1536,9 @@ private:
       for (size_t k = vars.size(); k > 0; --k) {
         const DeclId id{p - 1, k - 1};
         const OwnedVar &v = vars[k - 1];
-        bool transferred = v.deferDropped;
+        // `dropDischarged`: an unconditional explicit destructor already ran,
+        // so emitting the automatic one here would destroy the value twice.
+        bool transferred = v.deferDropped || v.dropDischarged;
         for (const DeclId &x : exclude) {
           if (x.scope == p - 1 && x.var == k - 1) {
             transferred = true;
@@ -1406,6 +1568,11 @@ private:
           out += shadowed ? "cplus_release(" + alias + "); "
                           : "cplus_release(" + v.name + "); " + v.name +
                                 " = NULL; ";
+        else if (!v.dropState.empty())
+          // An explicit destroy may or may not have run on this path, so the
+          // automatic one is emitted only while the drop-state flag is clear.
+          out += "if (!" + v.dropState + ") " + v.drop + "(" +
+                 (shadowed ? alias : "&" + v.name) + "); ";
         else
           out += v.drop + "(" + (shadowed ? alias : "&" + v.name) + "); ";
       }
@@ -2830,6 +2997,10 @@ private:
   std::map<std::string, bool> terminationMacros_;
   std::vector<DeferInfo> defers_;
   size_t skipMoveArg_ = kNPos;
+  /// Token index of the owner argument of an explicit destructor call, which
+  /// is not itself a use-after-destroy.
+  size_t suppressUseCheck_ = kNPos;
+  unsigned dropStateCounter_ = 0;
 
   std::vector<Scope> scopes_;
   std::vector<LoopInfo> loops_;
