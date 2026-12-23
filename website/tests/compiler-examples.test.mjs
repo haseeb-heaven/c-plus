@@ -4,9 +4,11 @@
  * Run from the repository root:
  *   node website/tests/compiler-examples.test.mjs
  *
- * Uses the native compiler (./build/c+ or CPLUS_BIN). Skips cleanly when the
- * compiler binary is not built. These tests verify that the playground
- * examples are real C+ code and that the compiler reports real diagnostics.
+ * Uses the native compiler (./build/c+ or CPLUS_BIN). Without a compiler the
+ * suite skips locally, but exits non-zero when CI is set: a run that skips
+ * every case verifies nothing and must not report green. These tests verify
+ * that the playground examples are real C+ code, that they print the output
+ * they document, and that the compiler reports real diagnostics.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -108,12 +110,46 @@ function loadExamples() {
   return sandbox.window.CPLUS_EXAMPLES;
 }
 
+// Exact stdout for every example the playground ships. Examples with an
+// "Expected stdout (exact):" header must also agree with it (checked below),
+// so the documented output a reader sees cannot drift from the real output.
 const EXPECTED = {
-  hello: 'Greeting: Hello, C+! (length 10)\n',
+  hello: 'TEXT Hello, world SIZE 12\nSAME true FIND 7\n',
+  array: 'COUNT 3 MIDDLE 20\nFIRST 10 LAST 30\n',
+  vector: 'COUNT 3 MIDDLE 20\nFRONT 10 BACK 30\n',
+  stack: 'SIZE 3 TOP 30\nPOPPED 30 REMAIN 2\n',
+  queue: 'SIZE 3 FRONT 10\nPOPPED 10 REMAIN 2\n',
+  set: 'SIZE 2 HAS10 1 HAS9 0\nAFTER_REMOVE 1 HAS20 false\n',
+  map: 'SIZE 2 KEY1 100 HAS2 1\nAFTER_REMOVE 1 GET1_RC -1\n',
+  deque: 'SIZE 3 FRONT 10 BACK 30\nPOPPED 10 REMAIN 2\n',
+  list: 'SIZE 3 MIDDLE 20\nPOPPED 30 REMAIN 2\n',
+  'forward-list': 'SIZE 3 FRONT 10\nPOPPED 10 REMAIN 2\n',
+  'priority-queue': 'SIZE 3 TOP 30\nPOPPED 30 REMAIN 2\n',
+  'unordered-map': 'SIZE 2 ALPHA 1 HASBETA 1\nAFTER_REMOVE 1 HASALPHA 0\n',
+  'unordered-set': 'SIZE 2 HAS7 1 HAS4 0\nAFTER_REMOVE 1 HAS3 false\n',
+  'flat-map-set': 'MAP 2 KEY1 100\nSET 2 HAS10 1\n',
   'checked-access': 'Caught: STL container index out of bounds\n',
   'raii-drop': 'counter=15\nCounter drop value=15\n',
-  'zero-heap': 'Array: [10, 20, 30]\nVector: [1, 2] (len=2)\nGreeting: Hello, C+!\n'
+  'generic-swap': 'i=2,1 d=2.5,1.5\n'
 };
+
+const DOC_MARKER = 'Expected stdout (exact):';
+
+// The header comment an example shows to the reader, as plain stdout text.
+function documentedOutput(code) {
+  const start = code.indexOf(DOC_MARKER);
+  if (start < 0) {
+    return null;
+  }
+  const lines = [];
+  for (const line of code.slice(start + DOC_MARKER.length).split('\n').slice(1)) {
+    if (!line.startsWith(' * ')) {
+      break;
+    }
+    lines.push(line.replace(/^ \* +/, ''));
+  }
+  return lines.length ? lines.join('\n') + '\n' : null;
+}
 
 test('native compiler reports its version', () => {
   const result = run(cplus, ['--version']);
@@ -128,6 +164,11 @@ test('playground examples compile and run with the native compiler', () => {
   for (const example of examples) {
     const expected = EXPECTED[example.id];
     assert.ok(expected, 'missing expected output for example: ' + example.id);
+
+    const documented = documentedOutput(example.code);
+    if (documented !== null) {
+      assert.equal(documented, expected, example.id + ' does not match the output it documents');
+    }
 
     const { result, binary } = compile(example.id + '.cp', example.code);
     assert.equal(result.status, 0, example.id + ' failed to compile:\n' + result.output);
@@ -244,6 +285,12 @@ if (!compilerState.ok) {
   skipped = tests.length;
   cleanup();
   console.log('\ncompiler example tests: 0 passed, ' + skipped + ' skipped, 0 failed');
+  if (process.env.CI) {
+    // A run that skips every case verifies nothing; in CI that is a failure,
+    // not a pass. The website-tests workflow builds build/c+ for this suite.
+    console.error('FAIL native compiler missing in CI: all ' + skipped + ' cases skipped');
+    process.exit(1);
+  }
   process.exit(0);
 }
 

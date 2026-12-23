@@ -33,9 +33,6 @@ jobs:
       - name: Run website playground tests
         run: node website/tests/playground.test.mjs
 
-      - name: Run compiler example tests
-        run: node website/tests/compiler-examples.test.mjs
-
       - name: Run wasm compiler tests
         run: node website/tests/compiler-wasm.test.mjs
 
@@ -46,3 +43,40 @@ jobs:
 
       - name: Verify the WASM bundle matches the compiler sources
         run: ./website/playground/cplus-wasm/build.sh --check
+
+  # compiler-examples.test.mjs skips every case when build/c+ is missing, and
+  # the suite now fails rather than reporting green in that state. So the
+  # native playground cases run here, on a real toolchain build.
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # Same toolchain as the linux job in compiler.yml; the driver links the
+      # clang static archives, whose gRPC/protobuf symbols need these too.
+      - name: Install LLVM/Clang toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build \
+                                  libprotobuf-dev protobuf-compiler-grpc \
+                                  libgrpc++-dev libabsl-dev libzstd-dev
+
+      - name: Configure
+        run: |
+          LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+          cmake -S . -B build -G Ninja \
+            -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
+
+      - name: Build c+
+        run: cmake --build build --target c+ --parallel 2
+
+      - name: Run compiler example tests against the native build
+        run: node website/tests/compiler-examples.test.mjs
