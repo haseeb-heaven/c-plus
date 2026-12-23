@@ -681,6 +681,8 @@ private:
       for (const auto &m : c.methods)
         if (m.name == c.name)
           arities.insert(paramArity(m.lparen, m.rparen));
+      if (arities.empty() && c.syntheticCtor)
+        arities.insert(0);
       if (arities.empty())
         continue;
       for (size_t a : arities)
@@ -1947,7 +1949,8 @@ private:
         continue;
       }
       if (tryEmitTemplateSpec(i) || tryEmitCountof(i) || tryEmitIfDecl(i) ||
-          tryEmitOctal(i) || tryEmitCtorCall(i) || tryEmitArrayLen(i) ||
+          tryEmitOctal(i) || tryEmitCtorCall(i) ||
+          tryEmitClassDeclInit(i) || tryEmitArrayLen(i) ||
           tryEmitMethodCall(i) || tryEmitByRefField(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
@@ -2188,8 +2191,9 @@ private:
         continue;
       }
       if (tryEmitCountof(i) || tryEmitIfDecl(i) || tryEmitOctal(i) ||
-          tryEmitCtorCall(i) || tryEmitArrayLen(i) ||
-          tryEmitMethodCall(i, selfClass) || tryEmitByRefField(i)) {
+          tryEmitCtorCall(i) || tryEmitClassDeclInit(i) ||
+          tryEmitArrayLen(i) || tryEmitMethodCall(i, selfClass) ||
+          tryEmitByRefField(i)) {
         i = skipTo_;
         skipTo_ = kNPos;
         continue;
@@ -3292,6 +3296,67 @@ private:
       return false;
     emit("(" + ts[i].text + "){0}");
     skipTo_ = rp;
+    changed_ = true;
+    return true;
+  }
+
+  /// The `{` that opens the block enclosing `i`, or kNPos at file scope.
+  size_t enclosingBrace(size_t i) const {
+    int depth = 0;
+    for (size_t k = i; k > 0;) {
+      --k;
+      if (ts.isPunct(k, "}"))
+        ++depth;
+      else if (ts.isPunct(k, "{") && depth-- == 0)
+        return k;
+    }
+    return kNPos;
+  }
+
+  /// True when the brace at `open` opens a statement block: its own line is
+  /// a function body, a control-flow block, a `do`/`else` block or a nested
+  /// block, and not a struct, union or enum body.
+  bool braceIsBlock(size_t open) const {
+    size_t before = ts.prevSig(open);
+    if (before == kNPos)
+      return false;
+    if (ts.isPunct(before, ")") || ts.isPunct(before, "{") ||
+        ts.isPunct(before, "}") || ts.isPunct(before, ":"))
+      return true;
+    return ts.isIdent(before, "else") || ts.isIdent(before, "do");
+  }
+
+  /// `T x;` for a class that declares field initializers constructs the
+  /// value at the declaration.  A class with no constructor of its own has a
+  /// synthetic zero-argument one; otherwise the user's zero-argument
+  /// constructor runs.  Either way the declared initializers are emitted
+  /// before the constructor body, so they run exactly once, before it.
+  bool tryEmitClassDeclInit(size_t i) {
+    if (ts[i].kind != TokKind::Identifier)
+      return false;
+    size_t ci = classNamed(ts[i].text);
+    if (ci == kNPos)
+      return false;
+    const ClassInfo &c = classes_[ci];
+    auto ctor = ctorSymbols_.find(c.name);
+    bool zeroArity = ctor != ctorSymbols_.end() && ctor->second.count(0);
+    size_t name = ts.nextSig(i);
+    if (name == kNPos || ts[name].kind != TokKind::Identifier)
+      return false;
+    if (!ts.isPunct(ts.nextSig(name), ";"))
+      return false;
+    size_t open = enclosingBrace(i);
+    if (open == kNPos || !braceIsBlock(open))
+      return false;
+    if (!zeroArity) {
+      if (!c.fieldInits.empty())
+        diags_.error("class '" + c.name + "' declares field initializers but "
+                     "has no zero-argument constructor",
+                     filename_, ts[i].line, ts[i].column);
+      return false;
+    }
+    emit(c.name + " " + ts[name].text + " = " + ctor->second.at(0) + "()");
+    skipTo_ = name;
     changed_ = true;
     return true;
   }
