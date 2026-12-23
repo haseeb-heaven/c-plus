@@ -105,7 +105,7 @@ function checkOptions(raw, out) {
   return options;
 }
 
-function checkSource(raw, out) {
+function checkSource(raw, out, state) {
   if (!isPlainObject(raw)) {
     out.push(issue("/source", "must be an object"));
     return null;
@@ -118,6 +118,7 @@ function checkSource(raw, out) {
     out.push(issue("/source/content", "must be a string"));
   } else if (Buffer.byteLength(source.content, "utf8") > LIMITS.source_bytes) {
     out.push(issue("/source/content", `must be at most ${LIMITS.source_bytes} bytes`));
+    state.oversize = true;
   }
   if (typeof source.filename !== "string" || !FILENAME.test(source.filename)) {
     out.push(
@@ -132,6 +133,7 @@ function checkSource(raw, out) {
 
 export function validateRequest(kind, body) {
   const out = [];
+  const state = { oversize: false };
   if (!isPlainObject(body)) {
     return { ok: false, errors: [issue("/", "request body must be a JSON object")] };
   }
@@ -142,7 +144,7 @@ export function validateRequest(kind, body) {
     }
   }
 
-  const source = checkSource(body.source, out);
+  const source = checkSource(body.source, out, state);
   const options = checkOptions(body.options, out);
   const target = body.target ?? "native_host";
   if (!TARGETS.has(target)) out.push(issue("/target", "must be native_host or wasm32-wasi", TARGETS));
@@ -164,6 +166,7 @@ export function validateRequest(kind, body) {
       if (typeof body.stdin !== "string") out.push(issue("/stdin", "must be a string"));
       else if (Buffer.byteLength(body.stdin, "utf8") > LIMITS.stdin_bytes) {
         out.push(issue("/stdin", `must be at most ${LIMITS.stdin_bytes} bytes`));
+        state.oversize = true;
       } else stdin = body.stdin;
     }
     if (body.args !== undefined) {
@@ -180,12 +183,23 @@ export function validateRequest(kind, body) {
     }
   }
 
-  if (out.length > 0) return { ok: false, errors: out };
+  if (out.length > 0) return { ok: false, errors: out, oversize: state.oversize };
   return { ok: true, request: { source, options, target, emit, limits, stdin, args } };
 }
 
 export function assertRequest(kind, body) {
   const result = validateRequest(kind, body);
-  if (!result.ok) throw problems.unprocessable(result.errors);
+  if (!result.ok) {
+    // A body that is merely too big is a size problem (413), not a shape
+    // problem (422); the per-field errors still travel so the caller can see
+    // which field and how far over it is.
+    if (result.oversize) {
+      throw problems.tooLarge(
+        `source or stdin exceeds the documented limit (source ${LIMITS.source_bytes} bytes, stdin ${LIMITS.stdin_bytes} bytes)`,
+        result.errors,
+      );
+    }
+    throw problems.unprocessable(result.errors);
+  }
   return result.request;
 }
