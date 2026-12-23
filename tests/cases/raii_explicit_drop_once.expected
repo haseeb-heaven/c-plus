@@ -1,0 +1,2 @@
+destructor invocation 1, value 42
+after explicit destructor: count=1

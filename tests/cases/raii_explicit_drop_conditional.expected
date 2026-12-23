@@ -1,0 +1,4 @@
+drop id=0
+after false path: drops=1
+drop id=1
+after true path: drops=2
