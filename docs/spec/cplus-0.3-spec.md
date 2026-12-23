@@ -640,3 +640,231 @@ count only when the compiler can attach the `.len` (§6, DEC-7).
 **BND-7.** Nothing here is a memory-safety proof: the checks cover the array
 objects the analysis can see, and a pointer laundered through an integer or
 another translation unit escapes them (§17).
+
+## 10. Checked arithmetic and integer conversions
+
+**ARI-1.** C+ does not change C integer semantics. Implicit conversions,
+narrowing conversions and the usual arithmetic conversions behave exactly as in
+C17 and are not diagnosed; a program that relies on them keeps its C meaning
+(§1, GEN-1).
+
+*Enforcement:* `s10-arithmetic/pass/ari_narrowing_unchanged.cp`.
+
+**ARI-2.** An expression the analysis can fold to a signed overflow is
+diagnosed with `[CPLUS-ARITH] signed integer overflow in <addition|subtraction|
+multiplication>` (or `signed integer overflow of a compile-time constant`), and
+a division or remainder by zero with `[CPLUS-ARITH] division by zero`. Both are
+warnings that are fatal under the default warning policy and errors in `--strict`
+([compiler/Sema/AstSafetyCheck.cpp:9180-9240](../../compiler/Sema/AstSafetyCheck.cpp#L9180),
+[:6410-6500](../../compiler/Sema/AstSafetyCheck.cpp#L6410)).
+
+*Enforcement:* `s10-arithmetic/fail/ari_div_zero.cp`.
+
+**ARI-3.** The host compiler's own overflow diagnostics on a constant expression
+(`overflow in expression; result is … with type 'int'`) are surfaced and
+categorised as `[CPLUS-FFI]`, not silently dropped
+([compiler/Sema/AstSafetyCheck.cpp:9690-9715](../../compiler/Sema/AstSafetyCheck.cpp#L9690)).
+
+*Enforcement:* `s10-arithmetic/fail/ari_const_overflow.cp`.
+
+**ARI-4.** A heap allocation whose element count times element size wraps
+`size_t` is rejected: `[CPLUS-OWNER] allocation size wraps size_t; check the
+multiplication before allocating`
+([compiler/Sema/StaticBoundsCheck.cpp:6140](../../compiler/Sema/StaticBoundsCheck.cpp#L6140),
+[compiler/Sema/AstSafetyCheck.cpp:8471](../../compiler/Sema/AstSafetyCheck.cpp#L8471)).
+
+*Enforcement:* `s10-arithmetic/fail/ari_alloc_wrap.cp`.
+
+**ARI-5.** Checked arithmetic is a *library* feature, not a language feature:
+`stdlib/advanced_types.hp` provides `int32_add_checked`, `int32_sub_checked`,
+`int32_mul_checked` and the `uint32/64`, `int64` equivalents, each returning 1 on
+success and 0 on overflow, implemented with `__builtin_*_overflow`
+([stdlib/advanced_types.hp:72-120](../../stdlib/advanced_types.hp#L72)).
+
+*Enforcement:* `s10-arithmetic/pass/ari_checked_helpers.cp`.
+
+**ARI-6.** C+ is not a checked-arithmetic language: an overflow the analysis
+cannot see at compile time is plain C undefined behaviour, and no instrumentation
+is inserted for `+`, `-`, `*` in general. Only the compile-time cases in
+ARI-2/ARI-3 and the explicit helpers of ARI-5 are checked (§17).
+
+## 11. Classes, methods, constructors and templates
+
+**CLS-1.** `class T { fields; methods; };` declares a struct whose methods lower
+to free functions `T_<method>(T *self, <params>)`; a method call `obj.m(args)`
+or `ptr->m(args)` lowers to `T_m(&obj, args)` / `T_m(ptr, args)`
+([compiler/Sema/CPlusRewriter.cpp:1-12](../../compiler/Sema/CPlusRewriter.cpp#L1),
+[:3347](../../compiler/Sema/CPlusRewriter.cpp#L3347)). The receiver inside a
+method body is `self` and `this`, both spelling the same pointer.
+
+*Enforcement:* `s11-classes-templates/pass/cls_methods_this.cp`,
+`pass/cls_methods_self.cp`.
+
+**CLS-2.** Fields keep their declaration order and their C layout; methods are
+not stored in the object, so `sizeof(T)` is the size of the fields
+([tests/cases/class_template_box.cp](../../tests/cases/class_template_box.cp)
+pins the layout).
+
+*Enforcement:* `s11-classes-templates/pass/cls_layout.cp`.
+
+**CLS-3.** A constructor is written `T(<params>) { … }` and invoked with the
+constructor-call sugar `T x = T(args);` or `T x;`. `= default` is accepted and
+`= delete` suppresses the constructor. A field initializer is applied only when
+the class has no user-written constructor — a constructor plus in-class
+initializers silently drops the initializers, which is a defect (issue #336) and
+not a rule (§18).
+
+*Enforcement:* `s11-classes-templates/pass/cls_constructor.cp`,
+`pass/cls_deleted_constructor.cp`,
+`unsupported/cls_field_init_with_ctor.cp`.
+
+**CLS-4.** A method may be declared in the class and defined out of line as
+`ret T::m(params) { … }`, including the constructor form `T::T(params)`.
+
+*Enforcement:* `s11-classes-templates/pass/cls_out_of_line.cp`.
+
+**CLS-5.** A class or struct template is declared with
+`template <typename T> struct Box { … };` and instantiated per type argument;
+each instantiation is monomorphised to one plain C struct and the instantiated
+layout is the layout of the fields as written. Function templates
+(`template <typename T> T add(T a, T b)`) are supported the same way
+([compiler/Sema/StlTemplateLowering.cpp](../../compiler/Sema/StlTemplateLowering.cpp)).
+
+*Enforcement:* `s11-classes-templates/pass/cls_template_box.cp`,
+`pass/cls_function_template.cp`.
+
+**CLS-6.** Explicit and partial specialisation are **not** supported: they are
+rejected with `explicit template specialisation is not supported`
+([compiler/Sema/StlTemplateLowering.cpp:1976](../../compiler/Sema/StlTemplateLowering.cpp#L1976)).
+
+*Enforcement:* `s11-classes-templates/fail/cls_template_specialisation.cp`.
+
+**CLS-7.** Access specifiers (`public:`, `private:`, `protected:`) are accepted
+and carry no access control: after lowering, every field and method is a plain C
+struct member and a C function. Inheritance (`class D : public B`) and
+`virtual` are rejected by the C front end (`unknown type name 'class'` /
+`'virtual'`) and are not part of C+ (§17).
+
+*Enforcement:* `s11-classes-templates/fail/cls_inheritance.cp`,
+`fail/cls_virtual.cp`.
+
+## 12. CTL and standard-library integration
+
+**LIB-1.** Library classes are imported with `.hp` headers, which are lowered as
+C+ source and registered for the including unit (§2, TU-4). Angle-bracket
+headers such as `<cplus/cplus.h>` are ordinary C headers: they provide the
+runtime helpers and macros, not class sugar.
+
+*Enforcement:* `s12-ctl-stdlib/pass/lib_vector.cp`.
+
+**LIB-2.** The CTL containers are used through their `.hp` header and their
+class spelling, e.g.
+`#include "stdlib/vector.hp"` with `vector v = vector(); v.push_back(3);
+v.size(); v.at(0)`, and `#include "stdlib/ctl/map.hp"` with
+`map<string<arena>, int, data_stack> m; m.insert(key, value); m.at(key)`
+([stdlib/vector.hp:1-8](../../stdlib/vector.hp#L1),
+[stdlib/cplus_stl/map.hp](../../stdlib/cplus_stl/map.hp)).
+
+*Enforcement:* `s12-ctl-stdlib/pass/lib_vector.cp`,
+`pass/lib_map_string_key.cp`, `pass/lib_string.cp`.
+
+**LIB-3.** The library layer keeps the C ABI: every symbol it exports is a plain
+C function or a macro, so including a library header never changes the layout of
+a C object (§1, GEN-2).
+
+*Enforcement:* `s02-translation-units/pass/tu_abi_layout.c`,
+`tests/cplus_stl/run_abi_compat.sh`.
+
+**LIB-4.** `print`, `println`, `print_fmt`, `println_fmt`, `scan` and `getline`
+are macros from `cplus/cplus.h`, not language syntax. `print`/`println` are
+format-free: each argument is dispatched on its type, and the items are printed
+in order. `print_fmt` substitutes each `{}` with the next value. `scan` reads
+values into the named objects (no address-of) and refuses an unsupported type
+with a static assertion instead of a run-time surprise
+([runtime/include/cplus/cplus.h:766-830](../../runtime/include/cplus/cplus.h#L766)).
+
+*Enforcement:* `s12-ctl-stdlib/pass/lib_print.cp`,
+`pass/lib_print_fmt.cp`, `pass/lib_scan.cp`.
+
+**LIB-5.** The fixed-width aliases `int8/16/32/64`, `uint8/16/32/64` and the
+checked helpers of ARI-5 come from `stdlib/advanced_types.hp`; they are typedefs
+of `<stdint.h>` types, so their sizes are the C ones (§1, GEN-2).
+
+*Enforcement:* `s12-ctl-stdlib/pass/lib_advanced_types.cp`.
+
+**LIB-6.** The library is not a guarantee of safety by itself: a `vector` still
+has unchecked paths, and §17 records which containers expose only checked
+access. The conformance suite tests the API surface this document names, not
+every function the tree exports.
+
+## 13. FFI and the safe/unsafe boundary
+
+**FFI-1.** Calling an ordinary C function from C+ code is allowed and is not
+gated by an annotation: 0.3.3 has no working trust marker (`cplus_trusted` is
+declared in `LangFeatures.h` and reported by the C compiler as an unknown
+attribute, §17).
+
+*Enforcement:* `s13-ffi-boundary/pass/ffi_c_call.cp`,
+`unsupported/ffi_trusted_attribute.cp`.
+
+**FFI-2.** Diagnostics that belong to the call boundary are surfaced rather than
+dropped. The host compiler's format, precision, "will always overflow", overflow
+and division-by-zero warnings on a call are reported as `[CPLUS-FFI]` (or
+`[CPLUS-ARITH]` for the arithmetic ones), fatal under the default warning policy
+and errors in `--strict`
+([compiler/Sema/AstSafetyCheck.cpp:9690-9715](../../compiler/Sema/AstSafetyCheck.cpp#L9690)).
+
+*Enforcement:* `s13-ffi-boundary/fail/ffi_format_mismatch.cp`.
+
+**FFI-3.** `setjmp` is a cleanup boundary: it is reported as
+`[CPLUS-FFI] 'setjmp' bypasses C+ deterministic cleanup` when a live owner would
+survive it (§5, CTL-6).
+
+*Enforcement:* `s05-control-flow/fail/ctl_longjmp_skips_owner.cp`.
+
+**FFI-4.** In `--strict`, a pointer-taking function declared in a header whose
+contract does not state what it does with the pointer is rejected with
+`[CPLUS-FFI] function '<f>' has an environment-supplied contract with no
+free/write/ownership-transfer effect … STRICT check cannot verify its effects`
+([compiler/Sema/AstSafetyCheck.cpp:9768](../../compiler/Sema/AstSafetyCheck.cpp#L9768)).
+No minimal reproducer for this path was found while writing the suite, so it is
+recorded as an implementation detail and **not** claimed as a rule here (§17).
+
+**FFI-5.** The boundary is where the guarantees stop. A pointer handed to C code
+that C+ cannot analyse (a callback, a function pointer, an opaque library) is
+outside the ownership model: no automatic destruction, no lifetime check, no
+borrow check crosses it (§6 OWN-1, §17). Code built with `--legacy-c` is not
+C+ code at all: every C+ analysis is off, and `LangFeatures.h` documents that
+mode as "NOT considered safe"
+([compiler/LangFeatures.h:33-40](../../compiler/LangFeatures.h#L33)).
+
+## 14. Targets: native and WebAssembly
+
+**TGT-1.** The only target of `c+` is the host: it lowers C+ to C, invokes the
+host C compiler (`findClangBinary`, overridable with `CPLUS_CLANG` except in
+`--strict`), and then links
+([compiler/Driver/Driver.cpp:370-430](../../compiler/Driver/Driver.cpp#L370)).
+
+*Enforcement:* `s14-targets/pass/tgt_host_native.cp`.
+
+**TGT-2.** There is no `c+ --target=`. A long-form target flag is passed to the
+backend like any other C compiler flag and therefore fails without that target's
+sysroot; a wasm32-wasi build of C+ programs comes from the separate website
+pipeline (clang `--target=wasm32-wasi` plus `wasm-ld`), not from the `c+`
+driver. See [docs/WEBASSEMBLY.md](../WEBASSEMBLY.md) and
+`website/build.sh`.
+
+*Enforcement:* `s14-targets/policy.md` records the command and its output; there
+is no executable case because the claim is an absence.
+
+**TGT-3.** Target-dependent behaviour is confined to the host ABI: `sizeof`,
+`alignof` and pointer width follow the host compiler, and C+ adds no fat
+pointer, tag bit or calling-convention change on any target (§1, GEN-2;
+[docs/abi/STRICT_C_ABI_BOUNDARY.md](../abi/STRICT_C_ABI_BOUNDARY.md)). A
+conforming program therefore moves between native targets without changing its
+object layout.
+
+**TGT-4.** A WASM build is *not* covered by the safety claims of this document:
+the checks are inserted by the same front end, but the runtime trap behaviour of
+`__cplus_bounds_check` (§9, BND-2) and the sanitizer layer are host-specific and
+are not verified for wasm32-wasi here. §17 lists this as not guaranteed.
