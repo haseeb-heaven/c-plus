@@ -1,0 +1,19 @@
+{
+  "name": "@cplus/compiler-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stage 1 of the C+ compiler API: /v1/version, /v1/health, /v1/check, /v1/compile, /v1/artifacts. Compiles in a child process; never executes submitted code.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "cplus-api": "./bin/cplus-api.js"
+  },
+  "scripts": {
+    "start": "node bin/cplus-api.js",
+    "test": "node --test test/",
+    "verify": "node --test test/ && python3 test/check_responses.py test/.out"
+  },
+  "dependencies": {}
+}
