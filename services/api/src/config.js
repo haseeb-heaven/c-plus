@@ -31,6 +31,33 @@ export const LIMITS = {
 
 export const API_VERSION = "1.0.0";
 
+const EXECUTION_MODES = new Set(["local", "disabled"]);
+
+/**
+ * Execution is a deployment decision, not a request field. It is on by default
+ * only where the blast radius is the operator's own machine (loopback, dev
+ * mode); anywhere else it stays off unless the operator names it explicitly,
+ * because this build bounds a program's resources but does not deny it the
+ * filesystem or the network.
+ */
+function resolveExecution({ explicit, loopback, authMode }) {
+  const configured = (process.env.CPLUS_API_EXECUTION ?? "").trim().toLowerCase();
+  if (configured && !EXECUTION_MODES.has(configured)) {
+    throw new Error(`refusing to start: CPLUS_API_EXECUTION=${configured} is not one of local, disabled.`);
+  }
+  let mode;
+  if (explicit) mode = explicit;
+  else if (configured) mode = configured;
+  else if (!loopback) {
+    throw new Error(
+      "refusing to start: a non-loopback bind requires an explicit CPLUS_API_EXECUTION=local or " +
+        "CPLUS_API_EXECUTION=disabled. This build enforces CPU, file-size and output limits but denies " +
+        "neither filesystem nor network, so the choice is the operator's to make, not a default.",
+    );
+  } else mode = authMode === "dev" ? "local" : "disabled";
+  return { enabled: mode === "local", mode };
+}
+
 export function loadConfig(overrides = {}) {
   const host = overrides.host ?? process.env.CPLUS_API_HOST ?? "127.0.0.1";
   const port = overrides.port ?? intFromEnv("CPLUS_API_PORT", 8080);
@@ -47,6 +74,7 @@ export function loadConfig(overrides = {}) {
         "Set CPLUS_API_KEYS or bind to loopback.",
     );
   }
+  const execution = resolveExecution({ explicit: overrides.execution, loopback: isLoopback, authMode });
 
   return {
     host,
@@ -57,7 +85,10 @@ export function loadConfig(overrides = {}) {
     apiVersion: API_VERSION,
     maxConcurrentJobs: overrides.maxConcurrentJobs ?? intFromEnv("CPLUS_API_MAX_JOBS", 2),
     artifactDir: overrides.artifactDir ?? path.join(process.env.TMPDIR ?? "/tmp", `cplus-api-artifacts-${process.pid}`),
-    artifactTtlMs: LIMITS.artifact_ttl_seconds * 1000,
+    artifactTtlMs:
+      overrides.artifactTtlMs ?? intFromEnv("CPLUS_API_ARTIFACT_TTL_SECONDS", LIMITS.artifact_ttl_seconds) * 1000,
+    executionEnabled: execution.enabled,
+    executionMode: execution.mode,
     requestBudgetMs: overrides.requestBudgetMs ?? 12_000,
   };
 }

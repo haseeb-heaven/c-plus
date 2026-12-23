@@ -7,6 +7,7 @@ import { problems } from "./problem.js";
 import { classify, compilerArgs, readSanitizers, readToolchainVersion, toolchainInfo } from "./pipeline.js";
 import { parseDiagnostics } from "./diagnostics.js";
 import { runToolchain } from "./toolchain.js";
+import { ENFORCED_LIMITS, ISOLATION, SANDBOX, UNENFORCED_LIMITS, executeProgram } from "./executor.js";
 import { LIMITS } from "./config.js";
 import { assertRequest } from "./validate.js";
 
@@ -17,8 +18,8 @@ export function newRequestId() {
   return "req_" + randomBytes(16).toString("hex").slice(0, 26);
 }
 
-function nowIso() {
-  return new Date().toISOString();
+function cancelledWhileQueued() {
+  return Object.assign(new Error("cancelled while queued"), { cancelled: true });
 }
 
 class Semaphore {
@@ -33,6 +34,9 @@ class Semaphore {
   }
 
   acquire(signal) {
+    // A caller that disconnects while still queued behind admission must not
+    // wait for a slot, and must not be handed one later.
+    if (signal?.aborted) return Promise.reject(cancelledWhileQueued());
     if (this.active < this.max) {
       this.active += 1;
       return Promise.resolve();
@@ -49,7 +53,7 @@ class Semaphore {
           const index = this.waiting.indexOf(waiter);
           if (index >= 0) {
             this.waiting.splice(index, 1);
-            reject(Object.assign(new Error("cancelled while queued"), { cancelled: true }));
+            reject(cancelledWhileQueued());
           }
         },
         { once: true },
@@ -69,6 +73,7 @@ export function createService(config) {
   const semaphore = new Semaphore(config.maxConcurrentJobs);
   const startedAt = Date.now();
   const cache = { toolchain: null, sanitizers: null, checkedAt: 0 };
+  let accepted = 0;
 
   const sweeper = setInterval(() => artifacts.sweep(), Math.min(config.artifactTtlMs, 60_000));
   sweeper.unref?.();
@@ -89,11 +94,21 @@ export function createService(config) {
       sanitizers,
       modes: ["safe", "legacy_c"],
       optimizations: ["debug", "release"],
-      execution: {
-        runnable_targets: [],
-        native: "disabled",
-        isolation: "none_compile_only",
-      },
+      execution: config.executionEnabled
+        ? {
+            runnable_targets: ["native_host"],
+            native: "sandboxed",
+            isolation: ISOLATION,
+            enforced_limits: ENFORCED_LIMITS,
+            unenforced_limits: UNENFORCED_LIMITS,
+          }
+        : {
+            runnable_targets: [],
+            native: "disabled",
+            isolation: "none_compile_only",
+            enforced_limits: [],
+            unenforced_limits: ENFORCED_LIMITS,
+          },
     };
   }
 
@@ -142,11 +157,21 @@ export function createService(config) {
       name: "artifact_store",
       status: artifacts.writable() ? "ok" : "unavailable",
     });
-    checks.push({
-      name: "execution_sandbox",
-      status: "unavailable",
-      detail: "no sandbox in this build: /v1/run compiles but never executes submitted code",
-    });
+    checks.push(
+      config.executionEnabled
+        ? {
+            name: "execution_sandbox",
+            status: "degraded",
+            detail:
+              "child process, own process group, cpu/file-size/output/wall limits; " +
+              "filesystem and network are not denied",
+          }
+        : {
+            name: "execution_sandbox",
+            status: "unavailable",
+            detail: "execution disabled in this deployment: /v1/run compiles but never executes submitted code",
+          },
+    );
 
     const blocking = checks.some((check) => check.status === "unavailable" && check.name !== "execution_sandbox");
     return {
@@ -171,7 +196,7 @@ export function createService(config) {
     try {
       await semaphore.acquire(signal);
     } catch {
-      throw Object.assign(new Error("cancelled while queued"), { cancelled: true });
+      throw cancelledWhileQueued();
     }
     const queueMs = Date.now() - queuedAt;
     const workspace = mkdtempSync(path.join(os.tmpdir(), "cplus-api-"));
@@ -317,34 +342,97 @@ export function createService(config) {
     return compileNormalized({ ...assertRequest("compile", raw), requestId }, signal);
   }
 
-  async function run(raw, signal, requestId) {
-    const request = { ...assertRequest("run", raw), requestId };
-    const compiled = await compileNormalized({ ...request, emit: "executable" }, signal);
+  function notRun(reason) {
     return {
+      status: "NOT_RUN",
+      reason,
+      exit_code: null,
+      signal: null,
+      timed_out_at_ms: null,
+      limit_kind: null,
+      stdout: "",
+      stderr: "",
+      stdout_truncated: false,
+      stderr_truncated: false,
+      cpu_time_ms: null,
+      wall_time_ms: 0,
+      peak_memory_kb: null,
+      isolation: "none_compile_only",
+      sandbox: SANDBOX,
+    };
+  }
+
+  async function executeCompiled(request, compiled, deadline, signal) {
+    const found = artifacts.get(compiled.artifact.artifact_id);
+    if (found.status !== "ok") throw problems.internal("the compiled artifact vanished before it could be executed");
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "cplus-run-"));
+    try {
+      const programPath = path.join(workspace, "program");
+      writeFileSync(programPath, found.bytes, { mode: 0o700 });
+      const outcome = await executeProgram({
+        programPath,
+        cwd: workspace,
+        argv: request.args,
+        stdin: request.stdin,
+        timeoutMs: Math.max(100, deadline - Date.now()),
+        cpuTimeMs: request.limits.cpu_time_ms,
+        outputBytes: request.limits.output_bytes,
+        signal,
+      });
+      return {
+        executionMs: outcome.durationMs,
+        execution: {
+          status: outcome.status,
+          reason: outcome.reason,
+          exit_code: outcome.exit_code,
+          signal: outcome.signal,
+          timed_out_at_ms: outcome.status === "TIMEOUT" ? outcome.timed_out_at_ms : null,
+          limit_kind: outcome.limit_kind,
+          stdout: outcome.stdout,
+          stderr: outcome.stderr,
+          stdout_truncated: outcome.stdoutTruncated,
+          stderr_truncated: outcome.stderrTruncated,
+          cpu_time_ms: null,
+          wall_time_ms: outcome.durationMs,
+          peak_memory_kb: null,
+          isolation: ISOLATION,
+          sandbox: SANDBOX,
+        },
+      };
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  }
+
+  async function run(raw, signal, requestId) {
+    const startedAt = Date.now();
+    const request = { ...assertRequest("run", raw), requestId };
+    const deadline = startedAt + request.limits.wall_time_ms;
+    const compiled = await compileNormalized({ ...request, emit: "executable" }, signal);
+    const result = {
       request_id: requestId,
       api_version: config.apiVersion,
       compile: compiled,
-      execution: {
-        status: "NOT_RUN",
-        reason: compiled.status === "UNSUPPORTED" ? "target_not_runnable" : compiled.status === "FAIL" ? "compile_failed" : "native_execution_disabled",
-        exit_code: null,
-        signal: null,
-        timed_out_at_ms: null,
-        limit_kind: null,
-        stdout: "",
-        stderr: "",
-        stdout_truncated: false,
-        stderr_truncated: false,
-        cpu_time_ms: null,
-        wall_time_ms: 0,
-        peak_memory_kb: null,
-        isolation: "none_compile_only",
-        sandbox: { network: "disabled", filesystem: "private_tmp_readonly_toolchain", ambient_env: "none" },
-      },
+      execution: null,
       toolchain: compiled.toolchain,
       limits_applied: compiled.limits_applied,
-      timing: compiled.timing,
+      timing: { ...compiled.timing, execution_ms: null, total_ms: Date.now() - startedAt },
     };
+
+    if (compiled.status !== "PASS" || !compiled.artifact) {
+      result.execution = notRun(compiled.status === "UNSUPPORTED" ? "target_not_runnable" : "compile_failed");
+      return result;
+    }
+    if (!config.executionEnabled) {
+      result.execution = notRun("native_execution_disabled");
+      return result;
+    }
+
+    const executed = await executeCompiled(request, compiled, deadline, signal);
+    result.execution = executed.execution;
+    result.timing.execution_ms = executed.executionMs;
+    result.timing.total_ms = Date.now() - startedAt;
+    return result;
   }
 
   function artifact(id) {
@@ -354,12 +442,33 @@ export function createService(config) {
     return found;
   }
 
+  /**
+   * Admission control counts every accepted request, queued or executing.
+   * Counting only executing ones could never trip the gate, because the
+   * semaphore already bounds them to `maxConcurrentJobs`.
+   */
+  function admit() {
+    if (accepted >= 4 * config.maxConcurrentJobs) return false;
+    accepted += 1;
+    return true;
+  }
+
   function close() {
     clearInterval(sweeper);
     artifacts.close();
   }
 
-  return { version, health, check, compile, run, artifact, close, get inFlight() { return semaphore.active; }, get queueDepth() { return semaphore.depth; } };
+  return {
+    version,
+    health,
+    check,
+    compile,
+    run,
+    artifact,
+    admit,
+    release: () => {
+      accepted -= 1;
+    },
+    close,
+  };
 }
-
-export { nowIso };

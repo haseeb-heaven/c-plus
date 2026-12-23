@@ -1,7 +1,7 @@
 const PROBLEM_BASE = "urn:cplus:problem:";
 
 export class ApiError extends Error {
-  constructor({ status, slug, title, detail, retryable = false, errors = null }) {
+  constructor({ status, slug, title, detail, retryable = false, errors = null, retryAfterSeconds = null }) {
     super(detail);
     this.status = status;
     this.slug = slug;
@@ -9,6 +9,7 @@ export class ApiError extends Error {
     this.detail = detail;
     this.retryable = retryable;
     this.errors = errors;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 
   toJSON(requestId) {
@@ -38,8 +39,8 @@ export const problems = {
     }),
   forbidden: (detail) =>
     new ApiError({ status: 403, slug: "forbidden", title: "Request not permitted for this key", detail }),
-  tooLarge: (detail) =>
-    new ApiError({ status: 413, slug: "payload-too-large", title: "Request exceeds the size limit", detail }),
+  tooLarge: (detail, errors = null) =>
+    new ApiError({ status: 413, slug: "payload-too-large", title: "Request exceeds the size limit", detail, errors }),
   unsupportedMediaType: () =>
     new ApiError({
       status: 415,
