@@ -1,4 +1,6 @@
 import { runToolchain } from "./toolchain.js";
+import { kernelLimitNames } from "./limits.js";
+import { countUserProcesses } from "./supervisor.js";
 
 /**
  * What the executed program actually ran under. Every field is enforced or
@@ -7,23 +9,58 @@ import { runToolchain } from "./toolchain.js";
  * profile whose failure mode is SIGABRT inside the program), so both are
  * reported as reachable rather than claimed as isolated.
  */
-export const SANDBOX = {
-  network: "enabled",
-  filesystem: "not_isolated",
-  ambient_env: "none",
-  rlimits: ["cpu_time", "file_size", "core"],
-  process_group: "isolated",
-};
+export function sandboxReport({ addressSpace = true } = {}) {
+  return {
+    network: "enabled",
+    filesystem: "not_isolated",
+    ambient_env: "none",
+    rlimits: addressSpace ? kernelLimitNames() : kernelLimitNames().filter((name) => name !== "address_space"),
+    process_group: "isolated",
+  };
+}
 
 export const ISOLATION = "process_group_rlimits";
 
-/** Limits this build passes to the kernel or enforces itself. */
-export const ENFORCED_LIMITS = ["wall_time_ms", "cpu_time_ms", "output_bytes", "file_size", "core"];
+/**
+ * Limits this build enforces. `cpu_time`, address space and file size are set by
+ * the kernel on the child; resident memory and process count are sampled on the
+ * child's process group, because no portable rlimit expresses either for one run
+ * (see `src/supervisor.js`). Wall clock and output are enforced in this process.
+ */
+export const ENFORCED_LIMITS = [
+  "wall_time_ms",
+  "cpu_time_ms",
+  "memory_mb",
+  "process_count",
+  "output_bytes",
+  "file_size",
+  "core",
+];
 
 /** Limits that are echoed for the caller's information but not enforced here. */
-export const UNENFORCED_LIMITS = ["memory_mb", "process_count"];
+export const UNENFORCED_LIMITS = [];
 
 const PROGRAM_FILE_SIZE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The kernel's address-space ceiling is a backstop for a burst that outruns a
+ * sampling tick, not the budget itself: the budget is resident memory measured
+ * every `sampleIntervalMs`, and killing at the exact budget is what lets the
+ * response say `limit_kind: memory` instead of guessing from a signal. Four
+ * times the budget, never below 256 MiB, leaves room for the loader and the
+ * runtime while still stopping an allocation that would take the host down.
+ */
+const ADDRESS_SPACE_HEADROOM = 4;
+const MIN_ADDRESS_SPACE_KB = 256 * 1024;
+
+/**
+ * `RLIMIT_NPROC` counts every process the service user owns, so the kernel value
+ * is "what this user already has, plus this run's budget". The extra headroom
+ * lets the group exceed its budget for one sampling tick, which is how the
+ * supervisor gets to name the limit that fired instead of watching the kernel
+ * silently refuse a fork.
+ */
+const PROCESS_COUNT_HEADROOM = 8;
 
 /**
  * Map one finished child process onto the contract's execution status.
@@ -31,10 +68,18 @@ const PROGRAM_FILE_SIZE_BYTES = 4 * 1024 * 1024;
  * non-zero" cases, which the contract separates by `exit_code`; a compile
  * `FAIL` and a runtime failure therefore stay distinguishable by construction,
  * because a failed compile never reaches this function at all.
+ *
+ * A stop this service caused (memory, process count, output) reports
+ * `signal: null`: the signal that ended the program is the supervisor's, and
+ * naming it here would read as the program dying from its own SIGTERM.
  */
 export function classifyExecution(run, { cpuTimeEnforced = false } = {}) {
   const base = { exit_code: null, signal: null, timed_out_at_ms: null, limit_kind: null };
   if (run.aborted) return { ...base, status: "CANCELLED", reason: null };
+  if (run.breach === "memory") return { ...base, status: "RESOURCE_EXCEEDED", reason: null, limit_kind: "memory" };
+  if (run.breach === "process_count") {
+    return { ...base, status: "RESOURCE_EXCEEDED", reason: null, limit_kind: "process_count" };
+  }
   if (run.timedOut) return { ...base, status: "TIMEOUT", reason: null, timed_out_at_ms: run.durationMs };
   if (run.outputExceeded) return { ...base, status: "RESOURCE_EXCEEDED", reason: null, limit_kind: "output_bytes" };
   if (run.signal === "SIGXFSZ") return { ...base, status: "RESOURCE_EXCEEDED", reason: null, signal: "SIGXFSZ", limit_kind: "file_size" };
@@ -57,11 +102,22 @@ export async function executeProgram({
   stdin,
   timeoutMs,
   cpuTimeMs,
+  memoryMb,
+  processCount,
+  sanitized = false,
   outputBytes,
   signal,
+  sampleIntervalMs = 50,
 }) {
   const cpuTimeSec = cpuTimeMs === null ? null : Math.max(1, Math.ceil(cpuTimeMs / 1000));
   const fileSizeBlocks = Math.ceil(PROGRAM_FILE_SIZE_BYTES / 512);
+  const memoryBytes = memoryMb === null ? null : memoryMb * 1024 * 1024;
+  const addressSpaceKb =
+    memoryBytes === null || sanitized
+      ? null
+      : Math.ceil(Math.max(memoryBytes * ADDRESS_SPACE_HEADROOM, MIN_ADDRESS_SPACE_KB) / 1024);
+  const processes = processCount === null ? null : await countUserProcesses();
+  const kernelProcessCount = processes === null ? null : processes + processCount + PROCESS_COUNT_HEADROOM;
   const run = await runToolchain({
     executable: programPath,
     args: argv,
@@ -72,6 +128,9 @@ export async function executeProgram({
     stdin,
     cpuTimeSec,
     fileSizeBlocks,
+    addressSpaceKb,
+    processCount: kernelProcessCount,
+    supervise: { memoryBytes, processCount, intervalMs: sampleIntervalMs },
     combinedOutput: true,
   });
   return { ...run, ...classifyExecution(run, { cpuTimeEnforced: cpuTimeSec !== null }) };
