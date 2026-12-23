@@ -173,6 +173,30 @@ if matches "realloc_saved_alias"; then
   fi
 fi
 
+# --- cross-translation-unit free effects ----------------------------------
+
+if matches "cross_tu_free"; then
+  if "$CPLUS" check "$ROOT/tests/multitu/use_after_cross_tu_free.c" \
+        "$ROOT/tests/multitu/free_helper.c" \
+        >"$OUT/cross_tu_free.log" 2>&1; then
+    fail "cross_tu_free" "use-after-free across a translation unit was accepted; see tests/out/cross_tu_free.log"
+  elif ! grep -q "use-after-free" "$OUT/cross_tu_free.log"; then
+    fail "cross_tu_free" "diagnostic does not name a use-after-free; see tests/out/cross_tu_free.log"
+  else
+    pass "cross_tu_free"
+  fi
+fi
+
+if matches "cross_tu_free_ok"; then
+  if "$CPLUS" check "$ROOT/tests/multitu/use_before_cross_tu_free.c" \
+        "$ROOT/tests/multitu/free_helper.c" \
+        >"$OUT/cross_tu_free_ok.log" 2>&1; then
+    pass "cross_tu_free_ok"
+  else
+    fail "cross_tu_free_ok" "valid cross-TU program rejected; see tests/out/cross_tu_free_ok.log"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do

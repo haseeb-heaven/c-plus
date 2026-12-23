@@ -2159,8 +2159,25 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       }
       astArgs.push_back(a);
     }
-    if (opts.mode == Mode::Safe)
-      checkAstSafety(loweredText, input, astArgs, diags, opts.strict);
+    if (opts.mode == Mode::Safe) {
+      // Summarize the other inputs of this invocation so a free that happens in
+      // a sibling translation unit still releases a pointer at the call site
+      // here. The summary is derived from the sibling's own source; a body in
+      // another file is never treated as proof of safety, it is analysed.
+      std::map<std::string, std::set<int>> siblingFrees;
+      for (size_t j = 0; j < inputs.size(); ++j) {
+        if (j == fileIndex)
+          continue;
+        std::string serr;
+        std::string sibling = readFile(inputs[j], &serr);
+        if (!serr.empty())
+          continue;
+        for (const auto &kv : freedParameterSlots(sibling, astArgs, inputs[j]))
+          siblingFrees[kv.first].insert(kv.second.begin(), kv.second.end());
+      }
+      checkAstSafety(loweredText, input, astArgs, diags, opts.strict,
+                     siblingFrees);
+    }
 
     if (opts.strict) {
       if (opts.mode == Mode::LegacyC) {

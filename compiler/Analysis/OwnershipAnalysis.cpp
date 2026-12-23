@@ -2282,6 +2282,74 @@ std::set<std::string> definedFunctionNames(const std::string &source,
   return defined;
 }
 
+std::map<std::string, std::set<int>>
+freedParameterSlots(const std::string &source,
+                    const std::vector<std::string> &args,
+                    const std::string &fileName) {
+  std::map<std::string, std::set<int>> effect;
+  clang::IgnoringDiagConsumer ignore;
+  std::unique_ptr<clang::ASTUnit> ast =
+      clang::tooling::buildASTFromCodeWithArgs(
+          source, safetyParseArgs(args), fileName + ".cdefs.c",
+          "cplus-ast-frees", std::make_shared<clang::PCHContainerOperations>(),
+          clang::tooling::getClangStripDependencyFileAdjuster(), {}, &ignore);
+  if (!ast || ast->getDiagnostics().hasErrorOccurred())
+    return effect;
+  clang::ASTContext &ctx = ast->getASTContext();
+  clang::SourceManager &sm = ctx.getSourceManager();
+  struct FreeCollector : clang::RecursiveASTVisitor<FreeCollector> {
+    clang::SourceManager &sm;
+    std::map<std::string, std::set<int>> &out;
+    const clang::FunctionDecl *fn = nullptr;
+    FreeCollector(clang::SourceManager &s,
+                  std::map<std::string, std::set<int>> &o)
+        : sm(s), out(o) {}
+    /// Scan a straight-line statement list only: a free inside a conditional
+    /// or a loop may not happen, and marking the caller's pointer released on
+    /// a maybe-free would reject valid programs.
+    void scan(const clang::Stmt *st) {
+      if (!st)
+        return;
+      if (const auto *cs = llvm::dyn_cast<clang::CompoundStmt>(st)) {
+        for (const clang::Stmt *child : cs->body())
+          scan(child);
+        return;
+      }
+      const auto *call = llvm::dyn_cast<clang::CallExpr>(st);
+      if (!call || !call->getDirectCallee() || call->getNumArgs() < 1)
+        return;
+      const std::string name = call->getDirectCallee()->getNameAsString();
+      if (name != "free" && name != "cplus_release")
+        return;
+      const auto *ref = llvm::dyn_cast<clang::DeclRefExpr>(
+          call->getArg(0)->IgnoreParenImpCasts());
+      const auto *pvd =
+          ref ? llvm::dyn_cast<clang::ParmVarDecl>(ref->getDecl()) : nullptr;
+      if (pvd && pvd->getDeclContext() ==
+                     static_cast<const clang::DeclContext *>(fn))
+        out[fn->getNameAsString()].insert(
+            static_cast<int>(pvd->getFunctionScopeIndex()));
+    }
+    bool VisitFunctionDecl(clang::FunctionDecl *fd) {
+      // A `static` helper in another file is a different object, and a
+      // system-header declaration has no body to summarize.
+      if (fd->isImplicit() || !fd->getBody() ||
+          fd->getStorageClass() == clang::SC_Static)
+        return true;
+      clang::SourceLocation loc = fd->getLocation();
+      if (loc.isValid() && sm.isInSystemHeader(loc))
+        return true;
+      const clang::FunctionDecl *prev = fn;
+      fn = fd;
+      scan(fd->getBody());
+      fn = prev;
+      return true;
+    }
+  } collector(sm, effect);
+  collector.TraverseDecl(ctx.getTranslationUnitDecl());
+  return effect;
+}
+
 /// True for symbols owned by C+ instrumentation / the runtime ABI. A user
 /// declaration or definition of one of these can interpose the generated guard
 /// at link time (e.g. defining __cplus_checked_add_i64 silently wraps overflow).

@@ -6,6 +6,7 @@
 #include <clang/AST/Decl.h>
 
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -77,6 +78,17 @@ std::set<std::string> nullPointerOutParams(clang::FunctionDecl *fd);
 std::set<std::string> definedFunctionNames(const std::string &source,
                                            const std::vector<std::string> &args,
                                            const std::string &fileName);
+
+/// Parameter slots released by externally visible functions DEFINED in
+/// `source` (`free(p)` / `cplus_release(p)` on a parameter, straight-line in
+/// the body). The driver summarizes a sibling input of the same compiler
+/// invocation with this so a free effect crosses the translation-unit boundary
+/// at call sites in the TU being checked. Only external-linkage functions are
+/// summarized: a `static` helper in another file is a different object.
+std::map<std::string, std::set<int>>
+freedParameterSlots(const std::string &source,
+                    const std::vector<std::string> &args,
+                    const std::string &fileName);
 
 /// True when `name` is one of the symbols emitted by C+ instrumentation or
 /// exported by the C+ runtime ABI. This is an explicit list, not a `cplus_`

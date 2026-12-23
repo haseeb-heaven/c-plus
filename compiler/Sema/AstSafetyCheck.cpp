@@ -9783,7 +9783,8 @@ static std::set<std::string> envNoConsequenceContractFns() {
 
 void checkAstSafety(const std::string &loweredC, const std::string &filename,
                     const std::vector<std::string> &backendArgs,
-                    DiagnosticEngine &diags, bool strict) {
+                    DiagnosticEngine &diags, bool strict,
+                    const std::map<std::string, std::set<int>> &siblingFrees) {
   // A prior TU must not leak its sites into this one.
   setCheckedArithmeticSites({});
   setCheckedPointerSites({});
@@ -9958,6 +9959,11 @@ void checkAstSafety(const std::string &loweredC, const std::string &filename,
       collect.hasLockCalls());
   check.setParamWriteSlots(collect.paramWriteSlots());
   check.userFrees_ = collect.userFrees_;
+  // A function defined in a sibling input of this invocation keeps its free
+  // effect at call sites here: the call releases the argument even though the
+  // body is in another translation unit.
+  for (const auto &kv : siblingFrees)
+    check.userFrees_[kv.first].insert(kv.second.begin(), kv.second.end());
   check.movedParams_ = collect.movedParams_;
   check.setGlobalPointsTo(collect.globalPointsTo());
   check.setUnionVars(collect.unionVars());
