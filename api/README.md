@@ -42,13 +42,19 @@ understands one understands the other.
 | stdin | 64 KiB |
 | argv | 16 entries, 128 characters each |
 | Captured stdout + stderr | 64 KiB, then `RESOURCE_EXCEEDED` with truncation flags |
-| Compile budget | 6 s |
-| Run budget | 8 s, then `TIMEOUT` |
+| Compile budget | 20 s |
+| Run budget | 25 s, then `TIMEOUT` |
 
 A program that never returns cannot be signalled once it is inside
 `wasi.start`, so the pipeline runs in a worker thread the handler terminates
-when the budget expires. Both budgets can be tightened (or raised on a plan that
-allows it) with `CPLUS_API_COMPILE_BUDGET_MS` and `CPLUS_API_RUN_BUDGET_MS`.
+when the budget expires. Both budgets can be tightened (or raised further on a
+plan that allows it) with `CPLUS_API_COMPILE_BUDGET_MS` and
+`CPLUS_API_RUN_BUDGET_MS`.
+
+These are not laptop numbers: on the deployed functions a trivial compile and
+run takes 6-9 s and one that includes the whole managed-string header takes
+about 16 s, against 0.8 s for the same program locally, because Clang and LLD
+are instantiated per request. The function limit is 60 s.
 
 ## Authentication
 
