@@ -1,0 +1,199 @@
+# Testing the C+ compiler API
+
+Everything here drives the *deployed* service: real `bin/cplus-api.js` child
+processes answering HTTP requests, and the real `build/c+` compiler. The only
+test double is a stub toolchain, used where a real compiler cannot produce a
+deterministic failure (see [Why a stub toolchain exists](#why-a-stub-toolchain-exists)).
+
+## Commands
+
+Run from `services/api/`. They need Node >= 20, `build/c+` at the repository
+root (or `CPLUS_API_TOOLCHAIN` pointing at one), and about 90 seconds.
+
+```sh
+npm test              # every suite, serially
+npm run coverage      # same suites, with per-file coverage of src/**
+```
+
+The pinned commands, which is what `npm test` / `npm run coverage` invoke:
+
+```sh
+node --test --test-concurrency=1 --test-timeout=90000 test/
+node --test --test-concurrency=1 --test-timeout=90000 \
+     --experimental-test-coverage --test-coverage-include=src/** test/
+```
+
+`--test-concurrency=1` is deliberate: this host has 8 cores and 8 GiB, and two
+test files compiling at once makes a C+ compile exceed the contract's maximum
+wall budget, which turns a correct `UNKNOWN` into a test failure. `npm test`
+exits `0` when everything passes; `npm run coverage` exits `0` as well, and
+prints a table plus `ℹ tests … ℹ pass … ℹ fail …`.
+
+Two further checks need `build/c+` as well, and Python with PyYAML +
+`jsonschema` (`SKIP`, exit `0`, without them):
+
+```sh
+node --test --test-concurrency=1 test/contract.test.mjs   # writes test/.out/manifest.json
+python3 test/check_responses.py test/.out                 # captured responses vs openapi.yaml
+python3 ../../docs/api/validate_contract.py               # contract invariants + examples
+```
+
+Last full run on the reference host (`C+ 0.3.2-alpha`, macOS arm64, Node 26.15):
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `npm test` | 0 | 103 tests, 102 pass, 1 skipped (UNSUPPORTED, see below), 0 fail |
+| `npm run coverage` | 0 | same tests, coverage table below |
+| `python3 test/check_responses.py test/.out` | 0 | 9/9 captured responses conform |
+| `python3 ../../docs/api/validate_contract.py` | 0 | invariants hold, 8/8 examples conform |
+
+## Coverage
+
+```
+---------------------------------------------------------------
+file            | line % | branch % | funcs % | uncovered lines
+---------------------------------------------------------------
+src             |        |          |         |
+ artifacts.js   | 100.00 |    90.91 |  100.00 |
+ config.js      | 100.00 |    91.89 |  100.00 |
+ diagnostics.js | 100.00 |    97.78 |  100.00 |
+ executor.js    | 100.00 |    95.00 |  100.00 |
+ pipeline.js    | 100.00 |    91.07 |  100.00 |
+ problem.js     | 100.00 |   100.00 |  100.00 |
+ server.js      |  98.96 |    92.86 |   93.75 | 15-16
+ service.js     | 100.00 |    93.94 |   93.94 |
+ toolchain.js   |  96.76 |    94.00 |   94.12 | 26-31
+ validate.js    | 100.00 |    99.10 |  100.00 |
+---------------------------------------------------------------
+all files       |  99.51 |    94.87 |   96.67 |
+---------------------------------------------------------------
+```
+
+No `/* c8 ignore */`, no exclusions beyond `test/` itself, and no assertion was
+weakened to reach a number. Every line still uncovered is listed below.
+
+### Lines that cannot be reached, and why
+
+| Location | Code | Why it cannot run |
+| --- | --- | --- |
+| `server.js:15-16` | `catch { res.destroy(); }` in `writeSafely` | Every header value is derived internally (`request_id` from a strict regex, `sha256` from hex, `media_type` from a fixed map), so `writeHead` cannot reject a value; a peer that vanishes mid-write is reported by Node as an `error` event on the response, which is already swallowed. The guard stays because the alternative is an uncaught throw in a request handler. |
+| `toolchain.js:26-31` | inner `try { child.kill(signal) } catch {}` inside `killGroup` | The outer `process.kill(-pid, …)` throws when the process group is already gone; the fallback then calls `child.kill()`, which returns `false` for an exited child instead of throwing. It cannot be made to throw without fabricating an invalid `pid`, and the guard is what stops a reaped child from faulting a timer callback. |
+
+### Branches that coverage reports as untaken
+
+These are decision points whose *lines* run, so they do not show as uncovered
+lines, but the negative side is never taken on this host:
+
+- `config.js` — the `"c+"` fallback in `defaultToolchain()` runs only in a tree
+  that has no `build/c+`; every test tree has one.
+- `pipeline.js` — `reason: documented_flag_conflict` (an "unsupported sanitizer
+  combination" refused by the driver) and five of the seven infrastructure
+  patterns are never emitted by this toolchain.
+- `executor.js` — `RESOURCE_EXCEEDED`/`file_size` needs a program that writes
+  more than 4 MiB; the suite does not ship one, so that mapping is covered by a
+  unit test on `classifyExecution` instead of end to end.
+- `diagnostics.js` — a `help:` line with no preceding diagnostic (the service
+  always emits one first).
+
+## What coverage does not prove
+
+- **That the boundary is a sandbox.** `process_group_rlimits` bounds CPU, file
+  size and output, and kills the process group on time or on disconnect. It does
+  not deny the filesystem or the network, and it does not cap memory or process
+  count. The suite asserts that the response *says* this; it cannot assert
+  isolation that does not exist, so test 9 reports UNSUPPORTED rather than pass.
+- **That every verdict is correct.** The suite asserts that each verdict is
+  *classified* the way the contract defines it (a located error is `FAIL`, a
+  driver refusal is `UNSUPPORTED`, a budget overrun is `UNKNOWN`), not that the
+  compiler's judgement about a program is right. Compiler correctness is covered
+  by `tests/` at the repo root.
+- **That the artifact is a working binary.** The suite checks the Mach-O magic,
+  the digest and the size; `/v1/run` executes the artifact, which is the real
+  check that the bytes are a program.
+- **That concurrency scales.** At most three child processes are in flight, and
+  the CPU budget test needs a loaded machine to be slow enough to observe.
+- **Anything about a public deployment.** No quota, no tenancy, no rate limit
+  beyond the in-process admission cap of `4 × maxConcurrentJobs`.
+
+## Why a stub toolchain exists
+
+The stub (`writeStubToolchain()` in `e2e.test.mjs`) is a `sh` script that
+answers `--version` / `--print-sanitizers`, records the argv it was given, and
+reproduces selected failures. It covers two things a real compiler cannot:
+
+1. **Flag plumbing.** It records the exact argv, which is the only way to prove
+   that every `CompileOptions` field becomes the documented flag rather than
+   being accepted and dropped.
+2. **Deterministic failure branches.** `exit 0` with no `check: … ok` line
+   (`verdict_not_reported`), a non-zero exit with no located diagnostic
+   (`unclassified_failure`), driver-level refusals, toolchain I/O failures, and
+   `build` claiming success without writing an artifact are all unreachable
+   through a working compile.
+
+It is never used to make a claim about compiler behaviour: every behavioural
+assertion in this directory runs against `build/c+`.
+
+## Contract decisions recorded here
+
+- **Oversized source is `413`, not `422`.** `openapi.yaml` documents `413` for
+  "source, stdin or header exceeded the documented limit", and two of the three
+  ways to exceed it (declared `Content-Length`, streamed body) already returned
+  `413`. Only the narrow window between `limits.source_bytes` and the transport
+  cap returned `422`, which made the status depend on how far over the limit a
+  caller was. The service now answers `413` on all three paths and still returns
+  `errors[]` with the offending field, so a caller loses nothing.
+- **`execution.status` uses the contract's vocabulary.** The owner asked for
+  `COMPLETED` / `FAILED_EXIT` / `CRASH` / `OUTPUT_LIMIT`; the published enum is
+  `EXITED` (with `exit_code` distinguishing success from failure), `SIGNALED`
+  (named signal), `TIMEOUT`, `RESOURCE_EXCEEDED` (with `limit_kind`), so every
+  distinction survives without breaking the contract that was already reviewed.
+- **`/v1/version` lists sanitizer *names*, not a promise.** All seven names come
+  from `c+ --print-sanitizers`, but five of them (`address`, `memory`, `thread`,
+  `leak`, `cfi`) are refused by the backend's own compile-and-run probe on this
+  host. The contract text now says membership is not a promise and that a
+  refusal is `UNSUPPORTED`, and the suite asserts, per sanitizer, that the API
+  verdict matches a direct CLI probe.
+- **`emit` kinds.** `executable`, `object`, `assembly` and `lowered_c` are all
+  reachable and tested. The CLI's `-E` (preprocess) output is **not** reachable
+  through the API: there is no `emit` value for it, and `lowered_c` is `--emit-c`
+  (the lowered C+ source), which is a different artefact. Adding a field for it
+  would be a contract change, so it is reported as a gap rather than implemented.
+- **Library selection.** The modern C+ surface (`stdlib/ctl/*.hp`, `string<policy>`,
+  CTL containers) is selected by the *source's includes*, not by a compiler flag.
+  The API expresses it as `mode: safe` plus `defines` (for example `CPLUS_NO_HEAP`),
+  and the suite compiles and runs a `vector<int, arena>` program and a plain C
+  program through the same endpoints.
+- **`args` are not shell input.** They are passed as distinct argv entries to
+  `exec "$@"`; the suite asserts that `two words`, `a;b$(whoami)` and `q'uote`
+  arrive intact.
+
+## Known defects this suite pins rather than fixes
+
+1. **`--auto-runtime` cannot link.** `compiler/Sema/CPlusRewriter.cpp` emits
+   `extern void cplus_set_auto_runtime(int)` and a constructor that calls it, but
+   no object in `runtime/`, `stdlib/` or `libc/` defines the symbol, so every
+   `auto_runtime: true` build fails at link with
+   `Undefined symbols: _cplus_set_auto_runtime`. The suite asserts the flag
+   reaches the toolchain and that a `FAIL` names the symbol; it will keep passing
+   when the symbol is added and the build starts to succeed. Owner: compiler /
+   runtime, not this service.
+2. **`--no-werror` is not expressible through the API.** A safe-mode program
+   that produces only a warning (for example `argv[i]`, which has no provable
+   extent) cannot be compiled through the API at all, because there is no field
+   that maps to `--no-werror`. The `args` test therefore uses `legacy_c`.
+3. **`fetch`'s `AbortController` does not test cancellation.** It stops waiting
+   but leaves the socket open, so the server never sees a disconnect. The
+   cancellation tests drop a raw TCP connection; before that change, a cancelled
+   queued request stayed in the queue and was later promoted and executed.
+
+## Not wired into CI, and why
+
+The suite is deliberately local/manual. It needs a built `build/c+`, runs for
+about 90 seconds, spawns up to three compilers, and asserts host-specific facts
+(a CTL unit that takes 2–10 s, `RLIMIT_CPU` landing as `SIGXCPU`, `ulimit`
+availability). On a shared runner a CTL compile can exceed the contract's
+maximum `wall_time_ms` of 10 s and legitimately return `UNKNOWN`, which would
+make the suite flaky rather than wrong. The deterministic parts —
+`check_responses.py` and `validate_contract.py` — need no compiler and are the
+right candidates for CI; they currently run locally because PyYAML/jsonschema are
+not on this host's Python.

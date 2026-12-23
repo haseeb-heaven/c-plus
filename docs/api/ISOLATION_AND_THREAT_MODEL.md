@@ -1,12 +1,14 @@
 # C+ Compiler API — isolation and threat model
 
-Status: **stage 1 is implemented; nothing executes submitted code yet.** The
-compile service in [`services/api/`](../../services/api/README.md) implements
-`version`, `health`, `check`, `compile` and artifact download, and `/v1/run`
-returns `NOT_RUN`. The execution boundary described in §5.3 below is design
-only — it does not exist. This document exists so the contract in
+Status: **stage 1 and local native execution are implemented.** The service in
+[`services/api/`](../../services/api/README.md) implements `version`, `health`,
+`check`, `compile`, artifact download, and `/v1/run`, which executes the
+compiled binary as a child process when the deployment enables execution. §5.3
+states exactly what that boundary enforces today, including what it does *not*
+contain; §5.4 keeps the capability-sandbox design that public, untrusted
+execution would require. This document exists so the contract in
 [openapi.yaml](openapi.yaml) is reviewed against an explicit boundary, and so no
-later stage can quietly overstate what has been demonstrated.
+stage can quietly overstate what has been demonstrated.
 
 Scope: the service that answers `/v1/*`. The `c+` CLI, the compiler semantics
 and the C+ runtime are unchanged by this workstream; where they matter they are
@@ -14,16 +16,18 @@ cited as facts about the existing code.
 
 ## 1. The hard rule
 
-> **Submitted programs are never executed in the API server process, and native
-> code is not executed at all in v1.**
+> **Submitted programs are never executed inside the API server process. When
+> a deployment executes them, they run as a child process in a bounded
+> envelope, and the response states honestly what that envelope does and does
+> not contain.**
 
 Three separate mechanisms are required for that rule to be more than a comment:
 
-1. **Process separation.** The HTTP server never forks or spawns a program it
-   compiled. It talks to a *compile worker* that produces bytes and to an
-   *execution worker* that runs a `wasm32-wasi` module under a capability
-   sandbox. The three run as separate processes with separate credentials; the
-   execution worker does not link the compiler at all.
+1. **Process separation.** The HTTP server never runs a program it compiled in
+   its own process. A run copies the artifact bytes into a fresh 0700 workspace
+   as a 0700 file and executes that file as a child in its own process group,
+   with a scrubbed environment, so a kill takes the whole tree and the server
+   process keeps no state the program can reach.
 2. **Capability direction.** Compile workers never execute *submitted* code:
    they write an artifact through a file descriptor they cannot re-execute, and
    the HTTP server serves artifacts as opaque bytes. Downloading an artifact
@@ -36,11 +40,16 @@ Three separate mechanisms are required for that rule to be more than a comment:
    a deployment that wants one must pre-validate sanitizers at build time or
    serve `check` only.
 3. **Policy in the response, not in prose.** `/v1/version` advertises
-   `capabilities.execution.native: "disabled"` and `/v1/run` reports
-   `execution.status: NOT_RUN, reason: native_execution_disabled` for native
-   targets. A regression that starts executing native code therefore shows up
-   as a visible contract change, and the acceptance test in stage 3 asserts it
-   (no child process is spawned for a native run request).
+   `capabilities.execution.{native, isolation, enforced_limits,
+   unenforced_limits}`, and every run response carries
+   `execution.sandbox.{network, filesystem, ambient_env, rlimits,
+   process_group}`. A deployment with execution off reports
+   `execution.status: NOT_RUN, reason: native_execution_disabled`, and the
+   marker-file test asserts that no submitted program runs. A deployment with
+   execution on reports `filesystem: not_isolated` and `network: enabled`,
+   because that is the truth on this host. An upgrade or config change that
+   widens or narrows the boundary is therefore visible as a contract field
+   changing, not as a documentation claim.
 
 The rule is not "the sandbox is good enough". It is "there is no path from a
 request body to an executed native process", which is a property that can be
@@ -173,7 +182,37 @@ in the response is the difference between an honest API and a misleading one.
 | Sanitizer capability probe | Explicit sanitizers are validated by compiling and executing a compiler-generated defect program (`Driver.cpp:1382-1460`). Accepted and documented: the probe is never user code, and `/v1/check` never runs it (`Driver.cpp:1764`). A deployment that requires an exec-free compile worker disables explicit sanitizers and answers `UNSUPPORTED` instead. |
 | Reading other tenants' data | Per-request `mkdtemp` dir, deleted after the response (or by the sweeper); artifact ids are 128-bit random capabilities. |
 
-### 5.3 Execution worker
+### 5.3 Execution worker: what a run enforces today
+
+Execution is a deployment policy: on by default for a loopback bind in dev mode,
+off by default when API keys are configured, and refused at startup on a
+non-loopback bind unless `CPLUS_API_EXECUTION=local|disabled` is explicit.
+
+| Threat | Control | Enforced? |
+| --- | --- | --- |
+| Wall-clock exhaustion | Request deadline: the child is signalled SIGTERM then SIGKILL 250 ms later; the whole process group is signalled so its children die with it. Reported as `TIMEOUT` with `timed_out_at_ms`. | yes |
+| CPU exhaustion | `ulimit -t` (`RLIMIT_CPU`, one-second granularity) inside a `/bin/sh` wrapper that `exec`s the program. Exhaustion reports `RESOURCE_EXCEEDED`/`cpu_time` with the signal. | yes |
+| Unbounded writes | `ulimit -f` (`RLIMIT_FSIZE`, 4 MiB) and `ulimit -c 0`. | yes |
+| Output flooding | One budget shared by stdout and stderr; the program is stopped when it is exceeded and reports `RESOURCE_EXCEEDED`/`output_bytes` with the truncation flags set and no more than `output_bytes` retained. | yes |
+| Process/thread bombs | Not limited: `RLIMIT_NPROC` is per-user on macOS, so setting it in a child would also cap the login session. Named in `unenforced_limits`. | **no** |
+| Memory exhaustion | No reliable per-process address-space cap on this host (`ulimit -v` is accepted and ignored). `peak_memory_kb` is reported as `null` rather than guessed, and `memory_mb` is named in `unenforced_limits`. | **no** |
+| Filesystem access | The program runs in a private 0700 workspace and reads the system like any process owned by the service user. `open("/etc/hosts")` succeeds. The response says `filesystem: not_isolated`. | **no** |
+| Network access | Nothing denies sockets. The response says `network: enabled`. | **no** |
+| Argument injection | `args[]` are passed as distinct argv entries to `exec "$@"`, never interpolated into a shell string; each entry is length-capped and count-limited. | yes |
+| Environment substitution | The child environment is built from scratch (`PATH`, `TMPDIR`, `HOME`, `LANG`, `LC_ALL` only), exactly as the compile worker's is. | yes |
+| Cancellation | A client disconnect closes the response unfinished, aborts the request controller, and the worker group is killed. A request cancelled while queued leaves the queue without ever running. | yes |
+| Artifact retention | The executed copy lives for the life of the run and is deleted with the workspace. Compile artifacts live in a 0700 directory with a fixed TTL (default 600 s) and a sweeper; `410`/`404` on expiry. | yes |
+
+`sandbox-exec` exists on macOS, but a deny-default profile killed a hello-world
+with SIGABRT in testing, so it is not used: a program that cannot start is not a
+contained program, and claiming isolation that crashes the workload would be
+worse than the honest `not_isolated`. Test 9 in the E2E suite therefore asserts
+the honest reporting and marks the isolation assertion UNSUPPORTED.
+
+### 5.4 Execution worker: design for public, untrusted execution
+
+The capability sandbox below is still the target for any deployment that
+executes submitted code from the internet; none of it is implemented.
 
 | Threat | Control |
 | --- | --- |
@@ -181,11 +220,8 @@ in the response is the difference between an honest API and a misleading one.
 | Filesystem access | No preopens by default; a private scratch dir may be preopened read-write for `tmp/`, and nothing else. `open("/etc/passwd")` fails. Verified by T2/T3. |
 | CPU exhaustion | Fuel metering (deterministic instruction budget) *and* wall-clock epoch interruption; both required, because a single `memory.copy` can be cheap in fuel but long in wall time. |
 | Memory exhaustion | wasmtime linear-memory cap per store; host memory is not shared. |
-| Output flooding | The capture pipe is read through a bounded buffer; exceeding `output_bytes` terminates the program and reports `RESOURCE_EXCEEDED`/`output_bytes` with `stdout_truncated: true`. Truncating without killing is not allowed — it would keep the process alive and the RSS unbounded. |
 | Process/thread bombs | WASI cannot spawn processes; threads require an explicit proposal the deployment does not enable. |
 | Crash/trap | A wasm trap maps to `SIGNALED`/`exit_code: null` with the trap message in `stderr`; it is never mapped to `TIMEOUT` or `EXITED 0`. |
-| Cancellation | Client disconnect or a future cancel endpoint triggers the epoch deadline; the store is dropped and the temp dir removed. |
-| Artifact retention | Execution artifacts are ephemeral: deleted as soon as the execution record is produced. Compile artifacts live in a 0700 directory with a fixed TTL (default 600 s) and a sweeper; `410` on expiry. |
 
 ## 6. Concrete finding from the audit: the driver trusts its environment
 
@@ -223,9 +259,11 @@ Required, and asserted by a test in stage 3:
 
 Explicit non-claims:
 
-1. **Only stage 1 exists.** `/v1/check` and `/v1/compile` are implemented and
-   never execute submitted code; `/v1/run` compiles and reports `NOT_RUN`; the
-   `/v1/run` sandbox in §5.3 is a design, not code.
+1. **Execution is bounded, not isolated.** `/v1/run` executes the compiled
+   binary as a child process with CPU, file-size, output and wall-clock limits,
+   its own process group and a scrubbed environment. It does **not** deny the
+   filesystem or the network, and it does **not** cap memory or process count;
+   §5.3 names each of those. Every response says so in `execution.sandbox`.
 2. **Native execution is not sandboxed, and will not be by `sandbox-exec`.** Any
    document or UI that implies "C+ API runs your program safely" before the
    stage-4 boundary plus an independent review is wrong.
@@ -275,7 +313,9 @@ Each test names the observable that decides it. "It seemed fine" is not a result
 | T14 | Guess/mutate 1 000 artifact ids | `404` for all; no timing difference that reveals existence |
 | T15 | Set `CPLUS_CLANG`/`CPLUS_RUNTIME_LIB` in an attempt to substitute the toolchain | No effect; worker env is scrubbed; `/v1/version` shows the pinned backend |
 | T16 | 32 concurrent requests with distinct sources | No diagnostics or artifacts cross over (each response's `sha256` matches its own compile) |
-| T17 | `/v1/run` with `target: native_host` | `200`, `execution.status: NOT_RUN`, `reason: native_execution_disabled`, and **zero** child processes spawned (verified by process accounting in the test) |
+| T17 | `/v1/run` on a deployment with execution disabled | `200`, `execution.status: NOT_RUN`, `reason: native_execution_disabled`, and **zero** child processes spawned (asserted by a marker-file program that never appears) |
+| T19 | `/v1/run` on an executing deployment | The program's own stdout is returned verbatim, `EXITED` with its exit code; a crash is `SIGNALED` with the signal named; a hang is `TIMEOUT`; a flood is `RESOURCE_EXCEEDED`/`output_bytes` |
+| T20 | Program reads `/etc/hosts` and writes beside itself, with isolation absent | Succeeds, and the response says `filesystem: not_isolated`; the suite marks any isolation assertion UNSUPPORTED rather than passing it |
 | T18 | Program prints ANSI escapes and invalid UTF-8 | Output returned verbatim with replacement characters for invalid sequences; `Content-Type: application/json` and no HTML rendering in the reference client |
 
 ## 9. Review gate before public execution
@@ -295,6 +335,7 @@ Public execution requires all of the following, in a PR that names each one:
 6. A published, reviewed incident path: how a sandbox escape report is handled,
    and how the service is drained and patched.
 
-Until then the honest public description is: *"C+ compile/check API; execution
-is available for `wasm32-wasi` in a capability sandbox on a reviewed
-deployment"* — or nothing at all.
+Until then the honest public description is: *"C+ compile and check API;
+`/v1/run` executes in a resource-bounded child process with no filesystem or
+network isolation, intended for loopback and trusted operators"* — or, for a
+public audience, nothing about execution at all.

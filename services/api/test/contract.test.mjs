@@ -55,18 +55,27 @@ describe("C+ compiler API stage 1", { skip: HAVE_TOOLCHAIN ? false : `no toolcha
 
   before(async () => {
     mkdirSync(OUT, { recursive: true });
+    // Execution is exercised end to end in e2e.test.mjs; these contract tests
+    // pin the compile path and the NOT_RUN safety property with execution off.
     const config = loadConfig({
       host: "127.0.0.1",
       port: 0,
       toolchain: TOOLCHAIN,
       artifactDir: path.join(OUT, "artifacts"),
       maxConcurrentJobs: 2,
+      execution: "disabled",
     });
     server = createServer(config);
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
 
-    const secure = loadConfig({ host: "127.0.0.1", port: 0, toolchain: TOOLCHAIN, artifactDir: path.join(OUT, "artifacts-secure") });
+    const secure = loadConfig({
+      host: "127.0.0.1",
+      port: 0,
+      toolchain: TOOLCHAIN,
+      artifactDir: path.join(OUT, "artifacts-secure"),
+      execution: "disabled",
+    });
     secure.authMode = "keys";
     secure.keys = new Set(["test-key"]);
     secureServer = createServer(secure);

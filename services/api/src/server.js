@@ -88,8 +88,11 @@ export function createServer(config, service = createService(config)) {
 
     res.on("error", () => {});
     const controller = new AbortController();
-    req.on("close", () => {
-      if (!res.writableEnded) controller.abort();
+    // `req` closes as soon as its body is consumed, which is not a disconnect
+    // and would abort every in-flight compile. The response closing without
+    // being finished is the actual signal that the caller went away.
+    res.on("close", () => {
+      if (!res.writableFinished) controller.abort();
     });
 
     try {
@@ -131,24 +134,28 @@ export function createServer(config, service = createService(config)) {
         if (!authorized(config, req)) throw problems.unauthenticated();
         const contentType = String(req.headers["content-type"] ?? "");
         if (!contentType.toLowerCase().startsWith("application/json")) throw problems.unsupportedMediaType();
-        if (service.inFlight >= 4 * config.maxConcurrentJobs) {
+        if (!service.admit()) {
           throw problems.rateLimited("too many concurrent requests for this deployment", 1);
         }
-        const declared = Number.parseInt(String(req.headers["content-length"] ?? ""), 10);
-        if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-          throw problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes`);
-        }
-        const raw = await readBody(req);
-        let body;
         try {
-          body = JSON.parse(raw);
-        } catch {
-          throw problems.invalidJson("body must be a JSON object matching the request schema");
+          const declared = Number.parseInt(String(req.headers["content-length"] ?? ""), 10);
+          if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+            throw problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes`);
+          }
+          const raw = await readBody(req);
+          let body;
+          try {
+            body = JSON.parse(raw);
+          } catch {
+            throw problems.invalidJson("body must be a JSON object matching the request schema");
+          }
+          const handler = handlers[route]();
+          const result = await handler(body, controller.signal, requestId);
+          sendJson(res, 200, result, { "x-request-id": requestId });
+          return;
+        } finally {
+          service.release();
         }
-        const handler = handlers[route]();
-        const result = await handler(body, controller.signal, requestId);
-        sendJson(res, 200, result, { "x-request-id": requestId });
-        return;
       }
 
       if (["/v1/check", "/v1/compile", "/v1/run", "/v1/version", "/v1/health"].includes(url.pathname)) {

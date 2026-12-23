@@ -1,4 +1,4 @@
-# C+ compiler API — stage 1
+# C+ compiler API
 
 A dependency-free HTTP service that wraps the `c+` toolchain. It implements the
 `/v1` contract in [docs/api/openapi.yaml](../../docs/api/openapi.yaml):
@@ -10,13 +10,25 @@ A dependency-free HTTP service that wraps the `c+` toolchain. It implements the
 | `POST /v1/check` | yes | no |
 | `POST /v1/compile` | yes | no |
 | `GET /v1/artifacts/{id}` | yes | no |
-| `POST /v1/run` | compiles, **never executes** | no |
+| `POST /v1/run` | yes | **yes, in a bounded child process** (or `NOT_RUN` when the deployment disables it) |
 
-`/v1/run` is present and honest: it returns the real compile verdict plus
-`execution.status: NOT_RUN` with `reason: native_execution_disabled`. There is no
-code path in this service that spawns a submitted program. Execution arrives in
-a later stage behind a sandbox, and the reasoning is in
-[docs/api/ISOLATION_AND_THREAT_MODEL.md](../../docs/api/ISOLATION_AND_THREAT_MODEL.md).
+`/v1/run` returns the real compile verdict and then either executes the binary
+or reports `execution.status: NOT_RUN` with a reason. It never executes anything
+inside the server process: the artifact is copied into a private 0700 workspace,
+made executable there, and run as a child in its own process group with a
+scrubbed environment.
+
+Execution is a deployment decision:
+
+| Bind | Keys configured | Default | Override |
+| --- | --- | --- | --- |
+| loopback | no (dev mode) | execution **on** | `CPLUS_API_EXECUTION=disabled` |
+| loopback | yes | execution **off** | `CPLUS_API_EXECUTION=local` |
+| non-loopback | either | startup **refused** | set `CPLUS_API_EXECUTION=local` or `disabled` explicitly |
+
+What a run actually enforces — and what it does not — is in
+[docs/api/ISOLATION_AND_THREAT_MODEL.md](../../docs/api/ISOLATION_AND_THREAT_MODEL.md) §5.3,
+and every response states it per run in `execution.sandbox`.
 
 ## Run it
 
@@ -40,28 +52,34 @@ Authentication: set `CPLUS_API_KEYS=key1,key2` and send
 `Authorization: Bearer key1`. With no keys configured the service runs in dev
 mode and **refuses to start** unless it is bound to loopback.
 
-## What stage 1 actually enforces
+## What the service enforces
 
 | Control | How |
 | --- | --- |
-| No execution of submitted code | Compile/check run `c+ check` / `c+ build` only; nothing spawns the artifact. `/v1/run` reports `NOT_RUN`. |
+| No execution inside the server process | `/v1/check` and `/v1/compile` run `c+ check` / `c+ build` only. `/v1/run` executes a *copy* of the artifact in a fresh workspace, as a child process. |
 | Compiler crash containment | Every request is one child process in its own process group; a crash is reported as `UNKNOWN`/`analyzer_crashed`, not as `FAIL`. |
 | Wall clock | Timer kills the process group (SIGTERM, then SIGKILL after 250 ms), so the backend compiler it spawned dies too. |
 | Output size | stdout/stderr are capped at `limits.output_bytes`; exceeding the cap kills the group and flags truncation. |
-| Cancellation | Client disconnect aborts the in-flight request and kills the group. |
+| Cancellation | A client disconnect (response closed before it finished) aborts the request and kills the worker group; a request cancelled while queued never starts. |
+| Run resource limits | `RLIMIT_CPU` (`ulimit -t`), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, a combined stdout+stderr budget, and the request deadline; statuses are `EXITED` / `SIGNALED` / `TIMEOUT` / `RESOURCE_EXCEEDED`. |
 | Per-request filesystem isolation | Each request gets `mkdtemp` 0700, uses the validated label as the file name, and the directory is removed in a `finally`. |
 | Environment substitution | The worker environment is built from scratch (`PATH`, `TMPDIR`, `HOME`, `LANG`); `CPLUS_ROOT`, `CPLUS_CLANG`, `CPLUS_RUNTIME_LIB`, `CPLUS_CONTRACT_PATH`, `CPLUS_KEEP_TEMP` are never inherited. |
 | Flag injection | Requests carry typed options only; `defines` must match an identifier grammar; unknown fields are rejected with a JSON Pointer. |
 | Cross-request artifact access | 128-bit random capability ids, 0600 files in a 0700 directory, fixed TTL. |
 
-## What stage 1 does **not** enforce, and does not claim
+## What the service does **not** enforce, and does not claim
 
-- **No CPU-time limit.** `cpu_time_ms` is accepted by the schema and reported as
-  `null` in `limits_applied`, because macOS has no reliable per-process CPU cap
-  short of `RLIMIT_CPU` (which the compiler does not set). Wall clock is the
-  real limit.
-- **No memory limit.** `memory_mb` is echoed, not enforced. A worker that
-  allocates without bound can pressure the host until the wall-clock kill.
+- **No filesystem or network isolation for executed programs.** A run can read
+  and write whatever the service user can, and can open sockets. Responses say
+  `filesystem: not_isolated` and `network: enabled`. `sandbox-exec` was tried and
+  rejected: a deny-default profile aborted a hello-world with SIGABRT.
+- **No memory limit.** `memory_mb` is echoed, not enforced (macOS has no
+  reliable per-process address-space cap); `peak_memory_kb` is `null` rather
+  than estimated. Named in `capabilities.execution.unenforced_limits`.
+- **No process-count limit.** `RLIMIT_NPROC` is per-user on macOS, so setting it
+  in a child would also cap the login session. Also in `unenforced_limits`.
+- **Compilation has no CPU-time limit.** `cpu_time_ms` applies to a run, not to
+  the compile worker; wall clock is the compile limit.
 - **No kernel sandbox around the compiler.** A memory-safety bug in the C++
   front end running over attacker input is contained by a process boundary and
   a per-request temp directory, not by seccomp or a VM. See the threat model.
@@ -75,11 +93,13 @@ mode and **refuses to start** unless it is bound to loopback.
 
 ```sh
 cd services/api
-node --test test/                                   # service behaviour
-python3 test/check_responses.py test/.out           # responses vs the published contract
+npm test                                            # every suite, serially
+npm run coverage                                    # + per-file coverage of src/**
+python3 test/check_responses.py test/.out           # captured responses vs the contract
+python3 ../../docs/api/validate_contract.py         # the contract's own invariants
 ```
 
-The second command needs PyYAML and jsonschema; it reports `SKIP` when they are
-missing. Together they check that a real request produces a body the contract
-accepts, that `check`/`compile` classify PASS/FAIL/UNSUPPORTED/UNKNOWN as
-documented, and that a program which would write a marker file never runs.
+`npm test` and `npm run coverage` need `build/c+` at the repository root, or
+`CPLUS_API_TOOLCHAIN` pointing at one. The two Python checks need PyYAML and
+jsonschema and report `SKIP` without them. `TESTING.md` has the exact commands,
+the current coverage table, and the list of lines that cannot be reached.
