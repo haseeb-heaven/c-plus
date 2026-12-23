@@ -492,6 +492,56 @@ int main(void) {
       </div>
     </section>
 
+    <!-- Safety model -->
+    <section class="section" id="safety">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Safety model</span>
+          <h2>Safe at compile time, checked at run time</h2>
+          <p>Two halves of one model: what the compiler can prove it rejects before any code runs; what it cannot prove it guards at run time and stops deterministically instead of reading memory it should not.</p>
+        </div>
+
+        <div class="showcase-wide">
+          <article class="install-card" data-reveal>
+            <h3>Compile time — rejected before it runs</h3>
+            <p>A constant index outside the array is not a warning here. The compile fails and names the index, the bound and the valid range.</p>
+<pre><code>int main(void) {
+    int values[4];
+    values[7] = 1;
+    return 0;
+}</code></pre>
+            <p class="out-label">compiler output, exit status 1</p>
+<pre class="terminal">main.cp:3:11: error: [CPLUS-BOUNDS] constant array index 7 is outside the bounds of 'values'
+      values[7] = 1;
+            ^
+help: array contains 4 elements; valid indices are 0..3</pre>
+            <p>What C+ proved: <code>values</code> has exactly 4 elements, so index 7 can never be valid — no run is needed to find out.</p>
+          </article>
+
+          <article class="install-card" data-reveal>
+            <h3>Run time — stopped by a guard</h3>
+            <p>When the index is only known at run time, the compiler cannot prove it, so the access is checked instead. The guard fires before the read, and the process stops with a defined exit status rather than corrupting memory.</p>
+<pre><code>#include &lt;stdio.h&gt;
+
+static volatile int bad_index = 7;
+
+int main(void) {
+    int values[4];
+    for (int i = 0; i &lt; 4; i++) values[i] = i;
+    printf("in range %d\n", values[3]);
+    printf("out of range %d\n", values[bad_index]);
+    return 0;
+}</code></pre>
+            <p class="out-label">stdout, then stderr, exit status 134</p>
+<pre class="terminal">in range 3</pre>
+<pre class="terminal">C+ error: index 7 is outside the bounds of 'values' (length 4)</pre>
+            <p>What C+ checked: the index is compared against the real length at the access, so the out-of-range read never happens.</p>
+          </article>
+        </div>
+
+        <p class="note">This is static analysis plus runtime guards, not a proof. C+ does not claim to be memory safe: reads the analysis cannot see, and code written in legacy C mode, are not covered. See <a href="https://github.com/haseeb-heaven/c-plus/blob/develop/docs/LIMITATIONS.md" target="_blank" rel="noopener noreferrer">docs/LIMITATIONS.md</a> for the scope of the guarantee.</p>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
