@@ -60,6 +60,8 @@ emits one record on stdout with `schema`, `command`, `input`, `status`
 (`PASS`/`FAIL`/`INCOMPLETE`), `exit_code`, `diagnostics[]` (`severity`, `code`
 split out of the `[CPLUS-…]` tag, `message`, `file`, `line`, `column`, `help`,
 `origin`, nested `notes`) and `backend_log` captured from the backend's stderr.
+`INCOMPLETE` means the run stopped with neither a structured diagnostic nor
+backend output; a backend rejection is `FAIL` with the text in `backend_log`.
 Exit codes and the human transcript are unchanged; the flag is refused with
 `run`, where the record would be indistinguishable from program output. The
 contract test is `tests/cli/diagnostics_json_test.sh`.

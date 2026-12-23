@@ -311,25 +311,26 @@ The scripts are optional dev tools, not project build dependencies: without
 `jsonschema` the example check reports itself as skipped, and `pyyaml` is the
 only hard requirement.
 
-Provenance of the binary used for the §3 measurements: `build/c+` from
-`/Users/haseeb-mir/.capy/worktrees/jam_01MAG30M5TEVB9XJW46VXDRJW2/c-plus`,
-`git rev-parse HEAD` = `2cb5ca7e` with `git status --porcelain` empty — an
-unmodified checkout of the same commit this branch is based on. This workstream
-did not run its own build: the host was under heavy load from other
-workstreams (load average stayed above 25 while this was written), and a
-concurrent `c+` build is what OOM-killed an earlier attempt with exit 137.
-Nothing in the service depends on which checkout produced the binary; the tests
-take its path from `CPLUS_API_TOOLCHAIN`.
+Provenance: the actual service and JSON-flag runs use this worktree's own
+`build/c+` (branch `agent/compiler-api`, built once with
+`nice -n 10 cmake --build build --target c+ --parallel 1`; the Homebrew LLVM
+objects still emit the pre-existing "built for newer macOS" link warnings).
+The table in §3 was first measured against an unmodified `alpha-version`
+checkout at `2cb5ca7e` while the host was too loaded to build here, and then
+re-confirmed against this build: both agree, and the service takes the binary
+path from `CPLUS_API_TOOLCHAIN`.
 
 The service was exercised against that binary:
 
 ```
-$ CPLUS_API_TOOLCHAIN=…/jam_01MAG30M5TEVB9XJW46VXDRJW2/c-plus/build/c+ \
-    nice -n 10 node --test services/api/test/
+$ CPLUS_API_TOOLCHAIN=$PWD/build/c+ nice -n 10 node --test services/api/test/
 ℹ tests 23   ℹ pass 23   ℹ fail 0
 
 $ /tmp/oa/bin/python services/api/test/check_responses.py services/api/test/.out
 9/9 captured responses match docs/api/openapi.yaml       # exit 0
+
+$ CPLUS_BIN=$PWD/build/c+ sh tests/cli/diagnostics_json_test.sh
+diagnostics-json: PASS                                    # 22/22 assertions
 ```
 
 `openapi-spec-validator` and `jsonschema` were installed into a throwaway venv
