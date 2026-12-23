@@ -163,8 +163,10 @@ Machine-friendliness of the text that is produced today:
 - **Backend diagnostics are entirely unstructured**: clang writes to the
   inherited stderr and the driver never captures it. On one stream with the
   program's own output, under `c+ run`, the two are indistinguishable.
-- **No machine-readable mode exists anywhere**: no `--format`, `--json`,
-  `--diagnostics-format` or similar in `Main.cpp` or `Driver.cpp`.
+- **No machine-readable mode exists at `2cb5ca7e`**: no `--format`, `--json`,
+  `--diagnostics-format` or similar in `Main.cpp` or `Driver.cpp`. This branch
+  adds `--diagnostics-format=json` (§7); every statement in this section
+  describes the surface the service had to work with before that landed.
 
 ## 5. Sanitizer capability probing (a compile-time execution path)
 
@@ -206,7 +208,9 @@ serve cached capability results and grows state across requests.
 
 ## 7. What a stable machine-readable mode needs
 
-Minimum additions, in order of value:
+Minimum additions, in order of value. Items 1 and 2 landed on this branch as
+`--diagnostics-format=json` (contract test in
+`tests/cli/diagnostics_json_test.sh`); items 3 and 4 remain open.
 
 1. **`--diagnostics-format=json`** producing one JSON object with
    `{command, input, status, exit_code, diagnostics[], backend_log}` where each

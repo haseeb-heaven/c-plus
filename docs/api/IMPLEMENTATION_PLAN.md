@@ -9,7 +9,7 @@ can be isolated for real.
 | --- | --- | --- |
 | 0 | `/v1` contract + threat model + invocation audit | **done** (docs in this folder) |
 | 1 | `version`, `health`, `check`, `compile`, artifact download, in `services/api/` | **done**, verified against a real `build/c+` |
-| 2 | Machine-readable diagnostics in the `c+` CLI | not started — the service currently parses rendered text |
+| 2 | Machine-readable diagnostics in the `c+` CLI | **flag implemented** (`--diagnostics-format=json`); the service still parses text and the swap is the next commit |
 | 3 | `/v1/run` execution under a capability sandbox | not started — `/v1/run` returns `NOT_RUN` today |
 | 4 | Auth hardening, quotas, rate limits, observability | partial — bearer auth + concurrency cap exist; no quotas or per-tenant limits |
 | 5 | CI job + deployment notes for a hosted surface | not started |
@@ -55,7 +55,19 @@ beyond file permissions and random ids.
 
 ## Stage 2 — machine-readable diagnostics in the CLI
 
-Today `services/api/src/diagnostics.js` parses the rendered text
+**Status: implemented on this branch.** `c+ check main.cp --diagnostics-format=json`
+emits one record on stdout with `schema`, `command`, `input`, `status`
+(`PASS`/`FAIL`/`INCOMPLETE`), `exit_code`, `diagnostics[]` (`severity`, `code`
+split out of the `[CPLUS-…]` tag, `message`, `file`, `line`, `column`, `help`,
+`origin`, nested `notes`) and `backend_log` captured from the backend's stderr.
+Exit codes and the human transcript are unchanged; the flag is refused with
+`run`, where the record would be indistinguishable from program output. The
+contract test is `tests/cli/diagnostics_json_test.sh`.
+
+Still open: switching `services/api/src/diagnostics.js` to consume the record
+(the parser stays as the fallback for builds that predate the flag).
+
+Background: today `services/api/src/diagnostics.js` parses the rendered text
 (`file:line:col: severity: [CPLUS-CODE] message` + snippet + `help:`). That works
 and is tested, but it is a parser coupled to a human format, and backend (clang)
 diagnostics are only separable by the absence of a `CPLUS-` tag.
