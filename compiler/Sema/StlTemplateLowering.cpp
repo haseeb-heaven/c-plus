@@ -1980,8 +1980,17 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
     } else if (trivia(out2[ins])) { finalOut.push_back(out2[ins++]); }
     else break;
   }
+  // An instantiated definition names element types in its parameter types, so
+  // it has to follow the declarations in the translation unit before the first
+  // call that needs it: put it at the start of the top-level declaration that
+  // contains that call instead of immediately after the includes.
+  size_t defInsert = ins;
+  if (firstCallOut2 < out2.size()) {
+    declStartAtTopLevel(out2, ins, firstCallOut2, defInsert);
+  }
+  finalOut.insert(finalOut.end(), out2.begin()+ins, out2.begin()+defInsert);
   finalOut.insert(finalOut.end(), instantiatedDefs.begin(), instantiatedDefs.end());
-  finalOut.insert(finalOut.end(), out2.begin()+ins, out2.end());
+  finalOut.insert(finalOut.end(), out2.begin()+defInsert, out2.end());
   tokens.swap(finalOut);
   return true;
 }
