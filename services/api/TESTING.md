@@ -194,6 +194,13 @@ assertion in this directory runs against `build/c+`.
 - **`args` are not shell input.** They are passed as distinct argv entries to
   `exec "$@"`; the suite asserts that `two words`, `a;b$(whoami)` and `q'uote`
   arrive intact.
+- **The warning policy.** `options.warnings_as_errors: false` reaches the
+  toolchain as `--no-werror`, so a safe-mode program that only warns (an
+  unannotated `argv[i]`, for example) compiles without `legacy_c`. The suite
+  asserts the same program is `PASS` with the field and `FAIL` without it, that
+  the downgraded warning is still listed in `diagnostics`, and that
+  `strict: true` with `false` is `422` rather than a silent no-op. It is a
+  diagnostic policy only: no test treats it as evidence of safety.
 
 ## Known defects this suite pins rather than fixes
 
@@ -205,11 +212,7 @@ assertion in this directory runs against `build/c+`.
    reaches the toolchain and that a `FAIL` names the symbol; it will keep passing
    when the symbol is added and the build starts to succeed. Owner: compiler /
    runtime, not this service.
-2. **`--no-werror` is not expressible through the API.** A safe-mode program
-   that produces only a warning (for example `argv[i]`, which has no provable
-   extent) cannot be compiled through the API at all, because there is no field
-   that maps to `--no-werror`. The `args` test therefore uses `legacy_c`.
-3. **`fetch`'s `AbortController` does not test cancellation.** It stops waiting
+2. **`fetch`'s `AbortController` does not test cancellation.** It stops waiting
    but leaves the socket open, so the server never sees a disconnect. The
    cancellation tests drop a raw TCP connection; before that change, a cancelled
    queued request stayed in the queue and was later promoted and executed.

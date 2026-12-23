@@ -91,12 +91,14 @@ def check_examples(spec: dict) -> None:
     pairs = [
         ("#/components/schemas/CheckResult", "CheckPass"),
         ("#/components/schemas/CheckResult", "CheckFail"),
+        ("#/components/schemas/CheckResult", "CheckWarningPass"),
         ("#/components/schemas/CompileResult", "CompilePass"),
         ("#/components/schemas/CompileResult", "CompileUnsupported"),
         ("#/components/schemas/RunResult", "RunTimeout"),
         ("#/components/schemas/RunResult", "RunNativeDisabled"),
         ("#/components/schemas/VersionInfo", "Version"),
         ("#/components/schemas/Problem", "ProblemUnprocessable"),
+        ("#/components/schemas/Problem", "ProblemUnprocessableWarnings"),
     ]
     examples = ((spec.get("components") or {}).get("examples") or {})
     conformed = 0

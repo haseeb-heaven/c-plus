@@ -556,9 +556,10 @@ components:
       description: |
         Well-formed JSON that violates the contract: unknown fields, an
         out-of-range limit, a field combination the toolchain defines as
-        invalid (`mode: legacy_c` with `strict: true`), or a flag the service
-        does not allow. `errors` names every offending field. This is a request
-        shape error, never a statement about the submitted program.
+        invalid (`mode: legacy_c` with `strict: true`, `strict: true` with
+        `warnings_as_errors: false`), or a flag the service does not allow.
+        `errors` names every offending field. This is a request shape error,
+        never a statement about the submitted program.
       content:
         application/problem+json:
           schema:
@@ -841,6 +842,31 @@ components:
             warned about. `strict: true` with `mode: legacy_c` is a documented
             no-op in the toolchain and is rejected here with `422` rather than
             silently ignored.
+        warnings_as_errors:
+          type: boolean
+          default: true
+          description: |
+            The warning policy, expressed as a typed field because the API
+            carries no raw flags. `true` (the default) keeps every C+ warning
+            fatal, which is already the toolchain's default, so no backend flag
+            is added; `false` maps to `--no-werror` and lets a program that
+            merely warns compile without dropping to `mode: legacy_c`.
+
+            **This is a diagnostic policy, never a safety gate, and never
+            evidence that a program is safe.** A `PASS` reached with `false`
+            means "no error-severity diagnostic was reported", not "the program
+            is proven safe": the downgraded warning is still listed in
+            `diagnostics`, and `safety.memory_safety_checked` reports only that
+            the analysis ran. Treat the result exactly as you would a `FAIL`
+            whose diagnostics you chose to accept.
+
+            `strict: true` with `warnings_as_errors: false` is a documented
+            no-op — STRICT mode rejects unverified operations as errors
+            regardless of the warning policy — and is rejected here with `422`
+            rather than silently ignored. In `mode: legacy_c` the value is
+            accepted but has no effect, because that mode already does not
+            promote warnings; the result reports the effective policy in
+            `safety.warnings_as_errors`.
         sanitizers:
           type: array
           description: Concrete sanitizer set; the empty array means none.
@@ -1168,7 +1194,7 @@ components:
         safety:
           type: object
           description: What the verdict covers, stated so a consumer cannot over-read a PASS.
-          required: [memory_safety_checked, legacy_c]
+          required: [memory_safety_checked, legacy_c, warnings_as_errors]
           properties:
             memory_safety_checked:
               type: boolean
@@ -1179,6 +1205,15 @@ components:
               type: boolean
             strict:
               type: boolean
+            warnings_as_errors:
+              type: boolean
+              description: |
+                The warning policy that actually reached the toolchain for this
+                result, not merely the value that was requested. It is `false`
+                for every `legacy_c` request, which does not promote warnings
+                unless `-Werror` is explicit and this service never sends it.
+                A `PASS` with `false` is a diagnostic verdict, never evidence of
+                safety: read `diagnostics` and `memory_safety_checked` too.
             limits_only:
               type: boolean
               description: |
@@ -1475,6 +1510,7 @@ components:
           memory_safety_checked: true
           legacy_c: false
           strict: false
+          warnings_as_errors: true
           limits_only: false
         toolchain:
           compiler:
@@ -1527,6 +1563,7 @@ components:
           memory_safety_checked: true
           legacy_c: false
           strict: true
+          warnings_as_errors: true
           limits_only: false
         toolchain:
           compiler:
@@ -1554,6 +1591,66 @@ components:
           backend_ms: 0
           execution_ms: null
           total_ms: 39
+    CheckWarningPass:
+      summary: PASS under warnings_as_errors false, with the warning still reported
+      description: |
+        The same program as `CheckFail`'s sibling case: an unannotated `argv`
+        subscript that the analysis cannot prove in bounds. With the default
+        policy this fails; with `warnings_as_errors: false` it is a `PASS` that
+        still carries the warning. The `PASS` is a diagnostic verdict — read
+        `diagnostics` before treating the program as checked.
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v6z
+        api_version: "1.0.0"
+        status: PASS
+        reason: null
+        diagnostics:
+          - severity: warning
+            code: CPLUS-FFI
+            message: pointer parameter 'argv' has unverifiable extent; subscript cannot be proven safe
+            file: main.cp
+            line: 6
+            column: 24
+            help: null
+            origin: cplus_frontend
+            notes: []
+        diagnostics_truncated: false
+        diagnostics_omitted: 0
+        backend_log: ""
+        backend_log_truncated: false
+        safety:
+          memory_safety_checked: true
+          legacy_c: false
+          strict: false
+          warnings_as_errors: false
+          limits_only: false
+          sanitizer_probe_executed: false
+        toolchain:
+          compiler:
+            version: "C+ 0.3.3-alpha"
+            language_version: "C+ 0.3.3-alpha"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: ubsan_standalone
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: 4000
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 1
+          analysis_ms: 33
+          backend_ms: 0
+          execution_ms: null
+          total_ms: 34
     CompilePass:
       summary: A native executable artifact
       value:
@@ -1570,6 +1667,7 @@ components:
           memory_safety_checked: true
           legacy_c: false
           strict: false
+          warnings_as_errors: true
           limits_only: false
         artifact:
           artifact_id: 5f2c1d9e8b7a64305f2c1d9e8b7a6430
@@ -1624,6 +1722,7 @@ components:
           memory_safety_checked: false
           legacy_c: false
           strict: false
+          warnings_as_errors: true
           limits_only: false
         artifact: null
         toolchain:
@@ -1671,6 +1770,7 @@ components:
             memory_safety_checked: false
             legacy_c: false
             strict: false
+            warnings_as_errors: true
             limits_only: false
           artifact:
             artifact_id: 0a1b2c3d4e5f60718293a4b5c6d7e8f9
@@ -1773,6 +1873,7 @@ components:
             memory_safety_checked: true
             legacy_c: false
             strict: false
+            warnings_as_errors: true
             limits_only: false
           artifact:
             artifact_id: c0ffee00c0ffee00c0ffee00c0ffee00
@@ -1871,6 +1972,7 @@ components:
             memory_safety_checked: true
             legacy_c: false
             strict: false
+            warnings_as_errors: true
             limits_only: false
             sanitizer_probe_executed: false
           artifact:
@@ -1970,6 +2072,24 @@ components:
         errors:
           - location: /options/strict
             message: must be false when options.mode is legacy_c
+    ProblemUnprocessableWarnings:
+      summary: A warning policy that STRICT mode makes meaningless
+      description: |
+        STRICT mode rejects unverified operations as errors whatever the warning
+        policy says, so `warnings_as_errors: false` cannot take effect there.
+        The combination is rejected rather than silently ignored, exactly like
+        `strict` with `mode: legacy_c`.
+      value:
+        type: urn:cplus:problem:unprocessable-request
+        title: Request violates the contract
+        status: 422
+        detail: "options.warnings_as_errors=false with options.strict=true is a documented no-op and is rejected rather than ignored."
+        instance: req_01jq8z3k9m2v4n6p8r0s2t4v73
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v73
+        retryable: false
+        errors:
+          - location: /options/warnings_as_errors
+            message: must be true when options.strict is true
     Version:
       summary: Capability report
       value:

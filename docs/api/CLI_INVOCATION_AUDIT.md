@@ -54,7 +54,7 @@ Parsed by hand in `Main.cpp:136-389`; help text is authoritative at
 | `--sanitize=LIST`, `-fsanitize=` | Sanitizer bitmask | Yes as an enum set → `options.sanitizers`; see §5 |
 | `--no-sanitize` | Clear the bitmask | Yes → `options.sanitizers: []` |
 | `--auto-runtime` | Runtime violations become catchable C+ exceptions | Yes → `options.auto_runtime` |
-| `-Werror` / `--no-werror` | Warning policy | No: `-Werror` is already the default; `--no-werror` weakens a gate, so the API does not expose it |
+| `-Werror` / `--no-werror` | Warning policy | Yes as a typed field, never as a flag → `options.warnings_as_errors` (default `true`). `-Werror` is already the default, so only `false` maps to `--no-werror`; `strict` + `false` is `422`. It is a diagnostic policy, not a safety gate: a `PASS` under it is not evidence the program is safe |
 | `-o <file>` | Output path | **No** — the service chooses the artifact path |
 | `--emit-c <file>` | Writes lowered C to a path | No as a path; exposed as `emit: lowered_c` into the artifact store |
 | `--keep-temp` | Keeps the lowered `.c` | No |

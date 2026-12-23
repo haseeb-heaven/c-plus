@@ -63,6 +63,7 @@ filesystem path — that is a security property of the contract.
 | `mode` | `safe`, `legacy_c` | `safe` (**required field**) | `safe` is C+ with checks; `legacy_c` is the compatibility escape hatch and is **not memory safe** (results are marked `safety.legacy_c: true`) | A value outside the enum is `422` |
 | `opt` | `debug`, `release` | `debug` | Maps to `--debug`/`--release`. Safety checks stay enabled in both | Outside the enum: `422` |
 | `strict` | boolean | `false` | STRICT mode: unverified operations are rejected instead of warned | `strict: true` **with** `mode: legacy_c` is `422` (`/options/strict`: "must be false when options.mode is legacy_c"). Non-boolean: `422` |
+| `warnings_as_errors` | boolean | `true` | Warning policy, mapped to `--no-werror` when `false` (`-Werror` is already the default, so `true` adds no flag). **A diagnostic policy, not a safety gate**: a `PASS` under `false` means "no error-severity diagnostic was reported", never "the program is safe" — the downgraded warning is still in `diagnostics`, and the effective policy is echoed in `safety.warnings_as_errors` | `strict: true` **with** `warnings_as_errors: false` is `422` (`/options/warnings_as_errors`: "must be true when options.strict is true"). Non-boolean: `422`. In `mode: legacy_c` the value is accepted but has no effect, because that mode already does not promote warnings |
 | `sanitizers` | array of `address`, `undefined`, `memory`, `thread`, `leak`, `cfi`, `integer`; `maxItems: 4`, unique | `[]` (none) | Mapped to `--sanitize=…`. On `compile`/`run` an explicit set is validated by compiling **and running a compiler-generated probe**, reported as `safety.sanitizer_probe_executed: true`. Always `false` on `check` | A name outside the set is `422`; a sanitizer this host cannot build is `200` + `UNSUPPORTED` with `reason: sanitizer_unavailable_on_host` (never `FAIL`) |
 | `auto_runtime` | boolean | `false` | Runtime safety violations become catchable C+ exceptions inside `try`/`catch` (`--auto-runtime`) | Non-boolean: `422` |
 | `defines` | array of `NAME` or `NAME=VALUE`, `maxItems: 64`, pattern `^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_.+-]+)?$` | `[]` | Preprocessor definitions, passed as `-D…` | A leading `-`, whitespace, `/` or `@` is `422` at `/options/defines/<index>` — so `-include evil.h` cannot become a backend flag |
@@ -284,7 +285,7 @@ values (`cpu_time_ms` is `null` because no CPU budget was requested).
   "diagnostics_omitted": 0,
   "backend_log": "",
   "backend_log_truncated": false,
-  "safety": { "memory_safety_checked": true, "legacy_c": false, "strict": false, "limits_only": false, "sanitizer_probe_executed": false },
+  "safety": { "memory_safety_checked": true, "legacy_c": false, "strict": false, "warnings_as_errors": true, "limits_only": false, "sanitizer_probe_executed": false },
   "artifact": null,
   "toolchain": { "…": "as in /v1/version" },
   "limits_applied": { "wall_time_ms": 4000, "cpu_time_ms": null, "memory_mb": 256, "output_bytes": 65536, "clamped": false },
@@ -331,7 +332,7 @@ send.
   "diagnostics_omitted": 0,
   "backend_log": "main.cp:1:25: error: …\n",
   "backend_log_truncated": false,
-  "safety": { "memory_safety_checked": true, "legacy_c": false, "strict": false, "limits_only": false, "sanitizer_probe_executed": false },
+  "safety": { "memory_safety_checked": true, "legacy_c": false, "strict": false, "warnings_as_errors": true, "limits_only": false, "sanitizer_probe_executed": false },
   "artifact": null,
   "toolchain": { "…": "as in /v1/version" },
   "limits_applied": { "…": "as in 5.3" },
@@ -468,6 +469,7 @@ asserted by a suite in `services/api/test/` (see §5.8) and produced by
 | Oversized source | `curl -s -X POST localhost:8080/v1/check -H 'content-type: application/json' -d "{\"source\":{\"content\":\"$(head -c 2000000 /dev/zero \| tr '\0' 'x')\"},\"options\":{\"mode\":\"safe\"}}"` | `413`, `urn:cplus:problem:payload-too-large`, `errors[].location: /source/content` |
 | Wrong content type | `curl -s -X POST localhost:8080/v1/check -H 'content-type: text/plain' -d '{}'` | `415`, `urn:cplus:problem:unsupported-media-type` |
 | `strict` + `legacy_c` | `curl -s -X POST localhost:8080/v1/check -H 'content-type: application/json' -d '{"source":{"content":"int main(void){return 0;}"},"options":{"mode":"legacy_c","strict":true}}'` | `422`, `errors[]` contains `location: /options/strict` |
+| `strict` + `warnings_as_errors: false` | `curl -s -X POST localhost:8080/v1/check -H 'content-type: application/json' -d '{"source":{"content":"int main(void){return 0;}"},"options":{"mode":"safe","strict":true,"warnings_as_errors":false}}'` | `422`, `errors[]` contains `location: /options/warnings_as_errors` (STRICT rejects unverified operations as errors regardless, so the opt-out cannot take effect) |
 | Unknown field | add `"flags":["-O3"]` to any body | `422`, `errors[].location: /flags` |
 | Path traversal in `filename` | `"filename":"../../etc/passwd"` | `422`, `errors[].location: /source/filename` |
 | Missing / wrong bearer key (with `CPLUS_API_KEYS=test-key`) | omit the header, then send `authorization: Bearer nope` | `401`, `urn:cplus:problem:unauthenticated` both times |
