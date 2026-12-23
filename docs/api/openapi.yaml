@@ -1,0 +1,1852 @@
+openapi: 3.1.0
+
+info:
+  title: C+ Compiler API
+  version: 1.0.0
+  summary: Versioned HTTP contract for compiling, checking and running C+ programs.
+  description: |
+    The C+ Compiler API exposes the C+ toolchain (`c+` driver and the WebAssembly
+    pipeline) over HTTP so IDEs, CI systems, web front ends and coding agents can
+    compile and validate C+ without invoking an ad hoc shell command.
+
+    **Status: design contract only.** This document specifies the intended v1
+    surface. No service implements it yet; see `docs/api/IMPLEMENTATION_PLAN.md`
+    for the staged implementation order and `docs/api/ISOLATION_AND_THREAT_MODEL.md`
+    for the isolation boundary that must exist before any execution endpoint is
+    reachable from outside a reviewed deployment.
+
+    ## Result model (normative)
+
+    1. **A compilation outcome is a successful API call.** `/v1/check`,
+       `/v1/compile` and `/v1/run` return HTTP `200` whenever the request was
+       well formed and the toolchain produced a verdict — including when the
+       submitted program is rejected. Diagnostics live in the body, never in the
+       HTTP status.
+    2. `status` is one of `PASS`, `FAIL`, `UNSUPPORTED`, `UNKNOWN` and they are
+       not interchangeable:
+       - `PASS` — the requested analysis completed and reported no errors.
+       - `FAIL` — the toolchain produced at least one `error`/`fatal`
+         diagnostic for the submitted program.
+       - `UNSUPPORTED` — the request is valid but this build, target or host
+         cannot answer it (for example a sanitizer that does not exist on the
+         current architecture, an unavailable target, or a flag combination the
+         toolchain documents as rejected). No claim is made about the program.
+       - `UNKNOWN` — the toolchain could not reach a verdict (analysis budget
+         exhausted, analyzer crash, or an interrupted worker). `UNKNOWN` must
+         never be rendered or treated as `PASS`.
+    3. **Infrastructure failures are not outcomes.** A failure of the service
+       itself (worker unavailable, artifact store error, internal bug) returns
+       `5xx` with `application/problem+json` and `retryable`. It never carries a
+       fabricated `PASS` or `FAIL`.
+    4. **Execution is reported separately from compilation.** `/v1/run` returns
+       the compile outcome of the program *and* an `execution` object whose
+       `status` distinguishes a normal exit, a signal, a timeout, a resource
+       limit, a cancellation and "did not run". A program that fails to compile
+       yields `compile.status: FAIL` with `execution.status: NOT_RUN`.
+    5. **No arbitrary flags.** Requests express configuration through the typed
+       fields of the request schema. There is no field that carries a raw
+       command line, and no field accepts a filesystem path. This is a security
+       property of the contract, not a client convention.
+    6. **The service never executes native code submitted by a user.** In v1
+       `/v1/run` executes only `wasm32-wasi` artifacts, inside a capability
+       sandbox with no network and no ambient filesystem access. A `run`
+       request whose `target` is `native_host` returns `200` with
+       `execution.status: NOT_RUN` and `execution.reason:
+       native_execution_disabled`; the compile verdict is still reported.
+
+    ## Request lifetime and cancellation
+
+    Requests are synchronous and bounded by `limits.wall_time_ms` (maximum
+    advertised by `/v1/version`). A client cancels a request by closing the
+    connection: the service kills the worker, discards the partial result and
+    reclaims the workspace, so a cancelled request can never leave a program
+    running. Asynchronous job submission (`202` + a job resource) is a planned
+    extension; the contract already carries `request_id` and `timing` so it can
+    be added without breaking clients.
+
+    ## Versioning
+
+    The URL prefix `/v1` is the compatibility boundary. Within `v1` the service
+    may add response fields and enum values only where the schema says they are
+    open; removing or retyping a field requires `/v2`. Compiler releases move
+    independently — `/v1/version` reports the exact compiler build so a client
+    can pin behaviour without pinning the API.
+  contact:
+    name: C+ project
+    url: https://github.com/haseeb-heaven/c-plus
+  license:
+    name: See repository LICENSE
+    identifier: NOASSERTION
+
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local development (loopback only, dev auth mode)
+  - url: https://{host}
+    description: Hosted deployment (requires a reviewed sandbox; not available yet)
+    variables:
+      host:
+        default: api.invalid
+        description: Placeholder. No public C+ API endpoint is deployed.
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: meta
+    description: Version and health probes.
+  - name: compile
+    description: Analysis and artifact production. Never executes submitted code.
+  - name: execute
+    description: Sandboxed execution of compiled artifacts.
+  - name: artifacts
+    description: Retrieval of compile artifacts.
+
+paths:
+  /v1/version:
+    get:
+      operationId: getVersion
+      tags: [meta]
+      summary: Report API, compiler and toolchain versions
+      description: |
+        Returns the API version, the exact compiler build that would serve a
+        request, the resolved backend, the available front ends, targets and
+        capability flags. Clients use this to decide whether to send a request
+        at all instead of learning about `UNSUPPORTED` outcomes the hard way.
+      security: []
+      responses:
+        "200":
+          description: Version and capabilities.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionInfo"
+              examples:
+                capabilities:
+                  $ref: "#/components/examples/Version"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /v1/health:
+    get:
+      operationId: getHealth
+      tags: [meta]
+      summary: Liveness and readiness
+      description: |
+        `status: ok` means the service can accept a request of each kind it
+        advertises. A degraded service reports the specific failing dependency
+        in `checks` rather than returning `500`, so a load balancer and a human
+        can distinguish "down" from "partially usable".
+      security: []
+      responses:
+        "200":
+          description: Current health. The body, not the status code, carries the verdict.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthInfo"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /v1/check:
+    post:
+      operationId: checkSource
+      tags: [compile]
+      summary: Analyze C+ source without producing an artifact
+      description: |
+        Runs the C+ front end plus the backend's syntax-only pass. Equivalent to
+        `c+ check`: it reports C+ diagnostics, backend diagnostics and the
+        overall verdict, and produces no artifact. This endpoint cannot execute
+        anything, by construction: no execution worker is reachable from it, and
+        the toolchain deliberately skips its sanitizer capability probe for
+        `check` (`Driver.cpp:1764`), so `safety.sanitizer_probe_executed` is
+        always false here even when `options.sanitizers` is non-empty.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckRequest"
+      responses:
+        "200":
+          description: A verdict. `FAIL` is a normal, successful API response.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckResult"
+              examples:
+                pass:
+                  $ref: "#/components/examples/CheckPass"
+                fail:
+                  $ref: "#/components/examples/CheckFail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+
+  /v1/compile:
+    post:
+      operationId: compileSource
+      tags: [compile]
+      summary: Compile C+ source and return diagnostics plus artifact metadata
+      description: |
+        Compiles the submitted unit and either returns an artifact descriptor
+        (default) or the requested textual emission. The artifact is stored
+        under an opaque, unguessable id and expires; `GET /v1/artifacts/{id}`
+        serves it. Compilation never executes the submitted program and the
+        compile worker has no permission to execute its own output.
+
+        `UNSUPPORTED` is returned when the request is well formed but the
+        toolchain refuses the configuration (for example `sanitizers:
+        [memory]` on a host where MemorySanitizer is unavailable, or
+        `mode: legacy_c` combined with `strict: true`). It is never used to
+        report a program the compiler merely disliked.
+
+        Note on sanitizers: the toolchain validates an explicitly requested
+        sanitizer set by compiling and running **its own generated defect
+        program** (`Driver.cpp:1765-1774`). Submitted source is never executed
+        by this endpoint, but `safety.sanitizer_probe_executed` reports when
+        that validation ran, so a caller can tell an execution-free compile
+        from one that started a compiler-owned probe.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompileRequest"
+      responses:
+        "200":
+          description: A compile verdict, with an artifact on `PASS`.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompileResult"
+              examples:
+                pass:
+                  $ref: "#/components/examples/CompilePass"
+                unsupported:
+                  $ref: "#/components/examples/CompileUnsupported"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+
+  /v1/run:
+    post:
+      operationId: runSource
+      tags: [execute]
+      summary: Compile C+ source and execute it in a sandbox
+      description: |
+        Compiles the submitted unit and, if it compiles and the target is
+        runnable, executes it in a disposable sandbox with no network, no
+        ambient filesystem and hard CPU, memory, wall-clock and output limits.
+
+        Compilation and execution are reported separately and neither is
+        collapsed into an HTTP status. The three ways a run can disappoint a
+        caller are distinguishable:
+
+        - `compile.status: FAIL` — the program never ran (`execution.status: NOT_RUN`).
+        - `execution.status: TIMEOUT | RESOURCE_EXCEEDED` — the sandbox stopped it.
+        - `execution.status: SIGNALED` — it died from a signal inside the sandbox.
+
+        Native execution is disabled in v1. This is a policy of the service, not
+        a capability of the toolchain: `target: native_host` returns the compile
+        verdict with `execution.status: NOT_RUN` and
+        `execution.reason: native_execution_disabled`. Do not treat a `NOT_RUN`
+        execution as evidence that the program is safe or well behaved.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunRequest"
+      responses:
+        "200":
+          description: A compile verdict plus an execution record, never a merged one.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunResult"
+              examples:
+                timeout:
+                  $ref: "#/components/examples/RunTimeout"
+                native_disabled:
+                  $ref: "#/components/examples/RunNativeDisabled"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+
+  /v1/artifacts/{artifact_id}:
+    get:
+      operationId: getArtifact
+      tags: [artifacts]
+      summary: Download a compile artifact
+      description: |
+        Serves the artifact behind an id issued by `/v1/compile`. The id is a
+        128-bit random capability: it is the only way to reach an artifact, and
+        artifacts are per-request (never shared between requests, never keyed by
+        a caller-supplied path). Expired artifacts return `410`; an id that was
+        never issued returns `404`. Both responses are identical in shape, so
+        the endpoint does not confirm whether an id ever existed.
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - name: artifact_id
+          in: path
+          required: true
+          description: Opaque 128-bit artifact capability from a compile response.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{32}$"
+      responses:
+        "200":
+          description: The artifact bytes.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Content-Disposition:
+              description: Always an attachment with a sanitized filename.
+              schema:
+                type: string
+            Cache-Control:
+              description: Artifacts are private and never cached by intermediaries.
+              schema:
+                type: string
+                const: private, no-store
+            X-Artifact-Sha256:
+              description: Digest of the served bytes; compare with the compile response.
+              schema:
+                type: string
+                pattern: "^[0-9a-f]{64}$"
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            text/x-c:
+              schema:
+                type: string
+            application/wasm:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          $ref: "#/components/responses/Gone"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Opaque API key issued by the deployment. Keys are stored hashed and are
+        scoped to a tenant with per-tenant quotas. `/v1/version` and
+        `/v1/health` are unauthenticated. `POST /v1/run` always requires a key;
+        `check`/`compile` may allow a restricted anonymous tier on a deployment
+        that enables it (loopback development only, in the reference setup).
+
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: |
+        Optional client-chosen correlation id, echoed in the response header and
+        body. It appears in operational logs, so it must not contain user data.
+        If it is malformed the request is rejected with
+        `urn:cplus:problem:invalid-request-id` rather than silently replaced.
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9._-]{8,64}$"
+
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Optional client-chosen key (1-128 visible ASCII characters). Since
+        `check`/`compile` are pure functions of the request body, a retry is
+        always safe and the key is only an optimisation to reuse a completed
+        answer. The service never replays a `run` response, because the
+        execution record describes one concrete execution.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: "^[\\x21-\\x7e]+$"
+
+  headers:
+    RequestId:
+      description: |
+        Server-generated (or client-echoed) request identifier. Also present in
+        the body as `request_id` and in every log line for the request, so a
+        client report can be correlated with server-side operations metadata.
+      schema:
+        type: string
+        pattern: "^req_[0-9a-z]{26}$"
+    RateLimitLimit:
+      description: Requests permitted in the current window.
+      schema:
+        type: integer
+        minimum: 1
+    RateLimitRemaining:
+      description: Requests left in the current window.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitReset:
+      description: Seconds until the window resets.
+      schema:
+        type: integer
+        minimum: 0
+    RetryAfter:
+      description: Seconds the client should wait before retrying.
+      schema:
+        type: integer
+        minimum: 0
+
+  responses:
+    BadRequest:
+      description: The request body is not valid JSON for the declared media type.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthenticated:
+      description: Missing, malformed or revoked API key.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: Authenticated, but this key may not use this endpoint or has exhausted its plan.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: Unknown or expired artifact id. Deliberately indistinguishable from expiry.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Gone:
+      description: The artifact existed and has been reclaimed. Recompile to obtain a new id.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PayloadTooLarge:
+      description: Source, stdin or header exceeded the documented limit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnsupportedMediaType:
+      description: The request body was not `application/json`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnprocessableRequest:
+      description: |
+        Well-formed JSON that violates the contract: unknown fields, an
+        out-of-range limit, a field combination the toolchain defines as
+        invalid (`mode: legacy_c` with `strict: true`), or a flag the service
+        does not allow. `errors` names every offending field. This is a request
+        shape error, never a statement about the submitted program.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    RateLimited:
+      description: Rate limit or concurrency limit exceeded.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    InternalError:
+      description: |
+        The service failed, not the submitted program. No compile verdict is
+        implied. `retryable` says whether an identical request may succeed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ServiceUnavailable:
+      description: A required dependency (worker pool, artifact store) is not ready.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    GatewayTimeout:
+      description: |
+        The service did not finish within its own request budget. The compile
+        verdict is unknown; the client may retry with a smaller unit. This is
+        distinct from a program-level `TIMEOUT`, which is a `200` execution
+        outcome.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
+  schemas:
+    # ---------------------------------------------------------------------
+    # Enumerations
+    # ---------------------------------------------------------------------
+    OutcomeStatus:
+      type: string
+      description: |
+        Verdict of an analysis request. `UNSUPPORTED` and `UNKNOWN` must not be
+        folded into `FAIL` or `PASS` by clients; each means something different
+        about whether the toolchain actually answered.
+      enum: [PASS, FAIL, UNSUPPORTED, UNKNOWN]
+
+    Severity:
+      type: string
+      enum: [note, warning, error, fatal]
+      description: Maps to the toolchain's diagnostic levels.
+
+    DiagnosticOrigin:
+      type: string
+      description: |
+        Which stage produced the diagnostic. C+ front-end diagnostics are
+        structured (file, line, column, category code). Backend diagnostics are
+        the C compiler's own text; they are structured on a best-effort basis
+        and their `code` is usually null.
+      enum: [cplus_frontend, backend]
+
+    Target:
+      type: string
+      description: |
+        Compilation target. `native_host` is the host triple (today
+        arm64-apple-darwin on the reference device). `wasm32-wasi` uses the
+        LLVM-free browser/WASI pipeline. Availability is reported by
+        `/v1/version`; an unavailable target yields `UNSUPPORTED`, not a
+        transport error.
+      enum: [native_host, wasm32-wasi]
+
+    Optimization:
+      type: string
+      description: Maps to `--debug` / `--release`. Safety checks stay enabled in both.
+      enum: [debug, release]
+      default: debug
+
+    LanguageMode:
+      type: string
+      description: |
+        `safe` is the default C+ mode. `legacy_c` is the documented
+        compatibility escape hatch and is **not memory safe**; it is offered
+        because the CLI offers it, and results that use it are marked
+        `safety.legacy_c: true` so a consumer cannot mistake them for checked
+        output.
+      enum: [safe, legacy_c]
+      default: safe
+
+    Sanitizer:
+      type: string
+      description: |
+        Runtime sanitizer allowlist. The service maps these to `--sanitize=`
+        values and rejects anything else at the schema boundary, so a caller
+        cannot express an arbitrary backend flag. Not every value is available
+        on every host (MemorySanitizer is x86-64 Linux only, for example);
+        `/v1/version` reports the usable set and an unusable value yields
+        `UNSUPPORTED`. On `compile`/`run` an explicit set may be validated with
+        a compiled-and-executed probe of a compiler-generated program;
+        `safety.sanitizer_probe_executed` reports it.
+      enum: [address, undefined, memory, thread, leak, cfi, integer]
+      default: undefined
+
+    EmitKind:
+      type: string
+      description: |
+        What `/v1/compile` should produce. `executable` and `object` are binary
+        artifacts; `lowered_c` and `assembly` are textual and are returned both
+        as an artifact and inline when they fit the response budget.
+      enum: [executable, object, lowered_c, assembly]
+      default: executable
+
+    ExecutionStatus:
+      type: string
+      description: |
+        How an execution ended. These are orthogonal to `compile.status`:
+        a `NOT_RUN` execution with a `FAIL` compile is the normal "your program
+        did not compile" case, and a `TIMEOUT` execution with a `PASS` compile
+        is the normal "your program hung" case.
+      enum:
+        - EXITED
+        - SIGNALED
+        - TIMEOUT
+        - RESOURCE_EXCEEDED
+        - CANCELLED
+        - SANDBOX_ERROR
+        - NOT_RUN
+
+    NonExecutionReason:
+      type: string
+      description: Why `execution.status` is `NOT_RUN`.
+      enum:
+        - compile_failed
+        - native_execution_disabled
+        - target_not_runnable
+        - execution_not_requested
+
+    IsolationMode:
+      type: string
+      description: |
+        The mechanism that constrained the executed program. Reported factually
+        so that a consumer can judge what the result proves.
+        `wasmtime_capability` is a capability sandbox (no ambient authority).
+        `none_compile_only` means nothing was executed.
+      enum: [wasmtime_capability, none_compile_only]
+
+    # ---------------------------------------------------------------------
+    # Problems (RFC 9457)
+    # ---------------------------------------------------------------------
+    Problem:
+      type: object
+      description: |
+        RFC 9457 problem details. `type` is a stable URN per failure class so a
+        client can branch on it without string-matching `detail`. `type` values
+        in v1: `urn:cplus:problem:invalid-json`, `:unauthenticated`,
+        `:forbidden`, `:payload-too-large`, `:unsupported-media-type`,
+        `:unprocessable-request`, `:rate-limited`, `:quota-exceeded`,
+        `:invalid-request-id`, `:artifact-not-found`, `:artifact-expired`,
+        `:internal-error`,
+        `:worker-unavailable`, `:request-timeout`.
+      required: [type, title, status, request_id]
+      properties:
+        type:
+          type: string
+          format: uri
+          examples: ["urn:cplus:problem:unprocessable-request"]
+        title:
+          type: string
+          description: Short, stable, human-readable summary of the problem class.
+        status:
+          type: integer
+          description: HTTP status code, duplicated for clients that only read the body.
+        detail:
+          type: string
+          description: |
+            Human-readable explanation for this occurrence. Server-side detail
+            never includes submitted source text, environment variables or host
+            paths.
+        instance:
+          type: string
+          description: Request-scoped identifier for this occurrence (same value as `request_id`).
+        request_id:
+          type: string
+          pattern: "^req_[0-9a-z]{26}$"
+        retryable:
+          type: boolean
+          description: Whether an identical request may succeed later. Always false for 4xx shape errors.
+        errors:
+          type: array
+          description: Field-level violations for `urn:cplus:problem:unprocessable-request`.
+          items:
+            $ref: "#/components/schemas/ValidationIssue"
+
+    ValidationIssue:
+      type: object
+      required: [location, message]
+      properties:
+        location:
+          type: string
+          description: RFC 6901 JSON Pointer into the request body, or a header name.
+          examples: ["/sanitizers/0", "/limits/memory_mb"]
+        message:
+          type: string
+        allowed:
+          type: array
+          description: Permitted values, when the violation is an out-of-enum value.
+          items:
+            type: string
+
+    # ---------------------------------------------------------------------
+    # Requests
+    # ---------------------------------------------------------------------
+    Limits:
+      type: object
+      description: |
+        Requested resource envelope. Every field is a number of the stated unit
+        and is clamped to the range advertised by `/v1/version`; the actually
+        applied values come back in `limits_applied`. Limits constrain the
+        toolchain invocation, never the submitted program's behaviour on a
+        host outside the sandbox.
+      additionalProperties: false
+      properties:
+        wall_time_ms:
+          type: integer
+          minimum: 100
+          maximum: 10000
+          default: 4000
+          description: Wall-clock budget for the whole request.
+        cpu_time_ms:
+          type: integer
+          minimum: 100
+          maximum: 10000
+          description: CPU-time budget for the worker process, where the host can enforce it.
+        memory_mb:
+          type: integer
+          minimum: 16
+          maximum: 512
+          default: 256
+          description: Address-space budget for the worker (and for the sandboxed program on `run`).
+        output_bytes:
+          type: integer
+          minimum: 1024
+          maximum: 1048576
+          default: 65536
+          description: |
+            Cap on captured stdout+stderr for `run`. Output past the cap is
+            truncated (and flagged), not buffered without bound.
+
+    CompileOptions:
+      type: object
+      description: Toolchain configuration expressed as typed fields. No paths, no raw flags.
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          $ref: "#/components/schemas/LanguageMode"
+        opt:
+          $ref: "#/components/schemas/Optimization"
+        strict:
+          type: boolean
+          default: false
+          description: |
+            Enable STRICT mode: unverified operations are rejected instead of
+            warned about. `strict: true` with `mode: legacy_c` is a documented
+            no-op in the toolchain and is rejected here with `422` rather than
+            silently ignored.
+        sanitizers:
+          type: array
+          description: Concrete sanitizer set; the empty array means none.
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Sanitizer"
+        auto_runtime:
+          type: boolean
+          default: false
+          description: Run-time safety violations become catchable C+ exceptions inside try-catch.
+        defines:
+          type: array
+          description: |
+            Preprocessor definitions, as `NAME` or `NAME=VALUE`. Restricted to
+            an identifier grammar so that no token can be interpreted as a
+            backend flag; a leading `-`, whitespace, `/` or `@` is rejected.
+          maxItems: 64
+          items:
+            type: string
+            pattern: "^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_.+-]+)?$"
+
+    CheckRequest:
+      type: object
+      additionalProperties: false
+      required: [source, options]
+      properties:
+        source:
+          $ref: "#/components/schemas/SourceUnit"
+        options:
+          $ref: "#/components/schemas/CompileOptions"
+        target:
+          $ref: "#/components/schemas/Target"
+        limits:
+          $ref: "#/components/schemas/Limits"
+
+    CompileRequest:
+      type: object
+      additionalProperties: false
+      required: [source, options]
+      properties:
+        source:
+          $ref: "#/components/schemas/SourceUnit"
+        options:
+          $ref: "#/components/schemas/CompileOptions"
+        target:
+          $ref: "#/components/schemas/Target"
+        emit:
+          $ref: "#/components/schemas/EmitKind"
+        limits:
+          $ref: "#/components/schemas/Limits"
+
+    RunRequest:
+      type: object
+      additionalProperties: false
+      required: [source, options]
+      properties:
+        source:
+          $ref: "#/components/schemas/SourceUnit"
+        options:
+          $ref: "#/components/schemas/CompileOptions"
+        target:
+          $ref: "#/components/schemas/Target"
+        limits:
+          $ref: "#/components/schemas/Limits"
+        stdin:
+          type: string
+          maxLength: 65536
+          description: |
+            Text fed to the program's standard input. UTF-8, capped at 64 KiB.
+            Binary stdin is out of scope for v1.
+        args:
+          type: array
+          maxItems: 16
+          description: |
+            Program arguments. Each entry is passed as a distinct argv element
+            (never re-parsed by a shell), capped in length.
+          items:
+            type: string
+            maxLength: 256
+
+    SourceUnit:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content:
+          type: string
+          maxLength: 1048576
+          description: |
+            Source text. Capped at 1 MiB. The service never writes caller-named
+            files: the unit is staged under a generated name in a per-request
+            temporary directory.
+        filename:
+          type: string
+          default: main.cp
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+          description: |
+            Cosmetic name used in diagnostics and `#line` framing. It is a
+            label, not a path: separators, `..`, a leading dot and absolute
+            paths are rejected by the pattern.
+
+    # ---------------------------------------------------------------------
+    # Diagnostics
+    # ---------------------------------------------------------------------
+    Diagnostic:
+      type: object
+      required: [severity, message, origin]
+      properties:
+        severity:
+          $ref: "#/components/schemas/Severity"
+        code:
+          type: [string, "null"]
+          description: |
+            Stable diagnostic category when one exists, for example
+            `CPLUS-LIFETIME` or `CPLUS-SAFE-BOUNDS`. Today only the C+ front
+            end carries a category tag; backend diagnostics are best-effort and
+            usually null. Clients must treat null as "no category known", never
+            as "no problem".
+          examples: [CPLUS-LIFETIME, CPLUS-SAFE-BOUNDS, CPLUS-FFI]
+        message:
+          type: string
+          description: Message text with the category tag removed (the tag is in `code`).
+        file:
+          type: [string, "null"]
+        line:
+          type: [integer, "null"]
+          minimum: 1
+        column:
+          type: [integer, "null"]
+          minimum: 1
+        help:
+          type: [string, "null"]
+          description: Suggested action, when the diagnostic carries one.
+        origin:
+          $ref: "#/components/schemas/DiagnosticOrigin"
+        notes:
+          type: array
+          description: Attached notes, in the toolchain's order.
+          items:
+            $ref: "#/components/schemas/Diagnostic"
+
+    # ---------------------------------------------------------------------
+    # Results
+    # ---------------------------------------------------------------------
+    Artifact:
+      type: object
+      description: |
+        A produced file, addressed only by an opaque capability. Artifacts are
+        per-request, expire on a fixed TTL and are written to a directory that
+        is not reachable by any other request.
+      required: [artifact_id, kind, media_type, size_bytes, sha256, target, expires_at]
+      properties:
+        artifact_id:
+          type: string
+          pattern: "^[0-9a-f]{32}$"
+          description: 128-bit random capability used by `GET /v1/artifacts/{artifact_id}`.
+        kind:
+          $ref: "#/components/schemas/EmitKind"
+        media_type:
+          type: string
+          examples: [application/octet-stream, text/x-c, application/wasm]
+        size_bytes:
+          type: integer
+          minimum: 0
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        target:
+          $ref: "#/components/schemas/Target"
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: After this instant the id returns `410`. Recompiling is the only way to re-obtain it.
+        inline_text:
+          type: [string, "null"]
+          description: Present only for textual emissions that fit the response budget.
+        truncated:
+          type: boolean
+          default: false
+          description: True when `inline_text` was clipped; the artifact itself is complete.
+
+    Toolchain:
+      type: object
+      description: The exact toolchain that produced a verdict, so a result can be pinned and reproduced.
+      required: [compiler, api_version]
+      properties:
+        compiler:
+          type: object
+          required: [version, language_version]
+          properties:
+            version:
+              type: string
+              description: Compiler release version reported by `c+ --version`.
+              examples: ["C+ 0.3.2-alpha"]
+            language_version:
+              type: string
+              examples: ["C+ 0.3.2"]
+            git_sha:
+              type: [string, "null"]
+              pattern: "^[0-9a-f]{7,40}$"
+              description: Build commit when the build records one; null for an unversioned local build.
+            build_id:
+              type: [string, "null"]
+              description: Opaque build identifier for correlating with release evidence.
+        backend:
+          type: object
+          description: The C compiler C+ lowers to. Reported without host paths.
+          properties:
+            family:
+              type: string
+              const: clang
+            version:
+              type: [string, "null"]
+            sanitizer_runtime:
+              type: [string, "null"]
+              description: Sanitizer ABI the backend links against; matters for ARM64 availability.
+        frontend:
+          type: object
+          description: |
+            Which C+ front end analysed the unit. The native compiler runs the
+            full lowering plus AST safety and ownership analysis. The LLVM-free
+            wasm front end used by the browser pipeline does **not** run those
+            analyses, so its verdicts are weaker; `parity` states this
+            explicitly instead of hiding it.
+          required: [id, parity]
+          properties:
+            id:
+              type: string
+              enum: [native_cplus, wasm_frontend_llvm_free]
+            parity:
+              type: string
+              enum: [full_safety_analysis, reduced_lowering_only]
+        api_version:
+          type: string
+          examples: ["1.0.0"]
+
+    LimitsApplied:
+      type: object
+      description: The envelope actually enforced, after clamping the request to the service maximum.
+      required: [wall_time_ms, memory_mb, output_bytes]
+      properties:
+        wall_time_ms:
+          type: integer
+        cpu_time_ms:
+          type: [integer, "null"]
+          description: Null when the host cannot enforce CPU time independently of wall clock.
+        memory_mb:
+          type: integer
+        output_bytes:
+          type: integer
+        clamped:
+          type: boolean
+          description: True when one or more requested limits were narrowed.
+
+    Timing:
+      type: object
+      required: [total_ms]
+      properties:
+        queue_ms:
+          type: integer
+          minimum: 0
+          description: Time spent waiting for a worker. Large values indicate saturation, not user error.
+        analysis_ms:
+          type: [integer, "null"]
+        backend_ms:
+          type: [integer, "null"]
+        execution_ms:
+          type: [integer, "null"]
+        total_ms:
+          type: integer
+          minimum: 0
+
+    CompileOutput:
+      type: object
+      description: Fields shared by `/v1/check` and `/v1/compile` results.
+      required: [request_id, status, diagnostics, toolchain, limits_applied, timing]
+      properties:
+        request_id:
+          type: string
+          pattern: "^req_[0-9a-z]{26}$"
+        api_version:
+          type: string
+          examples: ["1.0.0"]
+        status:
+          $ref: "#/components/schemas/OutcomeStatus"
+        reason:
+          type: [string, "null"]
+          description: |
+            Populated for `UNSUPPORTED` and `UNKNOWN` with a stable slug, for
+            example `sanitizer_unavailable_on_host`, `target_unavailable`,
+            `analysis_budget_exhausted`, `analyzer_crashed`,
+            `documented_flag_conflict`. Null for `PASS` and `FAIL`.
+        diagnostics:
+          type: array
+          description: Ordered as emitted. Truncated at the service diagnostic cap with `diagnostics_truncated`.
+          items:
+            $ref: "#/components/schemas/Diagnostic"
+        diagnostics_truncated:
+          type: boolean
+          default: false
+        diagnostics_omitted:
+          type: integer
+          minimum: 0
+          default: 0
+        backend_log:
+          type: string
+          description: |
+            Raw backend compiler output, head-truncated. Present because the
+            backend's diagnostics are not fully structured yet; a future stage
+            structures them. Never contains submitted source beyond the
+            diagnostic lines the backend itself prints.
+        backend_log_truncated:
+          type: boolean
+          default: false
+        safety:
+          type: object
+          description: What the verdict covers, stated so a consumer cannot over-read a PASS.
+          required: [memory_safety_checked, legacy_c]
+          properties:
+            memory_safety_checked:
+              type: boolean
+              description: |
+                True only when the full native C+ safety analysis ran. False for
+                the wasm front end and for every `legacy_c` request.
+            legacy_c:
+              type: boolean
+            strict:
+              type: boolean
+            limits_only:
+              type: boolean
+              description: |
+                True when the verdict was reached inside a constrained budget
+                and is therefore not a statement about the whole program.
+            sanitizer_probe_executed:
+              type: boolean
+              default: false
+              description: |
+                True when the toolchain validated an explicit sanitizer set by
+                compiling and running its own generated defect program. Always
+                false for `/v1/check`. Submitted source is never executed.
+        toolchain:
+          $ref: "#/components/schemas/Toolchain"
+        limits_applied:
+          $ref: "#/components/schemas/LimitsApplied"
+        timing:
+          $ref: "#/components/schemas/Timing"
+
+    CheckResult:
+      allOf:
+        - $ref: "#/components/schemas/CompileOutput"
+
+    CompileResult:
+      allOf:
+        - $ref: "#/components/schemas/CompileOutput"
+        - type: object
+          required: [artifact]
+          properties:
+            artifact:
+              oneOf:
+                - $ref: "#/components/schemas/Artifact"
+                - type: "null"
+              description: |
+                Present on `PASS` (and on a partial emission), null on `FAIL`,
+                `UNSUPPORTED` and `UNKNOWN`. A null artifact with
+                `status: PASS` is a contract violation.
+
+    ExecutionResult:
+      type: object
+      required: [status, isolation]
+      properties:
+        status:
+          $ref: "#/components/schemas/ExecutionStatus"
+        reason:
+          oneOf:
+            - $ref: "#/components/schemas/NonExecutionReason"
+            - type: "null"
+          description: Set when `status` is `NOT_RUN`; null otherwise.
+        exit_code:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 255
+          description: Process exit status for `EXITED`; null when the program did not exit normally.
+        signal:
+          type: [string, "null"]
+          description: Signal name for `SIGNALED`, for example `SIGSEGV`.
+        timed_out_at_ms:
+          type: [integer, "null"]
+          description: Wall-clock budget that expired for `TIMEOUT`.
+        limit_kind:
+          type: [string, "null"]
+          enum: [cpu_time, memory, output_bytes, process_count, file_size, null]
+          description: Which limit was hit for `RESOURCE_EXCEEDED`.
+        stdout:
+          type: string
+          description: Captured standard output, UTF-8 with invalid sequences replaced.
+        stderr:
+          type: string
+        stdout_truncated:
+          type: boolean
+          default: false
+        stderr_truncated:
+          type: boolean
+          default: false
+        cpu_time_ms:
+          type: [integer, "null"]
+        wall_time_ms:
+          type: integer
+          minimum: 0
+        peak_memory_kb:
+          type: [integer, "null"]
+        isolation:
+          $ref: "#/components/schemas/IsolationMode"
+        sandbox:
+          type: object
+          description: The boundary the program actually ran under.
+          properties:
+            network:
+              type: string
+              enum: [disabled, enabled]
+            filesystem:
+              type: string
+              const: private_tmp_readonly_toolchain
+            ambient_env:
+              type: string
+              const: none
+
+    RunResult:
+      type: object
+      required: [request_id, compile, execution, toolchain, limits_applied, timing]
+      properties:
+        request_id:
+          type: string
+          pattern: "^req_[0-9a-z]{26}$"
+        api_version:
+          type: string
+        compile:
+          $ref: "#/components/schemas/CompileResult"
+        execution:
+          $ref: "#/components/schemas/ExecutionResult"
+        toolchain:
+          $ref: "#/components/schemas/Toolchain"
+        limits_applied:
+          $ref: "#/components/schemas/LimitsApplied"
+        timing:
+          $ref: "#/components/schemas/Timing"
+
+    # ---------------------------------------------------------------------
+    # Meta
+    # ---------------------------------------------------------------------
+    VersionInfo:
+      type: object
+      required: [api, compiler, capabilities]
+      properties:
+        api:
+          type: object
+          required: [version, prefix]
+          properties:
+            version:
+              type: string
+              examples: ["1.0.0"]
+            prefix:
+              type: string
+              const: /v1
+            contract_sha256:
+              type: string
+              description: Digest of the OpenAPI document this service was built against.
+        compiler:
+          $ref: "#/components/schemas/Toolchain"
+        capabilities:
+          type: object
+          required: [targets, emit_kinds, sanitizers, modes, optimizations, execution]
+          properties:
+            targets:
+              type: array
+              items:
+                $ref: "#/components/schemas/Target"
+              description: Targets this deployment can compile for. Others yield `UNSUPPORTED`.
+            emit_kinds:
+              type: array
+              items:
+                $ref: "#/components/schemas/EmitKind"
+            sanitizers:
+              type: array
+              description: Sanitizers usable on this host. A sanitizer outside this set yields `UNSUPPORTED`.
+              items:
+                $ref: "#/components/schemas/Sanitizer"
+            modes:
+              type: array
+              items:
+                $ref: "#/components/schemas/LanguageMode"
+            optimizations:
+              type: array
+              items:
+                $ref: "#/components/schemas/Optimization"
+            execution:
+              type: object
+              description: |
+                Execution capability, which is a policy decision on top of the
+                toolchain. `native` is `disabled` in v1 even though the compiler
+                can build native binaries, because no reviewed sandbox exists
+                for native code on macOS.
+              required: [runnable_targets, native]
+              properties:
+                runnable_targets:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Target"
+                native:
+                  type: string
+                  enum: [disabled, sandboxed]
+                isolation:
+                  $ref: "#/components/schemas/IsolationMode"
+        limits:
+          type: object
+          required: [source_bytes, max_limits]
+          properties:
+            source_bytes:
+              type: integer
+            stdin_bytes:
+              type: integer
+            max_limits:
+              $ref: "#/components/schemas/Limits"
+            artifact_ttl_seconds:
+              type: integer
+        features:
+          type: array
+          description: Optional capability flags so clients can feature-detect without version math.
+          items:
+            type: string
+            enum: [idempotency_key, artifact_download, async_jobs, structured_backend_diagnostics]
+
+    HealthInfo:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, unavailable]
+          description: |
+            `ok` — every advertised capability is usable. `degraded` — the
+            service answers but some capability is unavailable (for example the
+            execution sandbox is down while compilation is healthy).
+            `unavailable` — no request can be served.
+        checks:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name:
+                type: string
+                enum: [compile_workers, execution_sandbox, artifact_store, toolchain]
+              status:
+                type: string
+                enum: [ok, degraded, unavailable]
+              detail:
+                type: string
+        queue:
+          type: object
+          description: Coarse back-pressure signal; never per-tenant.
+          properties:
+            depth:
+              type: integer
+              minimum: 0
+            oldest_wait_ms:
+              type: integer
+              minimum: 0
+        uptime_seconds:
+          type: integer
+          minimum: 0
+        api_version:
+          type: string
+
+  examples:
+    CheckPass:
+      summary: A clean check
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v6w
+        api_version: "1.0.0"
+        status: PASS
+        reason: null
+        diagnostics: []
+        diagnostics_truncated: false
+        diagnostics_omitted: 0
+        backend_log: ""
+        backend_log_truncated: false
+        safety:
+          memory_safety_checked: true
+          legacy_c: false
+          strict: false
+          limits_only: false
+        toolchain:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: ubsan_standalone
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: 4000
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 2
+          analysis_ms: 41
+          backend_ms: 118
+          execution_ms: null
+          total_ms: 161
+    CheckFail:
+      summary: A bounds violation reported as a diagnostic
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v6x
+        api_version: "1.0.0"
+        status: FAIL
+        reason: null
+        diagnostics:
+          - severity: error
+            code: CPLUS-SAFE-BOUNDS
+            message: constant array index 5 is out of bounds for array of size 4
+            file: main.cp
+            line: 4
+            column: 12
+            help: use a static assertion or reduce the index
+            origin: cplus_frontend
+            notes: []
+        diagnostics_truncated: false
+        diagnostics_omitted: 0
+        backend_log: ""
+        backend_log_truncated: false
+        safety:
+          memory_safety_checked: true
+          legacy_c: false
+          strict: true
+          limits_only: false
+        toolchain:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: ubsan_standalone
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: 4000
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 1
+          analysis_ms: 37
+          backend_ms: 0
+          execution_ms: null
+          total_ms: 39
+    CompilePass:
+      summary: A native executable artifact
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v6y
+        api_version: "1.0.0"
+        status: PASS
+        reason: null
+        diagnostics: []
+        diagnostics_truncated: false
+        diagnostics_omitted: 0
+        backend_log: ""
+        backend_log_truncated: false
+        safety:
+          memory_safety_checked: true
+          legacy_c: false
+          strict: false
+          limits_only: false
+        artifact:
+          artifact_id: 5f2c1d9e8b7a64305f2c1d9e8b7a6430
+          kind: executable
+          media_type: application/octet-stream
+          size_bytes: 48216
+          sha256: 9c1f0f9f7e6d5c4b3a29180f1e2d3c4b5a697887766554433221100ffeeddccb
+          target: native_host
+          created_at: "2026-12-23T04:12:33Z"
+          expires_at: "2026-12-23T04:22:33Z"
+          inline_text: null
+          truncated: false
+        toolchain:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: ubsan_standalone
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: 4000
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 3
+          analysis_ms: 44
+          backend_ms: 610
+          execution_ms: null
+          total_ms: 657
+    CompileUnsupported:
+      summary: A sanitizer that this host cannot provide
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v6z
+        api_version: "1.0.0"
+        status: UNSUPPORTED
+        reason: sanitizer_unavailable_on_host
+        diagnostics: []
+        diagnostics_truncated: false
+        diagnostics_omitted: 0
+        backend_log: ""
+        backend_log_truncated: false
+        safety:
+          memory_safety_checked: false
+          legacy_c: false
+          strict: false
+          limits_only: false
+        artifact: null
+        toolchain:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: null
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: 4000
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 0
+          analysis_ms: 0
+          backend_ms: 0
+          execution_ms: null
+          total_ms: 2
+    RunTimeout:
+      summary: A wasm program stopped by the wall clock
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v70
+        api_version: "1.0.0"
+        compile:
+          request_id: req_01jq8z3k9m2v4n6p8r0s2t4v70
+          api_version: "1.0.0"
+          status: PASS
+          reason: null
+          diagnostics: []
+          diagnostics_truncated: false
+          diagnostics_omitted: 0
+          backend_log: ""
+          backend_log_truncated: false
+          safety:
+            memory_safety_checked: false
+            legacy_c: false
+            strict: false
+            limits_only: false
+          artifact:
+            artifact_id: 0a1b2c3d4e5f60718293a4b5c6d7e8f9
+            kind: executable
+            media_type: application/wasm
+            size_bytes: 22140
+            sha256: 11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff
+            target: wasm32-wasi
+            created_at: "2026-12-23T04:14:02Z"
+            expires_at: "2026-12-23T04:24:02Z"
+            inline_text: null
+            truncated: false
+          toolchain:
+            compiler:
+              version: "C+ 0.3.2-alpha"
+              language_version: "C+ 0.3.2"
+              git_sha: "2cb5ca7e"
+              build_id: null
+            backend:
+              family: clang
+              version: "Apple clang 17.0.0"
+              sanitizer_runtime: null
+            frontend:
+              id: wasm_frontend_llvm_free
+              parity: reduced_lowering_only
+            api_version: "1.0.0"
+          limits_applied:
+            wall_time_ms: 4000
+            cpu_time_ms: 4000
+            memory_mb: 256
+            output_bytes: 65536
+            clamped: false
+          timing:
+            queue_ms: 4
+            analysis_ms: 52
+            backend_ms: 880
+            execution_ms: null
+            total_ms: 1204
+        execution:
+          status: TIMEOUT
+          reason: null
+          exit_code: null
+          signal: null
+          timed_out_at_ms: 4000
+          limit_kind: null
+          stdout: "tick 0\ntick 1\n"
+          stderr: ""
+          stdout_truncated: false
+          stderr_truncated: false
+          cpu_time_ms: 3980
+          wall_time_ms: 4001
+          peak_memory_kb: 2048
+          isolation: wasmtime_capability
+          sandbox:
+            network: disabled
+            filesystem: private_tmp_readonly_toolchain
+            ambient_env: none
+        toolchain:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: null
+          frontend:
+            id: wasm_frontend_llvm_free
+            parity: reduced_lowering_only
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: 4000
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 4
+          analysis_ms: 52
+          backend_ms: 880
+          execution_ms: 4002
+          total_ms: 5210
+    RunNativeDisabled:
+      summary: A native run request — compiled, deliberately not executed
+      value:
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v71
+        api_version: "1.0.0"
+        compile:
+          request_id: req_01jq8z3k9m2v4n6p8r0s2t4v71
+          api_version: "1.0.0"
+          status: PASS
+          reason: null
+          diagnostics: []
+          diagnostics_truncated: false
+          diagnostics_omitted: 0
+          backend_log: ""
+          backend_log_truncated: false
+          safety:
+            memory_safety_checked: true
+            legacy_c: false
+            strict: false
+            limits_only: false
+          artifact:
+            artifact_id: c0ffee00c0ffee00c0ffee00c0ffee00
+            kind: executable
+            media_type: application/octet-stream
+            size_bytes: 48120
+            sha256: deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+            target: native_host
+            created_at: "2026-12-23T04:15:10Z"
+            expires_at: "2026-12-23T04:25:10Z"
+            inline_text: null
+            truncated: false
+          toolchain:
+            compiler:
+              version: "C+ 0.3.2-alpha"
+              language_version: "C+ 0.3.2"
+              git_sha: "2cb5ca7e"
+              build_id: null
+            backend:
+              family: clang
+              version: "Apple clang 17.0.0"
+              sanitizer_runtime: ubsan_standalone
+            frontend:
+              id: native_cplus
+              parity: full_safety_analysis
+            api_version: "1.0.0"
+          limits_applied:
+            wall_time_ms: 4000
+            cpu_time_ms: 4000
+            memory_mb: 256
+            output_bytes: 65536
+            clamped: false
+          timing:
+            queue_ms: 2
+            analysis_ms: 39
+            backend_ms: 588
+            execution_ms: null
+            total_ms: 629
+        execution:
+          status: NOT_RUN
+          reason: native_execution_disabled
+          exit_code: null
+          signal: null
+          timed_out_at_ms: null
+          limit_kind: null
+          stdout: ""
+          stderr: ""
+          stdout_truncated: false
+          stderr_truncated: false
+          cpu_time_ms: null
+          wall_time_ms: 0
+          peak_memory_kb: null
+          isolation: none_compile_only
+        toolchain:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: ubsan_standalone
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        limits_applied:
+          wall_time_ms: 4000
+          cpu_time_ms: 4000
+          memory_mb: 256
+          output_bytes: 65536
+          clamped: false
+        timing:
+          queue_ms: 2
+          analysis_ms: 39
+          backend_ms: 588
+          execution_ms: 0
+          total_ms: 629
+    ProblemUnprocessable:
+      summary: A rejected flag combination
+      value:
+        type: urn:cplus:problem:unprocessable-request
+        title: Request violates the contract
+        status: 422
+        detail: "options.strict with options.mode=legacy_c is a documented no-op and is rejected rather than ignored."
+        instance: req_01jq8z3k9m2v4n6p8r0s2t4v72
+        request_id: req_01jq8z3k9m2v4n6p8r0s2t4v72
+        retryable: false
+        errors:
+          - location: /options/strict
+            message: must be false when options.mode is legacy_c
+    Version:
+      summary: Capability report
+      value:
+        api:
+          version: "1.0.0"
+          prefix: /v1
+          contract_sha256: 5b1e0e7f6a4d3c2b1a0918273645f5e4d3c2b1a0918273645f5e4d3c2b1a09
+        compiler:
+          compiler:
+            version: "C+ 0.3.2-alpha"
+            language_version: "C+ 0.3.2"
+            git_sha: "2cb5ca7e"
+            build_id: null
+          backend:
+            family: clang
+            version: "Apple clang 17.0.0"
+            sanitizer_runtime: ubsan_standalone
+          frontend:
+            id: native_cplus
+            parity: full_safety_analysis
+          api_version: "1.0.0"
+        capabilities:
+          targets: [native_host, wasm32-wasi]
+          emit_kinds: [executable, object, lowered_c, assembly]
+          sanitizers: [undefined, address, leak, cfi, integer]
+          modes: [safe, legacy_c]
+          optimizations: [debug, release]
+          execution:
+            runnable_targets: [wasm32-wasi]
+            native: disabled
+            isolation: wasmtime_capability
+        limits:
+          source_bytes: 1048576
+          stdin_bytes: 65536
+          max_limits:
+            wall_time_ms: 10000
+            cpu_time_ms: 10000
+            memory_mb: 512
+            output_bytes: 1048576
+          artifact_ttl_seconds: 600
+        features: [idempotency_key, artifact_download, structured_backend_diagnostics]
