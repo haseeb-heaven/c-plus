@@ -2,6 +2,8 @@
 
 ## v0.3.3-alpha
 
+**What this release does not claim.** `/v1/run` has **no filesystem or network isolation**: a submitted program runs with the server user's own filesystem and network access, bounded only by the deadline, CPU-time, file-size and output budgets that every response states in `execution.sandbox`. The browser API (`window.CPlusCompiler`, which backs the playground) runs on the page's **main thread** — there is no Worker — so a runaway program blocks the tab. Neither surface is a sandbox, and this release does not claim one.
+
 ### Destructor and cleanup correctness
 - **An explicit destructor no longer double-drops (#288, #301, #304)**: `drop()` used to leave the binding's automatic cleanup in place, so the scope-exit destructor ran again on an already-destroyed value. A destroy that provably dominates every later exit — a whole statement of the block, with no `if`/`else`/loop/`switch` body or `case` region between the binding and the call, and no loop owning the binding from outside its body — now discharges the obligation, so exactly one destructor call is emitted. A destroy reached on only some paths keeps the automatic cleanup but makes it observe a block-scoped drop-state flag the explicit call sets (`if (!__cplus_dropped_N) drop(&x);` at every exit); the flag is a plain `unsigned char` in the binding's own block, so no C layout changes.
 - **A later use re-arms the obligation (#304)**: a dropped C+ class value is a documented valid empty object, so `d = string(...); d.drop(); d.append("fresh"); d.drop();` must still clean up — and it does. A use of a discharged binding re-arms it: the next explicit destroy is treated as a first destroy again and the exit cleanup is emitted. A method call or `&binding` re-arms instead of warning; only direct field access on a still-discharged binding is reported as use-after-destroy. Recognition is anchored to the binding's declared destructor symbol, so an unrelated `*_drop` helper taking `&owner` cannot discharge cleanup.
@@ -12,6 +14,10 @@
 - **POSIX `getline` is preserved (#287)**: the macro dispatches on arity, so the three-argument `getline(char **, size_t *, FILE *)` declared in `<stdio.h>` still resolves to the C library function. A C+ macro may extend a C library name, never break its existing signature. Unsupported destination types are compile-time errors.
 
 ### Templates and lowering
+- **Class and struct templates (#298)**: `template <typename T> class|struct Name { ... };` is now accepted and monomorphises over type parameters. On the first use of `Name<args>` per distinct argument list the body is emitted once with the parameters substituted and named `Name__cpt_<arg>`, and the use is rewritten to that name. The emitted declaration is an ordinary `class`, so the existing class lowering turns it into a plain C struct plus free member functions: fields keep their declared layout, constructors become `Name_ctor`, methods take a `self` pointer, and `drop()` keeps the RAII obligation. A policy-container field becomes one container per element type, `Box<Box<int>>` nests (the inner struct is defined first), and instantiations are placed after the types they name. A templated `struct` lowers the same way, because its body may carry member functions.
+- **Named diagnostics for the forms that are not instantiated (#298)**: explicit and partial specialisation, variadic parameters, non-type parameters, template template parameters, alias templates and inheritance each report themselves instead of one blanket "class/struct templates are not supported".
+- **Method bodies still require `this->` (#298, #323)**: a bare field name inside a method body is not lowered for class templates, matching the existing rule for plain classes. Whether bare field names should be allowed is open as #323.
+- **A method receiver's field type is resolved in its own class (#298)**: `this->field.method()` used a table keyed by field name across the whole file, so two classes that reuse a field name with different types shared whichever declaration was recorded last and called each other's lowered methods. The current class's own declaration now wins. Plain classes hit this bug too, not only templates.
 - **Function templates over policy-container parameters (#307, #308)**: a template whose parameter is `vector<T, policy> &` is now instantiated once per distinct element type instead of surviving into the lowered C as a call to an undeclared function. Policy-container declarations are recorded as full types and the template parameter list is split on top-level commas only, so `vector<T, data_stack> &vec` is no longer degraded into two fragments. Instantiated definitions are placed at the start of the top-level declaration holding the first call, after the element types they name.
 - **`v[i] = v.at(j)` and `T &x` lowering (#307)**: an indexed container assignment stored its right-hand side verbatim (emitting `v . at ( j )`), and a borrowed parameter spelled `T &x` emitted `T &*x`. Both were plain-lowering bugs that reproduced without any template.
 
@@ -37,13 +43,13 @@
 - **Version**: the language/SDK version is now `0.3.3-alpha`.
 
 ### Verification
-Measured on macOS arm64 from `develop` at `9ace9c66`, built with `cmake --build build --target c+ --parallel 2`:
+Measured on macOS arm64 from `develop` at `bbbf38ef`, built with `cmake --build build --target c+ --parallel 2`:
 
 - `./build/c+ --version` → `C+ 0.3.3-alpha`, exit 0.
-- `sh tests/run_tests.sh` → **286 passed, 0 failed, 0 documented gaps**.
+- `sh tests/run_tests.sh` → **296 passed, 0 failed, 0 documented gaps** (286 before the class-template cases).
 - `sh tests/core/run.sh` → **163 passed, 0 failed**, including `explicit_drop_once` and `double_explicit_drop`.
 
-The cases that pin each fix: `tests/core` explicit-drop cases and `tests/stdlib/deep_string_append` for `#288`; `tests/cases/class_stl_field.cp` for `#300`; the managed `scan`/`getline` cases for `#287`; the policy-container template cases for `#307`; `services/api/test/` for `#291`; `website/tests/` for the browser bundle.
+The cases that pin each fix: `tests/core` explicit-drop cases and `tests/stdlib/deep_string_append` for `#288`; `tests/cases/class_stl_field.cp` for `#300`; the managed `scan`/`getline` cases for `#287`; `tests/cases/class_template_*` and `tests/compile_fail/class_template_*` for `#298`; the policy-container template cases for `#307`; `services/api/test/` for `#291`; `website/tests/` for the browser bundle.
 
 ## v0.3.2-alpha
 
