@@ -209,14 +209,35 @@ assertion in this directory runs against `build/c+`.
    cancellation tests drop a raw TCP connection; before that change, a cancelled
    queued request stayed in the queue and was later promoted and executed.
 
-## Not wired into CI, and why
+## In CI
 
-The suite is deliberately local/manual. It needs a built `build/c+`, runs for
-about 90 seconds, spawns up to three compilers, and asserts host-specific facts
-(a CTL unit that takes 2–10 s, `RLIMIT_CPU` landing as `SIGXCPU`, `ulimit`
-availability). On a shared runner a CTL compile can exceed the contract's
-maximum `wall_time_ms` of 10 s and legitimately return `UNKNOWN`, which would
-make the suite flaky rather than wrong. The deterministic parts —
-`check_responses.py` and `validate_contract.py` — need no compiler and are the
-right candidates for CI; they currently run locally because PyYAML/jsonschema are
-not on this host's Python.
+The `linux-x86-64-api` job in `.github/workflows/compiler.yml` runs this suite on
+every push to `alpha-version` and every PR against it: it installs clang, LLVM,
+cmake, ninja and Node 22, builds the `c+` driver (only that target — the suite
+compiles its own fixtures), and runs `npm test` with `CPLUS_API_TOOLCHAIN`
+pointing at the binary it just built. Any non-zero exit fails the job. The two
+contract validators run after it in the same job, so a contract drift fails next
+to the suite that produced the responses it checks.
+
+It is a separate job rather than a step in `linux-x86-64-cplus` so that a
+service regression never reads as a compiler regression, and a compiler
+regression still fails its own job.
+
+**Host sensitivity, stated rather than hidden.** The suite was written on an
+8-core/8 GiB host and its budgets are the contract's maxima: 10 s wall clock per
+request, 4 MiB file size, 1 s CPU. A GitHub runner is slower per core, so a
+compile that takes 0.3 s here can take 2 s there. Two consequences, both
+deliberate:
+
+- The suite runs serially (`--test-concurrency=1`, pinned in `package.json`)
+  because two C+ compiles at once exceed the wall budget on a small host and a
+  correct `UNKNOWN` would read as a failure.
+- Every timing assertion states what it must observe rather than assuming a
+  schedule: the disconnect test requires the worker to be busy *before* the drop
+  and idle *after*, inside the budget; the CPU-budget test asks for a 1 s CPU
+  limit under a 10 s wall limit; the CTL compile uses the contract's 10 s
+  maximum. No test asserts a duration.
+
+If a verdict that genuinely depends on host speed ever reports `UNKNOWN` in CI,
+that test gets an explicit environmental skip with the reason in this file — the
+suite is not to be narrowed silently.
