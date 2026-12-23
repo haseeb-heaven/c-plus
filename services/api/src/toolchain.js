@@ -19,7 +19,7 @@ export function workerEnv(workspace) {
   };
 }
 
-function killGroup(child, signal) {
+export function killGroup(child, signal) {
   try {
     process.kill(-child.pid, signal);
   } catch {
