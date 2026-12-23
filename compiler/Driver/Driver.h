@@ -84,6 +84,11 @@ struct DriverOptions {
   bool compileOnly = false;
   bool preprocessOnly = false;
   bool assemblyOnly = false;
+  // --diagnostics-format=json: emit one machine-readable record on stdout
+  // describing the C+ diagnostics, instead of relying on the rendered text.
+  // Empty means the human format, which is unchanged. The exit code is the
+  // same in both modes; the record never replaces it.
+  std::string diagnosticsFormat;
   std::vector<std::string> extraArgs;
 };
 

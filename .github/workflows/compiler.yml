@@ -46,6 +46,8 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
         run: CPLUS_BIN="$PWD/build/c+" sh tests/core/run.sh
+      - name: CLI JSON diagnostics contract
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/cli/diagnostics_json_test.sh
       - name: C-ABI non-regression gate (issues #186/#187/#190)
         # One fail-closed command: layout/header purity, symbols, calling
         # conventions, every stdlib/*.hp boundary, tests/abi/c_to_cp and
