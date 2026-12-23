@@ -120,8 +120,8 @@ This is the part most likely to be overstated elsewhere, so it is stated plainly
 | seccomp-bpf, namespaces, cgroups | Not available | Cannot be used |
 | `sandbox-exec` profiles | Present but **deprecated by Apple**, explicitly not recommended as a security boundary | Defence in depth only; never the claimed boundary |
 | `setrlimit` (`RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_CORE`, `RLIMIT_NOFILE`) | Works | Usable |
-| `RLIMIT_AS` (address space) | Reliably enforced for some allocation paths, unreliable as a hard memory ceiling on macOS | Not sufficient alone |
-| `RLIMIT_NPROC` (process count) | Per **user**, not per process tree | A fork bomb exhausts the whole user's process table; only useful with a dedicated service user |
+| `RLIMIT_AS` (address space) | Not settable at all: `setrlimit(RLIMIT_AS, …)` returns `EINVAL`, and `sh -c 'ulimit -v 65536'` exits 0 and changes nothing | Unavailable; the resident sampler is what enforces `memory_mb` here |
+| `RLIMIT_NPROC` (process count) | Per **user**, not per process tree, and already at ~1300 on this host | Usable only as a value relative to the user's live count; the per-run bound is the sampler's own group count |
 | APFS quotas / `noexec` mounts for a workspace | Not generally available without creating and mounting a disk image | Not used in v1 |
 | Docker Desktop (Linux VM) | Available; a real VM boundary for Linux guests | The only credible *native-execution* boundary on this host, and it requires a Linux target |
 | wasmtime capability sandbox | Available (to be installed as a stage-4 dependency) | The v1 execution boundary |
@@ -175,7 +175,7 @@ in the response is the difference between an honest API and a misleading one.
 
 | Threat | Control |
 | --- | --- |
-| Compiler memory-safety bug (A3) | One process per request; `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_CORE=0`, `RLIMIT_NOFILE`, `RLIMIT_NPROC`; wall-clock kill (SIGTERM then SIGKILL after a grace period); a crash maps to `5xx`/`UNKNOWN`, never to `FAIL`. |
+| Compiler memory-safety bug (A3) | One process per request; `RLIMIT_CPU` at the request's wall budget, `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, and an address-space ceiling from `CPLUS_API_COMPILE_MEMORY_MB` (4096) where the host can set one, all inherited by the backend it spawns; wall-clock kill (SIGTERM then SIGKILL after a grace period); a crash maps to `5xx`/`UNKNOWN`, never to `FAIL`. The ceiling is skipped when the request names a sanitizer, whose runtime reserves its own shadow address space. |
 | Compiler writing outside its workspace | Working directory is the per-request temp dir; toolchain and SDK trees are read-only to the worker user; no response field influences any path. |
 | Environment substitution | The worker runs with a scrubbed environment (§6). |
 | Executing its own output | The worker has no execution step in its code path and no artifact is materialized with the execute bit; `emit: executable` produces bytes that only the artifact store sees. |
@@ -194,8 +194,8 @@ non-loopback bind unless `CPLUS_API_EXECUTION=local|disabled` is explicit.
 | CPU exhaustion | `ulimit -t` (`RLIMIT_CPU`, one-second granularity) inside a `/bin/sh` wrapper that `exec`s the program. Exhaustion reports `RESOURCE_EXCEEDED`/`cpu_time` with the signal. | yes |
 | Unbounded writes | `ulimit -f` (`RLIMIT_FSIZE`, 4 MiB) and `ulimit -c 0`. | yes |
 | Output flooding | One budget shared by stdout and stderr; the program is stopped when it is exceeded and reports `RESOURCE_EXCEEDED`/`output_bytes` with the truncation flags set and no more than `output_bytes` retained. | yes |
-| Process/thread bombs | Not limited: `RLIMIT_NPROC` is per-user on macOS, so setting it in a child would also cap the login session. Named in `unenforced_limits`. | **no** |
-| Memory exhaustion | No reliable per-process address-space cap on this host (`ulimit -v` is accepted and ignored). `peak_memory_kb` is reported as `null` rather than guessed, and `memory_mb` is named in `unenforced_limits`. | **no** |
+| Process/thread bombs | The supervisor counts the program's process group every `CPLUS_API_SAMPLE_INTERVAL_MS` and kills the group past `limits.process_count` (default 32); `ulimit -u` (`RLIMIT_NPROC`) is set relative to the service user's live process count as a kernel backstop that bounds the growth between samples. Reported as `RESOURCE_EXCEEDED`/`process_count`, never as a timeout. | yes (sampled) |
+| Memory exhaustion | The same sampler watches the group's resident memory and kills it past `limits.memory_mb` (default 256 MiB), reporting `RESOURCE_EXCEEDED`/`memory` with the measured `peak_memory_kb`. On linux an `RLIMIT_AS` ceiling at `max(4 × memory_mb, 256 MiB)` bounds an allocation burst that outruns a sample; on macOS `RLIMIT_AS` does not exist (`setrlimit` returns `EINVAL`) and `ps` reports a freshly `exec`'d process with a lag of a few hundred milliseconds, so the ceiling there is the budget plus that window. | yes (sampled); no hard VA cap on macOS |
 | Filesystem access | The program runs in a private 0700 workspace and reads the system like any process owned by the service user. `open("/etc/hosts")` succeeds. The response says `filesystem: not_isolated`. | **no** |
 | Network access | Nothing denies sockets. The response says `network: enabled`. | **no** |
 | Argument injection | `args[]` are passed as distinct argv entries to `exec "$@"`, never interpolated into a shell string; each entry is length-capped and count-limited. | yes |
@@ -260,10 +260,16 @@ Required, and asserted by a test in stage 3:
 Explicit non-claims:
 
 1. **Execution is bounded, not isolated.** `/v1/run` executes the compiled
-   binary as a child process with CPU, file-size, output and wall-clock limits,
-   its own process group and a scrubbed environment. It does **not** deny the
-   filesystem or the network, and it does **not** cap memory or process count;
-   §5.3 names each of those. Every response says so in `execution.sandbox`.
+   binary as a child process with CPU-time, resident-memory, process-count,
+   file-size, output and wall-clock limits, its own process group and a
+   scrubbed environment. It does **not** deny the filesystem or the network and
+   it runs on the service's own host; §5.3 names each of those. Every response
+   says so in `execution.sandbox`.
+   The two limits a portable rlimit cannot express — resident memory and process
+   count — are enforced by sampling the process group, so they are ceilings
+   with a miss window of one sampling interval rather than a per-process
+   hard cap; the response reports the peak it measured rather than claiming the
+   budget was never crossed.
 2. **Native execution is not sandboxed, and will not be by `sandbox-exec`.** Any
    document or UI that implies "C+ API runs your program safely" before the
    stage-4 boundary plus an independent review is wrong.
@@ -274,11 +280,14 @@ Explicit non-claims:
 4. **CPU fairness on macOS is wall-clock, not CPU-time.** A compile worker can
    saturate the machine's cores for the duration of a request; fairness comes
    from concurrency caps and the wall-clock kill, not from a scheduler.
-5. **Memory caps are best-effort in the compile worker** (`RLIMIT_AS` is not a
-   reliable ceiling on macOS) and exact only in the wasm sandbox.
-6. **`RLIMIT_NPROC` is per-user.** On a single-user developer machine a fork
-   bomb in a compile worker affects the whole login session. Hosted deployments
-   need a dedicated unprivileged service user per worker pool.
+5. **Memory caps are best-effort in the compile worker** (`RLIMIT_AS` cannot be
+   set at all on macOS, so there is no address-space ceiling there) and exact
+   only in the wasm sandbox.
+6. **`RLIMIT_NPROC` is per-user.** The executed program's kernel limit is
+   therefore expressed relative to the service user's live process count, and
+   the per-run bound is the sampler's count of the program's own group. Hosted
+   deployments still need a dedicated unprivileged service user per worker
+   pool, so that one tenant's fork bomb cannot consume another's allowance.
 7. **Artifacts are plaintext on disk for their TTL.** No per-tenant encryption,
    no guarantee of deletion from an SSD's spare blocks.
 8. **Program output is passed through verbatim.** Clients must not render

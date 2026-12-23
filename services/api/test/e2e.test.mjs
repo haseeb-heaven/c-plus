@@ -168,7 +168,9 @@ describe("e2e: server lifecycle, version and health", { skip: HAVE_TOOLCHAIN ? f
     assert.equal(response.json.capabilities.execution.native, "sandboxed");
     assert.equal(response.json.capabilities.execution.isolation, "process_group_rlimits");
     assert.ok(response.json.capabilities.execution.enforced_limits.includes("wall_time_ms"));
-    assert.ok(response.json.capabilities.execution.unenforced_limits.includes("memory_mb"));
+    assert.ok(response.json.capabilities.execution.enforced_limits.includes("memory_mb"));
+    assert.ok(response.json.capabilities.execution.enforced_limits.includes("process_count"));
+    assert.deepEqual(response.json.capabilities.execution.unenforced_limits, []);
     assert.equal(response.json.limits.source_bytes, 1024 * 1024);
     assert.equal(response.json.limits.stdin_bytes, 64 * 1024);
     assert.match(response.headers.get("x-request-id"), /^req_[0-9a-f]{26}$/);

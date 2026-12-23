@@ -92,7 +92,9 @@ test("capabilities follow the deployment's execution policy", async () => {
     assert.deepEqual(enabled.runnable_targets, ["native_host"]);
     assert.equal(enabled.isolation, "process_group_rlimits");
     assert.ok(enabled.enforced_limits.includes("cpu_time_ms"));
-    assert.ok(enabled.unenforced_limits.includes("memory_mb"));
+    assert.ok(enabled.enforced_limits.includes("memory_mb"));
+    assert.ok(enabled.enforced_limits.includes("process_count"));
+    assert.deepEqual(enabled.unenforced_limits, []);
   } finally {
     off.service.close();
     on.service.close();

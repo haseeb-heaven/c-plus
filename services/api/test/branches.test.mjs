@@ -33,7 +33,7 @@ function request(overrides = {}) {
   return {
     source: { content: "int main(void) { return 0; }\n", filename: "main.cp" },
     options: { mode: "safe", opt: "debug", strict: false, sanitizers: [], defines: [], auto_runtime: false },
-    limits: { wall_time_ms: 4000, cpu_time_ms: null, memory_mb: 256, output_bytes: 65536 },
+    limits: { wall_time_ms: 4000, cpu_time_ms: 2000, memory_mb: 256, process_count: 32, output_bytes: 65536 },
     emit: "executable",
     target: "native_host",
     stdin: "",
@@ -309,6 +309,24 @@ test("a spawn that cannot start rejects instead of throwing", async () => {
   );
 });
 
+test("a worker launched without a limit wrapper reports its own spawn failure", async () => {
+  // With no shell keyword supported there is nothing to wrap, so the program is
+  // spawned directly and its absence is the child's `error` event rather than a
+  // pre-flight check. Both paths must reject, never hang or throw.
+  await assert.rejects(
+    runToolchain({
+      executable: "/nonexistent/c+",
+      args: [],
+      cwd: os.tmpdir(),
+      timeoutMs: 1000,
+      maxOutputBytes: 1024,
+      cpuTimeSec: 1,
+      limitSupport: new Set(),
+    }),
+    /ENOENT/,
+  );
+});
+
 test("stdin is delivered to the child and closed", async () => {
   const run = await runToolchain({
     executable: "/bin/cat",
@@ -474,7 +492,7 @@ test("every field-level rejection names its pointer", () => {
 
   const emptyLimits = validateRequest("check", { source: { content: "x" }, options: { mode: "safe", strict: true }, limits: {} });
   assert.equal(emptyLimits.ok, true, "strict with safe mode and an empty limits object is valid");
-  assert.deepEqual(emptyLimits.request.limits, { wall_time_ms: 4000, cpu_time_ms: null, memory_mb: 256, output_bytes: 65536 });
+  assert.deepEqual(emptyLimits.request.limits, { wall_time_ms: 4000, cpu_time_ms: 2000, memory_mb: 256, process_count: 32, output_bytes: 65536 });
 
   const accepted = validateRequest("run", { source: { content: "x" }, options: { mode: "safe" }, stdin: "hi", args: ["a"] });
   assert.equal(accepted.ok, true);
