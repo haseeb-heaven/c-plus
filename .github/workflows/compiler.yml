@@ -70,6 +70,43 @@ jobs:
             tests/compiler/fuzz/results/ci/frontend-*/last-input
           if-no-files-found: ignore
           retention-days: 14
+      - name: "Independent verification with ESBMC (issue #285)"
+        # Opt-in: lowers tests/verification/cases with `c+ build --emit-c` and
+        # asks ESBMC 8.9 (plus the llvm@21 runtime it links) for a verdict.
+        # Skips with exit 0 when the tool cannot be installed here, so a flaky
+        # download never turns into a red build. It fails only when the tool is
+        # genuinely present and a row disagrees with
+        # tests/verification/cases/manifest.txt.
+        timeout-minutes: 10
+        run: |
+          set -u
+          ESBMC_DIR="$RUNNER_TEMP/esbmc-8.9.0"
+          ESBMC=""
+          if mkdir -p "$ESBMC_DIR" &&
+             curl -fsSL --retry 3 -o "$ESBMC_DIR/esbmc.zip" \
+               https://github.com/esbmc/esbmc/releases/download/v8.9/esbmc-macos.zip &&
+             (cd "$ESBMC_DIR" && unzip -q -o esbmc.zip) &&
+             brew install llvm@21 &&
+             "$ESBMC_DIR/release/bin/esbmc" --version; then
+            ESBMC="$ESBMC_DIR/release/bin/esbmc"
+          else
+            echo "::notice::ESBMC unavailable in this image; independent verification skipped."
+          fi
+          if [ -z "$ESBMC" ]; then
+            echo "SKIP: ESBMC not installed (see tests/verification/README.md)."
+            exit 0
+          fi
+          CPLUS_BIN="$PWD/build/c+" ESBMC_BIN="$ESBMC" \
+            sh tests/verification/run_esbmc.sh --require 1 \
+              --report "$RUNNER_TEMP/esbmc-report.md"
+      - name: Upload ESBMC verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: esbmc-verification-report
+          path: ${{ runner.temp }}/esbmc-report.md
+          if-no-files-found: ignore
+          retention-days: 14
       - name: CLI JSON diagnostics contract
         run: CPLUS_BIN="$PWD/build/c+" sh tests/cli/diagnostics_json_test.sh
       - name: C-ABI non-regression gate (issues #186/#187/#190)
