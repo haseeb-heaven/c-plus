@@ -32,7 +32,7 @@ In plain terms: if you know C, you already know how most C+ code reads. You writ
 
 C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps **SDL3** (2D), **raylib** (3D), **stb** (images/text), **sokol** (2D/3D/games), **miniaudio** (audio), and **FFmpeg** (video) behind plain-C ABI boundaries. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the [FFI guide](FFI.md), and the [examples index](examples/README.md) — browse every example interactively with `python3 examples/generate_index.py` → `examples/index.html`.
 
-> **Experimental alpha — not production-ready.** C+ 0.3.2-alpha is an
+> **Experimental alpha — not production-ready.** C+ 0.3.3-alpha is an
 > experimental compiler/SDK milestone. C+ provides compiler- and
 > runtime-assisted safety checks for supported patterns, but it is **not
 > memory-safe in every situation** and must not be represented as
@@ -46,9 +46,9 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 
 Besides the `c+` command line there are two programmatic ways in. The [playground](https://haseeb-heaven.github.io/c-plus/playground/) runs a **real** compile in the browser — the C+ lowering frontend, Clang and wasm-ld are shipped as WebAssembly and driven by the page, so diagnostics, stdout and exit codes are genuine — and [docs/WEBASSEMBLY.md](docs/WEBASSEMBLY.md) documents that pipeline, which artefacts are rebuilt versus pinned, and what the browser target does not enforce. To call that compiler yourself instead of clicking Run, [docs/BROWSER-API.md](docs/BROWSER-API.md) is the browser API guide — `window.CPlusCompiler.run()`, its options and result fields, and how to tell a real compile from preview mode. There is also a versioned **HTTP API** in [`services/api/`](services/api/README.md) (`/v1/check`, `/v1/compile`, `/v1/run`, artifact download); [docs/API.md](docs/API.md) is its practical guide — every endpoint in one table, the compile options, the `PASS`/`FAIL`/`UNSUPPORTED`/`UNKNOWN` outcome vocabulary, how to start the service, and copy-pasteable `curl` commands for each endpoint including the error paths. The wire contract itself is [docs/api/openapi.yaml](docs/api/openapi.yaml).
 
-## 🆕 New alpha release (`v0.3.2-alpha`) - try it out
+## 🆕 New alpha release (`v0.3.3-alpha`) - try it out
 
-**C+ 0.3.2-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.2-alpha) · [CHANGELOG.md](CHANGELOG.md).
+**C+ 0.3.3-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.3-alpha) · [CHANGELOG.md](CHANGELOG.md).
 
 - **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
 - **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
@@ -56,13 +56,13 @@ Besides the `c+` command line there are two programmatic ways in. The [playgroun
 - **Native packages**: `.deb` (Debian), `.pkg.tar.zst` + `PKGBUILD` (Arch) and SDK `.zip` (Windows) are built from the same installed stage as the tarball; see [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
-tar -xzf cplus-v0.3.2-alpha-macos-arm64.tar.gz
+tar -xzf cplus-v0.3.3-alpha-macos-arm64.tar.gz
 export PATH="$PWD/bin:$PATH"
-c+ --version   # C+ 0.3.2-alpha
+c+ --version   # C+ 0.3.3-alpha
 
 # Debian / Arch users can install the packaged tree instead:
-#   sudo dpkg -i cplus_0.3.2-alpha_amd64.deb
-#   sudo pacman -U cplus-0.3.2_alpha-x86_64.pkg.tar.zst
+#   sudo dpkg -i cplus_0.3.3-alpha_amd64.deb
+#   sudo pacman -U cplus-0.3.3_alpha-x86_64.pkg.tar.zst
 ```
 
 ## 🚀 C+ & Safe-C Examples
@@ -597,9 +597,9 @@ cmake --build build --target c+ -- -j4
 > Details and open work: [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22)
 > and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
 
-### Production readiness: Alpha (`v0.3.2-alpha`) — evaluate before production
+### Production readiness: Alpha (`v0.3.3-alpha`) — evaluate before production
 
-C+ 0.3.2-alpha is an active alpha compiler and SDK release (evaluate carefully before production use; full ISO C replacement is intentionally out of scope — see [limitations](docs/LIMITATIONS.md)).
+C+ 0.3.3-alpha is an active alpha compiler and SDK release (evaluate carefully before production use; full ISO C replacement is intentionally out of scope — see [limitations](docs/LIMITATIONS.md)).
 
 What is built and verified on `alpha-version`:
 - **Compiler & core safety**: `tests/run_tests.sh` (`202 passed, 0 failed`), `tests/core/run.sh` (`163 passed, 0 failed`), `tests/libc/run_libc_tests.sh` (`118 passed, 0 failed`), `tests/crt/unit/run_unit_tests.sh` (`106 passed, 0 failed`), `tests/abi/run_abi_layouts.sh` (`70/70 layouts match`).

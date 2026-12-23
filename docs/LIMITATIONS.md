@@ -1,6 +1,6 @@
 # Limitations and honest status (cross-platform)
 
-> **Experimental alpha — not production-ready.** C+ 0.3.2-alpha provides
+> **Experimental alpha — not production-ready.** C+ 0.3.3-alpha provides
 > compiler- and runtime-assisted checks for supported patterns, but it is
 > **not memory-safe in every situation**. Do not represent it as
 > production-grade memory safety.
@@ -158,7 +158,7 @@ checks; `.len`; `auto` (`__typeof__`); `.cp`/`.hp`; format-free `print`/`scan`;
 default arguments; simple range-`for`; lightweight classes/method sugar;
 mutex primitives; `--legacy-c` compatibility (unsafe).
 
-**Mode honesty for 0.3.2-alpha:** Safe mode is the default and warnings are
+**Mode honesty for 0.3.3-alpha:** Safe mode is the default and warnings are
 errors by default in Safe mode. `--strict` is the fail-closed mode: it rejects
 unverified operations rather than warning. `--default` remains available for
 compatibility/diagnostics and is **not** a promise that every unverified
