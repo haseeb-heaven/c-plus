@@ -147,7 +147,13 @@ describe("resource limits stop the program", { skip: HAVE_TOOLCHAIN ? false : `n
     assert.equal(execution.status, "EXITED");
     assert.equal(execution.exit_code, 0);
     assert.equal(execution.limit_kind, null);
-    assert.ok(execution.peak_memory_kb > 0, "a completed run still reports the peak it measured");
+    // A program that finishes inside the first sampling interval has nothing to
+    // report: `peak_memory_kb` is the peak the supervisor measured, not an
+    // estimate, and `limits.test.mjs` pins the measured case with a longer run.
+    assert.ok(
+      execution.peak_memory_kb === null || execution.peak_memory_kb > 0,
+      `a reported peak must be a measurement, got ${execution.peak_memory_kb}`,
+    );
     assert.deepEqual(response.json.limits_applied, {
       wall_time_ms: 4000,
       cpu_time_ms: 2000,

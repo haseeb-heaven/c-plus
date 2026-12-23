@@ -73,8 +73,9 @@ describe("process-group supervisor", () => {
   });
 
   test("the user's own process count is what RLIMIT_NPROC is relative to", async () => {
-    const counted = await countUserProcesses(process.getuid(), () => Promise.resolve(["501", "501", "502", ""].join("\n")));
-    assert.equal(counted, 2);
+    const counted = await countUserProcesses(501, () => Promise.resolve(["501", "501", "502", ""].join("\n")));
+    assert.equal(counted, 2, "only the calling user's processes are counted");
+    assert.equal(typeof (await countUserProcesses()), "number", "the real ps table is readable on this host");
     assert.equal(await countUserProcesses(null), null, "a platform without getuid has no relative count");
     assert.equal(await countUserProcesses(501, () => Promise.reject(new Error("ps is missing"))), null);
   });
