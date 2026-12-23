@@ -46,6 +46,30 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
         run: CPLUS_BIN="$PWD/build/c+" sh tests/core/run.sh
+      - name: "Bounded compiler fuzzing (issue #292)"
+        # Fixed seed set and fixed case / iteration counts: the same commit
+        # produces the same verdict. The step fails only on a divergence that
+        # reproduces on a second run, or on a frontend invariant violation;
+        # a hang trips the per-case timeout in check_corpus.sh and the job
+        # timeout below.
+        timeout-minutes: 20
+        run: |
+          set -eu
+          cmake --build build --target cplus_frontend_fuzz --parallel 2
+          CPLUS_BIN="$PWD/build/c+" \
+          FUZZ_BIN="$PWD/build/cplus_frontend_fuzz" \
+          FUZZ_WORKERS=4 \
+          sh tests/compiler/fuzz/run_ci.sh
+      - name: Upload minimized fuzz corpus
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-corpus-macos-arm64
+          path: |
+            tests/compiler/fuzz/results/ci/diff-*/failures/
+            tests/compiler/fuzz/results/ci/frontend-*/last-input
+          if-no-files-found: ignore
+          retention-days: 14
       - name: CLI JSON diagnostics contract
         run: CPLUS_BIN="$PWD/build/c+" sh tests/cli/diagnostics_json_test.sh
       - name: C-ABI non-regression gate (issues #186/#187/#190)
@@ -191,6 +215,30 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
         run: CPLUS_BIN="$PWD/build/c+" sh tests/core/run.sh
+      - name: "Bounded compiler fuzzing (issue #292)"
+        # Fixed seed set and fixed case / iteration counts: the same commit
+        # produces the same verdict. The step fails only on a divergence that
+        # reproduces on a second run, or on a frontend invariant violation;
+        # a hang trips the per-case timeout in check_corpus.sh and the job
+        # timeout below.
+        timeout-minutes: 20
+        run: |
+          set -eu
+          cmake --build build --target cplus_frontend_fuzz --parallel 2
+          CPLUS_BIN="$PWD/build/c+" \
+          FUZZ_BIN="$PWD/build/cplus_frontend_fuzz" \
+          FUZZ_WORKERS=4 \
+          sh tests/compiler/fuzz/run_ci.sh
+      - name: Upload minimized fuzz corpus
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-corpus-linux-x86-64
+          path: |
+            tests/compiler/fuzz/results/ci/diff-*/failures/
+            tests/compiler/fuzz/results/ci/frontend-*/last-input
+          if-no-files-found: ignore
+          retention-days: 14
       - name: C-ABI non-regression gate (issues #186/#187/#190)
         # One fail-closed command: layout/header purity, symbols, calling
         # conventions, every stdlib/*.hp boundary, tests/abi/c_to_cp and
