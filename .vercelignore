@@ -1,0 +1,10 @@
+# Only the functions and the WebAssembly bundle they read at runtime are part
+# of a deployment; the rest is repository weight that would be uploaded for
+# nothing. The bundle itself must stay included (see vercel.json includeFiles).
+.git
+.github
+build
+build-*
+tests
+node_modules
+*.log
