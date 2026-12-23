@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const MEDIA_TYPES = {
@@ -102,7 +102,7 @@ export class ArtifactStore {
 
   writable() {
     try {
-      return existsSync(this.dir) && statSync(this.dir).isDirectory();
+      return statSync(this.dir).isDirectory();
     } catch {
       return false;
     }
