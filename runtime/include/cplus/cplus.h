@@ -424,6 +424,25 @@ static inline uint32_t cplus_rotr32(uint32_t value, unsigned count) {
  * in ordinary C files alike.  Supported print types are the integer/float
  * families, _Bool and C strings.  Supported scan types are the same scalar
  * families plus a bounded string read into a char array or char pointer.
+ *
+ * Managed CTL strings (string<policy>, see stdlib/ctl/string.hp) are also
+ * scan destinations.  Two readers are defined for them:
+ *
+ *   scan(token)    reads one whitespace-delimited token and skips leading
+ *                  whitespace.  A destination that is already non-empty is
+ *                  replaced.  At end of input with no token available it
+ *                  terminates with CPLUS_EXIT_IO, exactly like the scalar
+ *                  and char-buffer scanners.
+ *   getline(line)  reads the rest of the current line, excluding the '\n'.
+ *                  An empty line (immediate '\n') and end of input both
+ *                  yield an empty string instead of a diagnostic, so a
+ *                  read loop can terminate on repeated empty lines.
+ *
+ * Neither reader truncates: the storage grows through the string's policy
+ * allocator and an allocation failure terminates with CPLUS_EXIT_RESOURCE.
+ * Like the rest of the scan family both evaluate to void; failures are
+ * deterministic process exits, never a partial value.  getline() is only
+ * defined for managed strings (use scan() for a char buffer).
  * ------------------------------------------------------------------------- */
 
 typedef enum {
@@ -436,7 +455,11 @@ typedef enum {
   CPLUS_SCAN_FLOAT,
   CPLUS_SCAN_DOUBLE,
   CPLUS_SCAN_CHAR,
-  CPLUS_SCAN_STR
+  CPLUS_SCAN_STR,
+  /* A CTL managed-string wrapper (`string<policy>`).  It is not a C scalar or
+   * buffer: the destination lvalue holds a `cplus_stl_string_state *` and the
+   * reader in stdlib/ctl/string.hp fills managed storage directly. */
+  CPLUS_SCAN_MANAGED
 } cplus_scan_kind;
 
 /* Internal printer state.  This is a C struct with functions operating on
@@ -584,22 +607,53 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                   unsigned long long: CPLUS_SCAN_ULLONG,                      \
                   float: CPLUS_SCAN_FLOAT,                                    \
                   double: CPLUS_SCAN_DOUBLE,                                  \
-                  default: CPLUS_SCAN_INT))
+                  default: CPLUS_SCAN_MANAGED))
 
-/* The uintptr_t hop keeps the untaken branch well-typed for scalar lvalues
- * (no int-to-pointer cast diagnostic) while preserving the caller's address.
- * The statement expression carries the compile-time const check and evaluates
- * the destination lvalue exactly once; a char * destination carries the
- * tracked-capacity sentinel so the runtime never assumes a fixed 256 bytes. */
-#define cplus_scan_one(x)                                                     \
+/* Managed-string hook.  stdlib/ctl/string.hp redefines this pair to its own
+ * reader; without that header a managed destination is a compile-time error
+ * instead of a bad conversion.  `slot` is the address of the destination
+ * lvalue (a pointer to the wrapper's state pointer).  Guarded so the CTL
+ * header may be processed first (the STL template runtime does that) without
+ * this default clobbering the real reader. */
+#ifndef CPLUS_SCAN_MANAGED_AVAILABLE
+#define CPLUS_SCAN_MANAGED_AVAILABLE 0
+#define CPLUS_SCAN_MANAGED_SLOT(slot, whole_line, expr, file, line) ((void)0)
+#endif
+
+/* One scan/getline destination.  Type-level dispatch keeps every branch
+ * well-typed: the destination is always addressed as an lvalue (`&(x)`), and
+ * the char-* case copies that pointer out with memcpy instead of casting the
+ * lvalue itself, so a struct destination never reaches an integer cast.
+ * `whole_line` is a 0/1 constant selecting token or line semantics. */
+#define CPLUS_SCAN_SLOT(x, whole_line)                                        \
   __extension__({                                                             \
     _Static_assert(!CPLUS_SCAN_IS_CONST_PTR(x),                               \
                    "scan() needs a writable char buffer, not const char *");  \
-    cplus_scan_value_at(                                                      \
-        (CPLUS_SCAN_IS_PTR(x) ? (void *)(uintptr_t)(x) : (void *)&(x)),       \
-        (CPLUS_SCAN_IS_PTR(x) ? CPLUS_SCAN_TRACKED_CAPACITY : sizeof(x)),     \
-        CPLUS_SCAN_KIND(x), #x, __FILE__, __LINE__);                          \
+    _Static_assert(CPLUS_SCAN_KIND(x) == CPLUS_SCAN_MANAGED || !(whole_line), \
+                   "getline() needs a managed string destination; use scan() "\
+                   "for a char buffer");                                      \
+    _Static_assert(CPLUS_SCAN_KIND(x) != CPLUS_SCAN_MANAGED ||                \
+                       CPLUS_SCAN_MANAGED_AVAILABLE,                          \
+                   "scan() into a managed string needs "                      \
+                   "#include \"stdlib/ctl/string.hp\"");                      \
+    void *_cplus_scan_lvalue = (void *)&(x);                                  \
+    void *_cplus_scan_buffer = _cplus_scan_lvalue;                            \
+    if (CPLUS_SCAN_IS_PTR(x))                                                 \
+      __builtin_memcpy(&_cplus_scan_buffer, _cplus_scan_lvalue,               \
+                       sizeof(_cplus_scan_buffer));                           \
+    (CPLUS_SCAN_KIND(x) == CPLUS_SCAN_MANAGED                                 \
+         ? CPLUS_SCAN_MANAGED_SLOT(_cplus_scan_lvalue, (whole_line), #x,      \
+                                   __FILE__, __LINE__)                        \
+         : (void)cplus_scan_value_at(                                         \
+               (CPLUS_SCAN_IS_PTR(x) ? _cplus_scan_buffer                     \
+                                     : _cplus_scan_lvalue),                   \
+               (CPLUS_SCAN_IS_PTR(x) ? CPLUS_SCAN_TRACKED_CAPACITY            \
+                                     : sizeof(x)),                            \
+               CPLUS_SCAN_KIND(x), #x, __FILE__, __LINE__));                  \
   })
+
+#define cplus_scan_one(x) CPLUS_SCAN_SLOT(x, 0)
+#define cplus_getline_one(x) CPLUS_SCAN_SLOT(x, 1)
 
 /* Fixed-width argument dispatch (up to 16 values). */
 #define CPLUS_PICK16(_1, _2, _3, _4, _5, _6, _7, _8,                          \
@@ -683,6 +737,24 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
 #define CPLUS_S15(a, ...) (cplus_scan_one(a), CPLUS_S14(__VA_ARGS__))
 #define CPLUS_S16(a, ...) (cplus_scan_one(a), CPLUS_S15(__VA_ARGS__))
 
+/* getline() mirrors the scan dispatch, one whole line per destination. */
+#define CPLUS_L1(a) (cplus_getline_one(a))
+#define CPLUS_L2(a, ...) (cplus_getline_one(a), CPLUS_L1(__VA_ARGS__))
+#define CPLUS_L3(a, ...) (cplus_getline_one(a), CPLUS_L2(__VA_ARGS__))
+#define CPLUS_L4(a, ...) (cplus_getline_one(a), CPLUS_L3(__VA_ARGS__))
+#define CPLUS_L5(a, ...) (cplus_getline_one(a), CPLUS_L4(__VA_ARGS__))
+#define CPLUS_L6(a, ...) (cplus_getline_one(a), CPLUS_L5(__VA_ARGS__))
+#define CPLUS_L7(a, ...) (cplus_getline_one(a), CPLUS_L6(__VA_ARGS__))
+#define CPLUS_L8(a, ...) (cplus_getline_one(a), CPLUS_L7(__VA_ARGS__))
+#define CPLUS_L9(a, ...) (cplus_getline_one(a), CPLUS_L8(__VA_ARGS__))
+#define CPLUS_L10(a, ...) (cplus_getline_one(a), CPLUS_L9(__VA_ARGS__))
+#define CPLUS_L11(a, ...) (cplus_getline_one(a), CPLUS_L10(__VA_ARGS__))
+#define CPLUS_L12(a, ...) (cplus_getline_one(a), CPLUS_L11(__VA_ARGS__))
+#define CPLUS_L13(a, ...) (cplus_getline_one(a), CPLUS_L12(__VA_ARGS__))
+#define CPLUS_L14(a, ...) (cplus_getline_one(a), CPLUS_L13(__VA_ARGS__))
+#define CPLUS_L15(a, ...) (cplus_getline_one(a), CPLUS_L14(__VA_ARGS__))
+#define CPLUS_L16(a, ...) (cplus_getline_one(a), CPLUS_L15(__VA_ARGS__))
+
 #define CPLUS_PRINT_BODY(END, ...)                                            \
   do {                                                                        \
     cplus_print_begin();                                                     \
@@ -728,6 +800,16 @@ void cplus_scan_value_at(void *dest, size_t size, cplus_scan_kind kind,
                  CPLUS_S12, CPLUS_S11, CPLUS_S10, CPLUS_S9, CPLUS_S8,         \
                  CPLUS_S7, CPLUS_S6, CPLUS_S5, CPLUS_S4, CPLUS_S3,            \
                  CPLUS_S2, CPLUS_S1)(__VA_ARGS__);                            \
+  } while (0)
+
+/* getline() reads one whole line per managed-string destination; see the
+ * Modern I/O comment above for token-versus-line semantics. */
+#define getline(...)                                                          \
+  do {                                                                        \
+    CPLUS_PICK16(__VA_ARGS__, CPLUS_L16, CPLUS_L15, CPLUS_L14, CPLUS_L13,     \
+                 CPLUS_L12, CPLUS_L11, CPLUS_L10, CPLUS_L9, CPLUS_L8,         \
+                 CPLUS_L7, CPLUS_L6, CPLUS_L5, CPLUS_L4, CPLUS_L3,            \
+                 CPLUS_L2, CPLUS_L1)(__VA_ARGS__);                            \
   } while (0)
 
 /* C+ exception support: ABI-neutral setjmp/longjmp frames. No C++ unwinding
