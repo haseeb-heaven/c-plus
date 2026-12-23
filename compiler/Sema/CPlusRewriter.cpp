@@ -3517,6 +3517,28 @@ private:
     size_t firstArg = ts.nextSig(lparen);
     if (!ts.isPunct(firstArg, ")"))
       emit(", ");
+    // Every lowered string method takes `const char *` (append, find, equals,
+    // contains, ...), the way `print` does, so a managed string argument has to
+    // travel as its text. Passing the wrapper struct itself was a raw Clang
+    // error for a call the language documents as valid: `greeting.append(name)`.
+    if (className.rfind("__cplus_stl_string_", 0) == 0) {
+      size_t rparen = ts.matchParen(lparen);
+      size_t argFirst = ts.nextSig(lparen);
+      if (rparen != kNPos && argFirst < rparen &&
+          ts[argFirst].kind == TokKind::Identifier &&
+          ts.prevSig(rparen) == argFirst) {
+        std::string argCls = classOfVar(ts[argFirst].text, argFirst);
+        if (argCls.rfind("__cplus_stl_string_", 0) == 0) {
+          std::string argRecv = isByRefVar(ts[argFirst].text, argFirst)
+                                    ? ts[argFirst].text
+                                    : ("&" + ts[argFirst].text);
+          emit(argCls + "_c_str(" + argRecv + "))");
+          skipTo_ = rparen;
+          changed_ = true;
+          return true;
+        }
+      }
+    }
     // Skip the receiver and the original '('; the loop continues at the
     // first argument so the closing ')' is emitted normally.
     skipTo_ = lparen;
