@@ -53,6 +53,11 @@ chmod 0755 "$DATA/usr/bin/c+"
 
 INSTALLED_KB=$(du -sk "$DATA" | awk '{print $1}')
 
+# Depends names every shared library the driver loads itself, read from the
+# built binary with `llvm-readelf --dynamic` (NEEDED: libz, libzstd, libtinfo,
+# libstdc++, libm, libgcc_s, libc).  Declaring only libc6 let dpkg install a
+# driver that could not start on a minimal system.  clang stays a Recommends
+# because the driver's backend is a separate, optional toolchain choice.
 cat >"$DATA/DEBIAN/control" <<EOF
 Package: $PKG
 Version: $DEB_VERSION
@@ -61,7 +66,7 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: Haseeb Heaven <haseeb_heaven@yahoo.com>
 Installed-Size: $INSTALLED_KB
-Depends: libc6
+Depends: libc6, libzstd1, zlib1g, libtinfo6, libstdc++6
 Recommends: clang
 Homepage: https://github.com/haseeb-heaven/c-plus
 Description: C+ compiler and SDK (alpha)
