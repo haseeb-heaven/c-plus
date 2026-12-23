@@ -23,10 +23,15 @@ npm run coverage      # same suites, with per-file coverage of src/**
 The pinned commands, which is what `npm test` / `npm run coverage` invoke:
 
 ```sh
-node --test --test-concurrency=1 --test-timeout=90000 test/
+node --test --test-concurrency=1 --test-timeout=90000 test/*.test.mjs
 node --test --test-concurrency=1 --test-timeout=90000 \
-     --experimental-test-coverage --test-coverage-include=src/** test/
+     --experimental-test-coverage --test-coverage-include=src/** test/*.test.mjs
 ```
+
+The `test/*.test.mjs` glob is expanded by the shell and passed as explicit
+files on purpose: `engines` allows Node >= 20, and on Node 20 and 22 a bare
+directory argument is resolved as a module (`Cannot find module …/test`) instead
+of being scanned. CI runs on Node 22, which is how that was found.
 
 Three suites run: `e2e.test.mjs` (HTTP end to end), `branches.test.mjs` (module
 decisions in process), `service.test.mjs` (service and server in process). The

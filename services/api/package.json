@@ -12,8 +12,8 @@
   },
   "scripts": {
     "start": "node bin/cplus-api.js",
-    "test": "node --test --test-concurrency=1 --test-timeout=90000 test/",
-    "coverage": "node --test --test-concurrency=1 --test-timeout=90000 --experimental-test-coverage --test-coverage-include=src/** test/",
+    "test": "node --test --test-concurrency=1 --test-timeout=90000 test/*.test.mjs",
+    "coverage": "node --test --test-concurrency=1 --test-timeout=90000 --experimental-test-coverage --test-coverage-include=src/** test/*.test.mjs",
     "verify": "npm test && python3 test/check_responses.py test/.out && python3 ../../docs/api/validate_contract.py"
   },
   "dependencies": {}
