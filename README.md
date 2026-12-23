@@ -42,6 +42,10 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 > warning. See [Limitations](docs/LIMITATIONS.md) before relying on any
 > guarantee.
 
+## 🧑‍💻 C+ from the browser and from code
+
+Besides the `c+` command line there are two programmatic ways in. The [playground](https://haseeb-heaven.github.io/c-plus/playground/) runs a **real** compile in the browser — the C+ lowering frontend, Clang and wasm-ld are shipped as WebAssembly and driven by the page, so diagnostics, stdout and exit codes are genuine — and [docs/WEBASSEMBLY.md](docs/WEBASSEMBLY.md) documents that pipeline, which artefacts are rebuilt versus pinned, and what the browser target does not enforce. There is also a versioned **HTTP API** in [`services/api/`](services/api/README.md) (`/v1/check`, `/v1/compile`, `/v1/run`, artifact download); [docs/API.md](docs/API.md) is its practical guide — every endpoint in one table, the compile options, the `PASS`/`FAIL`/`UNSUPPORTED`/`UNKNOWN` outcome vocabulary, how to start the service, and copy-pasteable `curl` commands for each endpoint including the error paths. The wire contract itself is [docs/api/openapi.yaml](docs/api/openapi.yaml).
+
 ## 🆕 New alpha release (`v0.3.2-alpha`) - try it out
 
 **C+ 0.3.2-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.2-alpha) · [CHANGELOG.md](CHANGELOG.md).
