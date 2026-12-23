@@ -141,7 +141,7 @@ A `.hp` include that cannot be resolved MUST be rejected with
 `cannot find C+ header '<name>'`
 ([compiler/Driver/Driver.cpp:957-961](../../compiler/Driver/Driver.cpp#L957)).
 
-*Enforcement:* `s02-translation-units/fail/tu_missing_hp_include` expects
+*Enforcement:* `s02-translation-units/fail/tu_missing_hp_include.cp` expects
 `cannot find C+ header`.
 
 **TU-6.** In `--strict` mode `$CPLUS_INCLUDE` and the source-root search MUST be
@@ -949,7 +949,7 @@ and a `diagnostics` array whose entries carry `severity`, `code`, `message`,
 `file`, `line`, `column`, `help` and `origin`
 ([compiler/Main.cpp:371-389](../../compiler/Main.cpp#L371)).
 
-*Enforcement:* `s15-diagnostics-modes/pass/dia_json_format.cp`.
+*Enforcement:* `s15-diagnostics-modes/fail/dia_json_format.cp`.
 
 **DIA-8.** A translation unit whose safety AST cannot be built is rejected in
 STRICT mode (`[CPLUS-ANALYSIS] cannot build the C+ safety AST for this
@@ -981,7 +981,7 @@ front end rather than reinterpreted:
 | `~T()` destructor | rejected: `a constructor cannot declare a return type` (§18) |
 | explicit/partial template specialisation | rejected with a C+ diagnostic (§11, CLS-6) |
 
-**CMP-3. Feature-gate policy.** A construct that is experimental or only
+**CMP-3.** Feature-gate policy: a construct that is experimental or only
 partially implemented MUST NOT be silently treated as stable. It is either
 rejected with a diagnostic, or listed in §17 with its status and tracking issue,
 and the conformance suite carries a case that records its behaviour (pass, fail
