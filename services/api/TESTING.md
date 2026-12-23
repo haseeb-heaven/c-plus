@@ -1,14 +1,18 @@
 # Testing the C+ compiler API
 
-`test/e2e.test.mjs` drives the *deployed* service: real `bin/cplus-api.js` child
-processes answering HTTP requests, and the real `build/c+` compiler. The other
-two suites call the same modules in-process — `test/branches.test.mjs` for
-module-level decision points (configuration, classification, argument building,
-stream limits) and `test/service.test.mjs` for the service and HTTP server
-objects directly — because several guards are only reachable through a seam that
-no HTTP client can produce deterministically. The only test double is a stub
-toolchain, used where a real compiler cannot produce a deterministic failure
-(see [Why a stub toolchain exists](#why-a-stub-toolchain-exists)).
+`test/e2e.test.mjs` and `test/resource-exhaustion.test.mjs` drive the *deployed*
+service: real `bin/cplus-api.js` child processes answering HTTP requests, and the
+real `build/c+` compiler. The other suites call the same modules in-process —
+`test/branches.test.mjs` for module-level decision points (configuration,
+classification, argument building, stream limits, limit plumbing),
+`test/limits.test.mjs` for the kernel-limit probe, the process-group sampler and
+the classification of a breached run, `test/service.test.mjs` for the service
+and HTTP server objects directly, and `test/unit.test.mjs` /
+`test/diagnostics.test.mjs` for the pieces those two lean on — because several
+guards are only reachable through a seam that no HTTP client can produce
+deterministically. The only test double is a stub toolchain,
+used where a real compiler cannot produce a deterministic failure (see
+[Why a stub toolchain exists](#why-a-stub-toolchain-exists)).
 
 ## Commands
 
@@ -33,11 +37,17 @@ files on purpose: `engines` allows Node >= 20, and on Node 20 and 22 a bare
 directory argument is resolved as a module (`Cannot find module …/test`) instead
 of being scanned. CI runs on Node 22, which is how that was found.
 
-Three suites run: `e2e.test.mjs` (HTTP end to end), `branches.test.mjs` (module
-decisions in process), `service.test.mjs` (service and server in process). The
-in-process suites exist for coverage, not convenience: they can hand the service
-a zero TTL, an unwritable artifact directory, or a toolchain path that cannot be
-executed, which an HTTP-only suite cannot arrange without racing the clock.
+Eight files run. HTTP end to end: `e2e.test.mjs` (every endpoint, both library
+surfaces, cancellation) and `resource-exhaustion.test.mjs` (the executed
+program's CPU, memory, process-count and output limits). In process:
+`branches.test.mjs` (module decisions), `limits.test.mjs` (limit probe, sampler,
+classification), `service.test.mjs` (service and server), `unit.test.mjs`,
+`diagnostics.test.mjs`, and `contract.test.mjs` (which also writes
+`test/.out/manifest.json` for the two validators below). The in-process suites
+exist for coverage, not convenience: they can hand the service a zero TTL, an
+unwritable artifact directory, a toolchain path that cannot be executed, or a
+sampler that reports a breach on demand, which an HTTP-only suite cannot arrange
+without racing the clock.
 
 `--test-concurrency=1` is deliberate: this host has 8 cores and 8 GiB, and two
 test files compiling at once makes a C+ compile exceed the contract's maximum
@@ -54,42 +64,119 @@ python3 test/check_responses.py test/.out                 # captured responses v
 python3 ../../docs/api/validate_contract.py               # contract invariants + examples
 ```
 
-Last full run on the reference host (`C+ 0.3.2-alpha`, macOS arm64, Node 26.15):
+Last full run on the reference host (`C+ 0.3.3-alpha`, macOS arm64, Node 26.15):
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `npm test` | 0 | 148 tests, 147 pass, 1 skipped (UNSUPPORTED, see below), 0 fail |
+| `npm test` | 0 | 174 tests, 173 pass, 1 skipped (UNSUPPORTED, see below), 0 fail |
 | `npm run coverage` | 0 | same tests, coverage table below |
-| `python3 test/check_responses.py test/.out` | 0 | 9/9 captured responses conform |
-| `python3 ../../docs/api/validate_contract.py` | 0 | invariants hold, 8/8 examples conform |
+| `python3 test/check_responses.py test/.out` | 0 | 10/10 captured responses conform |
+| `python3 ../../docs/api/validate_contract.py` | 0 | invariants hold, 10/10 examples conform |
+
+## The limits on an executed program
+
+A submitted program runs as a child process in its own process group under the
+limits below. Each is a request field with a documented default (`/v1/version`
+advertises the ranges); every response echoes what was applied in
+`limits_applied` and what was actually in force in `execution.sandbox`.
+
+| Limit | Field (default) | Enforced by | A stopped run reports |
+| --- | --- | --- | --- |
+| Wall clock | `wall_time_ms` (4000) | this process's timer: SIGTERM to the group, SIGKILL after 250 ms | `TIMEOUT`, `timed_out_at_ms` |
+| CPU time | `cpu_time_ms` (2000) | `ulimit -t` (`RLIMIT_CPU`, one-second granularity) | `RESOURCE_EXCEEDED`, `limit_kind: cpu_time`, the kernel's signal |
+| Resident memory | `memory_mb` (256) | sampler on the process group every `CPLUS_API_SAMPLE_INTERVAL_MS` (50 ms) | `RESOURCE_EXCEEDED`, `limit_kind: memory`, `peak_memory_kb` |
+| Process count | `process_count` (32) | the same sampler, with `ulimit -u` (`RLIMIT_NPROC`) as a kernel backstop | `RESOURCE_EXCEEDED`, `limit_kind: process_count` |
+| Output | `output_bytes` (65536) | the stream readers, across stdout+stderr together | `RESOURCE_EXCEEDED`, `limit_kind: output_bytes`, `*_truncated` |
+| File size | fixed 4 MiB | `ulimit -f` (`RLIMIT_FSIZE`) | `RESOURCE_EXCEEDED`, `limit_kind: file_size` |
+| Core dumps | fixed 0 | `ulimit -c` | — |
+
+**Why two mechanisms.** `setrlimit` cannot express the two limits that matter
+most on the hosts this service runs on:
+
+- `RLIMIT_AS` is refused outright on darwin — `setrlimit(RLIMIT_AS, …)` returns
+  `EINVAL`, and `sh -c 'ulimit -v 65536'` exits 0 and changes nothing — so an
+  address-space ceiling there would be a claim with nothing behind it. The
+  resident sampler is what makes `memory_mb` real on both hosts, and it is also
+  what lets the response *attribute* the stop: a program that dies because
+  `mmap` failed looks exactly like a program that segfaulted, and reporting a
+  limit breach as `SIGNALED` would be a guess.
+- `RLIMIT_NPROC` counts every process the *user* owns, not the program's
+  children. A fixed value would either cap the whole login session or cap
+  nothing, so the kernel value is "what this user already has, plus this run's
+  budget, plus 8": it bounds a fork bomb's growth, and the sampler's own count of
+  the group is what produces `limit_kind: process_count`.
+
+`src/limits.js` probes each `ulimit` keyword on the host once and only uses the
+ones the shell proves it applies, which is why `execution.sandbox.rlimits` is
+computed per host rather than assumed.
+
+**The miss window.** Sampling has a granularity: a program can cross `memory_mb`
+or `process_count` between two ticks. Two things bound the overshoot — the
+kernel `ulimit -u` above caps how many processes can exist at all, and on linux
+the address-space ceiling (`max(4 × memory_mb, 256 MiB)`) stops an allocation
+burst that outruns a tick. On darwin there is no address-space ceiling and `ps`
+reports a freshly `exec`'d process's resident size only after a few hundred
+milliseconds, so the memory ceiling there is the budget *plus* whatever the
+program allocates in that window. The allocation-loop test states what it
+observes rather than a bound it cannot have: status `RESOURCE_EXCEEDED` with
+`limit_kind: memory`, `timed_out_at_ms: null`, a wall time far below the budget,
+and a reported peak of at least the budget.
+
+**The compile worker** is limited classically, on its own budgets: `RLIMIT_CPU`
+at the request's wall budget, `RLIMIT_FSIZE`, `RLIMIT_CORE=0`, and an
+address-space ceiling from `CPLUS_API_COMPILE_MEMORY_MB` (4096). It has no
+process-count limit (the compiler's process model is not request-controlled) and
+no sampler. The address-space ceiling is *not* applied when the request asks for
+a sanitizer: a sanitizer runtime reserves a shadow address space of its own
+(ASan maps tens of terabytes before `main`), so a ceiling would refuse to start
+every sanitized program and report a working sanitizer as unusable.
+`execution.sandbox.rlimits` leaves `address_space` out for those runs.
+
+**The tests.** `test/resource-exhaustion.test.mjs` drives the deployed server and
+asserts, per limit, that the response names *that* limit. Each of these would
+fail if the limit did not fire, and each asserts `compile.status: PASS` so a
+resource stop can never be read as a compile or program failure:
+
+| Test | Fixture | What it proves |
+| --- | --- | --- |
+| Allocation loop | `hog.c` | `RESOURCE_EXCEEDED`/`memory` well before the wall budget, with the measured peak |
+| Fork bomb | `forkbomb.c` | `RESOURCE_EXCEEDED`/`process_count`, and `ps` shows no process carrying the run's marker afterwards |
+| CPU spin | `burn.cp` | `RESOURCE_EXCEEDED`/`cpu_time` from the **default** budget (`limits_applied.cpu_time_ms: 2000`) |
+| Bounded program | `ok.cp` | `EXITED`/0, no `limit_kind`, every applied limit echoed, a real `peak_memory_kb` |
+
+`forkbomb.c` is bounded on purpose (200 forks, then it pauses) so that a broken
+limit cannot take the host down with the test, and it never returns early: the
+parent process has to stay alive long enough to be counted and killed.
 
 ## Coverage
 
-`npm run coverage` on the reference host, after the in-process suites landed:
+`npm run coverage` on the reference host, with the resource-limit suite in:
 
 ```
----------------------------------------------------------------
+----------------------------------------------------------------
 file            | line % | branch % | funcs % | uncovered lines
----------------------------------------------------------------
+----------------------------------------------------------------
 src             |        |          |         |
  artifacts.js   | 100.00 |   100.00 |  100.00 |
  config.js      | 100.00 |   100.00 |  100.00 |
  diagnostics.js | 100.00 |    97.87 |  100.00 |
- executor.js    | 100.00 |    95.00 |  100.00 |
- pipeline.js    | 100.00 |    98.44 |  100.00 |
+ executor.js    | 100.00 |    97.44 |  100.00 |
+ limits.js      | 100.00 |   100.00 |  100.00 |
+ pipeline.js    | 100.00 |    98.46 |  100.00 |
  problem.js     | 100.00 |   100.00 |  100.00 |
  server.js      | 100.00 |    98.68 |   93.75 |
- service.js     | 100.00 |    99.19 |  100.00 |
- toolchain.js   | 100.00 |    96.30 |  100.00 |
+ service.js     | 100.00 |    99.22 |  100.00 |
+ supervisor.js  | 100.00 |    91.43 |  100.00 |
+ toolchain.js   | 100.00 |    94.29 |  100.00 |
  validate.js    | 100.00 |   100.00 |  100.00 |
----------------------------------------------------------------
-all files       | 100.00 |    98.81 |   99.17 |
----------------------------------------------------------------
+----------------------------------------------------------------
+all files       | 100.00 |    98.26 |   99.32 |
+----------------------------------------------------------------
 ```
 
 No `/* c8 ignore */`, no `/* node:coverage ignore */`, no exclusions beyond
 `test/` itself, and no assertion was weakened to reach a number. **Every line is
-covered.** What remains is ten guarded fallbacks, each argued below.
+covered.** What remains is a set of guarded fallbacks, each argued below.
 
 ### Test seams these suites needed
 
@@ -101,6 +188,9 @@ Four small changes to `src/`, none of which changes behaviour:
 | `config.js`: `sweepIntervalMs` config field, default `Math.min(artifactTtlMs, 60_000)` | The sweeper timer was pinned to the TTL, so proving "a sweep does not reclaim a live artifact" needed a 60 s wait. The default is unchanged. |
 | `server.js`: `writeSafely` exported | Its two guards (`res.writableEnded`/`res.destroyed`, and the `writeHead` catch) are unreachable through a peer that behaves; they are now called directly with a destroyed response. |
 | `toolchain.js`: `killGroup` exported | Same reason: the process-group fallback needs a dead group, which a real child cannot be made into deterministically. |
+| `limits.js`: `canSet(keyword, value, shell)` | The "this host's shell cannot be executed at all" answer is a `catch`, so the shell is a parameter and one test passes a path that does not exist. |
+| `toolchain.js`: `limitSupport` option | When no `ulimit` keyword is supported there is no wrapper, and a missing program then arrives as the child's `error` event instead of the pre-flight `accessSync`. Without the seam that path is unreachable on a host with a shell. |
+| `executor.js`: `sandboxReport()` is a function | The `rlimits` list is now per host *and* per run (a sanitized run has no address-space ceiling), so it has to be callable with and without `address_space` rather than read as a constant. |
 
 ### Branches that coverage still reports as untaken
 
@@ -110,26 +200,33 @@ They stay because removing them turns a defensive fallback into a crash:
 | Location | Code | Why it cannot run |
 | --- | --- | --- |
 | `diagnostics.js:34` | `match.groups.message ?? ""` | All three line patterns (`LOCATED`, `FILE_ONLY`, `UNLOCATED`) declare a required `(?<message>.*)` group, so a match without one is impossible; the fallback is a type guard over `RegExp` groups. |
-| `executor.js:45` | `run.code ?? null` | Reached only when the child neither timed out, nor exceeded its output cap, nor was signalled. In that case `child_process` always reports a numeric `code`; a null code means a signal, which returns at line 44. |
-| `pipeline.js:72` | second `return { status: "FAIL", reason: null }` | Dead by construction: `hadError` implies an `error`/`fatal` diagnostic, and such a diagnostic is either located (line 70 returns) or has no code and no file, so its origin is `driver` and line 71 returns `UNSUPPORTED` first. |
+| `executor.js:90` | `run.code ?? null` | Reached only when the child neither timed out, nor exceeded its output cap, nor was signalled, nor hit a sampled limit. In that case `child_process` always reports a numeric `code`; a null code means a signal, which is handled above. |
+| `pipeline.js:75` | second `return { status: "FAIL", reason: null }` | Dead by construction: `hadError` implies an `error`/`fatal` diagnostic, and such a diagnostic is either located (line 73 returns) or has no code and no file, so its origin is `driver` and line 74 returns `UNSUPPORTED` first. |
 | `server.js:68` | `req.url ?? "/"` | `http.createServer` always parses a request target into `req.url`; a message without one is rejected by the parser before a handler runs. |
 | `server.js:89` | `res.on("error", () => {})` | A response `error` fires only when a peer vanishes mid-write, and every write is already gated by `res.writableEnded`/`res.destroyed`; on this host the write to a dead socket returns instead of erroring, so the handler has nothing to observe. It stays so a vanished peer cannot crash the process. |
-| `service.js:90` | `cache.sanitizers ?? []` | `refreshToolchain()` always assigns `cache.sanitizers` (to `[]` at worst, through `.catch`), and `capabilities()` is only reachable after a successful refresh. |
-| `service.js:120`, `service.js:149` | `error.message ?? error` | `runToolchain` only rejects with an `Error` — a spawn failure or the child's own `error` event — so `.message` is always a string (possibly empty, which is not nullish). |
-| `toolchain.js:174`, `toolchain.js:177` | `if (settled) return;` and `if (killTimer) clearTimeout(killTimer);` in the child `error` handler | A child `error` fires for a spawn failure, which happens before any timer settles the job, or for a failed kill, which `killGroup` already catches. Node does not emit `error` for a child that has been reaped, so `settled` is false whenever this handler runs. |
+| `service.js:114` | `cache.sanitizers ?? []` | `refreshToolchain()` always assigns `cache.sanitizers` (to `[]` at worst, through `.catch`), and `capabilities()` is only reachable after a successful refresh. |
+| `service.js:144`, `service.js:174` | `error.message ?? error` | `runToolchain` only rejects with an `Error` — a spawn failure or the child's own `error` event — so `.message` is always a string (possibly empty, which is not nullish). |
+| `toolchain.js:152`, `toolchain.js:153` | `supervise.memoryBytes ?? null`, `supervise.processCount ?? null` | Both are always present when `supervise` is given: `executeProgram` builds that object from the applied limits, which are numbers by validation. The fallback is a type guard so a caller that omits one gets "no budget" rather than `undefined > 0` being false by accident. |
+| `supervisor.js:63` | `typeof process.getuid === "function" ? … : null` | On every POSIX host `getuid` exists; the other arm exists so a platform without it reports "no relative process count" instead of throwing, which would turn a missing kernel backstop into a failed request. |
 
-Two guards listed in the previous revision of this file — `writeSafely`'s
-`catch` (`server.js:15-16`) and `killGroup`'s inner `try` (`toolchain.js:26-31`)
-— are now covered directly rather than argued, which is why both helpers are
-exported.
+Three guards listed in earlier revisions of this file are now covered directly
+rather than argued: `writeSafely`'s `catch` (`server.js:15-16`),
+`killGroup`'s inner `try` (`toolchain.js:26-31`), and both guards in the child
+`error` handler (`toolchain.js:193-196`), which the `limitSupport` seam reaches
+by spawning without a shell.
 
 ## What coverage does not prove
 
-- **That the boundary is a sandbox.** `process_group_rlimits` bounds CPU, file
-  size and output, and kills the process group on time or on disconnect. It does
-  not deny the filesystem or the network, and it does not cap memory or process
-  count. The suite asserts that the response *says* this; it cannot assert
-  isolation that does not exist, so test 9 reports UNSUPPORTED rather than pass.
+- **That the boundary is a sandbox.** `process_group_rlimits` bounds CPU time,
+  resident memory, process count, file size and output, and kills the process
+  group on time or on disconnect. It does not deny the filesystem or the network,
+  and the program runs on the same host as the service. The suite asserts that
+  the response *says* this; it cannot assert isolation that does not exist, so
+  test 9 reports UNSUPPORTED rather than pass.
+- **That a limit is a hard ceiling on darwin.** Memory is sampled there, not set
+  by the kernel (see [the miss window](#the-limits-on-an-executed-program)): the
+  suite proves the program is stopped and attributed, not that it never touched a
+  byte more than the budget.
 - **That every verdict is correct.** The suite asserts that each verdict is
   *classified* the way the contract defines it (a located error is `FAIL`, a
   driver refusal is `UNSUPPORTED`, a budget overrun is `UNKNOWN`), not that the
@@ -204,18 +301,19 @@ assertion in this directory runs against `build/c+`.
 
 ## Known defects this suite pins rather than fixes
 
-1. **`--auto-runtime` cannot link.** `compiler/Sema/CPlusRewriter.cpp` emits
-   `extern void cplus_set_auto_runtime(int)` and a constructor that calls it, but
-   no object in `runtime/`, `stdlib/` or `libc/` defines the symbol, so every
-   `auto_runtime: true` build fails at link with
-   `Undefined symbols: _cplus_set_auto_runtime`. The suite asserts the flag
-   reaches the toolchain and that a `FAIL` names the symbol; it will keep passing
-   when the symbol is added and the build starts to succeed. Owner: compiler /
-   runtime, not this service.
-2. **`fetch`'s `AbortController` does not test cancellation.** It stops waiting
+1. **`fetch`'s `AbortController` does not test cancellation.** It stops waiting
    but leaves the socket open, so the server never sees a disconnect. The
    cancellation tests drop a raw TCP connection; before that change, a cancelled
    queued request stayed in the queue and was later promoted and executed.
+
+`--auto-runtime` used to be listed here: `compiler/Sema/CPlusRewriter.cpp` emitted
+`extern void cplus_set_auto_runtime(int)` while no object defined it, so every
+`auto_runtime: true` build failed at link. That is fixed on `develop` (b673ae26,
+"runtime: define cplus_set_auto_runtime"), and the test at `test/e2e.test.mjs`
+("auto_runtime: the flag reaches the toolchain…") now observes a `PASS` on this
+host instead of a `FAIL` naming the symbol — it accepts either, because its
+subject is that the flag reaches the toolchain and that whatever comes back is a
+verdict rather than an `UNSUPPORTED`.
 
 ## In CI
 
@@ -233,9 +331,9 @@ regression still fails its own job.
 
 **Host sensitivity, stated rather than hidden.** The suite was written on an
 8-core/8 GiB host and its budgets are the contract's maxima: 10 s wall clock per
-request, 4 MiB file size, 1 s CPU. A GitHub runner is slower per core, so a
-compile that takes 0.3 s here can take 2 s there. Two consequences, both
-deliberate:
+request, 4 MiB file size, 2 s CPU (1 s where a test asks for it), 32 processes.
+A GitHub runner is slower per core, so a compile that takes 0.3 s here can take
+2 s there. Two consequences, both deliberate, plus one for the sampled limits:
 
 - The suite runs serially (`--test-concurrency=1`, pinned in `package.json`)
   because two C+ compiles at once exceed the wall budget on a small host and a
@@ -245,6 +343,10 @@ deliberate:
   and idle *after*, inside the budget; the CPU-budget test asks for a 1 s CPU
   limit under a 10 s wall limit; the CTL compile uses the contract's 10 s
   maximum. No test asserts a duration.
+- The resource-limit tests assert *which* limit the response names, not how
+  quickly the sampler noticed it, so a slower runner makes them slower rather
+  than flaky; the allocation-loop test only requires the run to end well inside
+  the 10 s wall budget.
 
 If a verdict that genuinely depends on host speed ever reports `UNKNOWN` in CI,
 that test gets an explicit environmental skip with the reason in this file — the
@@ -262,6 +364,9 @@ that actually holds:
 | `RLIMIT_CPU` overrun | killed by `SIGXCPU` | killed by `SIGKILL` (`ulimit -t N` sets hard == soft, and Linux kills at a hard limit) | `RESOURCE_EXCEEDED` with `limit_kind: cpu_time`, plus the signal that platform's kernel uses |
 | 100 ms wall budget | a 74-byte unit exceeds it | the same unit checks in ~47 ms | a 100-function unit whose analysis takes ~1 s here, with a companion request at the contract's 10 s maximum that must `PASS`, so `UNKNOWN` is attributable to the budget alone |
 | caller disconnect | `fetch` abort left the socket open | the compile finished before the abort fired | a raw socket destroyed mid-request, then a health check and a compile that must `PASS` |
+| requested `limits.memory_mb` | sampled resident size only: no `RLIMIT_AS` exists (`setrlimit` returns `EINVAL`) | `RLIMIT_AS` at `max(4 × memory_mb, 256 MiB)` behind the sampler | `RESOURCE_EXCEEDED` with `limit_kind: memory`, `timed_out_at_ms: null`, and a measured `peak_memory_kb` — never a `TIMEOUT` or a `SIGNALED` |
+| requested `limits.process_count` | `RLIMIT_NPROC` relative to the user's live process count, plus the sampler | same | `RESOURCE_EXCEEDED` with `limit_kind: process_count`, and no process of the run's group survives the response |
+| `execution.sandbox.rlimits` | `address_space` absent | `address_space` present | the list is compared against what `src/limits.js` probed, not against a literal, so a host that gains or loses a keyword changes the response rather than the test |
 
 The executable header is the only other platform-specific assertion: Mach-O on
 darwin, ELF elsewhere, printed on failure.

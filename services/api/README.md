@@ -61,7 +61,7 @@ mode and **refuses to start** unless it is bound to loopback.
 | Wall clock | Timer kills the process group (SIGTERM, then SIGKILL after 250 ms), so the backend compiler it spawned dies too. |
 | Output size | stdout/stderr are capped at `limits.output_bytes`; exceeding the cap kills the group and flags truncation. |
 | Cancellation | A client disconnect (response closed before it finished) aborts the request and kills the worker group; a request cancelled while queued never starts. |
-| Run resource limits | `RLIMIT_CPU` (`ulimit -t`), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, a combined stdout+stderr budget, and the request deadline; statuses are `EXITED` / `SIGNALED` / `TIMEOUT` / `RESOURCE_EXCEEDED`. |
+| Run resource limits | `RLIMIT_CPU` (`ulimit -t`), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, `RLIMIT_AS` where the host allows one, sampled resident-memory and process-count budgets over the program's process group, a combined stdout+stderr budget, and the request deadline; statuses are `EXITED` / `SIGNALED` / `TIMEOUT` / `RESOURCE_EXCEEDED` (`limit_kind` names the limit). |
 | Per-request filesystem isolation | Each request gets `mkdtemp` 0700, uses the validated label as the file name, and the directory is removed in a `finally`. |
 | Environment substitution | The worker environment is built from scratch (`PATH`, `TMPDIR`, `HOME`, `LANG`); `CPLUS_ROOT`, `CPLUS_CLANG`, `CPLUS_RUNTIME_LIB`, `CPLUS_CONTRACT_PATH`, `CPLUS_KEEP_TEMP` are never inherited. |
 | Flag injection | Requests carry typed options only; `defines` must match an identifier grammar; unknown fields are rejected with a JSON Pointer. |
@@ -73,13 +73,17 @@ mode and **refuses to start** unless it is bound to loopback.
   and write whatever the service user can, and can open sockets. Responses say
   `filesystem: not_isolated` and `network: enabled`. `sandbox-exec` was tried and
   rejected: a deny-default profile aborted a hello-world with SIGABRT.
-- **No memory limit.** `memory_mb` is echoed, not enforced (macOS has no
-  reliable per-process address-space cap); `peak_memory_kb` is `null` rather
-  than estimated. Named in `capabilities.execution.unenforced_limits`.
-- **No process-count limit.** `RLIMIT_NPROC` is per-user on macOS, so setting it
-  in a child would also cap the login session. Also in `unenforced_limits`.
-- **Compilation has no CPU-time limit.** `cpu_time_ms` applies to a run, not to
-  the compile worker; wall clock is the compile limit.
+- **Memory and process count are sampled, not set by the kernel.** `memory_mb`
+  and `process_count` are enforced by reading the program's process group every
+  `CPLUS_API_SAMPLE_INTERVAL_MS` (default 50), because `RLIMIT_AS` cannot be set
+  on macOS at all and `RLIMIT_NPROC` counts a user's processes rather than a
+  program tree. A program can cross a budget by up to one sampling interval
+  before it is stopped; the response reports the `peak_memory_kb` it measured
+  and names the limit (`limit_kind: memory | process_count`).
+- **The compile worker's limits are not the request's.** It gets the request's
+  wall budget as a per-process `RLIMIT_CPU` ceiling, a fixed 4 MiB
+  `RLIMIT_FSIZE`, `RLIMIT_CORE=0`, and an address-space ceiling from
+  `CPLUS_API_COMPILE_MEMORY_MB` (default 4096, skipped for sanitized builds).
 - **No kernel sandbox around the compiler.** A memory-safety bug in the C++
   front end running over attacker input is contained by a process boundary and
   a per-request temp directory, not by seccomp or a VM. See the threat model.
