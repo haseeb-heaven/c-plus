@@ -868,3 +868,203 @@ object layout.
 the checks are inserted by the same front end, but the runtime trap behaviour of
 `__cplus_bounds_check` (§9, BND-2) and the sanitizer layer are host-specific and
 are not verified for wasm32-wasi here. §17 lists this as not guaranteed.
+
+## 15. Diagnostics, modes and the warning policy
+
+### 15.1 Modes
+
+**DIA-1.** `c+` has three analysis modes
+([compiler/Main.cpp:164-183](../../compiler/Main.cpp#L164),
+[compiler/Driver/Driver.cpp:1826-1832](../../compiler/Driver/Driver.cpp#L1826)):
+
+| Mode | Flag | Meaning |
+| --- | --- | --- |
+| Safe (default) | — | C+ analysis runs; the checks of §4–§13 are applied |
+| STRICT | `--strict` | fail-closed: the findings listed as STRICT become errors, and path/flag hardening is enabled |
+| Legacy C | `--legacy-c` | no C+ analysis at all; ISO C behaviour, **not safe** |
+
+**DIA-2.** In Safe mode a warning is an error by default: the compiler exits
+non-zero with `error: <n> C+ warning(s) treated as errors (default warning
+policy)`. `--no-werror` downgrades warnings to a successful compile, and the
+resulting program keeps the diagnosable defect. In `--strict`, `--no-werror`
+does not downgrade the STRICT findings: they remain errors
+([compiler/Main.cpp:255-258](../../compiler/Main.cpp#L255)).
+
+*Enforcement:* `s05-control-flow/fail/ctl_goto_skips_owner.cp` (default rejects),
+`pass/ctl_goto_skips_owner_no_werror.cp` (`--no-werror` compiles),
+`s15-diagnostics-modes/fail/dia_strict_keeps_goto_error.cp` with `--strict
+--no-werror`.
+
+**DIA-3.** `--legacy-c --strict` is a contradiction and is disclosed with a
+`[CPLUS-LEGACY]` note instead of a silent clean check
+([compiler/Driver/Driver.cpp:2165-2190](../../compiler/Driver/Driver.cpp#L2165)).
+
+*Enforcement:* `s15-diagnostics-modes/pass/dia_legacy_strict_note.cp`.
+
+**DIA-4.** Bounds diagnostics are disabled by `--legacy-c` (§9, BND-5).
+
+*Enforcement:* `s15-diagnostics-modes/pass/dia_legacy_disables_bounds.cp`.
+
+### 15.2 Stable diagnostic categories
+
+**DIA-5.** The stable part of a C+ diagnostic is the bracketed code prefix
+`[CPLUS-<CATEGORY>]`; the prose after it MAY change between releases. A tool that
+needs to act on a diagnostic MUST match the code, not the message. The codes the
+conformance suite observes, with what produces them:
+
+| Code | Produced by | Severity | Case |
+| --- | --- | --- | --- |
+| `CPLUS-BOUNDS` | constant subscript outside an array extent; dereference of the one-past pointer | error | `s09-bounds/fail/*` |
+| `CPLUS-SAFE-BOUNDS` | companion tag on the same bounds diagnostic | error | `s09-bounds/fail/bnd_constant_oob.cp` |
+| `CPLUS-LIFETIME` | provable null dereference; use-after-free of a released pointer; borrow used after the owner was destroyed | error | `s06-ownership/fail/own_use_after_release.cp`, `s08-nullability/fail/nul_deref_null.cp` |
+| `CPLUS-SAFE-LIFETIME` | companion tag on the same lifetime diagnostic | error | as above |
+| `CPLUS-OWNER` | double release; allocation extent that wraps `size_t` | error | `s06-ownership/fail/own_double_release.cp`, `s10-arithmetic/fail/ari_alloc_wrap.cp` |
+| `CPLUS-ALIAS` | alias of a reallocated object | error | `s06-ownership/fail/own_realloc_self.cp` |
+| `CPLUS-REALLOC` | reallocating into the binding that is its own source | error | `s06-ownership/fail/own_realloc_self.cp` |
+| `CPLUS-NONNULL` | null constant assigned to, returned from, or passed as a non-nullable pointer | error | `s08-nullability/fail/*` |
+| `CPLUS-RAII` | `longjmp` across a live owner; array of resource type | warning (fatal by default) | `s05-control-flow/fail/ctl_longjmp_skips_owner.cp`, `s04-resources/fail/res_array_of_resources.cp` |
+| `CPLUS-ARITH` | signed overflow; division by zero | warning (error in STRICT) | `s10-arithmetic/fail/*` |
+| `CPLUS-FFI` | `setjmp` across a live owner; format/field-width/precision/overflow diagnostics on a call | warning (error in STRICT) | `s13-ffi-boundary/fail/ffi_format_mismatch.cp` |
+| `CPLUS-MULTITU` | note: STRICT analysis is per translation unit | note | `s15-diagnostics-modes/pass/dia_strict_note.cp` |
+| `CPLUS-LEGACY` | note: STRICT has no effect with `--legacy-c` | note | `s15-diagnostics-modes/pass/dia_legacy_strict_note.cp` |
+
+The tree also emits `CPLUS-BORROW`, `CPLUS-UNINIT`, `CPLUS-RACE`,
+`CPLUS-VIEW`, `CPLUS-VARIANT`, `CPLUS-CFG`, `CPLUS-OPT`, `CPLUS-CONV`,
+`CPLUS-FREE`, `CPLUS-SAFE-FREE`, `CPLUS-SAFE-ALLOC`, `CPLUS-SPATIAL`,
+`CPLUS-SAFECC`, `CPLUS-LIBC`, `CPLUS-SUGGEST-SAFE-S`, `CPLUS-SAFE-CRT`,
+`CPLUS-MULTITU`, `CPLUS-ANALYSIS` and `CPLUS-LEGACY` from their own analyses;
+those paths are **not** exercised by this suite, so this document makes no
+statement about when they fire beyond their presence in the source.
+
+**DIA-6.** Exit status is part of the contract: `0` when the program was
+accepted (or built and run successfully), non-zero when a diagnostic is fatal.
+A `check` that reports a fatal diagnostic exits `1`; a checked runtime violation
+traps with `134` (§9, BND-2).
+
+**DIA-7.** `--diagnostics-format=json` emits one JSON record on stdout with
+`schema: "cplus.diagnostics/1"`, the command, the input, `status`, `exit_code`
+and a `diagnostics` array whose entries carry `severity`, `code`, `message`,
+`file`, `line`, `column`, `help` and `origin`
+([compiler/Main.cpp:371-389](../../compiler/Main.cpp#L371)).
+
+*Enforcement:* `s15-diagnostics-modes/pass/dia_json_format.cp`.
+
+**DIA-8.** A translation unit whose safety AST cannot be built is rejected in
+STRICT mode (`[CPLUS-ANALYSIS] cannot build the C+ safety AST for this
+translation unit; STRICT would silently skip all safety analysis`) rather than
+analysed as if clean. This was observed once during this work and could not be
+reproduced, so it is recorded as intended fail-closed behaviour, not as a
+conformance case (§17).
+
+## 16. Compatibility and feature-gate policy
+
+**CMP-1.** The compatibility baseline is ISO C17. C+ adopts the C23/C2Y spelling
+where the committee has one: `nullptr` (C23), `defer` and a declaration in an
+`if` condition (C2Y, exercised by `tests/cases/c2y_defer.cp` and
+`tests/cases/c2y_ifdecl.cp`). Extensions that exist only in C+ are the resource,
+ownership, class and template rules of §4–§11.
+
+**CMP-2.** C++-style syntax is accepted only where §11 defines its meaning:
+`class`, methods with `self`/`this`, constructors, out-of-line `T::m`, `=
+default` / `= delete`, access specifiers as no-ops, and
+`template <typename T>`. C++ features with no C+ meaning are rejected by the C
+front end rather than reinterpreted:
+
+| Construct | Result |
+| --- | --- |
+| `class D : public B`, `virtual` | rejected: `unknown type name 'class'` / `'virtual'` |
+| `namespace`, `ns::f` | rejected: `unknown type name 'namespace'` |
+| reference parameters `int &r` | rejected by the C parser |
+| `new` / `delete` | rejected: `use of undeclared identifier 'new'` |
+| `~T()` destructor | rejected: `a constructor cannot declare a return type` (§18) |
+| explicit/partial template specialisation | rejected with a C+ diagnostic (§11, CLS-6) |
+
+**CMP-3. Feature-gate policy.** A construct that is experimental or only
+partially implemented MUST NOT be silently treated as stable. It is either
+rejected with a diagnostic, or listed in §17 with its status and tracking issue,
+and the conformance suite carries a case that records its behaviour (pass, fail
+or unsupported). Adding a construct to the language requires, in this order: a
+normative rule in this document, a regression test in `tests/`, and a
+conformance case here. Removing a MUST requires a version bump of §1, GEN-5.
+
+**CMP-4.** The specification version and the compiler version are the same
+string (`kLanguageVersion`, [compiler/LangFeatures.h:67](../../compiler/LangFeatures.h#L67));
+`c+ --version` prints it. A `0.3.x` spec revision describes a `0.3.x` compiler.
+
+## 17. Not implemented / not guaranteed
+
+This section is the honest complement of §4–§13: the constructs and properties a
+reader might reasonably expect from a language with these rules, that C+ 0.3.3
+does **not** provide.
+
+**NIM-1.** No Rust-style borrow checker: no lexical lifetimes, no exclusivity
+between aliases, no borrow of a field, and no guarantee that a raw pointer C+
+did not allocate is valid. The borrow diagnostics of §6 cover tracked owners
+only.
+
+**NIM-2.** No general temporal safety: use-after-free is diagnosed for pointers
+C+ tracked (allocations it can see freed in the same translation unit). A
+pointer laundered through an integer, a union, a cast, or another translation
+unit escapes the analysis.
+
+**NIM-3.** No cross-translation-unit ownership: a resource type known only
+through a separately compiled object receives no automatic destruction (§2,
+TU-7).
+
+**NIM-4.** No inheritance, virtual dispatch, access control, reflection,
+operator overloading, namespaces, references, or `new`/`delete` (§11, §16).
+
+**NIM-5.** No working trust annotation: `cplus_trusted` is declared in
+`LangFeatures.h` but has no effect; the C compiler reports it as an unknown
+attribute (`tests/spec_conformance/sections/s13-ffi-boundary/unsupported/ffi_trusted_attribute.cp`).
+
+**NIM-6.** No `borrow` operator: `LangFeatures.h` names a `borrow` keyword, but
+`cplus_borrow` is not defined and a call to it is an undeclared-function error
+(`tests/spec_conformance/sections/s06-ownership/unsupported/own_borrow_operator.cp`).
+
+**NIM-7.** `defer` accepts one statement; a braced block executes eagerly and
+twice (issue #339).
+
+**NIM-8.** A second explicit destructor call on the same object is not
+diagnosed (`.../s04-resources/unsupported/res_second_explicit_drop.cp`).
+
+**NIM-9.** Class field initializers are dropped when the class has a constructor
+(issue #336).
+
+**NIM-10.** The catch parameter type is not checked; `catch (int e)` compiles and
+reinterprets the `Exception` (issue #337).
+
+**NIM-11.** No checked arithmetic instrumentation for `+`, `-`, `*` in general;
+only the compile-time findings of §10 and the library helpers of ARI-5 exist.
+
+**NIM-12.** No data-race verification and no lock discipline: the `CPLUS-RACE`
+path exists in the source but is not exercised or claimed here.
+
+**NIM-13.** No WASM safety claim (§14, TGT-4), no Windows runtime claim, and no
+clean-check-is-safety claim (§1, GEN-6).
+
+**NIM-14.** Not guaranteed to catch: a missing string terminator, macro double
+evaluation, flexible-array copies, a leak on pointer reassignment, a signed/
+unsigned comparison hazard, and cross-TU ABI mismatch. These are the classes the
+tree documents as `tests/known_gaps/` and they are outside this document.
+
+## 18. Known divergences
+
+Places where the implementation and this document disagreed while the document
+was written. Per §1, the implementation wins in each row; the row exists so the
+divergence is not lost.
+
+| # | Divergence | Tracked by | Recorded in |
+| --- | --- | --- | --- |
+| 1 | A braced `defer { … }` block runs immediately and again at scope exit instead of deferring. | issue #339 | §5 CTL-5, NIM-7 |
+| 2 | A class field initializer is silently dropped when the class also declares a constructor (garbage field values). | issue #336 | §11 CLS-3, NIM-9 |
+| 3 | A `catch` clause whose parameter type is not `Exception` compiles and reinterprets the `Exception`. | issue #337 | §7 EXC-6, NIM-10 |
+| 4 | `nullptr` is exempt from the `[CPLUS-NONNULL]` null-constant check while `NULL` and `0` are rejected, so the preferred C+ spelling of a null constant is the one that escapes the check. | #293 §18 | §8 NULL-2 |
+| 5 | A resource type with no destructor is not reported as such: the lowered code calls an undeclared `T_drop`, and the user sees a C undeclared-function error. | #293 §18 | §4 RES-2 |
+| 6 | A `~T()` destructor spelling produces `a constructor cannot declare a return type` rather than a diagnostic naming the destructor convention (`T_drop` / `drop`). | #293 §18 | §16 CMP-2 |
+| 7 | `cplus_no_cleanup` is referenced by the RAII lowering but is not a documented, tested annotation; only `--legacy-c` and the `goto`/`longjmp` diagnostics cover that ground. | #293 §18 | §17 |
+| 8 | The `[CPLUS-ANALYSIS]` fail-closed path was observed once in STRICT mode and could not be reproduced, so DIA-8 is recorded as intent, not as behaviour. | #293 §18 | §15 DIA-8 |
+
+Rows 4–8 are diagnostic-quality and honesty issues rather than defects: they
+change no program's meaning. Rows 1–3 change or hide a program's meaning and are
+filed as defects with reproductions.

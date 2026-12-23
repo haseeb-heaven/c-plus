@@ -40,6 +40,18 @@ fi
 
 mkdir -p "$OUT"
 
+# The runner writes one build tree and one executable per case into $OUT, so two
+# concurrent runs would overwrite each other's binaries and report phantom
+# failures. Take a lock instead of racing: an atomic mkdir is portable to sh.
+LOCK="$OUT/.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder=$(cat "$LOCK/pid" 2>/dev/null || echo unknown)
+  echo "error: another conformance run is using $OUT (pid $holder); remove $LOCK if it is stale" >&2
+  exit 2
+fi
+echo $$ >"$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT INT TERM
+
 pass_case() {
   TOTAL_PASS=$((TOTAL_PASS + 1))
   printf '    pass  %s\n' "$1"
