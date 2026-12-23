@@ -261,7 +261,7 @@ cmake --build build --target c+ -- -j4
         <div class="section-head">
           <span class="section-kicker">API</span>
           <h2>Compile C+ from your code</h2>
-          <p>Two programmatic surfaces. One of them already runs on this site; the other is a service you start yourself.</p>
+          <p>Three surfaces, two runtimes: the browser object compiles in your tab, the hosted endpoints compile on a server, and the native service you run yourself uses the full compiler.</p>
         </div>
 
         <div class="api-grid">
@@ -280,19 +280,27 @@ await CPlusCompiler.run(source, { action: 'compile' });</code></pre>
           </div>
 
           <div class="install-card" data-reveal>
-            <h3>HTTP API — self-hosted</h3>
-            <p>The versioned <code>/v1</code> service in <a href="https://github.com/haseeb-heaven/c-plus/blob/develop/services/api/README.md" target="_blank" rel="noopener noreferrer">services/api/</a> exposes the native C+ toolchain over HTTP for IDEs, CI jobs and coding agents, compiling each request in a child process.</p>
-            <p class="note">You run this yourself. A static GitHub Pages site cannot run a compiler service, so there is no public <code>/v1</code> URL — start the service on your own machine and point your client at that address.</p>
+            <h3>HTTP API — hosted, running now</h3>
+            <p>No setup, no install: <code>https://cplus-api.vercel.app</code> serves <code>/api/version</code>, <code>/api/health</code>, <code>/api/check</code>, <code>/api/compile</code> and <code>/api/run</code> from serverless functions running the same WebAssembly compiler as the playground.</p>
+<pre><code>curl -s -X POST https://cplus-api.vercel.app/api/check \
+  -H 'content-type: application/json' \
+  -d '{"source":{"content":"int main(void){int a[4]={0};return a[5];}","filename":"main.cp"}}'
+
+# {"status":"FAIL","diagnostics":[
+#   {"code":"CPLUS-BOUNDS","file":"main.cp","line":1,"column":37,
+#    "message":"constant array index 5 is outside the bounds of 'a'", ...}]}</code></pre>
+            <p class="note">This is a different runtime from the browser object above, not the same thing renamed: here the compile happens on the server, so a program that never returns costs you nothing but a <code>TIMEOUT</code>, and the executed program has no host filesystem and no sockets. It runs the WebAssembly lowering path, so its static bounds, non-null and RAII checks apply but the native compiler's ownership analysis does not — <code>safety.memory_safety_checked</code> is <code>false</code> on every response. The native <code>/v1</code> service in <a href="https://github.com/haseeb-heaven/c-plus/blob/develop/services/api/README.md" target="_blank" rel="noopener noreferrer">services/api/</a> is the full toolchain you run yourself.</p>
             <div class="install-actions">
-              <a class="text-link" href="https://github.com/haseeb-heaven/c-plus/blob/develop/docs/API.md" target="_blank" rel="noopener noreferrer">HTTP API guide →</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/c-plus/blob/develop/services/api/README.md" target="_blank" rel="noopener noreferrer">Implementation →</a>
+              <a class="text-link" href="https://cplus-api.vercel.app/api/version" target="_blank" rel="noopener noreferrer">Live /api/version →</a>
+              <a class="text-link" href="https://github.com/haseeb-heaven/c-plus/blob/develop/api/README.md" target="_blank" rel="noopener noreferrer">Hosted API guide →</a>
+              <a class="text-link" href="https://github.com/haseeb-heaven/c-plus/blob/develop/docs/API.md" target="_blank" rel="noopener noreferrer">API reference →</a>
             </div>
           </div>
         </div>
 
         <div class="api-table-wrap" data-reveal>
           <table class="api-table">
-            <caption>The six <code>/v1</code> endpoints. Self-hosted only.</caption>
+            <caption>The <code>/v1</code> contract. The hosted deployment serves <code>/api/version</code>, <code>/api/health</code>, <code>/api/check</code>, <code>/api/compile</code> and <code>/api/run</code> in the same vocabulary, with no setup.</caption>
             <thead>
               <tr>
                 <th scope="col">Method</th>
