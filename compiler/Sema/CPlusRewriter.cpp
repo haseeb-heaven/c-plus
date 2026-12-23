@@ -1860,6 +1860,11 @@ private:
 
   void emitTranslationUnit() {
     for (size_t i = 0; i < ts.size(); ++i) {
+      auto pending = suffixAt_.find(i);
+      if (pending != suffixAt_.end()) {
+        emit(pending->second);
+        suffixAt_.erase(pending);
+      }
       if (tryEmitRangeFor(i) || tryEmitContainerPrint(i) ||
           tryEmitContainerIndex(i) || tryEmitDefaultDefinition(i) ||
           tryEmitDefaultCall(i) || tryEmitByRefCall(i)) {
@@ -3028,9 +3033,12 @@ private:
         }
       }
       if (endRhs != kNPos) {
-        std::string rhs = joinTokens(ts, after + 1, endRhs);
-        emit(cls + "_set(" + recv + ", " + idxExpr + ", " + rhs + ")");
-        skipTo_ = endRhs - 1;
+        // Leave the stored value to the normal rewriting loop so a container
+        // call in it (`v[i] = v.at(j)`) is lowered like any other expression,
+        // and close the call before the token that ends the statement.
+        emit(cls + "_set(" + recv + ", " + idxExpr + ", ");
+        suffixAt_[endRhs] += ")";
+        skipTo_ = after;
         changed_ = true;
         return true;
       }
@@ -3487,6 +3495,7 @@ private:
   std::string pendingTemplateInit_;
 
   std::map<size_t, int> extraBraces_;
+  std::map<size_t, std::string> suffixAt_;
   unsigned rangeCounter_ = 0;
   std::vector<FuncDefaults> funcsWithDefaults_;
   std::map<std::string, size_t> defaultsByName_;
