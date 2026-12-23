@@ -174,14 +174,16 @@ declaration and expression forms that lower to plain C.
 ### 3.1 Contextual keywords
 
 **DEC-1.** The C+ surface is spelled with these words, which the rewriter treats
-as C+ syntax only in the positions named in this section: `resource`, `class`,
-`owned`, `managed`, `defer`, `self`, `nullptr`, `cplus_new`,
-`cplus_new_array`, `cplus_alloc`, `cplus_release`, `cplus_move`, `template`,
-`typename` ([compiler/LangFeatures.h:50-62](../../compiler/LangFeatures.h#L50)).
-A program SHOULD NOT use them as ordinary identifiers: outside their C+
-positions they are copied through unchanged, so such a use is valid C but leaves
-the C+ meaning of the word ambiguous. Treating them as reserved is the safe
-convention.
+as C+ syntax only in the positions this document defines: `resource`, `class`,
+`owned`, `managed`, `defer`, `self`, `nullptr`, and `template`/`typename` for
+templates (the keyword names are collected in
+[compiler/LangFeatures.h:50-62](../../compiler/LangFeatures.h#L50)). Allocation
+and transfer are ordinary *functions* whose names the checks recognise:
+`cplus_new`, `cplus_new_array`, `cplus_alloc`, `cplus_zalloc`, `cplus_release`
+and `cplus_move` (§4, §6, §12). A program SHOULD NOT use the words above as
+ordinary identifiers: outside their C+ positions they are copied through
+unchanged, so such a use is valid C but leaves the C+ reading ambiguous.
+Treating them as reserved is the safe convention.
 
 **DEC-2.** `nullptr` is a null pointer constant. It lowers to `((void *)0)`, so
 a C+ source needs no `<stddef.h>` for null
@@ -925,7 +927,7 @@ conformance suite observes, with what produces them:
 | `CPLUS-RAII` | `longjmp` across a live owner; array of resource type | warning (fatal by default) | `s05-control-flow/fail/ctl_longjmp_skips_owner.cp`, `s04-resources/fail/res_array_of_resources.cp` |
 | `CPLUS-ARITH` | signed overflow; division by zero | warning (error in STRICT) | `s10-arithmetic/fail/*` |
 | `CPLUS-FFI` | `setjmp` across a live owner; format/field-width/precision/overflow diagnostics on a call | warning (error in STRICT) | `s13-ffi-boundary/fail/ffi_format_mismatch.cp` |
-| `CPLUS-MULTITU` | note: STRICT analysis is per translation unit | note | `s15-diagnostics-modes/pass/dia_strict_note.cp` |
+| `CPLUS-MULTITU` | note: STRICT analysis is per translation unit (stderr, not asserted by the suite) | note | — |
 | `CPLUS-LEGACY` | note: STRICT has no effect with `--legacy-c` | note | `s15-diagnostics-modes/pass/dia_legacy_strict_note.cp` |
 
 The tree also emits `CPLUS-BORROW`, `CPLUS-UNINIT`, `CPLUS-RACE`,
