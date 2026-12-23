@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <functional>
 #include <set>
 #include <map>
 #include <sstream>
@@ -1421,6 +1422,14 @@ struct FunctionTemplate {
   std::vector<Token> tokens;
 };
 
+/// A `template <typename T> class|struct Name { ... };` declaration, kept as
+/// written so each use can be monomorphised by token substitution.
+struct ClassTemplate {
+  std::string name;
+  std::vector<TemplateParam> params;
+  std::vector<Token> tokens; ///< from the class/struct keyword through `}`
+};
+
 static bool isIdentTok(const Token &t, const char *s) {
   return t.kind == TokKind::Identifier && t.text == s;
 }
@@ -1722,6 +1731,24 @@ static bool parseTemplateParamsList(const std::vector<Token> &toks, size_t lt, s
   return !params.empty();
 }
 
+/// Name the template parameter forms the lowering cannot instantiate, so a user
+/// who writes one learns which construct is missing instead of getting a
+/// generic rejection or a backend error at the call site.
+static std::string unsupportedParamForm(const std::vector<Token> &toks, size_t lt,
+                                        size_t gt) {
+  for (size_t i = next(toks, lt + 1); i < gt; i = next(toks, i + 1)) {
+    if (punct(toks, i, "..."))
+      return "variadic template parameters are not supported";
+    if (toks[i].kind == TokKind::Identifier && toks[i].text == "template")
+      return "template template parameters are not supported";
+  }
+  size_t first = next(toks, lt + 1);
+  if (first < gt && toks[first].kind == TokKind::Identifier &&
+      toks[first].text != "typename" && toks[first].text != "class")
+    return "non-type template parameters are not supported";
+  return "";
+}
+
 static std::vector<Token> substituteTemplateTokens(const std::vector<Token> &in,
                                                    const std::map<std::string,std::string> &subs) {
   std::vector<Token> out; out.reserve(in.size());
@@ -1763,6 +1790,93 @@ static void replaceFunctionNameInTokens(std::vector<Token> &fnToks, const std::s
   }
 }
 
+/// Rename every bare occurrence of `oldName` in an instantiated class body.
+/// `Name<...>` uses have already been rewritten to their mangled spelling by
+/// the caller, so what is left is the constructor, the destructor and types
+/// written without template arguments.
+static void renameClassTypeName(std::vector<Token> &body, const std::string &oldName,
+                               const std::string &newName) {
+  for (size_t i = 0; i < body.size(); ++i) {
+    if (body[i].kind != TokKind::Identifier || body[i].text != oldName) continue;
+    if (punct(body, next(body, i + 1), "<")) continue;
+    body[i].text = newName;
+  }
+}
+
+/// Previous non-trivia token index, or `tokens.size()` at the start.
+static size_t previousSig(const std::vector<Token> &tokens, size_t index) {
+  while (index > 0) {
+    --index;
+    if (!trivia(tokens[index])) return index;
+  }
+  return tokens.size();
+}
+
+/// `>>` closes two template argument lists.  Split it so the argument scanner
+/// can see the inner closer, the way `splitNestedTemplateClosers` does for the
+/// standard container names.
+static void splitDoubleCloserAt(std::vector<Token> &toks, size_t index) {
+  if (!punct(toks, index, ">>")) return;
+  Token first = toks[index];
+  Token second = toks[index];
+  first.text = ">";
+  second.text = ">";
+  ++second.column;
+  second.offset = first.offset + 1;
+  toks[index] = first;
+  toks.insert(toks.begin() + static_cast<ptrdiff_t>(index + 1), second);
+}
+
+/// Consume `template <...> class|struct Name { ... };`, starting at the
+/// `class`/`struct` keyword.  `end` receives the index just past the trailing
+/// `;` so the caller can continue scanning after the declaration.
+static bool parseClassTemplate(const std::vector<Token> &tokens, size_t keyword,
+                               const std::vector<TemplateParam> &params, ClassTemplate &ct,
+                               size_t &end, DiagnosticEngine &diags,
+                               const std::string &filename) {
+  const Token &at = tokens[keyword];
+  size_t name = next(tokens, keyword + 1);
+  if (name >= tokens.size() || tokens[name].kind != TokKind::Identifier) {
+    diags.error("unsupported template declaration: missing class name", filename,
+                at.line, at.column);
+    return false;
+  }
+  size_t after = next(tokens, name + 1);
+  if (punct(tokens, after, "<")) {
+    diags.error("class template partial specialisations are not supported", filename,
+                tokens[name].line, tokens[name].column);
+    return false;
+  }
+  if (punct(tokens, after, ":")) {
+    diags.error("class template inheritance is not supported", filename,
+                tokens[name].line, tokens[name].column);
+    return false;
+  }
+  if (!punct(tokens, after, "{")) {
+    diags.error("unsupported template declaration: expected class body", filename,
+                at.line, at.column);
+    return false;
+  }
+  size_t close = after;
+  int depth = 0;
+  for (; close < tokens.size(); ++close) {
+    if (punct(tokens, close, "{")) ++depth;
+    else if (punct(tokens, close, "}") && --depth == 0) break;
+  }
+  if (close >= tokens.size()) {
+    diags.error("unterminated template class body", filename, at.line, at.column);
+    return false;
+  }
+  ct.name = tokens[name].text;
+  ct.params = params;
+  ct.tokens.assign(tokens.begin() + static_cast<ptrdiff_t>(keyword),
+                   tokens.begin() + static_cast<ptrdiff_t>(close) + 1);
+  end = close + 1;
+  size_t semi = next(tokens, end);
+  if (punct(tokens, semi, ";")) end = semi + 1;
+  return true;
+}
+
 /// First token of the top-level declaration that contains `use`, scanning from
 /// `begin`.  Falls back to `begin` when `use` is not inside a declaration.
 static void declStartAtTopLevel(const std::vector<Token> &tokens, size_t begin,
@@ -1788,25 +1902,50 @@ static void declStartAtTopLevel(const std::vector<Token> &tokens, size_t begin,
 static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine &diags,
                                    const std::string &filename) {
   std::vector<FunctionTemplate> templates;
+  std::vector<ClassTemplate> classTemplates;
   std::vector<Token> out;
   out.reserve(tokens.size());
   for (size_t i=0;i<tokens.size();) {
     if (tokens[i].kind==TokKind::Identifier && tokens[i].text=="template") {
       size_t lt = next(tokens,i+1);
       if (!punct(tokens,lt,"<")) { out.push_back(tokens[i++]); continue; }
+      if (punct(tokens, next(tokens, lt+1), ">")) {
+        diags.error("explicit template specialisation is not supported", filename, tokens[i].line, tokens[i].column);
+        return false;
+      }
       int depth=0; size_t gt=lt;
       for (; gt<tokens.size(); ++gt) { if(punct(tokens,gt,"<")) depth++; else if(punct(tokens,gt,">")) { depth--; if(depth==0) break; } }
       if (gt>=tokens.size()) { diags.error("unterminated template parameter list", filename, tokens[i].line, tokens[i].column); return false; }
-      std::vector<TemplateParam> params; std::string err;
+      std::string err = unsupportedParamForm(tokens, lt, gt);
+      if (!err.empty()) {
+        diags.error(err, filename, tokens[i].line, tokens[i].column);
+        return false;
+      }
+      std::vector<TemplateParam> params;
       if (!parseTemplateParamsList(tokens, lt, gt, params, err)) {
         diags.error("unsupported template declaration: " + err, filename, tokens[i].line, tokens[i].column);
         return false;
       }
+      for (const TemplateParam &p : params) {
+        if (p.isType) continue;
+        diags.error("non-type template parameters are not supported", filename, tokens[i].line, tokens[i].column);
+        return false;
+      }
       size_t fnStart = next(tokens, gt+1);
       if (fnStart < tokens.size() && tokens[fnStart].kind==TokKind::Identifier &&
-          (tokens[fnStart].text=="class" || tokens[fnStart].text=="struct" || tokens[fnStart].text=="using")) {
-        diags.error("class/struct templates are not supported (only function templates)", filename, tokens[i].line, tokens[i].column);
+          tokens[fnStart].text=="using") {
+        diags.error("alias templates are not supported (only class/struct and function templates)", filename, tokens[i].line, tokens[i].column);
         return false;
+      }
+      if (fnStart < tokens.size() && tokens[fnStart].kind==TokKind::Identifier &&
+          (tokens[fnStart].text=="class" || tokens[fnStart].text=="struct")) {
+        ClassTemplate ct;
+        size_t end = fnStart;
+        if (!parseClassTemplate(tokens, fnStart, params, ct, end, diags, filename))
+          return false;
+        classTemplates.push_back(std::move(ct));
+        i = end;
+        continue;
       }
       size_t scan = fnStart; size_t parenPos = fnStart; bool foundParen=false;
       while (scan < tokens.size()) {
@@ -1836,10 +1975,114 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
     }
     out.push_back(tokens[i++]);
   }
-  if (templates.empty()) { tokens.swap(out); return true; }
+  if (templates.empty() && classTemplates.empty()) { tokens.swap(out); return true; }
 
   std::vector<Token> instantiatedDefs;
+  std::vector<Token> classDefs;
   std::set<std::string> instantiatedNames;
+  std::set<std::string> classInstantiated;
+  std::map<std::string, std::string> classMangled;
+  size_t classFirstUse = std::string::npos;
+
+  auto classKey = [](const std::string &name, const std::vector<std::string> &args) {
+    std::string key = name;
+    for (const std::string &a : args) { key += '|'; key += a; }
+    return key;
+  };
+  auto classTemplateByName = [&](const std::string &name) -> const ClassTemplate * {
+    for (const ClassTemplate &ct : classTemplates)
+      if (ct.name == name) return &ct;
+    return nullptr;
+  };
+
+  std::function<bool(std::vector<Token> &, size_t &)> expandClassUses;
+  std::function<bool(const ClassTemplate &, const std::vector<std::string> &, size_t, size_t)>
+      instantiateClass;
+
+  instantiateClass = [&](const ClassTemplate &ct, const std::vector<std::string> &args,
+                         size_t useLine, size_t useColumn) -> bool {
+    if (args.size() != ct.params.size()) {
+      diags.error("template argument count mismatch for '" + ct.name + "'", filename,
+                  (unsigned)useLine, (unsigned)useColumn);
+      return false;
+    }
+    std::string key = classKey(ct.name, args);
+    std::string mangled = mangleTemplateName(ct.name, args);
+    if (!classInstantiated.insert(key).second) return true;
+    classMangled[key] = mangled;
+    std::map<std::string, std::string> subs;
+    for (size_t p = 0; p < ct.params.size(); ++p) subs[ct.params[p].name] = args[p];
+    std::vector<Token> body = substituteTemplateTokens(ct.tokens, subs);
+    // A templated struct is lowered with class semantics: its body may carry
+    // member functions and the drop() convention, exactly like `class`.
+    if (!body.empty() && body[0].kind == TokKind::Identifier) body[0].text = "class";
+    size_t nested = std::string::npos;
+    if (!expandClassUses(body, nested)) return false;
+    renameClassTypeName(body, ct.name, mangled);
+    Token nl; nl.kind = TokKind::Whitespace; nl.text = "\n";
+    classDefs.push_back(nl);
+    classDefs.insert(classDefs.end(), body.begin(), body.end());
+    return true;
+  };
+
+  /// Rewrite every `Name<args>` use in `stream` to its monomorphised struct,
+  /// instantiating on first sight.  `firstUse` reports the index of the first
+  /// rewritten use so the definition can be placed ahead of it.
+  expandClassUses = [&](std::vector<Token> &stream, size_t &firstUse) -> bool {
+    if (classTemplates.empty()) return true;
+    for (size_t i = 0; i < stream.size(); ++i) {
+      if (stream[i].kind != TokKind::Identifier) continue;
+      const ClassTemplate *ct = classTemplateByName(stream[i].text);
+      if (ct == nullptr) continue;
+      size_t prev = previousSig(stream, i);
+      if (prev < stream.size() &&
+          (punct(stream, prev, ".") || punct(stream, prev, "->") || punct(stream, prev, "::")))
+        continue;
+      size_t lt = next(stream, i + 1);
+      if (!punct(stream, lt, "<")) continue;
+      std::vector<std::string> args;
+      int depth = 1;
+      size_t start = lt + 1;
+      size_t gt = std::string::npos;
+      bool wellFormed = true;
+      for (size_t k = lt + 1; k < stream.size(); ++k) {
+        if (trivia(stream[k])) continue;
+        if (punct(stream, k, ">>")) splitDoubleCloserAt(stream, k);
+        if (punct(stream, k, "<")) { ++depth; continue; }
+        if (punct(stream, k, ">")) {
+          if (--depth == 0) { args.push_back(canonicalTypeText(stream, start, k)); gt = k; break; }
+          continue;
+        }
+        if (punct(stream, k, ",") && depth == 1) {
+          args.push_back(canonicalTypeText(stream, start, k));
+          start = k + 1;
+          continue;
+        }
+        if (punct(stream, k, "(") || punct(stream, k, ";") || punct(stream, k, "{")) {
+          wellFormed = false;
+          break;
+        }
+      }
+      if (!wellFormed || gt == std::string::npos) continue;
+      bool typeArgs = !args.empty();
+      for (const std::string &a : args) {
+        TypeNode node;
+        if (a.empty() || !parseTypeText(a, node)) { typeArgs = false; break; }
+      }
+      if (!typeArgs) continue;
+      if (firstUse == std::string::npos) firstUse = i;
+      if (!instantiateClass(*ct, args, stream[i].line, stream[i].column)) return false;
+      Token rep = stream[i];
+      rep.text = classMangled[classKey(ct->name, args)];
+      stream.erase(stream.begin() + static_cast<ptrdiff_t>(i),
+                   stream.begin() + static_cast<ptrdiff_t>(gt) + 1);
+      stream.insert(stream.begin() + static_cast<ptrdiff_t>(i), rep);
+    }
+    return true;
+  };
+
+  if (!expandClassUses(out, classFirstUse)) return false;
+
   auto vars = collectSimpleVarTypes(out);
 
   auto ensureInstantiation = [&](const FunctionTemplate &ft, const std::vector<std::string> &args, size_t callLine, size_t callCol)->std::string {
@@ -1965,8 +2208,14 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
     if (!handled) out2.push_back(out[i]);
   }
 
+  // An instantiated function body may itself name a class template, and an
+  // instantiated class body is scanned for nested uses when it is built; run
+  // the class pass over the gathered function definitions too.
+  size_t ignoredUse = std::string::npos;
+  if (!expandClassUses(instantiatedDefs, ignoredUse)) return false;
+
   std::vector<Token> finalOut;
-  finalOut.reserve(out2.size()+instantiatedDefs.size());
+  finalOut.reserve(out2.size()+instantiatedDefs.size()+classDefs.size());
   size_t ins = 0;
   while (ins < out2.size()) {
     if (out2[ins].kind == TokKind::Punct && out2[ins].text == "#") {
@@ -1983,10 +2232,15 @@ static bool lowerFunctionTemplates(std::vector<Token> &tokens, DiagnosticEngine 
   // call that needs it: put it at the start of the top-level declaration that
   // contains that call instead of immediately after the includes.
   size_t defInsert = ins;
-  if (firstCallOut2 < out2.size()) {
-    declStartAtTopLevel(out2, ins, firstCallOut2, defInsert);
+  size_t firstUse = firstCallOut2;
+  if (classFirstUse != std::string::npos &&
+      (firstUse == std::string::npos || classFirstUse < firstUse))
+    firstUse = classFirstUse;
+  if (firstUse < out2.size()) {
+    declStartAtTopLevel(out2, ins, firstUse, defInsert);
   }
   finalOut.insert(finalOut.end(), out2.begin()+ins, out2.begin()+defInsert);
+  finalOut.insert(finalOut.end(), classDefs.begin(), classDefs.end());
   finalOut.insert(finalOut.end(), instantiatedDefs.begin(), instantiatedDefs.end());
   finalOut.insert(finalOut.end(), out2.begin()+defInsert, out2.end());
   tokens.swap(finalOut);

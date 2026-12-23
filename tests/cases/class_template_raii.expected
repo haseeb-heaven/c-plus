@@ -1,0 +1,6 @@
+buffer peek 11
+buffer drop 11
+drops after buffer scope: 1
+ticket peek 22
+ticket drop 22
+drops after ticket scope: 2
