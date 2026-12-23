@@ -1,5 +1,4 @@
-/* spec: CTL-4, CTL-5 -- defer takes one statement; a braced block that also
- * tries to break is rejected. */
+/* spec: CTL-4 -- a deferred block may not jump out of its own cleanup. */
 #include <stdio.h>
 
 int main(void) {

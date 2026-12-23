@@ -1,5 +1,5 @@
-/* spec: CLS-3, DIV -- a field initializer is silently dropped when the class
- * has a constructor (issue #336). Recorded, not required to pass. */
+/* spec: CLS-3 -- in-class field initializers apply even when the class also
+ * declares a constructor (issue #336). */
 #include <stdio.h>
 
 class Config {

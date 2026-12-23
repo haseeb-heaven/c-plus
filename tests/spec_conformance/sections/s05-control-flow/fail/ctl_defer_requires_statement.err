@@ -1,1 +1,1 @@
-defer requires a statement
+'break' cannot jump out of a defer cleanup

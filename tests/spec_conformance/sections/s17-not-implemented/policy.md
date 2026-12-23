@@ -7,10 +7,7 @@ an `unsupported/` case in the section that owns the syntax:
 | NIM entry | Recorded by |
 | --- | --- |
 | NIM-6 (no borrow operator) | `s06-ownership/unsupported/own_borrow_operator.cp` |
-| NIM-7 (single-statement defer) | `s05-control-flow/unsupported/ctl_defer_block.cp` |
-| NIM-8 (second explicit destruction) | `s04-resources/unsupported/res_second_explicit_drop.cp` |
-| NIM-9 (field initializers with a ctor) | `s11-classes-templates/unsupported/cls_field_init_with_ctor.cp` |
-| NIM-10 (catch parameter type) | `s07-exceptions/unsupported/exc_wrong_handler_type.cp` |
+| NIM-7 (second explicit destruction) | `s04-resources/unsupported/res_second_explicit_drop.cp` |
 | NIM-5 (no trust annotation) | `s13-ffi-boundary/unsupported/ffi_trusted_attribute.cp` |
 
 The remaining entries (no borrow checker, no temporal safety outside tracked

@@ -1,2 +1,0 @@
-status=accepted
-issue=#336 (field initializer dropped when a constructor exists)
