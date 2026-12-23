@@ -1,0 +1,1 @@
+'longjmp' bypasses C+ deterministic cleanup
