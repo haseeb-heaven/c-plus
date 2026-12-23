@@ -161,6 +161,11 @@ size_t __cplus_bounds_check(size_t index, size_t length, const char *name) {
   snprintf(buf, sizeof(buf),
            "index %zu is outside the bounds of '%s' (length %zu)", index,
            name ? name : "array", length);
+  /* Every other violation reports through cplus_print_fatal, which flushes
+   * stdout before its diagnostic so the program's own output is not lost or
+   * interleaved.  abort() skips stdio flush entirely (glibc discards buffered
+   * output), so this path has to flush first to report in the same order. */
+  fflush(stdout);
   fprintf(stderr, "C+ error: %s\n", buf);
   fflush(stderr);
   if (cplus_auto_runtime_catchable())
