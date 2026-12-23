@@ -686,7 +686,12 @@ struct JsonDiagRecord {
     if (!enabled || emitted)
       return code;
     emitted = true;
-    const char *status = hasErrors() ? "FAIL" : (code == 0 ? "PASS" : "INCOMPLETE");
+    // A backend rejection is still a rejection of the submitted program, even
+    // though its text is not a structured Diag: the backend log carries it.
+    // INCOMPLETE is reserved for a run that stopped with neither.
+    const char *status = hasErrors() ? "FAIL"
+                         : code == 0     ? "PASS"
+                         : backendLog.empty() ? "INCOMPLETE" : "FAIL";
     os << "{\"schema\":\"cplus.diagnostics/1\",\"command\":\""
        << jsonEscape(command) << "\",\"input\":\""
        << jsonEscape(inputs.empty() ? std::string() : inputs.front())
@@ -1804,6 +1809,10 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   json.enabled = opts.diagnosticsFormat == "json";
   json.command = opts.command;
   json.inputs = inputs;
+  // With --diagnostics-format=json, stdout carries exactly one JSON object, so
+  // every human line the driver would print there moves to stderr instead. The
+  // transcript a person sees is unchanged; only the stream differs.
+  llvm::raw_ostream &human = json.enabled ? errs : os;
   if (inputs.empty()) {
     errs << "error: no input files\n";
     return 1;
@@ -2303,7 +2312,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
         return json.finish(1, os);
       }
       if (opts.verbose)
-        os << "lowered C written to " << opts.emitC << "\n";
+        human << "lowered C written to " << opts.emitC << "\n";
     }
 
     llvm::SmallString<256> tempPath;
@@ -2338,7 +2347,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     guard.path = tempPath.str().str();
     guard.keep = opts.keepTemp || !envOr("CPLUS_KEEP_TEMP").empty();
     if (guard.keep)
-      os << "note: lowered C kept at " << guard.path << "\n";
+      human << "note: lowered C kept at " << guard.path << "\n";
     guards.push_back(std::move(guard));
 
     std::vector<std::string> args = withoutLinkerFlags(base);
@@ -2379,9 +2388,9 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     args.push_back(tempPath.str().str());
 
     if (opts.verbose) {
-      os << "backend: " << clang << "\n";
+      human << "backend: " << clang << "\n";
       for (const auto &a : args)
-        os << "  " << a << "\n";
+        human << "  " << a << "\n";
     }
     DRIVER_LOG(CLOG_INFO, "compile %s", input.c_str());
     int rc = runProgram(clang, args, json.enabled ? &json.backendLog : nullptr,
@@ -2391,7 +2400,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       return json.finish(rc, os);
     }
     if (opts.command == "check")
-      os << "check: " << input << " ok\n";
+      human << "check: " << input << " ok\n";
   }
 
   if (opts.command == "check" || opts.compileOnly || opts.preprocessOnly ||
@@ -2470,7 +2479,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     return runProgram(exe, {});
   }
   if (opts.verbose)
-    os << "built " << output << "\n";
+    human << "built " << output << "\n";
   return json.finish(0, os);
 }
 
