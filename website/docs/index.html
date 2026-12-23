@@ -144,6 +144,13 @@ int main(void) {
     println("counter={}", counter.get());
     return 0;   /* Counter.drop() runs at scope exit */
 }</code></pre>
+        <p>Method bodies name their own fields as <code>this-&gt;field</code>. C+ has no
+        implicit member access: a bare <code>value</code> in a method is an ordinary
+        identifier that resolves to file scope, so it is <code>error: use of undeclared
+        identifier 'value'</code> unless a global of that name exists &mdash; and then the
+        bare name means the global, not the field. The same rule applies to class
+        templates, and it matches the lowering, where a method becomes a free function
+        taking <code>self</code>.</p>
 
         <h3>Zero-heap containers</h3>
         <p>Modern C+ stdlibs are optional. Choose ISO C headers, checked Safe-C <code>_s</code> APIs, or zero-heap CTL containers with an explicit storage policy.</p>
