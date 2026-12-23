@@ -246,3 +246,19 @@ deliberate:
 If a verdict that genuinely depends on host speed ever reports `UNKNOWN` in CI,
 that test gets an explicit environmental skip with the reason in this file — the
 suite is not to be narrowed silently.
+
+### What differs by platform, and what the suite asserts instead
+
+The first Linux run failed four tests. None of them were Linux bugs; each was a
+darwin fact written as a universal one, so each is now stated as the property
+that actually holds:
+
+| Test | darwin | linux | What is asserted now |
+| --- | --- | --- | --- |
+| requested `sanitizers: ["address"]` | refused, `UNSUPPORTED` | linked, `PASS` | a sanitizer is built or refused, **never a `FAIL`**; the reason, null artifact and driver-only diagnostics are checked on the refusal side, an executable artifact and no diagnostics on the other |
+| `RLIMIT_CPU` overrun | killed by `SIGXCPU` | killed by `SIGKILL` (`ulimit -t N` sets hard == soft, and Linux kills at a hard limit) | `RESOURCE_EXCEEDED` with `limit_kind: cpu_time`, plus the signal that platform's kernel uses |
+| 100 ms wall budget | a 74-byte unit exceeds it | the same unit checks in ~47 ms | a 100-function unit whose analysis takes ~1 s here, with a companion request at the contract's 10 s maximum that must `PASS`, so `UNKNOWN` is attributable to the budget alone |
+| caller disconnect | `fetch` abort left the socket open | the compile finished before the abort fired | a raw socket destroyed mid-request, then a health check and a compile that must `PASS` |
+
+The executable header is the only other platform-specific assertion: Mach-O on
+darwin, ELF elsewhere, printed on failure.
