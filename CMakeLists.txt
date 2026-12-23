@@ -298,6 +298,33 @@ install(DIRECTORY libc/install-include/ DESTINATION include
 install(FILES SDK_README.md LICENSE DESTINATION .)
 
 # ---------------------------------------------------------------------------
+# Package metadata for third-party builds
+#
+# pkg-config and CMake package files describing the install tree above, so an
+# integrator can locate the driver, the headers and the runtime archive without
+# hardcoding paths.  Both resolve their paths relative to their own installed
+# location, so an extracted release tarball works wherever it is unpacked.
+# ---------------------------------------------------------------------------
+include(CMakePackageConfigHelpers)
+
+configure_file(cmake/cplus.pc.in
+  "${CMAKE_CURRENT_BINARY_DIR}/cplus.pc" @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cplus.pc"
+  DESTINATION lib/pkgconfig)
+
+configure_package_config_file(cmake/cplus-config.cmake.in
+  "${CMAKE_CURRENT_BINARY_DIR}/cplus-config.cmake"
+  INSTALL_DESTINATION lib/cmake/cplus)
+write_basic_package_version_file(
+  "${CMAKE_CURRENT_BINARY_DIR}/cplus-config-version.cmake"
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion)
+install(FILES
+  "${CMAKE_CURRENT_BINARY_DIR}/cplus-config.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/cplus-config-version.cmake"
+  DESTINATION lib/cmake/cplus)
+
+# ---------------------------------------------------------------------------
 # CTest wrappers around the executable test and demo suites
 # ---------------------------------------------------------------------------
 enable_testing()
