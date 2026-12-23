@@ -6,7 +6,7 @@ static void __attribute__((constructor)) __cplus_auto_runtime_init(void) {
 #endif
 extern void cplus_check_nonnull(const void *, const char *, int, const char *);
 #if defined(__GNUC__) || defined(__clang__)
-#define CPLUS_NONNULL(P) ({ __typeof__(P) __cplus_nn_p = (P); \
+#define CPLUS_NONNULL(P) ({ __typeof__(1 ? (P) : (P)) __cplus_nn_p = (P); \
   cplus_check_nonnull((const void *)__cplus_nn_p, __FILE__, __LINE__, #P); \
   __cplus_nn_p; })
 #else
@@ -77,27 +77,53 @@ CPLUS_ARITH_INLINE int64_t __cplus_inline_mul_i64(int64_t a, int64_t b, unsigned
   return __cplus_checked_mul_i64(a, b, bits, sgn);
 }
 CPLUS_ARITH_INLINE int64_t __cplus_inline_div_i64(int64_t a, int64_t b, unsigned bits, unsigned sgn) {
-  if (b == 0)
+  uint64_t ua, ub;
+  if (sgn) {
+    if (b == 0)
+      return __cplus_checked_div_i64(a, b, bits, sgn);
+    if (bits > 1 && bits <= 64 && b == -1 &&
+        a == (bits == 32 ? (int64_t)INT32_MIN : INT64_MIN))
+      return __cplus_checked_div_i64(a, b, bits, sgn);
+    return a / b;
+  }
+  ua = (uint64_t)a; ub = (uint64_t)b;
+  if (bits > 0 && bits < 64) {
+    uint64_t m = (((uint64_t)1) << bits) - 1;
+    ua &= m; ub &= m;
+  }
+  if (ub == 0)
     return __cplus_checked_div_i64(a, b, bits, sgn);
-  if (sgn && bits > 1 && bits <= 64 && b == -1 &&
-      a == (bits == 32 ? (int64_t)INT32_MIN : INT64_MIN))
-    return __cplus_checked_div_i64(a, b, bits, sgn);
-  return a / b;
+  return (int64_t)(ua / ub);
 }
 CPLUS_ARITH_INLINE int64_t __cplus_inline_rem_i64(int64_t a, int64_t b, unsigned bits, unsigned sgn) {
-  if (b == 0)
+  uint64_t ua, ub;
+  if (sgn) {
+    if (b == 0)
+      return __cplus_checked_rem_i64(a, b, bits, sgn);
+    if (bits > 1 && bits <= 64 && b == -1 &&
+        a == (bits == 32 ? (int64_t)INT32_MIN : INT64_MIN))
+      return __cplus_checked_rem_i64(a, b, bits, sgn);
+    return a % b;
+  }
+  ua = (uint64_t)a; ub = (uint64_t)b;
+  if (bits > 0 && bits < 64) {
+    uint64_t m = (((uint64_t)1) << bits) - 1;
+    ua &= m; ub &= m;
+  }
+  if (ub == 0)
     return __cplus_checked_rem_i64(a, b, bits, sgn);
-  if (sgn && bits > 1 && bits <= 64 && b == -1 &&
-      a == (bits == 32 ? (int64_t)INT32_MIN : INT64_MIN))
-    return __cplus_checked_rem_i64(a, b, bits, sgn);
-  return a % b;
+  return (int64_t)(ua % ub);
 }
 CPLUS_ARITH_INLINE int64_t __cplus_inline_shl_i64(int64_t a, int64_t b, unsigned bits, unsigned sgn) {
   if (b < 0 || (unsigned long long)b >= bits)
     return __cplus_checked_shl_i64(a, b, bits, sgn);
   if (sgn) {
     uint64_t ua = (uint64_t)a; unsigned c = (unsigned)b;
-    uint64_t limit = (~(uint64_t)0) >> (64 - bits);
+    // Allowed result bits are 0..bits-2; bit bits-1 is the
+    // sign bit.  The old mask covered bits-1..0, so bits==64
+    // gave ~limit==0 (no check at all) and bits==32 missed
+    // a value reaching bit 31.
+    uint64_t limit = (((uint64_t)1) << (bits - 1)) - 1;
     if (a < 0 || ((ua << c) & ~limit))
       return __cplus_checked_shl_i64(a, b, bits, sgn);
   }
@@ -106,7 +132,14 @@ CPLUS_ARITH_INLINE int64_t __cplus_inline_shl_i64(int64_t a, int64_t b, unsigned
 CPLUS_ARITH_INLINE int64_t __cplus_inline_shr_i64(int64_t a, int64_t b, unsigned bits, unsigned sgn) {
   if (b < 0 || (unsigned long long)b >= bits)
     return __cplus_checked_shr_i64(a, b, bits, sgn);
-  return (int64_t)(a >> (uint64_t)b);
+  if (sgn)
+    return (int64_t)(a >> (uint64_t)b);
+  {
+    uint64_t ua = (uint64_t)a;
+    if (bits > 0 && bits < 64)
+      ua &= (((uint64_t)1) << bits) - 1;
+    return (int64_t)(ua >> (uint64_t)b);
+  }
 }
 CPLUS_ARITH_INLINE int64_t __cplus_inline_narrow_i64(
     uint64_t v, unsigned sb, unsigned ss, unsigned db, unsigned ds) {
@@ -180,7 +213,16 @@ static void cplus_exc_guard_cleanup(CPlusExcGuard *g) {
 #else
 #  define CPLUS_EXC_FRAME(N) CPlusExcGuard N
 #endif
-#line 1 "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/auto_runtime/fixtures/with_handler.cp"
+typedef struct CPlusRethrowGuard { Exception saved; } CPlusRethrowGuard;
+static void cplus_rethrow_guard_cleanup(CPlusRethrowGuard *g) {
+  cplus_rethrow_exc = CPLUS_NONNULL(g)->saved;
+}
+#if defined(__GNUC__) || defined(__clang__)
+#  define CPLUS_RETHROW_GUARD(N) CPlusRethrowGuard N __attribute__((cleanup(cplus_rethrow_guard_cleanup)))
+#else
+#  define CPLUS_RETHROW_GUARD(N) CPlusRethrowGuard N
+#endif
+#line 1 "/Users/haseeb-mir/.capy/worktrees/jam_01MAHDDHE77SD06Q5B55XG34Z0/c-plus/tests/compiler/auto_runtime/fixtures/with_handler.cp"
 // Auto-runtime probe: the same runtime division-by-zero inside a try frame.
 // With --auto-runtime the diagnostic is still printed, the catch handler runs
 // and execution continues after the try with the exact stdout asserted below.
@@ -191,13 +233,13 @@ static volatile int divisor = 0;
 static int divide(int a, int b) { return ((int)__cplus_inline_div_i64((int64_t)(a ), (int64_t)( b), 32, 1)); }
 
 int main(void) {
-  print("start");
-  do { CPLUS_EXC_FRAME(__cplus_exc_0); __cplus_exc_0.active = 1; if (setjmp(__cplus_exc_0.base.env) == 0) { cplus_exception_enter(&__cplus_exc_0.base); 
+  println("start");
+  { CPLUS_EXC_FRAME(__cplus_exc_0); __cplus_exc_0.active = 1; if (setjmp(__cplus_exc_0.base.env) == 0) { cplus_exception_enter(&__cplus_exc_0.base); 
     int result = divide(10, divisor);
-    print("in try", result);
-   __cplus_exc_0.active = 0; cplus_exception_pop(); } else { __cplus_exc_0.active = 0; cplus_rethrow_exc = __cplus_exc_0.base.exc;  Exception ex = __cplus_exc_0.base.exc; 
-    print("caught", ex.code);
-   } } while (0);
-  print("after try");
+    println("in try", result);
+   __cplus_exc_0.active = 0; cplus_exception_pop(); } else { __cplus_exc_0.active = 0; CPLUS_RETHROW_GUARD(__cplus_exc_0_rethrow); __cplus_exc_0_rethrow.saved = cplus_rethrow_exc; cplus_rethrow_exc = __cplus_exc_0.base.exc;  Exception ex = __cplus_exc_0.base.exc; 
+    println("caught", ex.code);
+   } }
+  println("after try");
   return 0;
 }

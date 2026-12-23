@@ -349,6 +349,20 @@ if matches "nullptr"; then
   fi
 fi
 
+# --- issue #309: --auto-runtime links and behaves as documented ------------
+# The suite fails loudly on the missing-symbol regression this issue reported
+# (every --auto-runtime case would stop linking) and on any behaviour drift.
+if matches "auto_runtime"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/auto_runtime/run_suite.py" \
+      >"$OUT/auto_runtime.suite.log" 2>&1; then
+    pass "auto_runtime"
+  else
+    cat "$OUT/auto_runtime.suite.log" >&2
+    fail "auto_runtime" "see tests/out/auto_runtime.suite.log"
+  fi
+fi
+
 echo
 gap_word=gaps
 [ "$GAP" -eq 1 ] && gap_word=gap
