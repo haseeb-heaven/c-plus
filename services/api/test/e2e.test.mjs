@@ -333,7 +333,9 @@ describe("e2e: compile emissions and artifacts", { skip: HAVE_TOOLCHAIN ? false 
     const bytes = Buffer.from(await download.arrayBuffer());
     assert.equal(bytes.length, artifact.size_bytes);
     assert.equal(sha256(bytes), artifact.sha256);
-    assert.equal(bytes.subarray(0, 4).toString("hex"), "cffaedfe", "expected a little-endian 64-bit Mach-O header");
+    const header = bytes.subarray(0, 4).toString("hex");
+    const expectedHeader = process.platform === "darwin" ? "cffaedfe" : "7f454c46";
+    assert.equal(header, expectedHeader, `expected a Mach-O header on darwin or an ELF header elsewhere, got ${header}`);
   });
 
   test("object: -c emission is an object file, not an executable", async () => {
