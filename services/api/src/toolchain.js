@@ -32,31 +32,67 @@ function killGroup(child, signal) {
 }
 
 /**
- * Run the toolchain once, in its own process group, with a wall-clock budget and
- * a hard cap on captured output. The child is started detached so that the
- * backend compiler it spawns (a grandchild) is killed with it: killing only the
- * direct child would leave clang running after a timeout or a cancellation.
+ * POSIX `ulimit` is the only per-process limit Node can reach without native
+ * code. The values below are integers computed by this module, and the program
+ * and its arguments travel as positional parameters, so no request-controlled
+ * text is ever parsed by the shell: `exec "$@"` cannot re-split or expand it.
  */
-export function runToolchain({ executable, args, cwd, timeoutMs, maxOutputBytes, signal }) {
+function limitScript({ cpuTimeSec, fileSizeBlocks }) {
+  const parts = ["ulimit -c 0 2>/dev/null || true"];
+  if (cpuTimeSec !== null) parts.push(`ulimit -t ${cpuTimeSec} 2>/dev/null || true`);
+  if (fileSizeBlocks !== null) parts.push(`ulimit -f ${fileSizeBlocks} 2>/dev/null || true`);
+  parts.push('exec "$0" "$@"');
+  return parts.join("; ");
+}
+
+/**
+ * Run one child process in its own process group, with a wall-clock budget, a
+ * hard cap on captured output, and optional CPU/file-size rlimits. The child is
+ * started detached so that anything it spawns (the backend `clang`, a compiled
+ * program's own children) is killed with it: killing only the direct child
+ * would leave the rest of the tree running after a timeout or a cancellation.
+ */
+export function runToolchain({
+  executable,
+  args,
+  cwd,
+  timeoutMs,
+  maxOutputBytes,
+  signal,
+  stdin = null,
+  cpuTimeSec = null,
+  fileSizeBlocks = null,
+  combinedOutput = false,
+}) {
   return new Promise((resolve, reject) => {
     const startedAt = process.hrtime.bigint();
+    const limited = cpuTimeSec !== null || fileSizeBlocks !== null;
     let child;
     try {
-      child = spawn(executable, args, {
-        cwd,
-        env: workerEnv(cwd),
-        detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      child = spawn(
+        limited ? "/bin/sh" : executable,
+        limited ? ["-c", limitScript({ cpuTimeSec, fileSizeBlocks }), executable, ...args] : args,
+        {
+          cwd,
+          env: workerEnv(cwd),
+          detached: true,
+          stdio: [stdin === null ? "ignore" : "pipe", "pipe", "pipe"],
+        },
+      );
     } catch (error) {
       reject(error);
       return;
+    }
+    if (stdin !== null) {
+      child.stdin.on("error", () => {});
+      child.stdin.end(stdin);
     }
 
     const stdout = [];
     const stderr = [];
     let stdoutBytes = 0;
     let stderrBytes = 0;
+    let totalBytes = 0;
     let stdoutTruncated = false;
     let stderrTruncated = false;
     let timedOut = false;
@@ -105,40 +141,30 @@ export function runToolchain({ executable, args, cwd, timeoutMs, maxOutputBytes,
     };
     signal?.addEventListener?.("abort", onAbort, { once: true });
 
+    // `combinedOutput` spends one budget across both streams, which is what the
+    // contract promises for `run`; the compile path keeps a budget per stream so
+    // that a chatty backend cannot starve the diagnostics it is reporting.
     const capture = (chunk, sink, which) => {
-      if (which === "stdout") {
-        if (stdoutBytes >= maxOutputBytes) {
-          stdoutTruncated = true;
-          return;
-        }
-        const room = maxOutputBytes - stdoutBytes;
-        if (chunk.length > room) {
-          sink.push(chunk.subarray(0, room));
-          stdoutBytes = maxOutputBytes;
-          stdoutTruncated = true;
-          outputExceeded = true;
-          stop();
-          return;
-        }
-        sink.push(chunk);
-        stdoutBytes += chunk.length;
+      const used = combinedOutput ? totalBytes : which === "stdout" ? stdoutBytes : stderrBytes;
+      const markTruncated = () => {
+        if (which === "stdout") stdoutTruncated = true;
+        else stderrTruncated = true;
+      };
+      if (used >= maxOutputBytes) {
+        markTruncated();
         return;
       }
-      if (stderrBytes >= maxOutputBytes) {
-        stderrTruncated = true;
-        return;
-      }
-      const room = maxOutputBytes - stderrBytes;
-      if (chunk.length > room) {
-        sink.push(chunk.subarray(0, room));
-        stderrBytes = maxOutputBytes;
-        stderrTruncated = true;
+      const room = maxOutputBytes - used;
+      const take = Math.min(chunk.length, room);
+      sink.push(chunk.subarray(0, take));
+      if (combinedOutput) totalBytes += take;
+      else if (which === "stdout") stdoutBytes += take;
+      else stderrBytes += take;
+      if (take < chunk.length) {
+        markTruncated();
         outputExceeded = true;
         stop();
-        return;
       }
-      sink.push(chunk);
-      stderrBytes += chunk.length;
     };
 
     child.stdout.on("data", (chunk) => capture(chunk, stdout, "stdout"));
