@@ -11,6 +11,9 @@
  *   - `__cplus_bounds_check` returns its index when index < length and aborts
  *     otherwise (runtime/cplus_runtime.c:157).  Modelled as that assertion.
  *   - `cplus_check_nonnull` aborts on a NULL argument (line 328).
+ *   - `cplus_check_bounds` aborts unless index < count (line 302), and
+ *     `cplus_check_ptr_formation` aborts unless 0 <= index <= count
+ *     (line 314); both are modelled as those assertions.
  *   - The checked arithmetic helpers compute the exact result and abort only
  *     when a *signed* result does not fit the source width (line 348); the
  *     unsigned forms are defined to wrap and are modelled as wrapping.
@@ -126,4 +129,22 @@ int64_t __cplus_checked_mul_i64(int64_t a, int64_t b, unsigned bits,
     assert(abs_a <= (limit - 1) / abs_b);
     return a * b;
   }
+}
+
+void cplus_check_bounds(const void *base, size_t count, size_t index,
+                        const char *file, int line, const char *expr) {
+  (void)base;
+  (void)file;
+  (void)line;
+  (void)expr;
+  assert(index < count);
+}
+
+void cplus_check_ptr_formation(const void *base, size_t count, int64_t index,
+                               const char *file, int line, const char *expr) {
+  (void)base;
+  (void)file;
+  (void)line;
+  (void)expr;
+  assert(index >= 0 && (uintmax_t)index <= (uintmax_t)count);
 }

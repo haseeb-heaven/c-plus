@@ -12,7 +12,9 @@
 #
 # PASS here means Eva finished without an alarm in its analyzed scope; it is
 # not an ACSL proof.  WP is not invoked and --runtime (E-ACSL) reports
-# UNSUPPORTED.
+# UNSUPPORTED.  The rows cover C+ runtime assertions (array bounds, non-null,
+# pointer formation), C+ rejection, and backend runtime alarms (use-after-free,
+# signed overflow, uninitialized read, division by zero, float-to-int cast).
 arrays_safe.cp      safe    verified     constant-bounds array arithmetic
 arrays_oob.cp       safe    falsified    external index into a stack array
 pointer_null.cp     safe    falsified    pointer that may be NULL is dereferenced
@@ -21,4 +23,13 @@ heap_uaf.cp         safe    rejected     C+ ownership analysis rejects the progr
 heap_uaf.cp         legacy  falsified    same program without C+ checks: use-after-free
 signed_overflow.cp  legacy  falsified    signed multiply overflow from external inputs
 struct_array.cp     safe    verified     struct array field plus element count
-pointer_arithmetic.cp safe  unsupported  pointer-formation checks have no model yet
+pointer_arithmetic.cp safe  verified     in-bounds pointer formation through the model
+pointer_oob.cp      safe    falsified    pointer formation past the end of a heap array
+multi_function.cp   safe    verified     bounds and non-null checks in a callee
+multi_function_oob.cp safe  falsified    external index reaches a callee bounds check
+struct_pointer_null.cp safe falsified     nullable struct field dereferenced
+unsigned_wrap.cp    safe    verified     defined unsigned wraparound is not an alarm
+uninitialized_read.cp legacy falsified    conditionally initialized local is read
+division_by_zero.cp legacy  falsified    external divisor may be zero
+float_to_int.cp     safe    falsified    out-of-range or NaN double to int cast
+narrow_runtime.cp   legacy  unsupported  unmodelled C+ narrowing runtime helper

@@ -18,4 +18,4 @@ heap_uaf.cp         safe    rejected     C+ ownership analysis rejects the progr
 heap_uaf.cp         legacy  falsified    same program without C+ checks: use-after-free
 signed_overflow.cp  legacy  falsified    signed multiply overflow from external inputs
 struct_array.cp     safe    verified     struct array field plus element count
-pointer_arithmetic.cp safe  unsupported  pointer-formation checks have no model yet
+pointer_arithmetic.cp safe  verified    in-bounds pointer formation through the model
