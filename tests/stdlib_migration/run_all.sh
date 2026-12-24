@@ -38,6 +38,7 @@ cd "$ROOT" || exit 1
 RESTRICTED_PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
 PATH=$RESTRICTED_PATH
 export PATH
+. "$ROOT/scripts/portable_timeout.sh"
 CPLUS_CLANG=/usr/bin/clang
 export CPLUS_CLANG
 LC_ALL=C

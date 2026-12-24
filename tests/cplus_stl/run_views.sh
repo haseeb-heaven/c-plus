@@ -39,6 +39,7 @@ trap 'rm -rf "$WORK_DIR"' EXIT HUP INT TERM
 
 cd "$ROOT_DIR" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
+. "$ROOT_DIR/scripts/portable_timeout.sh"
 unset SDKROOT
 unset CPLUS_CLANG
 LC_ALL=C; export LC_ALL

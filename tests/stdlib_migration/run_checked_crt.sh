@@ -16,6 +16,7 @@
 set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 HERE="$ROOT/tests/stdlib_migration"
+. "$ROOT/scripts/portable_timeout.sh"
 CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
 CC=${CPLUS_CLANG:-/usr/bin/clang}
 SAFE=${CPLUS_SAFECRT_LIB:-"$ROOT/build/safe/libcplus_safecrt.a"}

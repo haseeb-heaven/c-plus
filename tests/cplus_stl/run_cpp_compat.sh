@@ -17,6 +17,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
 SRC_ROOT=${CPLUS_STL_SOURCE_ROOT:-$ROOT}
 OUT="$ROOT/build/cplus_stl"
+. "$ROOT/scripts/portable_timeout.sh"
 mkdir -p "$OUT" || exit 2
 
 WORK=${TMPDIR:-/tmp}/cplus_stl_cpp_$$

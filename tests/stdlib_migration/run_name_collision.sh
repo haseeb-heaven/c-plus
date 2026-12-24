@@ -15,6 +15,7 @@ cd "$ROOT" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
 unset SDKROOT
 unset CPLUS_CLANG
+. "$ROOT/scripts/portable_timeout.sh"
 
 CPLUS=${CPLUS_BIN:-}
 if [ -z "$CPLUS" ]; then

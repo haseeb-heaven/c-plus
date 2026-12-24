@@ -9,6 +9,7 @@ cd "$ROOT" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
 unset CPLUS_CLANG
+. "$ROOT/scripts/portable_timeout.sh"
 DEFAULT_BIN=./build/c+
 if [ ! -x "$DEFAULT_BIN" ] && [ -x ./build-alpha/c+ ]; then
     DEFAULT_BIN=./build-alpha/c+
