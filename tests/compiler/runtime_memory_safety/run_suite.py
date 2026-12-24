@@ -159,11 +159,14 @@ int main(void){ int *a=malloc(16); if(!a)return 2; for(int i=0;i<4;i++)a[i]=i;
   printf("v=%d\n", a[idx]); free(a); return 0; }
 ''', ("v=2",)),
 
-    asan_only("heap_bounds_oob", "heap_bounds", STD + STDLIB + r'''
+    # The runtime bounds guard now covers indexed heap subscripts too, so the
+    # primary mode aborts with the exact C+ diagnostic instead of relying on
+    # ASan as the only witness.
+    runtime_abort("heap_bounds_oob", "heap_bounds", STD + STDLIB + r'''
 static volatile int idx = 5;
 int main(void){ int *a=malloc(16); if(!a)return 2; for(int i=0;i<4;i++)a[i]=i;
   printf("v=%d\n", a[idx]); free(a); return 0; }
-''', ASAN_HEAP),
+''', ("C+ error: index 5 is outside the bounds of 'a' (length 4)",), SIGABRT),
 
     # ------------------------------------------------------------------
     # Global bounds
