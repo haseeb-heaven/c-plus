@@ -22,13 +22,17 @@ UNWIND=${VERIFY_UNWIND:-12}
 LIMIT=${VERIFY_TIMEOUT:-120}
 RUNTIME=0
 
+need_value() {
+    [ $# -ge 2 ] && [ -n "$2" ] || { echo "error: option $1 requires a value" >&2; exit 2; }
+}
+
 while [ $# -gt 0 ]; do
     case $1 in
-        --lowered) LOWERED=${2:-}; shift 2 ;;
-        --model) MODEL=${2:-}; shift 2 ;;
-        --mode) shift 2 ;;
-        --unwind) UNWIND=${2:-12}; shift 2 ;;
-        --timeout) LIMIT=${2:-120}; shift 2 ;;
+        --lowered) need_value "$@"; LOWERED=$2; shift 2 ;;
+        --model) need_value "$@"; MODEL=$2; shift 2 ;;
+        --mode) need_value "$@"; shift 2 ;;
+        --unwind) need_value "$@"; UNWIND=$2; shift 2 ;;
+        --timeout) need_value "$@"; LIMIT=$2; shift 2 ;;
         --runtime) RUNTIME=1; shift ;;
         *) echo "error: unknown option $1" >&2; exit 2 ;;
     esac
@@ -92,8 +96,11 @@ PROPS=$(grep -oE '^\*\* [0-9]+ of [0-9]+ properties failed' "$LOG" |
         awk '{print $2 "/" $4}' | head -1)
 [ -n "${PROPS:-}" ] || PROPS="-"
 
-if [ "$rc" -ge 124 ]; then
+if [ "$rc" -eq 124 ]; then
     emit "$VERSION" UNKNOWN "$PROPS" "time limit of ${LIMIT}s reached"
+fi
+if [ "$rc" -ge 125 ] && [ "$rc" -le 127 ]; then
+    emit "$VERSION" ERROR "$PROPS" "timeout could not start ESBMC (exit $rc)"
 fi
 if grep -q 'no body for function' "$LOG" 2>/dev/null; then
     _names=$(grep -o 'no body for function [A-Za-z_0-9]*' "$LOG" |

@@ -49,14 +49,18 @@ usage() {
     sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
 }
 
+need_value() {
+    [ $# -ge 2 ] && [ -n "$2" ] || { echo "error: option $1 requires a value" >&2; usage >&2; exit 2; }
+}
+
 while [ $# -gt 0 ]; do
     case $1 in
-        --require) REQUIRE=${2:-0}; shift 2 ;;
-        --report) REPORT=${2:-}; shift 2 ;;
-        --json) JSON=${2:-}; shift 2 ;;
-        --case) ONLY=${2:-}; shift 2 ;;
-        --unwind) UNWIND=${2:-12}; shift 2 ;;
-        --timeout) LIMIT=${2:-120}; shift 2 ;;
+        --require) need_value "$@"; REQUIRE=$2; shift 2 ;;
+        --report) need_value "$@"; REPORT=$2; shift 2 ;;
+        --json) need_value "$@"; JSON=$2; shift 2 ;;
+        --case) need_value "$@"; ONLY=$2; shift 2 ;;
+        --unwind) need_value "$@"; UNWIND=$2; shift 2 ;;
+        --timeout) need_value "$@"; LIMIT=$2; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "error: unknown option $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -131,6 +135,7 @@ while IFS= read -r line; do
         if [ $? -ne 0 ] || [ -z "$ADAPTER_OUT" ]; then
             STATUS=ERROR
             DETAIL="ESBMC adapter failed (see $BACKEND_LOG)"
+            PROPERTIES="-"
         else
             STATUS=$(jget "$ADAPTER_OUT" status)
             DETAIL=$(jget "$ADAPTER_OUT" detail)
