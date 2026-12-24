@@ -411,7 +411,6 @@ static void install_seccomp(void) {
 }
 
 static int run_child(int probe, const char *program, char **exec_argv) {
-    if (mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) < 0) die("mount /proc");
     drop_capabilities();
     install_seccomp();
     if (probe) _exit(0);
