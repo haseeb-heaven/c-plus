@@ -10,6 +10,8 @@
 //   nonnull          cplus::checkNonNullAssignments   (nullability boundary)
 //   raii             cplus::lowerRaii alone           (RAII/ownership boundary)
 //   exceptions       cplus::lowerExceptions alone     (exception lowering)
+//   helpers          lowered unit declares the C+ runtime helpers it calls,
+//                    and LEGACY mode calls none of them
 //
 // The targets are the same library entry points the `c+` driver calls, so a
 // crash found here is a frontend defect, not a harness artefact.  Nothing in
@@ -42,6 +44,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -251,6 +254,60 @@ void fuzzPipeline(const std::string &src, const char *target, bool strict) {
 }
 
 // ---------------------------------------------------------------------------
+// runtime helper declaration target
+//
+// The lowered C calls C+ runtime helpers (`__cplus_bounds_check`,
+// `cplus_check_nonnull`, ...).  The emitted unit must declare every helper
+// the body references, and LEGACY mode must not call a C+ safety helper at
+// all (plain C compatibility).
+// ---------------------------------------------------------------------------
+void fuzzHelpers(const std::string &src) {
+  PipelineResult a = runPipeline(src, "fuzz.cp", cplus::Mode::Safe, false);
+  PipelineResult b = runPipeline(src, "fuzz.cp", cplus::Mode::Safe, false);
+  if (a.lowered != b.lowered || a.errors != b.errors || a.warnings != b.warnings)
+    fail("helpers", "determinism", "lowered C differs between two runs", src);
+
+  const char *helpers[] = {
+      "__cplus_bounds_check", "cplus_check_nonnull", "cplus_check_bounds",
+      "cplus_check_ptr_formation", "cplus_register_allocation",
+      "cplus_free_registered", "cplus_realloc_registered",
+      "__cplus_checked_size_mul"};
+  for (const char *name : helpers) {
+    const std::string needle = std::string(name) + "(";
+    if (countSubstring(a.lowered, needle) == 0)
+      continue;
+    std::istringstream lines(a.lowered);
+    std::string line;
+    bool declared = false;
+    while (std::getline(lines, line)) {
+      if (line.find("extern") != std::string::npos &&
+          line.find(name) != std::string::npos) {
+        declared = true;
+        break;
+      }
+    }
+    if (!declared)
+      fail("helpers", "missing-declaration",
+           std::string("helper ") + name +
+               " is referenced without an extern declaration",
+           src);
+  }
+
+  // LEGACY mode must not invoke C+ runtime safety helpers: only the explicit
+  // declarations a source carries, never inserted calls to the checks.
+  PipelineResult legacy =
+      runPipeline(src, "fuzz.c", cplus::Mode::LegacyC, false);
+  for (const char *name : helpers) {
+    const std::string call = std::string(name) + "(";
+    if (countSubstring(legacy.lowered, call) > 0)
+      fail("helpers", "legacy-helper",
+           std::string("C+ runtime helper ") + name +
+               " referenced in LEGACY mode",
+           src);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // static bounds target (safety-analysis boundary, isolation)
 // ---------------------------------------------------------------------------
 void fuzzBounds(const std::string &src) {
@@ -418,7 +475,8 @@ enum class Target {
   Bounds,
   NonNull,
   Raii,
-  Exceptions
+  Exceptions,
+  Helpers
 };
 
 bool selectTarget(const std::string &name, Target &out) {
@@ -436,6 +494,8 @@ bool selectTarget(const std::string &name, Target &out) {
     out = Target::Raii;
   else if (name == "exceptions")
     out = Target::Exceptions;
+  else if (name == "helpers")
+    out = Target::Helpers;
   else
     return false;
   return true;
@@ -463,6 +523,9 @@ void runTarget(Target target, const std::string &src) {
     break;
   case Target::Exceptions:
     fuzzExceptions(src);
+    break;
+  case Target::Helpers:
+    fuzzHelpers(src);
     break;
   }
 }
@@ -629,7 +692,7 @@ int main(int argc, char **argv) {
     } else if (a == "--help" || a == "-h") {
       std::printf(
           "frontend_replay --target=<lexer|pipeline|pipeline-strict|bounds|"
-          "nonnull|raii|exceptions>\n"
+          "nonnull|raii|exceptions|helpers>\n"
           "                [--corpus DIR ...] [--seed N] [--iterations N]\n"
           "                [--max-seconds N] [--input-timeout N]\n"
           "                [--results DIR] [--replay FILE]\n");
@@ -726,7 +789,7 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv) {
   if (!selectTarget(name, g_target)) {
     std::fprintf(stderr,
                  "error: unknown -target=%s "
-                 "(lexer|pipeline|pipeline-strict|bounds|nonnull|raii|exceptions)\n",
+                 "(lexer|pipeline|pipeline-strict|bounds|nonnull|raii|exceptions|helpers)\n",
                  name.c_str());
     std::exit(2);
   }
