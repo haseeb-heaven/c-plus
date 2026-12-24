@@ -24,7 +24,8 @@ sh app/coverage.sh                # LLVM line coverage over the bgrep/bfd/bdu e2
 
 `app/build.sh` builds every port with `build/c+` (or `CPLUS_BIN`) and the same
 flags: `--release --default --no-werror --sanitize=none -I.`
-(`blood-tools` also gets `-Iapp/blood-tools`). Outputs are
+(`blood-tools` also gets `-Iapp/blood-tools`, and bawk/bjq link libm with
+`-l m` for Linux). Outputs are
 `build/app/{bawk-rel,bjq-rel,blood-tools-rel,bgrep,bfd,bdu}`.
 `app/tests/run_all.sh` exits non-zero if any suite fails.
 
