@@ -48,9 +48,9 @@ struct Snapshot {
 class Walker {
 public:
   Walker(ASTContext &ctx, const std::string &filename, DiagnosticEngine &diags,
-         bool strict)
+         bool strict, const std::map<std::string, std::set<int>> *userFrees)
       : ctx_(ctx), sm_(ctx.getSourceManager()), filename_(filename),
-        diags_(diags), strict_(strict) {}
+        diags_(diags), strict_(strict), userFrees_(userFrees) {}
 
   void run(FunctionDecl *fd) {
     roots_.clear();
@@ -61,6 +61,7 @@ public:
     staleNoted_.clear();
     nullVars_.clear();
     validRetired_.clear();
+    fnPtrs_.clear();
     nextRoot_ = 1;
     if (!fd || !fd->getBody())
       return;
@@ -91,6 +92,9 @@ private:
   // Superseded roots that the current branch proves are still the live block
   // (the `if (!grown) free(buf);` failure path of a checked realloc).
   std::set<int> validRetired_;
+  // Local function-pointer variables resolved to a known callee name.
+  std::map<std::string, std::string> fnPtrs_;
+  const std::map<std::string, std::set<int>> *userFrees_ = nullptr;
   int nextRoot_ = 1;
 
   /// Pointer variables explicitly set to NULL (a nulled handle). Releasing a
@@ -337,12 +341,47 @@ private:
 
   int evalCall(const CallExpr *call, bool check) {
     const FunctionDecl *fd = call->getDirectCallee();
-    const std::string name = fd ? fd->getNameAsString() : std::string();
+    std::string name = fd ? fd->getNameAsString() : std::string();
+    if (name.empty()) {
+      const Expr *callee = call->getCallee();
+      const auto *ref = callee ? dyn_cast<DeclRefExpr>(callee->IgnoreParenCasts())
+                               : nullptr;
+      if (ref)
+        if (const auto *rvd = dyn_cast<VarDecl>(ref->getDecl())) {
+          auto fit = fnPtrs_.find(rvd->getNameAsString());
+          if (fit != fnPtrs_.end())
+            name = fit->second;
+        }
+    }
     // cplus_check_live deliberately queries a retired handle: passing a
     // released pointer to it is the supported runtime liveness probe.
     const bool checkArgs = check && name != "cplus_check_live";
     for (const Expr *arg : call->arguments())
       evalExpr(arg, checkArgs);
+    // STRICT fail-closed: passing a pointer of unknown provenance to a
+    // same-TU helper that releases its argument makes the ownership
+    // unverifiable. The helper's own body is permitted (a destructor-style
+    // release of a parameter is a valid contract); the call site must prove it.
+    if (strict_ && userFrees_ && !name.empty()) {
+      auto eit = userFrees_->find(name);
+      if (eit != userFrees_->end()) {
+        for (int slot : eit->second) {
+          if (slot < 0 || (unsigned)slot >= call->getNumArgs())
+            continue;
+          const Expr *arg = call->getArg((unsigned)slot);
+          int r = evalExpr(arg, false);
+          std::string an = varNameOf(arg);
+          if (an.empty())
+            an = "<expression>";
+          if (r == 0 && !nullVars_.count(an) && !isNullPointerExpr(arg))
+            noteUnknown("helperrelease:" + name + ":" + an,
+                        "release of pointer '" + an + "' through '" + name +
+                            "' whose ownership cannot be proven in this "
+                            "translation unit",
+                        call->getBeginLoc(), true);
+        }
+      }
+    }
     if (isReleaseName(name) && call->getNumArgs() >= 1) {
       int r = evalExpr(call->getArg(0), false);
       std::string an = varNameOf(call->getArg(0));
@@ -534,6 +573,15 @@ private:
                 else
                   nullVars_.erase(ln);
               }
+              const Expr *frhs = bo->getRHS()->IgnoreParenCasts();
+              if (const auto *fref = dyn_cast<DeclRefExpr>(frhs))
+                if (const auto *fdecl = dyn_cast<FunctionDecl>(fref->getDecl())) {
+                  fnPtrs_[ln] = fdecl->getNameAsString();
+                } else {
+                  fnPtrs_.erase(ln);
+                }
+              else
+                fnPtrs_.erase(ln);
             } else if (vd->getType()->isIntegerType()) {
               if (nr != 0)
                 intRoot_[ln] = nr;
@@ -599,6 +647,10 @@ private:
         varRoot_.erase(name);
         return;
       }
+      const Expr *finit = vd->getInit()->IgnoreParenCasts();
+      if (const auto *fref = dyn_cast<DeclRefExpr>(finit))
+        if (const auto *fdecl = dyn_cast<FunctionDecl>(fref->getDecl()))
+          fnPtrs_[name] = fdecl->getNameAsString();
       int r = evalExpr(vd->getInit(), false);
       if (r != 0) {
         varRoot_[name] = r;
@@ -756,8 +808,10 @@ private:
 class FunctionCollector : public RecursiveASTVisitor<FunctionCollector> {
 public:
   FunctionCollector(ASTContext &ctx, const std::string &filename,
-                    DiagnosticEngine &diags, bool strict)
-      : ctx_(ctx), filename_(filename), diags_(diags), strict_(strict) {}
+                    DiagnosticEngine &diags, bool strict,
+                    const std::map<std::string, std::set<int>> *userFrees)
+      : ctx_(ctx), filename_(filename), diags_(diags), strict_(strict),
+        userFrees_(userFrees) {}
 
   bool VisitFunctionDecl(FunctionDecl *fd) {
     if (!fd || fd->isImplicit() || !fd->getBody())
@@ -765,7 +819,7 @@ public:
     SourceLocation loc = fd->getLocation();
     if (loc.isValid() && ctx_.getSourceManager().isInSystemHeader(loc))
       return true;
-    Walker w(ctx_, filename_, diags_, strict_);
+    Walker w(ctx_, filename_, diags_, strict_, userFrees_);
     w.run(fd);
     return true;
   }
@@ -775,13 +829,15 @@ private:
   const std::string &filename_;
   DiagnosticEngine &diags_;
   bool strict_ = false;
+  const std::map<std::string, std::set<int>> *userFrees_ = nullptr;
 };
 
 } // namespace
 
-void runProvenanceAnalysis(ASTContext &ctx, const std::string &filename,
-                           DiagnosticEngine &diags, bool strict) {
-  FunctionCollector collector(ctx, filename, diags, strict);
+void runProvenanceAnalysis(
+    ASTContext &ctx, const std::string &filename, DiagnosticEngine &diags,
+    bool strict, const std::map<std::string, std::set<int>> &userFrees) {
+  FunctionCollector collector(ctx, filename, diags, strict, &userFrees);
   collector.TraverseDecl(ctx.getTranslationUnitDecl());
 }
 

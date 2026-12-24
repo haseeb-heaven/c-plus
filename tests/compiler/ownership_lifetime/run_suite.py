@@ -184,6 +184,22 @@ def main():
                ["check", "--strict"] + c("unknown_release.cp"), 1,
                ["provenance UNKNOWN", "release of pointer 'saved'"],
                classification="FAIL-CLOSED")
+    check_case("unknown_release_fnptr_default",
+               ["check"] + c("unknown_release_fnptr.cp"), 0,
+               ["release of pointer 'saved'"], classification="UNSUPPORTED")
+    check_case("unknown_release_fnptr_strict_fail_closed",
+               ["check", "--strict"] + c("unknown_release_fnptr.cp"), 1,
+               ["provenance UNKNOWN", "release of pointer 'saved'"],
+               classification="FAIL-CLOSED")
+    check_case("unknown_release_helper_default",
+               ["check"] + c("unknown_release_helper.cp"), 0,
+               classification="UNSUPPORTED")
+    check_case("unknown_release_helper_strict_fail_closed",
+               ["check", "--strict"] + c("unknown_release_helper.cp"), 1,
+               ["provenance UNKNOWN", "through 'rel'"],
+               classification="FAIL-CLOSED")
+    check_case("known_release_helper_strict_ok",
+               ["check", "--strict"] + c("helper_release_ok.cp"), 0)
     check_case("resource_strict_fail_closed",
                ["check", "--strict", "-I", CASES] +
                c("resource_main.cp", "resource_impl.cp"), 1,

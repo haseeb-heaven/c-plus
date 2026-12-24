@@ -376,6 +376,9 @@ public:
   const std::map<std::string, ArithEffect> &arithEffects() const {
     return arithEffects_;
   }
+  const std::map<std::string, std::set<int>> &userFrees() const {
+    return userFrees_;
+  }
   void setStrict(bool strict) { strict_ = strict; }
   void setRecordArithmeticSites(bool v) { recordArithmeticSites_ = v; }
   void setRecordPtrSites(bool v) { recordPtrSites_ = v; }
@@ -10361,7 +10364,8 @@ void checkAstSafety(
   check.setCallReturnExtent(collect.callReturnExtent());
   check.TraverseDecl(ast->getASTContext().getTranslationUnitDecl());
   // Flow-sensitive pointer provenance and alias invalidation (#377).
-  runProvenanceAnalysis(ast->getASTContext(), filename, diags, strict);
+  runProvenanceAnalysis(ast->getASTContext(), filename, diags, strict,
+                        check.userFrees());
   runConcurrencyAnalysis(ast->getASTContext(), filename, diags, strict);
   if (needNativeArithmetic)
     setCheckedArithmeticSites(check.takeArithmeticSites());
