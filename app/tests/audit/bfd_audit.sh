@@ -1,0 +1,56 @@
+#!/bin/sh
+# Independent functional audit suite for the C+ bfd port.
+# Usage: BIN_DIR=build/app sh app/tests/audit/bfd_audit.sh
+set -u
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+BIN=${BIN_DIR:-"$ROOT/build/app"}
+BF="$BIN/bfd"
+WORK=${AUDIT_WORK:-"$ROOT/build/app/audit"}
+pass=0
+fail=0
+
+ok() { pass=$((pass + 1)); }
+bad() { fail=$((fail + 1)); echo "FAIL $1: $2" >&2; }
+
+check_text() {
+    name=$1; want_rc=$2; want=$3; shift 3
+    "$@" >"$WORK/out" 2>"$WORK/err"
+    rc=$?
+    got=$(cat "$WORK/out")
+    if [ "$rc" -ne "$want_rc" ]; then
+        bad "$name" "exit $rc, want $want_rc ($(cat "$WORK/err"))"
+    elif [ "$got" != "$want" ]; then
+        bad "$name" "stdout differs: $(printf '%s' "$got" | head -c 200)"
+    else
+        ok
+    fi
+}
+
+if [ ! -x "$BF" ]; then
+    echo "bfd_audit: $BF missing" >&2
+    exit 2
+fi
+rm -rf "$WORK"
+mkdir -p "$WORK/fx/sub"
+F="$WORK/fx"
+printf 'hello\n' > "$F/a.txt"
+printf 'hello\n' > "$F/a.md"
+dd if=/dev/zero of="$F/big.txt" bs=1 count=2000 2>/dev/null
+printf 'inside\n' > "$F/sub/inside.txt"
+ln -s sub "$F/dirlink"
+
+# Filters must also apply to explicit file operands.
+check_text "explicit file ext mismatch" 0 "" "$BF" -e txt a.md "$F/a.md"
+check_text "explicit file ext match" 0 "$F/a.md" "$BF" -e md a.md "$F/a.md"
+check_text "explicit file size filter" 0 "" "$BF" -S +1000 a.txt "$F/a.txt"
+check_text "explicit file type filter" 0 "" "$BF" -t d a.txt "$F/a.txt"
+check_text "explicit file exclude" 0 "" "$BF" -E a.txt a.txt "$F/a.txt"
+
+# -L follows a symlinked root directory.
+check_text "follow root symlink dir" 0 "$F/dirlink/inside.txt" "$BF" -L inside "$F/dirlink"
+
+# Malformed size specs are rejected with exit 2.
+check_text "reject malformed size" 2 "" "$BF" -S 5x a "$F"
+
+echo "BFD_AUDIT $pass passed $fail failed"
+[ "$fail" -eq 0 ]

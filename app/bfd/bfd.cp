@@ -634,6 +634,7 @@ class BfdFinder {
     int consider_root(const char *root) {
         struct stat lst = {0};
         struct stat st = {0};
+        int is_link = 0;
         int is_dir = 0;
         this->current_root = root;
         if (lstat(root, &lst) != 0) {
@@ -644,7 +645,16 @@ class BfdFinder {
         this->searched_roots++;
         if (!this->opts->no_ignore)
             this->rules.load_root(root);
-        st = lst;
+        is_link = S_ISLNK(lst.st_mode) ? 1 : 0;
+        if (this->opts->follow && is_link) {
+            if (stat(root, &st) != 0) {
+                if (this->opts->show_errors)
+                    cli_perror_path("bfd", root);
+                return -1;
+            }
+        } else {
+            st = lst;
+        }
         is_dir = S_ISDIR(st.st_mode) ? 1 : 0;
         if (is_dir) {
             dev_t anc_dev[64];
@@ -661,6 +671,19 @@ class BfdFinder {
             if (slash != (const char *)0)
                 base = slash + 1;
             if (!this->opts->hidden && cli_is_hidden_name(base))
+                return 0;
+            if (!this->opts->no_ignore &&
+                this->rules.matches(base, base, 0))
+                return 0;
+            if (this->excluded(base, base))
+                return 0;
+            if (this->opts->exts.size() > 0u && !this->has_extension(base))
+                return 0;
+            if (!this->type_matches(&st, &lst, root))
+                return 0;
+            if (!this->size_matches(&st))
+                return 0;
+            if (!this->time_matches(&st, time((time_t *)0)))
                 return 0;
             if (!this->matcher.matches(base, root))
                 return 0;
