@@ -303,6 +303,32 @@ jobs:
             tests/compiler/fuzz/results/ci/frontend-*/last-input
           if-no-files-found: ignore
           retention-days: 14
+      - name: Install pinned Frama-C (Eva) for verification (issue #383)
+        # Pinned Ubuntu 24.04 package: Frama-C 25.0-beta (Manganese). See
+        # docs/VERIFICATION.md for the exact command and scope.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y frama-c-base=20220511-manganese-5build7
+          frama-c -version
+      - name: "Independent verification with Frama-C Eva (issue #383)"
+        timeout-minutes: 10
+        run: |
+          CPLUS_BIN="$PWD/build/c+" FRAMAC_BIN="$(command -v frama-c)" \
+            sh tests/verification/run_frama_c.sh --require 1 \
+              --report "$RUNNER_TEMP/frama-c-report.md" \
+              --json "$RUNNER_TEMP/frama-c-report.json"
+      - name: Upload Frama-C verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frama-c-verification-report
+          path: |
+            ${{ runner.temp }}/frama-c-report.md
+            ${{ runner.temp }}/frama-c-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: "c+ verify orchestrator contract (issues #285/#383)"
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/verification/verify_cli_test.sh
       - name: C-ABI non-regression gate (issues #186/#187/#190)
         # One fail-closed command: layout/header purity, symbols, calling
         # conventions, every stdlib/*.hp boundary, tests/abi/c_to_cp and
