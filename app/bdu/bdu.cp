@@ -401,6 +401,7 @@ class BduScanner {
         DIR *d = opendir(dirpath);
         struct dirent *ent;
         if (d == (DIR *)0) {
+            cli_perror_path("bdu", dirpath);
             this->error_count++;
             return;
         }
@@ -420,12 +421,14 @@ class BduScanner {
             if (cli_join_path(dirpath, name, child, sizeof(child)) != 0)
                 continue;
             if (lstat(child, &lst) != 0) {
+                cli_perror_path("bdu", child);
                 this->error_count++;
                 continue;
             }
             is_link = S_ISLNK(lst.st_mode) ? 1 : 0;
             if (is_link && this->opts->follow == 2) {
                 if (stat(child, &st) != 0) {
+                    cli_perror_path("bdu", child);
                     this->error_count++;
                     continue;
                 }
@@ -802,6 +805,8 @@ static void bdu_print_ranked(BduOptions *o, BduScanner *s) {
     unsigned long long top_limit;
     size_t printed = 0;
     char human[64];
+    if (n == 0u)
+        return;
     if (bdu_prepare_indices(o, t, &idx, &tmp) != 0)
         return;
     if (o->top_set)

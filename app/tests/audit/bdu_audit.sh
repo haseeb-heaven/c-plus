@@ -37,6 +37,19 @@ check_text() {
     fi
 }
 
+check_err() {
+    name=$1; want_rc=$2; needle=$3; shift 3
+    "$@" >"$WORK/out" 2>"$WORK/err"
+    rc=$?
+    if [ "$rc" -ne "$want_rc" ]; then
+        bad "$name" "exit $rc, want $want_rc"
+    elif ! grep -F -- "$needle" "$WORK/err" >/dev/null; then
+        bad "$name" "stderr missing '$needle'"
+    else
+        ok
+    fi
+}
+
 check_contains() {
     name=$1; want_rc=$2; needle=$3; shift 3
     "$@" >"$WORK/out" 2>"$WORK/err"
@@ -74,6 +87,14 @@ want=$(printf '1\t%s' "$F")
 check_text "huge block-size no overflow" 0 "$want" "$BD" -B 18446744073709551615 -s "$F"
 check_rc "negative block-size" 2 "$BD" -B -1 -s "$F"
 check_rc "negative min-bytes" 2 "$BD" --min-bytes -1 -s "$F"
+
+# Failure paths stay quiet on stdout and report the reason on stderr.
+check_text "missing root no headings" 1 "" "$BD" /nonexistent/audit-path
+mkdir -p "$F/noperm"
+printf 'x\n' > "$F/noperm/inside"
+chmod 000 "$F/noperm"
+check_err "unreadable dir reported" 0 "Permission denied" "$BD" -a "$F/noperm"
+chmod 755 "$F/noperm"
 
 # JSON must stay syntactically valid when no root exists.
 check_rc "json missing root rc" 1 "$BD" --json /nonexistent/audit-path
