@@ -48,10 +48,16 @@
 
 #define INNER_UID 65534
 #define INNER_GID 65534
-#define MAX_FILTER 256
+#define MAX_FILTER 384
 #define MAX_ARGS 256
+#define SECCOMP_DENYLIST 0
+#define SECCOMP_ALLOWLIST 1
+#define READY_MARKER "cplus-sandbox: ready\n"
 
 static int status_fd = -1;
+static int seccomp_mode = SECCOMP_DENYLIST;
+static int cgroup_parent_fd = -1;
+static char cgroup_name[64];
 
 static void write_all(int fd, const char *buf, size_t len) {
     size_t offset = 0;
@@ -71,9 +77,100 @@ static void report(const char *what) {
     }
 }
 
+static void cleanup_cgroup(void) {
+    if (cgroup_parent_fd >= 0 && cgroup_name[0] != '\0') {
+        (void)unlinkat(cgroup_parent_fd, cgroup_name, AT_REMOVEDIR);
+        cgroup_name[0] = '\0';
+    }
+}
+
 static void die(const char *what) {
+    cleanup_cgroup();
     report(what);
     _exit(125);
+}
+
+static void write_ready(void) {
+    if (status_fd >= 0) write_all(status_fd, READY_MARKER, sizeof(READY_MARKER) - 1);
+}
+
+static int write_file_at(int dirfd, const char *name, const char *text) {
+    int fd = openat(dirfd, name, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    size_t len = strlen(text);
+    ssize_t written = write(fd, text, len);
+    int saved = errno;
+    close(fd);
+    errno = saved;
+    if (written != (ssize_t)len) {
+        if (errno == 0) errno = EIO;
+        return -1;
+    }
+    return 0;
+}
+
+static void setup_cgroup(const char *root, long resident_kb, long nproc) {
+    if (root == NULL) return;
+    int pfd = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (pfd < 0) die("open cgroup root");
+    int controllers_fd = openat(pfd, "cgroup.controllers", O_RDONLY | O_CLOEXEC);
+    if (controllers_fd < 0) {
+        close(pfd);
+        die("open cgroup.controllers");
+    }
+    char controllers[512];
+    ssize_t got = read(controllers_fd, controllers, sizeof(controllers) - 1);
+    close(controllers_fd);
+    if (got <= 0) {
+        close(pfd);
+        errno = EINVAL;
+        die("read cgroup.controllers");
+    }
+    controllers[got] = '\0';
+    int has_memory = strstr(controllers, "memory") != NULL;
+    int has_pids = strstr(controllers, "pids") != NULL;
+    int has_cpu = strstr(controllers, "cpu") != NULL;
+    if (!has_memory || !has_pids) {
+        close(pfd);
+        errno = ENOTSUP;
+        die("cgroup v2 memory/pids controller unavailable");
+    }
+    if (write_file_at(pfd, "cgroup.subtree_control", has_cpu ? "+memory +pids +cpu" : "+memory +pids") < 0) {
+        close(pfd);
+        die("write cgroup.subtree_control");
+    }
+    snprintf(cgroup_name, sizeof(cgroup_name), "cplus-sandbox-%ld", (long)getpid());
+    if (mkdirat(pfd, cgroup_name, 0755) < 0) {
+        close(pfd);
+        die("mkdir cgroup");
+    }
+    cgroup_parent_fd = pfd;
+    int cg = openat(pfd, cgroup_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (cg < 0) die("open cgroup child");
+    char value[64];
+    if (resident_kb > 0) {
+        snprintf(value, sizeof(value), "%ld", resident_kb * 1024);
+        if (write_file_at(cg, "memory.max", value) < 0) die("write memory.max");
+        (void)write_file_at(cg, "memory.swap.max", "0");
+    }
+    if (nproc > 0) {
+        snprintf(value, sizeof(value), "%ld", nproc + 4);
+        if (write_file_at(cg, "pids.max", value) < 0) die("write pids.max");
+    }
+    if (has_cpu && write_file_at(cg, "cpu.max", "100000 100000") < 0) die("write cpu.max");
+    close(cg);
+}
+
+static void cgroup_attach(pid_t pid) {
+    int cg = openat(cgroup_parent_fd, cgroup_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (cg < 0) die("open cgroup child");
+    char pid_text[32];
+    snprintf(pid_text, sizeof(pid_text), "%ld", (long)pid);
+    if (write_file_at(cg, "cgroup.procs", pid_text) < 0) {
+        close(cg);
+        die("write cgroup.procs");
+    }
+    close(cg);
 }
 
 static void write_proc(const char *path, const char *text) {
@@ -218,15 +315,56 @@ static void emit(struct sock_filter *filter, int *len, unsigned short code, unsi
     (*len)++;
 }
 
-static void install_seccomp(void) {
+static void emit_check_arch(struct sock_filter *filter, int *len) {
+    emit(filter, len, BPF_LD | BPF_W | BPF_ABS, 0, 0, (unsigned int)offsetof(struct seccomp_data, arch));
+    emit(filter, len, BPF_JMP | BPF_JEQ | BPF_K, 1, 0, SANDBOX_AUDIT_ARCH);
+    emit(filter, len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_KILL_PROCESS);
+}
+
+static void emit_check_nr(struct sock_filter *filter, int *len) {
+    emit(filter, len, BPF_LD | BPF_W | BPF_ABS, 0, 0, (unsigned int)offsetof(struct seccomp_data, nr));
+}
+
+static void emit_clone_guard(struct sock_filter *filter, int *len) {
+    unsigned int namespace_flags = CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWUSER |
+                                   CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWCGROUP | CLONE_NEWTIME;
+    emit(filter, len, BPF_JMP | BPF_JEQ | BPF_K, 0, 4, __NR_clone);
+    emit(filter, len, BPF_LD | BPF_W | BPF_ABS, 0, 0, (unsigned int)offsetof(struct seccomp_data, args[0]));
+    emit(filter, len, BPF_ALU | BPF_AND | BPF_K, 0, 0, namespace_flags);
+    emit(filter, len, BPF_JMP | BPF_JEQ | BPF_K, 1, 0, 0);
+    emit(filter, len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA));
+}
+
+static void emit_clone_guard_allowlist(struct sock_filter *filter, int *len) {
+    unsigned int namespace_flags = CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWUSER |
+                                   CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWCGROUP | CLONE_NEWTIME;
+    emit(filter, len, BPF_JMP | BPF_JEQ | BPF_K, 0, 5, __NR_clone);
+    emit(filter, len, BPF_LD | BPF_W | BPF_ABS, 0, 0, (unsigned int)offsetof(struct seccomp_data, args[0]));
+    emit(filter, len, BPF_ALU | BPF_AND | BPF_K, 0, 0, namespace_flags);
+    emit(filter, len, BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0);
+    emit(filter, len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ALLOW);
+    emit(filter, len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA));
+}
+
+static void emit_clone3_enosys(struct sock_filter *filter, int *len) {
+    emit(filter, len, BPF_JMP | BPF_JEQ | BPF_K, 0, 1, __NR_clone3);
+    emit(filter, len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ERRNO | (ENOSYS & SECCOMP_RET_DATA));
+}
+
+static void emit_install(struct sock_filter *filter, int len) {
+    struct sock_fprog program;
+    program.len = (unsigned short)len;
+    program.filter = filter;
+    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) < 0) die("seccomp filter");
+}
+
+static void install_seccomp_denylist(void) {
     struct sock_filter filter[MAX_FILTER];
     int len = 0;
-    emit(filter, &len, BPF_LD | BPF_W | BPF_ABS, 0, 0, (unsigned int)offsetof(struct seccomp_data, arch));
-    emit(filter, &len, BPF_JMP | BPF_JEQ | BPF_K, 1, 0, SANDBOX_AUDIT_ARCH);
-    emit(filter, &len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_KILL_PROCESS);
-    emit(filter, &len, BPF_LD | BPF_W | BPF_ABS, 0, 0, (unsigned int)offsetof(struct seccomp_data, nr));
+    emit_check_arch(filter, &len);
+    emit_check_nr(filter, &len);
 
-    int denied[96];
+    int denied[128];
     int count = 0;
 #define DENY_NR(nr) do { if (count < (int)(sizeof(denied) / sizeof(denied[0]))) denied[count++] = (nr); } while (0)
 #ifdef __NR_socket
@@ -301,6 +439,33 @@ static void install_seccomp(void) {
 #ifdef __NR_chroot
     DENY_NR(__NR_chroot);
 #endif
+#ifdef __NR_open_tree
+    DENY_NR(__NR_open_tree);
+#endif
+#ifdef __NR_move_mount
+    DENY_NR(__NR_move_mount);
+#endif
+#ifdef __NR_fsopen
+    DENY_NR(__NR_fsopen);
+#endif
+#ifdef __NR_fsconfig
+    DENY_NR(__NR_fsconfig);
+#endif
+#ifdef __NR_fsmount
+    DENY_NR(__NR_fsmount);
+#endif
+#ifdef __NR_fspick
+    DENY_NR(__NR_fspick);
+#endif
+#ifdef __NR_mount_setattr
+    DENY_NR(__NR_mount_setattr);
+#endif
+#ifdef __NR_mknod
+    DENY_NR(__NR_mknod);
+#endif
+#ifdef __NR_mknodat
+    DENY_NR(__NR_mknodat);
+#endif
 #ifdef __NR_unshare
     DENY_NR(__NR_unshare);
 #endif
@@ -315,6 +480,18 @@ static void install_seccomp(void) {
 #endif
 #ifdef __NR_process_vm_writev
     DENY_NR(__NR_process_vm_writev);
+#endif
+#ifdef __NR_process_madvise
+    DENY_NR(__NR_process_madvise);
+#endif
+#ifdef __NR_pidfd_getfd
+    DENY_NR(__NR_pidfd_getfd);
+#endif
+#ifdef __NR_kcmp
+    DENY_NR(__NR_kcmp);
+#endif
+#ifdef __NR_quotactl_fd
+    DENY_NR(__NR_quotactl_fd);
 #endif
 #ifdef __NR_kexec_load
     DENY_NR(__NR_kexec_load);
@@ -398,24 +575,250 @@ static void install_seccomp(void) {
         emit(filter, &len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA));
     }
 #ifdef __NR_clone
-    unsigned int namespace_flags = CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWUSER |
-                                   CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWCGROUP | CLONE_NEWTIME;
-    emit(filter, &len, BPF_JMP | BPF_JEQ | BPF_K, 0, 4, __NR_clone);
-    emit(filter, &len, BPF_LD | BPF_W | BPF_ABS, 0, 0, (unsigned int)offsetof(struct seccomp_data, args[0]));
-    emit(filter, &len, BPF_ALU | BPF_AND | BPF_K, 0, 0, namespace_flags);
-    emit(filter, &len, BPF_JMP | BPF_JEQ | BPF_K, 1, 0, 0);
-    emit(filter, &len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA));
+    emit_clone_guard(filter, &len);
 #endif
 #ifdef __NR_clone3
-    emit(filter, &len, BPF_JMP | BPF_JEQ | BPF_K, 0, 1, __NR_clone3);
-    emit(filter, &len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ERRNO | (ENOSYS & SECCOMP_RET_DATA));
+    emit_clone3_enosys(filter, &len);
 #endif
     emit(filter, &len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ALLOW);
+    emit_install(filter, len);
+}
 
-    struct sock_fprog program;
-    program.len = (unsigned short)len;
-    program.filter = filter;
-    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) < 0) die("seccomp filter");
+static void allow_nr(struct sock_filter *filter, int *len, int *count, unsigned int nr) {
+    (void)count;
+    emit(filter, len, BPF_JMP | BPF_JEQ | BPF_K, 0, 1, nr);
+    emit(filter, len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ALLOW);
+}
+
+static void install_seccomp_allowlist(void) {
+    struct sock_filter filter[MAX_FILTER];
+    int len = 0;
+    int count = 0;
+    emit_check_arch(filter, &len);
+    emit_check_nr(filter, &len);
+#ifdef __NR_clone3
+    emit_clone3_enosys(filter, &len);
+#endif
+#ifdef __NR_clone
+    emit_clone_guard_allowlist(filter, &len);
+#endif
+#define ALLOW_NR(nr) allow_nr(filter, &len, &count, (unsigned int)(nr))
+    ALLOW_NR(__NR_read);
+    ALLOW_NR(__NR_write);
+    ALLOW_NR(__NR_close);
+    ALLOW_NR(__NR_openat);
+#ifdef __NR_open
+    ALLOW_NR(__NR_open);
+#endif
+#ifdef __NR_openat2
+    ALLOW_NR(__NR_openat2);
+#endif
+    ALLOW_NR(__NR_fstat);
+    ALLOW_NR(__NR_newfstatat);
+#ifdef __NR_stat
+    ALLOW_NR(__NR_stat);
+#endif
+#ifdef __NR_lstat
+    ALLOW_NR(__NR_lstat);
+#endif
+#ifdef __NR_statx
+    ALLOW_NR(__NR_statx);
+#endif
+    ALLOW_NR(__NR_lseek);
+    ALLOW_NR(__NR_pread64);
+#ifdef __NR_pwrite64
+    ALLOW_NR(__NR_pwrite64);
+#endif
+    ALLOW_NR(__NR_readv);
+    ALLOW_NR(__NR_writev);
+    ALLOW_NR(__NR_mmap);
+    ALLOW_NR(__NR_mprotect);
+    ALLOW_NR(__NR_munmap);
+    ALLOW_NR(__NR_mremap);
+    ALLOW_NR(__NR_madvise);
+    ALLOW_NR(__NR_brk);
+    ALLOW_NR(__NR_rt_sigaction);
+    ALLOW_NR(__NR_rt_sigprocmask);
+    ALLOW_NR(__NR_rt_sigreturn);
+    ALLOW_NR(__NR_sigaltstack);
+    ALLOW_NR(__NR_ioctl);
+    ALLOW_NR(__NR_access);
+    ALLOW_NR(__NR_faccessat);
+#ifdef __NR_faccessat2
+    ALLOW_NR(__NR_faccessat2);
+#endif
+#ifdef __NR_pipe
+    ALLOW_NR(__NR_pipe);
+#endif
+    ALLOW_NR(__NR_pipe2);
+    ALLOW_NR(__NR_dup);
+#ifdef __NR_dup2
+    ALLOW_NR(__NR_dup2);
+#endif
+    ALLOW_NR(__NR_dup3);
+    ALLOW_NR(__NR_fcntl);
+    ALLOW_NR(__NR_poll);
+    ALLOW_NR(__NR_ppoll);
+#ifdef __NR_select
+    ALLOW_NR(__NR_select);
+#endif
+    ALLOW_NR(__NR_pselect6);
+#ifdef __NR_epoll_create1
+    ALLOW_NR(__NR_epoll_create1);
+    ALLOW_NR(__NR_epoll_ctl);
+    ALLOW_NR(__NR_epoll_wait);
+#endif
+#ifdef __NR_eventfd2
+    ALLOW_NR(__NR_eventfd2);
+#endif
+    ALLOW_NR(__NR_getcwd);
+#ifdef __NR_chdir
+    ALLOW_NR(__NR_chdir);
+#endif
+#ifdef __NR_fchdir
+    ALLOW_NR(__NR_fchdir);
+#endif
+    ALLOW_NR(__NR_readlinkat);
+#ifdef __NR_readlink
+    ALLOW_NR(__NR_readlink);
+#endif
+    ALLOW_NR(__NR_unlinkat);
+#ifdef __NR_unlink
+    ALLOW_NR(__NR_unlink);
+#endif
+    ALLOW_NR(__NR_mkdirat);
+#ifdef __NR_mkdir
+    ALLOW_NR(__NR_mkdir);
+#endif
+    ALLOW_NR(__NR_renameat);
+#ifdef __NR_rename
+    ALLOW_NR(__NR_rename);
+#endif
+#ifdef __NR_renameat2
+    ALLOW_NR(__NR_renameat2);
+#endif
+#ifdef __NR_linkat
+    ALLOW_NR(__NR_linkat);
+#endif
+#ifdef __NR_symlinkat
+    ALLOW_NR(__NR_symlinkat);
+#endif
+    ALLOW_NR(__NR_fchmod);
+#ifdef __NR_fchmodat
+    ALLOW_NR(__NR_fchmodat);
+#endif
+#ifdef __NR_fchmodat2
+    ALLOW_NR(__NR_fchmodat2);
+#endif
+#ifdef __NR_ftruncate
+    ALLOW_NR(__NR_ftruncate);
+#endif
+#ifdef __NR_truncate
+    ALLOW_NR(__NR_truncate);
+#endif
+#ifdef __NR_utimensat
+    ALLOW_NR(__NR_utimensat);
+#endif
+    ALLOW_NR(__NR_umask);
+#ifdef __NR_fsync
+    ALLOW_NR(__NR_fsync);
+#endif
+#ifdef __NR_fdatasync
+    ALLOW_NR(__NR_fdatasync);
+#endif
+    ALLOW_NR(__NR_getdents64);
+#ifdef __NR_getdents
+    ALLOW_NR(__NR_getdents);
+#endif
+    ALLOW_NR(__NR_getpid);
+#ifdef __NR_getppid
+    ALLOW_NR(__NR_getppid);
+#endif
+    ALLOW_NR(__NR_gettid);
+#ifdef __NR_getuid
+    ALLOW_NR(__NR_getuid);
+#endif
+#ifdef __NR_geteuid
+    ALLOW_NR(__NR_geteuid);
+#endif
+#ifdef __NR_getgid
+    ALLOW_NR(__NR_getgid);
+#endif
+#ifdef __NR_getegid
+    ALLOW_NR(__NR_getegid);
+#endif
+    ALLOW_NR(__NR_uname);
+    ALLOW_NR(__NR_clock_gettime);
+#ifdef __NR_clock_getres
+    ALLOW_NR(__NR_clock_getres);
+#endif
+#ifdef __NR_gettimeofday
+    ALLOW_NR(__NR_gettimeofday);
+#endif
+#ifdef __NR_nanosleep
+    ALLOW_NR(__NR_nanosleep);
+#endif
+    ALLOW_NR(__NR_clock_nanosleep);
+    ALLOW_NR(__NR_futex);
+#ifdef __NR_sched_yield
+    ALLOW_NR(__NR_sched_yield);
+#endif
+#ifdef __NR_sched_getaffinity
+    ALLOW_NR(__NR_sched_getaffinity);
+#endif
+    ALLOW_NR(__NR_set_tid_address);
+#ifdef __NR_set_robust_list
+    ALLOW_NR(__NR_set_robust_list);
+#endif
+#ifdef __NR_rseq
+    ALLOW_NR(__NR_rseq);
+#endif
+#ifdef __NR_arch_prctl
+    ALLOW_NR(__NR_arch_prctl);
+#endif
+    ALLOW_NR(__NR_prlimit64);
+#ifdef __NR_getrlimit
+    ALLOW_NR(__NR_getrlimit);
+#endif
+    ALLOW_NR(__NR_prctl);
+    ALLOW_NR(__NR_getrandom);
+    ALLOW_NR(__NR_execve);
+#ifdef __NR_wait4
+    ALLOW_NR(__NR_wait4);
+#endif
+#ifdef __NR_waitid
+    ALLOW_NR(__NR_waitid);
+#endif
+#ifdef __NR_kill
+    ALLOW_NR(__NR_kill);
+#endif
+#ifdef __NR_tkill
+    ALLOW_NR(__NR_tkill);
+#endif
+    ALLOW_NR(__NR_tgkill);
+#ifdef __NR_fork
+    ALLOW_NR(__NR_fork);
+#endif
+#ifdef __NR_vfork
+    ALLOW_NR(__NR_vfork);
+#endif
+    ALLOW_NR(__NR_exit);
+    ALLOW_NR(__NR_exit_group);
+#ifdef __NR_memfd_create
+    ALLOW_NR(__NR_memfd_create);
+#endif
+#undef ALLOW_NR
+    (void)count;
+    emit(filter, &len, BPF_RET | BPF_K, 0, 0, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA));
+    emit_install(filter, len);
+}
+
+static void install_seccomp(void) {
+    if (seccomp_mode == SECCOMP_ALLOWLIST) {
+        install_seccomp_allowlist();
+    } else {
+        install_seccomp_denylist();
+    }
 }
 
 struct outcome {
@@ -440,6 +843,7 @@ static int run_child(int probe, const char *program, char **exec_argv, int repor
     if (program_pid == 0) {
         if (report_fd >= 0) close(report_fd);
         install_seccomp();
+        write_ready();
         if (chdir("/work") < 0) die("chdir /work");
         execv(program, exec_argv);
         die("execv");
@@ -468,8 +872,9 @@ static int run_child(int probe, const char *program, char **exec_argv, int repor
     _exit(0);
 }
 
-static int enter_sandbox(const char *workspace, long cpu_sec, long mem_kb, long file_bytes, long nproc, int probe,
-                         const char *program, char **exec_argv) {
+static int enter_sandbox(const char *workspace, long cpu_sec, long mem_kb, long file_bytes, long nproc, long resident_kb,
+                         const char *cgroup_root, int probe, const char *program, char **exec_argv) {
+    if (!probe) setup_cgroup(cgroup_root, resident_kb, nproc);
     enter_user_namespace();
     build_root(workspace);
     apply_limits(cpu_sec, mem_kb, file_bytes, nproc);
@@ -477,17 +882,36 @@ static int enter_sandbox(const char *workspace, long cpu_sec, long mem_kb, long 
     if (pipe(report) < 0) die("pipe outcome");
     if (fcntl(report[0], F_SETFD, FD_CLOEXEC) < 0 || fcntl(report[1], F_SETFD, FD_CLOEXEC) < 0)
         die("fcntl outcome");
+    int sync_pipe[2] = {-1, -1};
+    if (cgroup_parent_fd >= 0 && pipe2(sync_pipe, O_CLOEXEC) < 0) die("pipe cgroup sync");
     pid_t pid = fork();
     if (pid < 0) die("fork");
     if (pid == 0) {
         close(report[0]);
+        if (cgroup_parent_fd >= 0) {
+            close(sync_pipe[1]);
+            char token = 0;
+            if (read(sync_pipe[0], &token, 1) != 1) die("cgroup sync");
+            close(sync_pipe[0]);
+            close(cgroup_parent_fd);
+            cgroup_parent_fd = -1;
+            cgroup_name[0] = '\0';
+        }
         return run_child(probe, program, exec_argv, report[1]);
     }
     close(report[1]);
+    if (cgroup_parent_fd >= 0) {
+        close(sync_pipe[0]);
+        cgroup_attach(pid);
+        char token = 1;
+        if (write(sync_pipe[1], &token, 1) != 1) die("cgroup sync");
+        close(sync_pipe[1]);
+    }
     int status = 0;
     while (waitpid(pid, &status, 0) < 0) {
         if (errno != EINTR) die("waitpid");
     }
+    cleanup_cgroup();
     struct outcome result;
     ssize_t got = read(report[0], &result, sizeof(result));
     close(report[0]);
@@ -524,7 +948,8 @@ int main(int argc, char **argv) {
     int probe = 0;
     const char *workspace = NULL;
     const char *program = NULL;
-    long cpu_sec = -1, mem_kb = -1, file_bytes = -1, nproc = -1;
+    long cpu_sec = -1, mem_kb = -1, file_bytes = -1, nproc = -1, resident_kb = -1;
+    const char *cgroup_root = NULL;
     int index = 1;
     for (; index < argc; index++) {
         if (strcmp(argv[index], "--") == 0) {
@@ -544,13 +969,28 @@ int main(int argc, char **argv) {
             file_bytes = parse_long(argv[++index], -1);
         } else if (strcmp(argv[index], "--process-count") == 0 && index + 1 < argc) {
             nproc = parse_long(argv[++index], -1);
+        } else if (strcmp(argv[index], "--resident-kb") == 0 && index + 1 < argc) {
+            resident_kb = parse_long(argv[++index], -1);
+        } else if (strcmp(argv[index], "--cgroup-root") == 0 && index + 1 < argc) {
+            cgroup_root = argv[++index];
+        } else if (strcmp(argv[index], "--seccomp") == 0 && index + 1 < argc) {
+            const char *mode = argv[++index];
+            if (strcmp(mode, "allowlist") == 0) {
+                seccomp_mode = SECCOMP_ALLOWLIST;
+            } else if (strcmp(mode, "denylist") == 0) {
+                seccomp_mode = SECCOMP_DENYLIST;
+            } else {
+                errno = EINVAL;
+                report("unknown --seccomp mode");
+                return 2;
+            }
         } else {
             errno = EINVAL;
             report("unknown argument");
             return 2;
         }
     }
-    if (probe) return enter_sandbox(NULL, -1, -1, -1, -1, 1, NULL, NULL);
+    if (probe) return enter_sandbox(NULL, -1, -1, -1, -1, -1, NULL, 1, NULL, NULL);
     if (workspace == NULL || program == NULL) {
         errno = EINVAL;
         report("missing --workspace or --program");
@@ -561,5 +1001,5 @@ int main(int argc, char **argv) {
     exec_argv[exec_count++] = (char *)program;
     for (int i = index; i < argc && exec_count < MAX_ARGS - 1; i++) exec_argv[exec_count++] = argv[i];
     exec_argv[exec_count] = NULL;
-    return enter_sandbox(workspace, cpu_sec, mem_kb, file_bytes, nproc, 0, program, exec_argv);
+    return enter_sandbox(workspace, cpu_sec, mem_kb, file_bytes, nproc, resident_kb, cgroup_root, 0, program, exec_argv);
 }

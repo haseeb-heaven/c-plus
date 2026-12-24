@@ -407,7 +407,11 @@ export function createService(config) {
       wall_time_ms: 0,
       peak_memory_kb: null,
       isolation: "none_compile_only",
-      sandbox: sandboxReport({ sandboxed: config.executionSandboxed }),
+      sandbox: sandboxReport({
+        sandboxed: config.executionSandboxed,
+        seccompMode: config.sandboxSeccomp,
+        cgroupRoot: config.sandboxCgroup,
+      }),
     };
   }
 
@@ -434,6 +438,8 @@ export function createService(config) {
         signal,
         sandboxed: config.executionSandboxed,
         sandboxHelper: config.sandbox?.helperPath ?? null,
+        sandboxSeccomp: config.sandboxSeccomp,
+        sandboxCgroup: config.sandboxCgroup,
       });
       return {
         executionMs: outcome.durationMs,
@@ -452,7 +458,12 @@ export function createService(config) {
           wall_time_ms: outcome.durationMs,
           peak_memory_kb: outcome.peakMemoryKb,
           isolation: isolationFor(config.executionSandboxed),
-          sandbox: sandboxReport({ addressSpace: !sanitized, sandboxed: config.executionSandboxed }),
+          sandbox: sandboxReport({
+            addressSpace: !sanitized,
+            sandboxed: config.executionSandboxed,
+            seccompMode: config.sandboxSeccomp,
+            cgroupRoot: config.sandboxCgroup,
+          }),
         },
       };
     } finally {

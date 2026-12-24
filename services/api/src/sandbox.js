@@ -13,6 +13,17 @@ export function defaultSandboxHelper() {
   return process.env.CPLUS_API_SANDBOX ?? path.resolve(here, "..", "bin", "cplus-sandbox");
 }
 
+export const SECCOMP_MODES = ["denylist", "allowlist"];
+
+export function seccompModeFromEnv(raw = process.env.CPLUS_API_SANDBOX_SECCOMP) {
+  const mode = (raw ?? "").trim().toLowerCase();
+  if (mode === "") return "denylist";
+  if (!SECCOMP_MODES.includes(mode)) {
+    throw new Error(`CPLUS_API_SANDBOX_SECCOMP=${raw} is not one of ${SECCOMP_MODES.join(", ")}.`);
+  }
+  return mode;
+}
+
 function runProbe(helper) {
   try {
     execFileSync(helper, ["--probe"], {
@@ -67,12 +78,26 @@ export function sandboxEnv() {
   };
 }
 
-export function sandboxArgs({ workspace, program, cpuTimeSec, memoryKb, fileSizeBytes, processCount, argv }) {
+export function sandboxArgs({
+  workspace,
+  program,
+  cpuTimeSec,
+  memoryKb,
+  fileSizeBytes,
+  processCount,
+  argv,
+  residentKb = null,
+  seccompMode = "denylist",
+  cgroupRoot = null,
+}) {
   const args = ["--workspace", workspace, "--program", program];
   if (cpuTimeSec !== null) args.push("--cpu-seconds", String(cpuTimeSec));
   if (memoryKb !== null) args.push("--memory-kb", String(memoryKb));
   if (fileSizeBytes !== null) args.push("--file-bytes", String(fileSizeBytes));
   if (processCount !== null) args.push("--process-count", String(processCount));
+  if (residentKb !== null) args.push("--resident-kb", String(residentKb));
+  if (cgroupRoot !== null) args.push("--cgroup-root", cgroupRoot);
+  if (seccompMode !== "denylist") args.push("--seccomp", seccompMode);
   args.push("--", ...argv);
   return args;
 }
