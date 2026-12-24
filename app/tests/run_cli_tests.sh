@@ -3,6 +3,7 @@
 # Compares real stdout bytes and exit codes on a real fixture tree.
 #   CLI_BIN_DIR=build/app    binaries to test (default)
 set -u
+export LC_ALL=C
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 BIN_DIR=${CLI_BIN_DIR:-"$ROOT/build/app"}
 WORK=${CLI_TEST_WORK:-"$ROOT/build/app/tests/work"}
