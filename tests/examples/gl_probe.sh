@@ -5,6 +5,10 @@
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+if [ "${CPLUS_GL_PROBE_FORCE:-}" = "unavailable" ]; then
+    echo "GL_PROBE unavailable reason=forced-by-CPLUS_GL_PROBE_FORCE"
+    exit 1
+fi
 SRC="$HERE/gl_probe.m"
 if [ ! -f "$SRC" ]; then
     echo "GL_PROBE unavailable reason=missing-probe-source path=$SRC"
