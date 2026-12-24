@@ -87,12 +87,7 @@ static int select_only(const char *list, int sel[5]) {
         if (n > 0u) {
             char buf[64];
             if (n >= sizeof(buf)) {
-                char bad[64];
-                size_t k;
-                for (k = 0; k < 63u && k < n; k++)
-                    bad[k] = list[base + k];
-                bad[63] = 0;
-                print_unknown_tool(bad);
+                print_unknown_tool_len(list + base, n);
                 return -1;
             }
             memcpy(buf, list + base, n);
@@ -243,7 +238,7 @@ static int cmd_init(int argc, char **argv) {
             all = 1;
         } else if (strcmp(arg, "--only") == 0) {
             if (i + 1 >= argc) {
-                fprintf(stderr, "blood-tools: init: --only needs a list\n");
+                fprintf(stderr, "blood-tools: init: --only needs a value\n");
                 fprintf(stderr, "try: blood-tools --help\n");
                 return 2;
             }
@@ -287,7 +282,7 @@ static int cmd_init(int argc, char **argv) {
         if (r < 0)
             return 2;
         if (r == 0) {
-            fprintf(stderr, "blood-tools: init: --only list is empty\n");
+            fprintf(stderr, "blood-tools: init: --only needs at least one tool\n");
             fprintf(stderr, "try: blood-tools --help\n");
             return 2;
         }

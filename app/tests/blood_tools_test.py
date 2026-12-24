@@ -220,7 +220,7 @@ def main():
         r = run(["init", "bash", "zsh"])
         check("init-extra-arg", r.returncode == 2 and b"unexpected argument" in r.stderr)
         r = run(["init", "bash", "--only", ""])
-        check("init-empty-only", r.returncode == 2 and b"--only list is empty" in r.stderr)
+        check("init-empty-only", r.returncode == 2 and b"--only needs at least one tool" in r.stderr)
         r = run(["shim", "--dir"])
         check("shim-dir-missing", r.returncode == 2 and b"--dir needs" in r.stderr)
         r = run(["shim", "--dir=" + os.path.join(extra_tmp, "eq"), "rg"])
