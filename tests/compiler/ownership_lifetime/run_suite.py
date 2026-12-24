@@ -133,6 +133,22 @@ def main():
     check_case("managed_release_ok_strict",
                ["check", "--strict"] + c("managed_release_ok.cp"), 0)
 
+    # --- Realloc supersession: old handle must not be used or released --------
+    check_case("realloc_stale_default", ["check"] + c("realloc_stale.cp"), 1,
+               ["superseded by realloc"])
+    check_case("realloc_stale_strict",
+               ["check", "--strict"] + c("realloc_stale.cp"), 1,
+               ["superseded by realloc"])
+    check_case("realloc_old_release_default", ["check"] + c("realloc_old_release.cp"),
+               1, ["superseded by realloc"])
+    check_case("realloc_old_release_strict",
+               ["check", "--strict"] + c("realloc_old_release.cp"), 1,
+               ["superseded by realloc"])
+    check_case("realloc_checked_ok_strict",
+               ["check", "--strict"] + c("realloc_checked_ok.cp"), 0)
+    check_case("realloc_null_branch_ok_strict",
+               ["check", "--strict"] + c("realloc_null_branch_ok.cp"), 0)
+
     # --- Gap 3: general temporal safety / use-after-free ---------------------
     check_case("uaf_same_tu_default", ["check"] + c("uaf_same_tu.cp"), 1,
                ["use-after-free"])

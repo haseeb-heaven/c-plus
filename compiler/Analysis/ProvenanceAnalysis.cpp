@@ -33,6 +33,8 @@ struct Root {
   std::string origin;
   bool freed = false;
   bool retired = false;
+  // For a realloc result, the root of the block it superseded.
+  int reallocFrom = 0;
   SourceLocation freedAt;
   std::string freedBy;
 };
@@ -58,6 +60,7 @@ public:
     unknownNoted_.clear();
     staleNoted_.clear();
     nullVars_.clear();
+    validRetired_.clear();
     nextRoot_ = 1;
     if (!fd || !fd->getBody())
       return;
@@ -85,6 +88,9 @@ private:
   std::set<std::string> unknownNoted_;
   std::set<std::pair<int, unsigned>> staleNoted_;
   std::set<std::string> nullVars_;
+  // Superseded roots that the current branch proves are still the live block
+  // (the `if (!grown) free(buf);` failure path of a checked realloc).
+  std::set<int> validRetired_;
   int nextRoot_ = 1;
 
   /// Pointer variables explicitly set to NULL (a nulled handle). Releasing a
@@ -93,12 +99,61 @@ private:
     if (!e)
       return false;
     const Expr *x = e->IgnoreParenCasts();
+    if (const auto *ce = dyn_cast<CastExpr>(x))
+      if (ce->getCastKind() == CK_NullToPointer)
+        return true;
     Expr::EvalResult er;
     if (x->EvaluateAsInt(er, ctx_) && er.Val.isInt() && er.Val.getInt() == 0)
       return true;
     if (const auto *il = dyn_cast<IntegerLiteral>(x))
       return il->getValue().isZero();
     return false;
+  }
+
+  int rootOfExpr(const Expr *e) const {
+    if (!e)
+      return 0;
+    e = e->IgnoreParenCasts();
+    const auto *ref = dyn_cast<DeclRefExpr>(e);
+    const auto *vd = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
+    if (!vd || !vd->getType()->isPointerType())
+      return 0;
+    auto it = varRoot_.find(vd->getNameAsString());
+    return it == varRoot_.end() ? 0 : it->second;
+  }
+
+  /// Root tested for nullness by `cond`; `isNullTrue` is true when the
+  /// condition holds precisely when the pointer is null.
+  int nullTestedRoot(const Expr *cond, bool &isNullTrue) const {
+    isNullTrue = false;
+    if (!cond)
+      return 0;
+    const Expr *c = cond->IgnoreParenCasts();
+    if (const auto *uo = dyn_cast<UnaryOperator>(c))
+      if (uo->getOpcode() == UO_LNot) {
+        bool inner = false;
+        int r = nullTestedRoot(uo->getSubExpr(), inner);
+        if (r) {
+          isNullTrue = !inner;
+          return r;
+        }
+      }
+    if (const auto *bo = dyn_cast<BinaryOperator>(c))
+      if (bo->getOpcode() == BO_EQ || bo->getOpcode() == BO_NE) {
+        const Expr *v = nullptr;
+        if (isNullPointerExpr(bo->getRHS()))
+          v = bo->getLHS();
+        else if (isNullPointerExpr(bo->getLHS()))
+          v = bo->getRHS();
+        if (v) {
+          int r = rootOfExpr(v);
+          if (r) {
+            isNullTrue = bo->getOpcode() == BO_EQ;
+            return r;
+          }
+        }
+      }
+    return rootOfExpr(c);
   }
 
   int newRoot(const Root &r) {
@@ -195,14 +250,26 @@ private:
     if (rootId == 0)
       return;
     auto it = roots_.find(rootId);
-    if (it == roots_.end() || !it->second.freed)
+    if (it == roots_.end())
+      return;
+    const bool staleFreed = it->second.freed;
+    const bool staleRetired =
+        it->second.retired && !validRetired_.count(rootId);
+    if (!staleFreed && !staleRetired)
       return;
     if (!staleNoted_.insert({rootId, loc.getRawEncoding()}).second)
       return;
-    emit(loc, DiagLevel::Error,
-         "stale pointer: use of pointer whose provenance '" +
-             it->second.origin + "' was released by '" + it->second.freedBy +
-             "'; the alias is invalidated by that release");
+    if (staleFreed)
+      emit(loc, DiagLevel::Error,
+           "stale pointer: use of pointer whose provenance '" +
+               it->second.origin + "' was released by '" + it->second.freedBy +
+               "'; the alias is invalidated by that release");
+    else
+      emit(loc, DiagLevel::Error,
+           "stale pointer: use of pointer whose provenance '" +
+               it->second.origin +
+               "' was superseded by realloc; only the realloc result may be "
+               "used or released");
   }
 
   int addrRootFor(const VarDecl *vd) {
@@ -319,6 +386,7 @@ private:
       Root r;
       r.kind = Root::Heap;
       r.origin = "heap allocation from '" + name + "'";
+      r.reallocFrom = oldRoot;
       return newRoot(r);
     }
     if (isAllocatorName(name)) {
@@ -611,13 +679,34 @@ private:
     if (const auto *ifs = dyn_cast<IfStmt>(s)) {
       evalExpr(ifs->getCond(), true);
       Snapshot before = snapshot();
+      bool nullTrue = false;
+      int tested = nullTestedRoot(ifs->getCond(), nullTrue);
+      int superseded = 0;
+      if (tested) {
+        auto rit = roots_.find(tested);
+        if (rit != roots_.end())
+          superseded = rit->second.reallocFrom;
+      }
+      std::set<int> savedValid = validRetired_;
+      auto setForBranch = [&](bool branchIsNull) {
+        validRetired_ = savedValid;
+        if (!superseded)
+          return;
+        if (branchIsNull)
+          validRetired_.insert(superseded);
+        else
+          validRetired_.erase(superseded);
+      };
+      setForBranch(nullTrue);
       if (ifs->getThen())
         walkStmt(ifs->getThen());
       Snapshot thenSt = snapshot();
       restore(before);
+      setForBranch(!nullTrue);
       if (ifs->getElse())
         walkStmt(ifs->getElse());
       Snapshot elseSt = snapshot();
+      validRetired_ = savedValid;
       merge(thenSt, elseSt);
       return;
     }
