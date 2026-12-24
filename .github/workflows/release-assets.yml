@@ -1,11 +1,10 @@
 name: release-alpha-assets
 
 # Only targets whose build is verified in this workflow get a binary attached.
-# Windows targets are compile-only NOT_TESTED: windows-2022's forced choco LLVM
-# 20.1.8 install provides clang-cl but no LLVMConfig.cmake, and windows-11-arm's
-# LLVM system libs omit xml2s.lib / zstd.lib / z.lib so lld-link cannot produce
-# c+.exe.  No Windows binary is built, uploaded, or attached here; nothing is
-# fabricated.
+# A target is marked VERIFIED only when its compiler binary was built, smoke
+# executed on that runner (plain-C and C+ programs) and packaged into the
+# artifact; a job that fails that gate uploads and attaches nothing.  Nothing
+# is fabricated.
 #
 # Use this workflow to add a target's binaries to an existing alpha tag, for
 # example a macOS tarball after its runner recovers.  The macOS tarball is built
@@ -39,8 +38,8 @@ jobs:
           - { target: macos-x86_64, runner: macos-15-intel, os: macos, verified: true, status: VERIFIED }
           - { target: linux-x86_64, runner: ubuntu-24.04, os: linux, verified: true, status: VERIFIED }
           - { target: linux-arm64, runner: ubuntu-24.04-arm, os: linux, verified: true, status: VERIFIED }
-          - { target: windows-x86_64, runner: windows-2022, os: windows, verified: false, status: 'compile-only NOT_TESTED' }
-          - { target: windows-arm64, runner: windows-11-arm, os: windows, verified: false, status: 'compile-only NOT_TESTED' }
+          - { target: windows-x86_64, runner: windows-2022, os: windows, verified: true, status: VERIFIED }
+          - { target: windows-arm64, runner: windows-11-arm, os: windows, verified: true, status: VERIFIED }
     steps:
       - uses: actions/checkout@v4
       - name: Install tools (macOS)
@@ -49,15 +48,39 @@ jobs:
       - name: Install tools (Linux)
         if: matrix.os == 'linux' && matrix.verified
         run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
-      - name: Windows status (compile-only NOT_TESTED)
-        if: matrix.os == 'windows'
+      - name: Install LLVM toolchain (Windows)
+        if: matrix.os == 'windows' && matrix.verified
         shell: bash
+        env:
+          LLVM_VERSION: 20.1.8
         run: |
-          echo "CPLUS_RELEASE_STATUS ${{ matrix.target }}: compile-only NOT_TESTED"
-          echo "No Windows c+.exe is built, uploaded, or attached by this workflow."
-          echo "windows-2022 blocker: forced choco LLVM 20.1.8 installs clang-cl but LLVMConfig.cmake is absent."
-          echo "windows-11-arm blocker: lld-link cannot open xml2s.lib, zstd.lib, z.lib."
-          exit 0
+          set -eu
+          # Official clang+llvm archive: it ships LLVMConfig.cmake,
+          # ClangConfig.cmake and the import libraries the compiler links.
+          case "${{ matrix.target }}" in
+            windows-x86_64) LLVM_ARCH=x86_64 ;;
+            windows-arm64)  LLVM_ARCH=aarch64 ;;
+            *) echo "unknown Windows target: ${{ matrix.target }}" >&2; exit 1 ;;
+          esac
+          work=$(cygpath -u "$RUNNER_TEMP")
+          dist="$work/llvm-dist"
+          rm -rf "$dist"
+          mkdir -p "$dist"
+          archive="$work/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+          tar_exe=/c/Windows/System32/tar.exe
+          [ -x "$tar_exe" ] || tar_exe=tar
+          "$tar_exe" -xf "$archive" -C "$dist"
+          rm -f "$archive"
+          llvm_root="$dist/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc"
+          test -f "$llvm_root/lib/cmake/llvm/LLVMConfig.cmake"
+          test -f "$llvm_root/lib/cmake/clang/ClangConfig.cmake"
+          test -x "$llvm_root/bin/clang-cl.exe"
+          echo "CPLUS_LLVM_ROOT=$(cygpath -w "$llvm_root")" >> "$GITHUB_ENV"
+          cygpath -w "$llvm_root/bin" >> "$GITHUB_PATH"
+          "$llvm_root/bin/clang-cl.exe" --version
+          "$llvm_root/bin/llvm-config.exe" --version
       - name: Build
         if: matrix.verified
         shell: bash
@@ -73,19 +96,68 @@ jobs:
             cmake -S . -B build -G Ninja \
               -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
               -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
+          else
+            llvm_root=$(cygpath -u "$CPLUS_LLVM_ROOT")
+            cmake -S . -B build -G Ninja \
+              -DCMAKE_C_COMPILER=clang-cl \
+              -DCMAKE_CXX_COMPILER=clang-cl \
+              -DLLVM_DIR="$llvm_root/lib/cmake/llvm" \
+              -DClang_DIR="$llvm_root/lib/cmake/clang"
           fi
-          cmake --build build --target c+ cplus_runtime --parallel
-          CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
-          CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
+          cmake --build build --target c+ cplus_runtime --parallel 2
+          if [ "${{ matrix.os }}" != windows ]; then
+            CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
+            CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
+          fi
+      - name: Windows SDK smoke (build and run C and C+ programs)
+        if: matrix.os == 'windows' && matrix.verified
+        shell: bash
+        run: |
+          set -eu
+          work=$(cygpath -u "$RUNNER_TEMP")
+          SDK="$work/cplus-sdk-smoke"
+          rm -rf "$SDK"
+          mkdir -p "$SDK"
+          cmake --install build --prefix "$SDK"
+          test -f "$SDK/bin/c+.exe"
+          test -f "$SDK/include/cplus/cplus.h"
+          test -f "$SDK/share/cplus/libc_contracts.json"
+          test -f "$SDK/lib/cplus_runtime.lib"
+          cat > "$SDK/smoke_plain.c" <<'EOF'
+          #include <stdio.h>
+          int main(void) { printf("plain-ok\n"); return 0; }
+          EOF
+          "$SDK/bin/c+.exe" build --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
+          test "$("$SDK/smoke_plain.exe" | tr -d '\r')" = "plain-ok"
+          cat > "$SDK/smoke_cplus.cp" <<'EOF'
+          #include <stdio.h>
+          #include "cplus/cplus.h"
+          int main(void) {
+            int a[4] = {0};
+            int *p = cplus_new_array(int, 5);
+            if (a.len != 4 || p.len != 5) return 1;
+            cplus_release(p);
+            printf("cplus-ok\n");
+            return 0;
+          }
+          EOF
+          "$SDK/bin/c+.exe" build "$SDK/smoke_cplus.cp" -I"$SDK/include" -o "$SDK/smoke_cplus.exe"
+          test "$("$SDK/smoke_cplus.exe" | tr -d '\r')" = "cplus-ok"
+          "$SDK/bin/c+.exe" --version
+          echo "CPLUS_RELEASE_STATUS ${{ matrix.target }}: VERIFIED (built and executed on ${{ matrix.runner }})"
       - name: Record toolchain provenance
         if: matrix.verified
         shell: bash
         run: |
           set -eu
+          work="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null 2>&1; then
+            work=$(cygpath -u "$RUNNER_TEMP")
+          fi
           CPLUS_CXX="$(cmake -LA -N build | sed -n 's/^CMAKE_CXX_COMPILER:FILEPATH=//p')" \
           CPLUS_BUILD_TYPE="$(cmake -LA -N build | sed -n 's/^CMAKE_BUILD_TYPE:STRING=//p')" \
           CPLUS_SOURCE_COMMIT="${GITHUB_SHA:-unknown}" \
-            sh scripts/release_toolchain.sh "$RUNNER_TEMP/TOOLCHAIN.txt"
+            sh scripts/release_toolchain.sh "$work/TOOLCHAIN.txt"
       - name: Package binary
         if: matrix.verified
         shell: bash
@@ -94,22 +166,39 @@ jobs:
           RELEASE_TARGET: ${{ matrix.target }}
         run: |
           set -eu
+          work="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null 2>&1; then
+            work=$(cygpath -u "$RUNNER_TEMP")
+          fi
           rm -rf stage
           cmake --install build --prefix stage
-          cp build/libc/libcplus_hardened.a stage/lib/
-          cp build/safe/libcplus_safecrt.a stage/lib/
-          cp "$RUNNER_TEMP/TOOLCHAIN.txt" stage/TOOLCHAIN.txt
+          if [ "${{ matrix.os }}" != windows ]; then
+            cp build/libc/libcplus_hardened.a stage/lib/
+            cp build/safe/libcplus_safecrt.a stage/lib/
+          fi
+          cp "$work/TOOLCHAIN.txt" stage/TOOLCHAIN.txt
           if [ "${{ matrix.os }}" = macos ]; then
             sh packaging/package-macos.sh stage . "$RELEASE_TARGET" "$RELEASE_TAG"
+          elif [ "${{ matrix.os }}" = windows ]; then
+            # On Windows the SDK .zip is also the compiler archive (bin/c+.exe).
+            sh packaging/package-windows.sh stage . "$RELEASE_TARGET" "$RELEASE_TAG"
+            zip="cplus-${RELEASE_TAG}-${RELEASE_TARGET}.zip"
+            test -s "$zip"
+            python3 - "$zip" <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          assert any(n.endswith("/bin/c+.exe") for n in names), "zip has no bin/c+.exe"
+          PY
           else
             tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
               --numeric-owner -czf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" -C stage .
             # List first, grep the file: `tar -tzf ... | grep -q` makes grep
             # exit on its first match, SIGPIPE kills tar, and the runner's
             # `-o pipefail` turns that into a failed step.
-            tar -tzf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" >"$RUNNER_TEMP/listing.txt"
-            grep -qx './bin/c+' "$RUNNER_TEMP/listing.txt" ||
+            tar -tzf "cplus-${RELEASE_TAG}-${RELEASE_TARGET}.tar.gz" >"$work/listing.txt"
+            grep -qx './bin/c+' "$work/listing.txt" ||
               { echo "tarball has no ./bin/c+"; exit 1; }
+            sh packaging/package-windows.sh stage . "$RELEASE_TARGET" "$RELEASE_TAG"
           fi
       - uses: actions/upload-artifact@v4
         if: matrix.verified
@@ -145,7 +234,7 @@ jobs:
           assets=$(find release-assets -maxdepth 1 -type f -print | LC_ALL=C sort)
           test -n "$assets" || { echo "no artifacts were produced by any build job"; exit 1; }
           printf 'Verified assets to attach:\n%s\n' "$assets"
-          echo 'Windows targets are compile-only NOT_TESTED; no Windows binary is attached.'
+          echo 'Only artifacts produced by green build jobs (built, smoke-executed and packaged) are attached.'
       - name: Upload to existing pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

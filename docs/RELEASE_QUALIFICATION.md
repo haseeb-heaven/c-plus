@@ -24,11 +24,12 @@ The current matrix (`release.yml`) and what each target claims:
 
 | Target | Runner | Status | Artifact |
 | --- | --- | --- | --- |
-| `linux-x86_64` | `ubuntu-24.04` | VERIFIED | `tar.gz`, `.deb`, `.pkg.tar.zst` |
-| `linux-arm64` | `ubuntu-24.04-arm` | VERIFIED | `tar.gz`, `.deb`, `.pkg.tar.zst` |
+| `linux-x86_64` | `ubuntu-24.04` | VERIFIED | `tar.gz`, SDK `.zip`, `.deb`, `.pkg.tar.zst` |
+| `linux-arm64` | `ubuntu-24.04-arm` | VERIFIED | `tar.gz`, SDK `.zip`, `.deb`, `.pkg.tar.zst` |
 | `macos-arm64` | `macos-15` | VERIFIED | `tar.gz`, SDK `.zip` |
 | `macos-x86_64` | `macos-15-intel` | VERIFIED when it runs | `tar.gz`, SDK `.zip` |
-| `windows-x86_64` / `windows-arm64` | Windows runners | COMPILE-ONLY, NOT TESTED | nothing |
+| `windows-x86_64` | `windows-2022` | VERIFIED when it runs | SDK `.zip` (compiler + SDK), smoke-tested |
+| `windows-arm64` | `windows-11-arm` | VERIFIED when it runs | SDK `.zip` (compiler + SDK), smoke-tested |
 
 ### What "portable" means per platform
 
@@ -37,6 +38,13 @@ The current matrix (`release.yml`) and what each target claims:
   through `@rpath`, and the verification step refuses to write an archive if a
   builder-local path survives. It still needs macOS with a matching SDK and
   the Command Line Tools, because the backend is the system `clang`.
+* **Windows SDK `.zip`**: built against the official `clang+llvm` 20.1.8
+  Windows archive (`LLVMConfig.cmake` + static libraries); the release job
+  installs the SDK prefix, compiles and executes a plain-C and a C+ program,
+  then packages `cplus-<tag>-<target>.zip` carrying `bin/c+.exe`. A failing
+  smoke step stops the job and no Windows asset is attached. The hardened libc
+  and safecrt archives are built by POSIX shell scripts and are not shipped in
+  the Windows archive.
 * **Linux tarball**: no bundled libraries and no embedded builder paths.
   Measured on the published `v0.3.3-alpha` binary with `llvm-readelf --dynamic`:
   `NEEDED` is `libz.so.1`, `libzstd.so.1`, `libtinfo.so.6`, `libstdc++.so.6`,
@@ -184,7 +192,9 @@ you can run it on, `bin/c+ --version` prints the tag's version.
 These are true today and belong in the release notes until they stop being
 true:
 
-* Windows targets are compile-only, NOT TESTED, and never published.
+* Windows targets are built and smoke-tested by the release workflows and are
+  published only from a green job; `v0.3.3-alpha` shipped before that pipeline
+  existed and carries no Windows asset.
 * The published `c+` is a `Debug` build (no `CMAKE_BUILD_TYPE` is set by the
   release workflows).
 * Builds are not bit-for-bit reproducible; see

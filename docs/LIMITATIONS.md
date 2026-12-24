@@ -24,8 +24,8 @@ use the section names below, not those stale line numbers.
 | macOS x86-64 | CI release/packaging jobs exist | not runtime-claimed here | Release packaging targets this platform, but this limitations page does not upgrade it to a locally executed runtime claim. |
 | Linux x86-64 | yes (CI) | yes (CI) | `compiler` (`linux-x86-64-cplus`), `libc-crt` (`linux-crt`, `asan-libc-crt`, `stdlib-deep-family-integration`) and `libc-portability` Linux jobs are the evidence. |
 | Linux arm64 | yes (CI release/compiler jobs) | yes (CI compiler job) | `linux-arm64-cplus` in the compiler workflow and the release matrix cover it; treat unsupported modules/sanitizers per §2 rather than assuming parity with x86-64. |
-| Windows PE x86-64 | compile-only in CI | **NOT TESTED** | `windows-compile-only` compiles a PE `.exe` explicitly with NO runtime execution. The separate full release workflow has no Windows binary target. Local MinGW GCC 16.2.0 PE compile passes. See §3. |
-| Windows arm64 | compile-only status only | **NOT TESTED** | Listed as compile-only NOT_TESTED in the assets workflow; no Windows binary is attached by that workflow. |
+| Windows x86-64 | yes (release workflow) | SDK smoke-tested (release workflow) | `release.yml` / `release-assets.yml` `windows-x86_64` builds `c+` against the official clang+llvm 20.1.8 archive and runs the SDK smoke step (plain-C and C+ programs compiled and executed); a Windows `.zip` is published only from a green job. `windows-compile-only` in `libc-portability.yml` remains a compile-only PE probe with no runtime claim. See §3. |
+| Windows arm64 | yes (release workflow) | SDK smoke-tested (release workflow) | Same pipeline on `windows-11-arm`; the `.zip` is published only from a green job. |
 | Windows x86 (32-bit DLL) | script only | unverified | DLL build script exists; no ABI/live-game proof. See [STATUS](STATUS.md). |
 
 The backend is resolved by `findClangBinary()` in
@@ -83,7 +83,10 @@ UBSan run is not a memory-safety proof.
 - The [libc-portability](../.github/workflows/libc-portability.yml) job
   `windows-compile-only` records toolchain versions and compiles a trivial C
   source to a PE `.exe`. It states explicitly that runtime is NOT TESTED and
-  never invokes the game or Wine. That is the only general Windows claim.
+  never invokes the game or Wine. The full release workflows
+  (`release.yml`, `release-assets.yml`) have separate `windows-x86_64` /
+  `windows-arm64` jobs that build `c+`, compile and execute the SDK smoke
+  programs and publish the `.zip` only from a green job.
 - Local MinGW GCC 16.2.0 produces a PE `.exe` (compile PASS), but the libc+
   headers do not compile under MinGW (`sigset_t` errors), so a Windows libc+
   link is not available. See [PR32](abi/PR32_LIBC_PORTABILITY.md) §2–3.
