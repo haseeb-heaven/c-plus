@@ -135,9 +135,36 @@ the private root, or install the seccomp filter reports the reason and
 | Host filesystem | Mount namespace + tmpfs root + `pivot_root`; bind-mount only the request workspace at `/work`, read-only loader paths (`/lib`, `/lib64`, `/usr/lib`, `/usr/lib64`) and `/dev` nodes | Deny-by-default: `/etc`, `/home`, other checkouts and the artifact store do not exist in the program's root, so `/etc/passwd` and absolute host paths fail; symlinks and `..` resolve inside the same root and cannot leave it. |
 | Network | New network namespace (no interfaces) plus seccomp denying every socket syscall | Defense in depth: even a namespace misconfiguration cannot create a socket; the empty net namespace means no route or listener exists. |
 | Process isolation | New PID namespace; program is PID 1; IPC and UTS namespaces | The program cannot see or signal host processes through `kill`/`/proc`; its own process tree is reaped by the namespace. Process creation itself stays allowed so `process_count` can be enforced and attributed. |
-| Syscall surface | seccomp-bpf denylist returning `EPERM` for network, mount/chroot/pivot_root/unshare/setns, ptrace, bpf, perf_event_open, userfaultfd, io_uring, module/reboot/keyctl/open_by_handle_at and `clone` with namespace flags; `clone3` returns `ENOSYS` so glibc falls back to filterable `clone` | A denylist is used because an allowlist would have to track every libc/runtime syscall a C+ program can issue; the mount, network and identity namespaces remain the primary boundary if a syscall slips past. |
+| Syscall surface | seccomp-bpf denylist returning `EPERM` for network, mount/chroot/pivot_root/unshare/setns, the new mount API (`fsopen`, `fsconfig`, `fsmount`, `fspick`, `open_tree`, `move_mount`, `mount_setattr`), `mknod`/`mknodat`, ptrace/process_vm/process_madvise/pidfd_getfd/kcmp, bpf, perf_event_open, userfaultfd, io_uring, module/reboot/keyctl/open_by_handle_at and `clone` with namespace flags; `clone3` returns `ENOSYS` so glibc falls back to filterable `clone`. An opt-in allowlist mode (`CPLUS_API_SANDBOX_SECCOMP=allowlist`) is evaluated in §4.1 | A denylist is the default because an allowlist must track every libc/runtime syscall a C+ program can issue; the mount, network and identity namespaces remain the primary boundary if a syscall slips past. |
 | Environment | Service builds a fresh minimal environment (`PATH`, `TMPDIR`, `HOME`, `LANG`, `LC_ALL` with sandbox paths); loader-dangerous variables are never inherited | Removes the `CPLUS_*` toolchain-substitution surface and `LD_PRELOAD` injection. |
-| Resources | `RLIMIT_CPU`, `RLIMIT_AS` (4× budget, min 256 MiB, skipped for sanitizers), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, `RLIMIT_NPROC`; service-side wall timer, combined output cap and resident-memory/process-count sampler | The kernel enforces hard ceilings; the sampler attributes `limit_kind: memory|process_count` and has a miss window of one sampling interval. cgroup v2 is not required: a delegated writable cgroup is absent on the unprivileged CI runner and most service deployments, and the rlimits plus the PID namespace already bound memory, processes and lifetime. A deployment with a delegated cgroup can add it later without changing the response contract. |
+| Resources | `RLIMIT_CPU`, `RLIMIT_AS` (4× budget, min 256 MiB, skipped for sanitizers), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, `RLIMIT_NPROC`; service-side wall timer, combined output cap and resident-memory/process-count sampler; optional delegated cgroup v2 (`memory.max`, `pids.max`, `cpu.max`) when `CPLUS_API_SANDBOX_CGROUP` names a writable delegated directory | The kernel enforces hard ceilings; the sampler attributes `limit_kind: memory|process_count` and has a miss window of one sampling interval. cgroup v2 is opt-in, not required: the unprivileged GitHub-hosted CI runner has no delegated writable cgroup, so the `rlimit_fallback` path is what CI exercises; on a delegated host the configured path adds kernel quotas and a failure to use it fails closed. |
+
+### 4.1 Seccomp denylist versus allowlist: evaluated tradeoff
+
+The default filter is a denylist. A bypass exists if a dangerous syscall is
+simply missing from it, so round 2 added the new mount API, node creation,
+`process_madvise`, `pidfd_getfd`, `kcmp` and `quotactl_fd`, and added tests that
+exercise them (`escape_syscalls_extra.c`).
+
+Round 2 also implements an opt-in minimal allowlist
+(`CPLUS_API_SANDBOX_SECCOMP=allowlist`, reported as `seccomp: allow_list`) and
+runs the adversarial fixtures under it in the Linux CI job. Evidence from that
+suite:
+
+- `ok.cp` (an ordinary C+ program) still compiles and exits 0 under the allowlist.
+- Filesystem, network and escape fixtures in `sandbox-attacks.test.mjs` are
+  still denied, and `statfs_probe.c` shows the breakage: `statfs` is allowed by
+  the denylist and denied by the allowlist.
+- The allowlist covers libc startup, file/dir I/O, signals, futex/sched,
+  threads/processes (`clone` without namespace flags) and memory mapping; it
+  deliberately excludes socket, mount, keyring, io_uring, ptrace and namespace
+  syscalls.
+
+The tradeoff is therefore concrete: an allowlist shrinks the unknown-syscall
+surface, but any unlisted benign syscall (including a future libc helper) fails
+with `EPERM` until it is added. That is why the default remains the denylist and
+the allowlist is documented as opt-in, never described as a complete security
+boundary.
 
 **macOS arm64 (development host).** The Linux sandbox does not exist here.
 
@@ -155,8 +182,12 @@ Two conclusions follow:
 
 - **Native execution on macOS has no reviewable boundary.** The local mode is
   bounded child-process execution with rlimits and sampling only. It is allowed
-  only on a loopback dev bind, is reported as `bounded_child_process`, and is
-  refused on a non-loopback bind. It is never described as sandboxed.
+  only on a loopback dev bind, is reported as `bounded_child_process` with
+  `filesystem: not_isolated` and `network: enabled`, and is refused on a
+  non-loopback bind. No response on macOS claims `network: denied`,
+  `filesystem: private_workspace`, namespaces, seccomp or a delegated cgroup;
+  `detectSandbox()` returns `platform darwin has no Linux sandbox`, and the
+  Linux helper is not built on macOS.
 - **Linux is the supported target for untrusted native execution.** The
   sandboxed mode is reported per run; a host whose probe fails keeps public
   native execution disabled rather than falling back to unsandboxed child
@@ -230,7 +261,10 @@ the helper's fd 3 status pipe). It never falls back to the unsandboxed child.
 | Host filesystem writes | The only writable mount is the private `/work` workspace; host absolute paths outside it do not exist in the root. | yes (`fs_escape.c` leaves the host marker unchanged) |
 | Symlink and path traversal | Symlinks and `..` are resolved inside the sandbox root; a link to `/etc/passwd` or `../../../../etc/passwd` fails. | yes (`symlink_escape.c`) |
 | Network | New empty network namespace plus seccomp `EPERM` on `socket`/`socketpair`/`connect`/`bind`/`listen`/`accept*`/`send*`/`recv*`/`setsockopt`/`getsockopt` and related calls. | yes (`socket_escape.c`; no loopback connection observed) |
-| Escape syscalls | seccomp `EPERM` on `mount`, `umount*`, `pivot_root`, `chroot`, `unshare`, `setns`, `ptrace`, `process_vm_*`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, module/reboot/keyctl/quotactl/acct/syslog calls and `clone` with namespace flags; `clone3` returns `ENOSYS` to reach the filtered `clone`. | yes (`escape_syscalls.c`) |
+| Escape syscalls | seccomp `EPERM` on `mount`, `umount*`, `pivot_root`, `chroot`, the new mount API (`open_tree`, `move_mount`, `fsopen`, `fsconfig`, `fsmount`, `fspick`, `mount_setattr`), `mknod`/`mknodat`, `unshare`, `setns`, `ptrace`, `process_vm_*`, `process_madvise`, `pidfd_getfd`, `kcmp`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, module/reboot/keyctl/quotactl/acct/syslog calls and `clone` with namespace flags; `clone3` returns `ENOSYS` to reach the filtered `clone`. | yes (`escape_syscalls.c`, `escape_syscalls_extra.c`) |
+| Orphaned children | The PID-namespace PID 1 reaper waits for the program and exits; the kernel kills the remaining namespace when PID 1 exits. | yes (`orphan.c`, host-side `ps` sees no survivor) |
+| File size | `RLIMIT_FSIZE` 4 MiB; a larger write terminates with `SIGXFSZ` and reports `RESOURCE_EXCEEDED` / `file_size`. | yes (`file_limit.c`) |
+| Setup fail-closed | The helper must write `cplus-sandbox: ready` to fd 3 after installing seccomp; a missing marker or any error line becomes `NOT_RUN` / `sandbox_setup_failed`. | yes (`sandbox.test.mjs` fake helpers; `sandbox-attacks.test.mjs` end to end) |
 | Host process visibility/signalling | New PID namespace (program is PID 1), IPC and UTS namespaces; host PIDs are not addressable. | yes (`escape_syscalls.c` `kill_host=denied`) |
 | Identity and privilege gain | User namespace maps the service uid to 65534, `no_new_privs` is set, capabilities are explicitly cleared with `capset`; there is no host capability. | yes (`sandbox.identity: unprivileged_uid_65534`) |
 | Environment injection | Helper is spawned with a freshly built environment (`PATH`, `TMPDIR=/work`, `HOME=/work`, `LANG`, `LC_ALL`); server environment and request fields cannot set variables. | yes (`env_probe.c`; requests with `env` are `422`) |
@@ -319,11 +353,14 @@ Explicit non-claims:
    deny-default profile aborted a hello-world with SIGABRT in testing.
 2. **The sandbox is a kernel boundary, not a hypervisor.** The Linux sandbox
    shares the host kernel; a kernel bug reachable through the allowed syscall
-   surface is a residual risk. The seccomp filter is a denylist, not a
-   provably minimal allowlist. Read-only system libraries are still readable
-   inside the root. There is no per-tenant cgroup CPU quota, so fairness comes
-   from the concurrency gate and wall/CPU limits. No independent external
-   review has happened yet (see §9).
+   surface is a residual risk. The default seccomp filter is a denylist, not a
+   provably minimal allowlist; the opt-in allowlist is tested but can reject
+   benign syscalls (see §4.1). Read-only system libraries are still readable
+   inside the root. Without a delegated cgroup (`cgroup: rlimit_fallback`) there
+   is no per-tenant CPU quota; fairness comes from the concurrency gate and
+   wall/CPU limits, and a program can still fill the writable workspace up to
+   the per-file 4 MiB ceiling with many files. No independent external review or
+   security certification has happened (see §9).
 3. **The compile worker is contained by process boundaries and rlimits, not by
    a kernel sandbox.** A memory-safety bug in the C++ front end is a real
    residual risk; the mitigations reduce blast radius (crash, per-request temp
@@ -340,8 +377,12 @@ Explicit non-claims:
    reported limit and peak still come from a `CPLUS_API_SAMPLE_INTERVAL_MS`
    sample of the process group, so overshoot up to one tick is possible. The
    helper wrapper is counted by the sampler and one slot is reserved for it.
-   The sandbox uses no cgroup because an unprivileged deployment cannot
-   generally create one; a host with a delegated cgroup may add it later.
+   `RLIMIT_NPROC` is per real user on the host, not per sandbox, so its
+   effective headroom depends on how many processes the service user owns; the
+   sampler's group count is the limit that is reported. A host with a delegated
+   cgroup can set `CPLUS_API_SANDBOX_CGROUP` for kernel `memory.max`,
+   `pids.max` and `cpu.max` quotas; the CI runner has no delegated cgroup and
+   exercises the documented `rlimit_fallback` path.
 7. **Artifacts are plaintext on disk for their TTL.** No per-tenant encryption,
    no guarantee of deletion from an SSD's spare blocks.
 8. **Program output is passed through verbatim.** Clients must not render
@@ -350,8 +391,9 @@ Explicit non-claims:
    explicit sanitizer is selected (see §5.2). This is not a hole in the
    "never execute submitted code" rule, but it does mean the compile worker is
    not exec-free, and it must not be described as such.
-10. **No independent security review has happened.** The gate in stage 6 exists
-   because of that.
+10. **No independent security review or certification has happened.** Passing
+    the adversarial tests is evidence of the tested behaviors, not a third-party
+    security audit or certification. The gate in stage 6 exists because of that.
 11. **Multi-tenant side channels (timing, cache) are not addressed.**
 
 ## 8. Abuse and escape test plan (acceptance for stages 3 and 4)
@@ -360,7 +402,11 @@ Each test names the observable that decides it. "It seemed fine" is not a result
 The Linux adversarial suite is `services/api/test/sandbox-attacks.test.mjs`
 (plus the fail-closed cases in `services/api/test/sandbox.test.mjs`), run in
 the `linux-x86-64-api` CI job only where the helper probe passes; it reports
-`UNSUPPORTED` where no Linux sandbox exists (macOS). The table below predates
+`UNSUPPORTED` where no Linux sandbox exists (macOS). Round 2 adds the extended
+syscall fixture (`escape_syscalls_extra.c`), orphan reaping (`orphan.c`), the
+file-size ceiling (`file_limit.c`), the allowlist experiment
+(`statfs_probe.c`), and the ready-handshake fail-closed tests; the tests are
+reproducible on the documented CI job. The table below predates
 the Linux sandbox and keeps the original host-neutral plan; the per-capability
 evidence is in the PR and `TESTING.md`.
 

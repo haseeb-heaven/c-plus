@@ -22,5 +22,12 @@ int main(int argc, char **argv) {
     int u = socket(AF_UNIX, SOCK_STREAM, 0);
     printf("unix_socket=%s\n", u < 0 ? "denied" : "opened");
     if (u >= 0) close(u);
+    int pair[2] = {-1, -1};
+    int sp = socketpair(AF_UNIX, SOCK_STREAM, 0, pair);
+    printf("socketpair=%s\n", sp < 0 ? "denied" : "opened");
+    if (sp == 0) {
+        close(pair[0]);
+        close(pair[1]);
+    }
     return 0;
 }

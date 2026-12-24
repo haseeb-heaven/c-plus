@@ -1404,7 +1404,17 @@ components:
                 type: string
             seccomp:
               type: string
-              description: Seccomp posture for a sandboxed run.
+              enum: [deny_list, allow_list]
+              description: |
+                Seccomp posture for a sandboxed run: `deny_list` is the default
+                syscall denylist; `allow_list` is the opt-in minimal allowlist.
+            cgroup:
+              type: string
+              enum: [rlimit_fallback, v2_delegated]
+              description: |
+                Resource-limit backend for a sandboxed run: `rlimit_fallback`
+                uses kernel rlimits plus the service sampler; `v2_delegated`
+                also applies a delegated cgroup v2 memory/pids/cpu quota.
             identity:
               type: string
               description: Identity the program ran as inside the sandbox.

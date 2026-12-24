@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { detectSandbox } from "./sandbox.js";
+import { detectSandbox, seccompModeFromEnv } from "./sandbox.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, "../../..");
@@ -102,6 +102,7 @@ export function loadConfig(overrides = {}) {
   const sandbox = overrides.sandbox ?? detectSandbox();
   const execution = resolveExecution({ explicit: overrides.execution, loopback: isLoopback, authMode, sandbox });
   const artifactTtlMs = overrides.artifactTtlMs ?? intFromEnv("CPLUS_API_ARTIFACT_TTL_SECONDS", LIMITS.artifact_ttl_seconds) * 1000;
+  const cgroupRoot = overrides.sandboxCgroup ?? ((process.env.CPLUS_API_SANDBOX_CGROUP ?? "").trim() || null);
 
   return {
     host,
@@ -117,6 +118,8 @@ export function loadConfig(overrides = {}) {
     executionMode: execution.mode,
     executionSandboxed: execution.sandboxed,
     sandbox,
+    sandboxSeccomp: overrides.sandboxSeccomp ?? seccompModeFromEnv(),
+    sandboxCgroup: cgroupRoot,
     sweepIntervalMs: overrides.sweepIntervalMs ?? Math.min(artifactTtlMs, 60_000),
     requestBudgetMs: overrides.requestBudgetMs ?? 12_000,
     compileMemoryMb: overrides.compileMemoryMb ?? intFromEnv("CPLUS_API_COMPILE_MEMORY_MB", LIMITS.compile_memory_mb),

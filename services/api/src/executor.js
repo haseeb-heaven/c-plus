@@ -11,7 +11,7 @@ import { countUserProcesses } from "./supervisor.js";
  * profile whose failure mode is SIGABRT inside the program), so both are
  * reported as reachable rather than claimed as isolated.
  */
-export function sandboxReport({ addressSpace = true, sandboxed = false } = {}) {
+export function sandboxReport({ addressSpace = true, sandboxed = false, seccompMode = "denylist", cgroupRoot = null } = {}) {
   const rlimits = addressSpace ? kernelLimitNames() : kernelLimitNames().filter((name) => name !== "address_space");
   if (sandboxed) {
     return {
@@ -21,7 +21,8 @@ export function sandboxReport({ addressSpace = true, sandboxed = false } = {}) {
       rlimits,
       process_group: "isolated",
       namespaces: ["user", "mount", "net", "pid", "ipc", "uts"],
-      seccomp: "deny_list",
+      seccomp: seccompMode === "allowlist" ? "allow_list" : "deny_list",
+      cgroup: cgroupRoot === null ? "rlimit_fallback" : "v2_delegated",
       identity: "unprivileged_uid_65534",
       runtime_libraries: "read_only",
     };
@@ -130,6 +131,8 @@ export async function executeProgram({
   sampleIntervalMs = 50,
   sandboxed = false,
   sandboxHelper = null,
+  sandboxSeccomp = "denylist",
+  sandboxCgroup = null,
 }) {
   const cpuTimeSec = cpuTimeMs === null ? null : Math.max(1, Math.ceil(cpuTimeMs / 1000));
   const fileSizeBlocks = Math.ceil(PROGRAM_FILE_SIZE_BYTES / 512);
@@ -164,6 +167,9 @@ export async function executeProgram({
       memoryKb: addressSpaceKb,
       fileSizeBytes: PROGRAM_FILE_SIZE_BYTES,
       processCount,
+      residentKb: memoryMb === null ? null : memoryMb * 1024,
+      seccompMode: sandboxSeccomp,
+      cgroupRoot: sandboxCgroup,
       argv,
     });
     run = await runToolchain({
@@ -191,9 +197,11 @@ export async function executeProgram({
       statusPipe: true,
       env: sandboxEnv(),
     });
-    if (setupErrorOf(run)) {
+    const status = sandboxStatusOf(run);
+    if (status.failed) {
       return {
         ...run,
+        setupError: status.error,
         status: "NOT_RUN",
         reason: "sandbox_setup_failed",
         exit_code: null,
@@ -225,6 +233,25 @@ export async function executeProgram({
   return { ...run, ...classifyExecution(run, { cpuTimeEnforced: cpuTimeSec !== null }), sandboxed };
 }
 
-function setupErrorOf(run) {
-  return run.setupError !== null && run.setupError !== undefined;
+const SANDBOX_READY = "cplus-sandbox: ready";
+
+/**
+ * A sandboxed run is accepted only when the helper wrote its ready marker to
+ * the status pipe after installing the seccomp filter. Any other status-pipe
+ * line is a setup error, and a helper that exits without the marker (for
+ * example a broken binary or a kernel that blocked a setup step) is a setup
+ * failure rather than a program result. A stop the supervisor caused is still
+ * classified as the limit that stopped it.
+ */
+function sandboxStatusOf(run) {
+  const lines = String(run.setupError ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const ready = lines.includes(SANDBOX_READY);
+  const errors = lines.filter((line) => line !== SANDBOX_READY);
+  const stopped = Boolean(run.timedOut || run.aborted || run.breach || run.outputExceeded);
+  if (errors.length > 0) return { failed: true, error: errors.join("\n") };
+  if (!ready && !stopped) return { failed: true, error: "sandbox helper exited without a ready handshake" };
+  return { failed: false, error: null };
 }

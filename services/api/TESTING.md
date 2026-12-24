@@ -109,6 +109,17 @@ start and the adversarial suite reports `UNSUPPORTED` with the probe reason.
 | Wall/CPU/memory/output | `spin_check.cp`, `burn.cp`, `hog.c`, `flood.cp` | wall time, CPU time, memory and output limits each stop the program under the sandbox | `TIMEOUT`, `cpu_time`, `memory` with measured peak, `output_bytes` with truncation |
 | Cancellation | `spin_check.cp` | cancelling a running sandboxed program frees the worker before its wall budget | worker returns to `0/2 busy` well before 5000 ms |
 | Fail closed | fake helper | a helper that passes probe but fails setup produces NOT_RUN, not an unsandboxed run | `execution.status: NOT_RUN`, `reason: sandbox_setup_failed`, empty stdout |
+| Fail closed handshake | fake helpers in `sandbox.test.mjs` | a silent helper exit is NOT_RUN; only a helper that writes `cplus-sandbox: ready` is trusted | `ready handshake` setup error; ready helper yields `EXITED 0` |
+| Startup refusal | missing/probe-failing helper | a sandboxed deployment refuses to start when the helper is missing or `--probe` fails | non-zero startup, `sandbox is unavailable` |
+| Extended syscalls | `escape_syscalls_extra.c` | the extended denylist blocks the new mount API, foreign namespaces, node creation and host paths | `clone_ns`, `open_tree`, `mount_setattr`, `mknod`, `lib_write`, `proc_status`, `host_bin` denied; `clone3=enosys` |
+| Orphan reaping | `orphan.c` | a child left behind cannot outlive the sandboxed run | host `ps` finds no survivor |
+| File size | `file_limit.c` | a write larger than the fixed 4 MiB ceiling is stopped | `RESOURCE_EXCEEDED` / `file_size` |
+| Seccomp allowlist (opt-in) | `CPLUS_API_SANDBOX_SECCOMP=allowlist` | ordinary C+ runs, escape fixtures stay denied, and a benign `statfs` call is denied where the denylist allows it | `sandbox.seccomp: allow_list`; `statfs=denied` under allowlist, `statfs=allowed` under denylist |
+| Delegated cgroup | `CPLUS_API_SANDBOX_CGROUP` | opt-in cgroup v2 quotas; absent on the unprivileged CI runner so the documented rlimit fallback is exercised | `sandbox.cgroup: rlimit_fallback` in CI; `v2_delegated` when configured |
+
+The sandbox report now also carries `sandbox.cgroup` (`rlimit_fallback` or
+`v2_delegated`) and `sandbox.seccomp` (`deny_list` or `allow_list`). Linux-only
+tests are reported as `UNSUPPORTED` on macOS, where the helper cannot run.
 
 Every response in those tests also asserts the capability report: `isolation:
 linux_userns_mountns_netns_seccomp_rlimits`, `sandbox.network: denied`,
