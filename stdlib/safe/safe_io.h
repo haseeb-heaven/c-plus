@@ -8,6 +8,7 @@ extern "C" {
 /* Standard C parameter list and return type with checked diagnostics and
  * bounded recent-close double-close protection. */
 FILE *cplus_fopen_s(const char *name, const char *mode);
+FILE *cplus_tmpfile_s(void);
 int cplus_fclose_s(FILE *stream);
 
 /* Bounded buffer I/O (Annex K style bmax parameter retained to prevent overflow). */
@@ -16,7 +17,8 @@ size_t cplus_fwrite_s(const void *buf, size_t bmax, size_t size, size_t count, F
 
 /* Additive hardening query (no existing symbol/signature/layout is changed):
  * returns 1 when `stream` is recorded as closed by cplus_fclose_s and has not
- * since been re-registered by cplus_fopen_s, 0 otherwise (including NULL).
+ * since been re-registered by cplus_fopen_s or cplus_io_stream_register, 0
+ * otherwise (including NULL).
  * The checked format adapters use this to refuse use-after-close streams before
  * handing them to the host vfprintf/vfscanf, and the checked I/O adapters use it
  * to avoid fread/fwrite on a freed FILE*.  A stream that was never opened through
@@ -24,6 +26,12 @@ size_t cplus_fwrite_s(const void *buf, size_t bmax, size_t size, size_t count, F
 int cplus_io_stream_is_closed(const FILE *stream);
 int cplus_safe_stream_was_closed(const FILE *stream);
 size_t cplus_safe_open_stream_count(void);
+
+/* Register a stream created by a non-checked creator such as tmpfile so an
+ * address recycled from a closed stream is treated as a fresh live stream.
+ * Clears any stale close marker for the address; returns 1 on success, 0 only
+ * when the live table could not grow (the close marker is still cleared). */
+int cplus_io_stream_register(FILE *stream);
 
 char *cplus_fgets_s(char *buf, size_t bmax, int n, FILE *stream);
 char *cplus_fgets_s_checked(char *buf, size_t known_bmax, int n, FILE *stream);
@@ -45,6 +53,8 @@ int cplus_getenv_s(size_t *len, char *value, size_t valuesz, const char *name);
 #ifndef CPLUS_SAFE_NO_UNPREFIXED_MACROS
 #undef fopen_s
 #define fopen_s cplus_fopen_s
+#undef tmpfile
+#define tmpfile cplus_tmpfile_s
 #undef fclose_s
 #define fclose_s cplus_fclose_s
 #undef fgets_s
