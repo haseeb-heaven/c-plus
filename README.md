@@ -566,22 +566,25 @@ against the Blood binaries. Build all six with `sh app/build.sh` and run the
 suites with `sh app/tests/run_all.sh`; details are in
 [`app/README.md`](app/README.md).
 
-Measured on macOS arm64 (Apple M2, 8 GiB) with
-`benchmarks/cli/measure.py --repeats 11`, 2026-12-24:
+Measured 2026-12-24 on macOS arm64 (Apple M2, 8 GiB) with
+`benchmarks/cli/measure.py --repeats 5 --min-seconds 10`, so every timed sample
+lasts at least 10 s and each run is digest-verified. The host was shared with
+other workloads during the run (load average 12-30), so treat the ratios, not
+the absolute seconds, as the signal:
 
-| Port | Blood reference | C+ binary bytes | Blood binary bytes | C+ median ms | Blood median ms | Time ratio (C+/Blood) |
+| Port | Blood reference | C+ binary bytes | Blood binary bytes | C+ median s | Blood median s | Time ratio (C+/Blood) |
 |---|---|---:|---:|---:|---:|---:|
-| cawk | bawk 0.1.3 | 291,256 | 1,332,672 | 54.32 | 14.40 | 3.77× slower |
-| cjq | bjq 0.1.2 | 291,064 | 3,020,928 | 40.06 | 23.50 | 1.70× slower |
-| ctools | blood-tools 0.2.1 | 273,424 | 369,648 | 3.30 | 42.26 | 0.08× (12.8× faster) |
-| cgrep | bgrep 0.1.9 | 111,256 | 4,004,480 | 83.93 | 8.46 | 9.92× slower |
-| cfd | bfd 0.1.5 | 109,936 | 1,599,088 | 4.14 | 3.72 | 1.11× slower |
-| cdu | bdu 0.1.3 | 126,192 | 1,351,088 | 3.99 | 4.71 | 0.85× (1.18× faster) |
+| cawk | bawk 0.1.3 | 291,528 | 1,332,672 | 0.0356 | 0.0212 | 1.68x slower |
+| cjq | bjq 0.1.2 | 291,160 | 3,020,928 | 0.0520 | 0.0350 | 1.49x slower |
+| ctools | blood-tools 0.2.1 | 273,528 | 369,648 | 0.0068 | 0.0380 | 0.18x (5.6x faster) |
+| cgrep | bgrep 0.1.9 | 129,144 | 4,004,480 | 0.0329 | 0.0190 | 1.73x slower |
+| cfd | bfd 0.1.5 | 110,048 | 1,599,088 | 0.0126 | 0.0089 | 1.42x slower |
+| cdu | bdu 0.1.3 | 126,480 | 1,351,088 | 0.0087 | 0.0086 | 1.01x (parity) |
 
 The cgrep/cfd/cdu differential is a digest match on the benchmark workload
-(1/1, exit 0) rather than a case-by-case script. The C+ binaries are 1.4–36×
+(1/1, exit 0) rather than a case-by-case script. The C+ binaries are 1.4-36x
 smaller than the Blood releases. See [`app/README.md`](app/README.md) for build
-commands, exact measurement commands and the committed Blood baseline.
+commands, exact measurement commands and the before/after profile notes.
 
 ## 📊 Development status
 
