@@ -19,6 +19,7 @@ const assert = (await import("node:assert/strict")).default;
 const http = await import("node:http");
 const { serve } = await import("../../api/_lib/node.js");
 const { handle } = await import("../../api/_lib/handler.js");
+const { compileVerdict } = await import("../../api/_lib/contract.js");
 const { default: landingHandler } = await import("../../api/index.js");
 const { shutdown } = await import("../../api/_lib/executor.js");
 const { resetLimitState } = await import("../../api/_lib/limits.js");
@@ -117,9 +118,33 @@ test("version reports a wasm target and an open deployment", async () => {
   assert.equal(response.status, 200);
   assert.equal(response.json.api.prefix, "/api");
   assert.equal(response.json.compiler.compiler.version, "C+ wasm bundle");
+  assert.equal(response.json.compiler.frontend.id, "wasm_frontend_llvm_free");
+  assert.equal(response.json.compiler.frontend.parity, "reduced_lowering_only");
+  assert.equal(response.json.compiler.backend.version, null, "a target triple is not a backend version");
   assert.deepEqual(response.json.capabilities.targets, ["wasm32_wasi"]);
   assert.equal(response.json.capabilities.execution.sandbox.network, "denied");
   assert.equal(response.json.auth, "none");
+});
+
+test("compileVerdict preserves raw stderr and never fabricates FAIL without an error diagnostic", () => {
+  const raw = "main.cp:1:5: error: [CPLUS-BOUNDS] index 5 is out of bounds\n  1 | int a[4];\n    | ^\nhelp: reduce the index\n";
+  const fail = compileVerdict({ success: false, stderr: raw });
+  assert.equal(fail.status, "FAIL");
+  assert.equal(fail.reason, null);
+  assert.equal(fail.diagnostics[0].code, "CPLUS-BOUNDS");
+  assert.equal(fail.backend_log, raw, "backend_log must stay the raw stderr, not only the unparsed lines");
+  assert.equal(fail.safety.warnings_as_errors, false);
+  assert.equal(fail.toolchain.frontend.id, "wasm_frontend_llvm_free");
+
+  const silent = compileVerdict({ success: false, stderr: "C+ compilation failed.\n" });
+  assert.equal(silent.status, "UNKNOWN");
+  assert.equal(silent.reason, "unclassified_failure");
+  assert.equal(silent.backend_log, "C+ compilation failed.\n");
+  assert.deepEqual(silent.diagnostics, []);
+
+  const pass = compileVerdict({ success: true, stderr: "" });
+  assert.equal(pass.status, "PASS");
+  assert.equal(pass.reason, null);
 });
 
 test("version reports the rate limit, quota, body cap and retention policy in force", async () => {
@@ -156,6 +181,8 @@ test("check reports a static bounds violation as a located CPLUS-BOUNDS diagnost
   assert.equal(diagnostic.line, 1);
   assert.equal(diagnostic.origin, "cplus_frontend");
   assert.equal(response.json.safety.memory_safety_checked, false);
+  assert.equal(response.json.safety.warnings_as_errors, false);
+  assert.match(response.json.backend_log, /CPLUS-BOUNDS/);
 });
 
 test("check passes a program that compiles, and honours the caller's file name", async () => {
@@ -163,6 +190,49 @@ test("check passes a program that compiles, and honours the caller's file name",
   assert.equal(response.status, 200);
   assert.equal(response.json.status, "PASS");
   assert.deepEqual(response.json.diagnostics, []);
+  assert.equal(response.json.safety.memory_safety_checked, false);
+  assert.equal(response.json.safety.warnings_as_errors, false);
+  assert.equal(response.json.toolchain.frontend.parity, "reduced_lowering_only");
+});
+
+test("a compile that exhausts its budget is UNKNOWN with limits_only and keeps the timeout reason", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const handlerUrl = new URL("../../api/_lib/handler.js", import.meta.url).href;
+  const executorUrl = new URL("../../api/_lib/executor.js", import.meta.url).href;
+  const script = `
+    process.env.CPLUS_API_COMPILE_BUDGET_MS = "5";
+    process.env.CPLUS_API_RUN_BUDGET_MS = "5";
+    const { handle } = await import(${JSON.stringify(handlerUrl)});
+    const { shutdown } = await import(${JSON.stringify(executorUrl)});
+    const body = JSON.stringify({ source: { content: "int main(void){return 0;}\\n" } });
+    const request = (pathname) => handle({
+      method: "POST",
+      pathname,
+      headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.77", "content-length": String(Buffer.byteLength(body)) },
+      body,
+    });
+    const check = await request("/api/check");
+    const run = await request("/api/run");
+    await shutdown();
+    process.stdout.write(JSON.stringify({ check: JSON.parse(check.body), run: JSON.parse(run.body) }));
+    process.exit(0);
+  `;
+  const stdout = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    encoding: "utf8",
+    timeout: 20000,
+    env: { ...process.env, CPLUS_API_RATE_LIMIT_REQUESTS: "100", CPLUS_API_DAILY_QUOTA: "100" },
+  });
+  const { check, run } = JSON.parse(stdout);
+  assert.equal(check.status, "UNKNOWN");
+  assert.equal(check.reason, "analysis_budget_exhausted");
+  assert.deepEqual(check.diagnostics, []);
+  assert.equal(check.safety.limits_only, true);
+  assert.equal(check.safety.memory_safety_checked, false);
+  assert.equal(run.compile.status, "UNKNOWN");
+  assert.equal(run.compile.reason, "analysis_budget_exhausted");
+  assert.equal(run.compile.safety.limits_only, true);
+  assert.equal(run.execution.status, "TIMEOUT");
+  assert.equal(run.execution.timed_out_at_ms, 5);
 });
 
 test("compile returns the linked module with a digest that matches its bytes", async () => {
