@@ -390,6 +390,19 @@ def main():
                      tmp, passed, failed)
         run_case("help", ["--help"], b"", 0, HELP.encode(), False, tmp, passed, failed)
         run_case("version", ["-V"], b"", 0, b"bjq 0.1.2\n", False, tmp, passed, failed)
+        # hardening regressions (audit 2026-12-24)
+        nested64 = "[" * 64 + "1" + "]" * 64
+        run_case("query_nesting_64_ok", ["-c", nested64], b"null\n", 0,
+                 (nested64 + "\n").encode(), False, tmp, passed, failed)
+        run_case("query_nesting_65_rejected",
+                 ["[" * 65 + "1" + "]" * 65], b"null\n", 3, b"", True,
+                 tmp, passed, failed)
+        run_case("query_deep_comparison",
+                 ["1" + "==1" * 20000], b"null\n", 3, b"", True,
+                 tmp, passed, failed)
+        run_case("query_deep_suffix",
+                 ["." + "[0]" * 20000], b"[1]\n", 3, b"", True,
+                 tmp, passed, failed)
         print(f"bjq tests: {passed[0]} passed, {failed[0]} failed")
         return 0 if failed[0] == 0 else 1
     finally:
