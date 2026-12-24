@@ -1,0 +1,141 @@
+{
+  "schema": "cplus.investigation.findings/1",
+  "compiler_git_sha": "fbeda2a85aa1",
+  "lcs_intermittent": {
+    "classification": "api_worker_timeout",
+    "compiler_bug": false,
+    "wasm_bundle_bug": false,
+    "summary": "The empty-diagnostics failure is the hosted API's analysis-budget response, not a C+ compiler or WASM bundle failure. When the 20 s compile budget expires, api/_lib/handler.js returns status UNKNOWN, reason analysis_budget_exhausted, diagnostics [] and backend_log '' (executor.js terminates the worker). No compiler failure path produces FAIL with empty diagnostics: formatDiagnostics() returns 'C+ compilation failed.' when the diagnostics list is empty.",
+    "evidence": {
+      "production_lcs_run": {
+        "status": "PASS",
+        "stdout": "4\n",
+        "exit_code": 0,
+        "timing_total_ms": 9063,
+        "wall_s": 10.18
+      },
+      "production_lcs_compile": {
+        "status": "PASS",
+        "diagnostics": 0,
+        "wall_s": 11.68,
+        "timing_total_ms": 9841
+      },
+      "local_wasm_lcs": {
+        "status": "PASS",
+        "stdout": "4\n",
+        "compile_and_run_ms": 1330
+      },
+      "budget_expiry_reproduction": {
+        "command": "CPLUS_API_COMPILE_BUDGET_MS=1 CPLUS_API_RUN_BUDGET_MS=1 node tests/investigation/backends/wasm_api.mjs tests/investigation/cases/findings/lcs.cp run 'AGGTAB GXTXAYB'",
+        "compile": {
+          "status": "UNKNOWN",
+          "reason": "analysis_budget_exhausted",
+          "diagnostics": [],
+          "backend_log": ""
+        },
+        "execution": {
+          "status": "TIMEOUT",
+          "timed_out_at_ms": 1
+        }
+      }
+    },
+    "observed_signature_matches": "UNKNOWN / analysis_budget_exhausted / 0 diagnostics / empty backend_log; retry succeeds on a warm worker",
+    "recommendation": "Treat status UNKNOWN as retryable (reason analysis_budget_exhausted), surface retry-after/reason in clients, and keep retries idempotent. The host code is api/_lib/executor.js and api/_lib/handler.js; no language-semantics change is warranted.",
+    "residual_uncertainty": "The exact historical response payload was not archived; this conclusion is based on reproducing the signature by forcing the budget to expire and on eliminating every non-empty compiler failure path.",
+    "worker_race_consideration": "api/_lib/executor.js reuses one worker per warm instance and starts each request's budget timer at submission. Concurrent requests are serialized inside that worker, so a queued request can exhaust its budget while an earlier compile is still running. This is still a timeout-class failure (not a language/compiler race): the fix is client retry and/or raising or queue-aware budgeting, not compiler semantics.",
+    "provenance": "Handler path: api/_lib/handler.js exhaustedVerdict() -> status UNKNOWN, reason analysis_budget_exhausted, diagnostics []; executor.js submit() terminates the worker at COMPILE_BUDGET_MS (default 20000)."
+  },
+  "nonnull": {
+    "summary": "CPLUS-NONNULL is a token-level, declaration-driven rule for .cp/.hp sources. Plain pointer declarations are non-nullable and reject NULL, 0 (including casts) assigned, returned, or passed to pointer parameters. Comparisons with NULL are permitted. Empty diagnostics on linked list/BST/AVL code occur only when the pointer was declared non-nullable; add CPLUS_NULLABLE to the declaration, return type or parameter.",
+    "diagnosed": [
+      "assignment to a non-nullable pointer (init or later): [CPLUS-NONNULL] null constant assigned to non-nullable pointer '<p>'",
+      "return from a non-nullable pointer function: [CPLUS-NONNULL] null constant returned from non-nullable pointer function '<f>'",
+      "argument to a non-nullable pointer parameter: [CPLUS-NONNULL] null constant passed to non-nullable pointer parameter '<p>'",
+      "pointer typedefs and member/pointer-field declarations included; function-pointer typedefs included; casts like (Node *)0 and suffixed 0U included"
+    ],
+    "accepted": [
+      "comparison with NULL/0, e.g. if (p == NULL), if (p != 0)",
+      "assignment to a struct member through . or ->, e.g. node->next = NULL (the check skips member writes; declaration of the field must be annotated for documentation/symmetry)",
+      "CPLUS_NULLABLE before the type (CPLUS_NULLABLE Node *p), after the star (Node *CPLUS_NULLABLE p), on parameters and on return types",
+      "nullptr: documented divergence NULL-2; nullptr is not an exact null constant for this check"
+    ],
+    "false_positives": [
+      "None demonstrated on valid linked list, BST or AVL code once nullable-marked; the diagnostic is intentionally structural, not flow-based. A function that may return no node must declare CPLUS_NULLABLE on its return type."
+    ],
+    "false_negatives": [
+      "brace/designated initializers: Node n = { 2, NULL }; is not diagnosed",
+      "macros: #define NOTHING NULL; int *p = NOTHING; is not expanded before the token check",
+      "parenthesized zero: int *p = (0); is not recognized",
+      "pointer-to-pointer member writes via array subscripts are not covered"
+    ],
+    "how_to_write_the_structures": "Use CPLUS_NULLABLE on the root/head local, every function that can return an empty link, and every nullable parameter. A non-nullable pointer parameter documents a caller precondition and needs no mark."
+  },
+  "nullability_and_ownership": {
+    "docs": "docs/NULLABILITY_AND_OWNERSHIP.md",
+    "nullable_syntax": [
+      "CPLUS_NULLABLE T *p = NULL; (include <cplus/cplus.h>)",
+      "T *CPLUS_NULLABLE p = NULL;",
+      "static CPLUS_NULLABLE Node *find(...);",
+      "void visit(CPLUS_NULLABLE Node *p);"
+    ],
+    "ownership_summary": "C+ tracks resources (resource struct/class with automatic drop), managed allocations (managed T *p = cplus_new(T)/cplus_new_array or cplus_alloc/cplus_zalloc released at scope exit), and borrows of tracked values. cplus_move transfers ownership and leaves the source moved-from; double move/use-after-move and double release/use-after-release are diagnosed. realloc into the same binding is rejected. Raw pointers outside these three tracked forms are plain C and outside the ownership model; C+ has no Rust-style borrow checker or lifetimes (OWN-10/NIM-1).",
+    "structures_verdict": "Linked list, BST and AVL tree were implemented and run with no unsafe operations, no legacy-c fallback and no cplus_unsafe/cast workarounds. Only raw malloc/free for node storage is used; explicit manual destroy traversals are required. Recursion in the AVL/BST destroy functions is bounded by tree shape.",
+    "unsafe_fallback_used": false
+  },
+  "language_advanced": {
+    "summary": "All ten advanced-language cases passed native check, native build/run, strict check and local WASM API compile/run, with one arithmetic-analysis false positive noted separately.",
+    "features": {
+      "templates": "PASS",
+      "function_pointers": "PASS",
+      "nested_structs_unions_enums": "PASS",
+      "variadic_functions": "PASS",
+      "c11_atomics": "PASS",
+      "dynamic_allocation_realloc": "PASS",
+      "recursive_algorithms": "PASS",
+      "macro_expansion": "PASS",
+      "large_multidimensional_arrays": "PASS",
+      "c11_initialization_alignment": "PASS"
+    },
+    "known_false_positive": {
+      "case": "arithmetic_guard_fp",
+      "native": "rejected with [CPLUS-ARITH] remainder by zero cannot be excluded despite the b == 0 guard",
+      "wasm": "accepted (no CPLUS-ARITH check in the WASM lowering frontend)"
+    }
+  },
+  "safety": {
+    "compile_time_detected": {
+      "null_deref": "CPLUS-LIFETIME",
+      "use_after_free": "CPLUS-LIFETIME",
+      "double_free": "CPLUS-OWNER",
+      "constant_buffer_overflow": "CPLUS-BOUNDS + CPLUS-SAFE-BOUNDS",
+      "integer_overflow": "CPLUS-ARITH + CPLUS-FFI",
+      "division_by_zero_runtime": "CPLUS-ARITH (warning; fatal under default policy, error under --strict)"
+    },
+    "runtime_detected": {
+      "dynamic_array_index_out_of_bounds": "native runtime abort exit -6 (SIGABRT, shell 134) with 'C+ error: index 6 is outside the bounds of a'; WASM prints the same error and exits 1",
+      "stack_exhaustion": "no compiler diagnostic; native terminates with SIGSEGV (exit -11 / shell 139); WASM reports '[wasm] memory access out of bounds' and exits 1",
+      "allocation_failure": "native allocation of an oversized request returns NULL and the program reports alloc-failed; WASM malloc of the same request returned non-NULL (allocator behaviour differs); true heap exhaustion was not attempted because this is an 8 GiB shared laptop \u2014 bounded heap stress (8 x 4 MiB) passed",
+      "sanitizer_integration": "c+ build --sanitize=address built and ran sanitizer_probe; WASM API has no sanitizer runtime (UNSUPPORTED)"
+    },
+    "strict_mode": {
+      "div_zero": "default check --no-werror accepts with a warning, --strict rejects with CPLUS-ARITH",
+      "indirect_call": "accepted in both modes (no strict-only rejection observed)",
+      "known_false_positive": "strict_memset_macro is rejected in strict mode on macOS with [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented (memset's i+1). The strict result is platform-dependent (Linux glibc does not expand memset as a macro, so the same source is accepted there); the case is therefore skipped in the strict gate with that reason. heap_bounded no longer uses memset in its inner arithmetic and passes strict on every platform."
+    },
+    "verification_pipeline": "c+ verify --backend esbmc reports UNAVAILABLE exit 3 because no ESBMC/Frama-C tool is installed here; recorded UNSUPPORTED, never a pass."
+  },
+  "backend_parity": {
+    "native_check": "40/40 PASS",
+    "local_cli": "40/40 PASS",
+    "strict_pipeline": "39 PASS + 1 SKIPPED (strict_memset_macro, platform-dependent libc macro expansion)",
+    "wasm_api": "updated in report.json (40 cases; see parity.summary)",
+    "wasm_gaps": [
+      "AST-level safety diagnostics are not enforced by the WASM lowering frontend: null_deref, use_after_free, double_free, integer_overflow are accepted (compile PASS) while native rejects them",
+      "CPLUS-ARITH is absent in WASM; arithmetic_guard_fp is accepted there",
+      "WASM diagnostics carry messages without the [CPLUS-*] tag (e.g. 'null constant assigned...' instead of '[CPLUS-NONNULL] ...')",
+      "oversized malloc((size_t)-1/2) succeeded in WASM whereas native returns NULL",
+      "sanitizer runtime is null on the hosted API"
+    ],
+    "verification": "c+ verify: UNAVAILABLE (exit 3) for all cases because ESBMC/Frama-C are not installed in this environment; status recorded as UNSUPPORTED, not PASS."
+  }
+}

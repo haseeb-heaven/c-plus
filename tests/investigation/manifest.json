@@ -1,0 +1,422 @@
+{
+  "schema": "cplus.investigation.manifest/1",
+  "cases": [
+    {
+      "id": "lcs",
+      "group": "findings",
+      "file": "cases/findings/lcs.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "4\n"
+      },
+      "stdin": "AGGTAB GXTXAYB\n"
+    },
+    {
+      "id": "linked_list_ok",
+      "group": "findings",
+      "file": "cases/findings/linked_list_ok.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "list: 3 2 1\n"
+      }
+    },
+    {
+      "id": "linked_list_nonnull_reject",
+      "group": "findings",
+      "file": "cases/findings/linked_list_nonnull_reject.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-NONNULL"
+      }
+    },
+    {
+      "id": "bst_ok",
+      "group": "findings",
+      "file": "cases/findings/bst_ok.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "inorder: 1 2 3 4 5\nfound 3=1\nmissing 9=0\n"
+      }
+    },
+    {
+      "id": "bst_nonnull_reject",
+      "group": "findings",
+      "file": "cases/findings/bst_nonnull_reject.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-NONNULL"
+      }
+    },
+    {
+      "id": "avl_ok",
+      "group": "findings",
+      "file": "cases/findings/avl_ok.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "height=3\ninorder: 1 2 3 4 5 6 7\n"
+      }
+    },
+    {
+      "id": "avl_nonnull_reject",
+      "group": "findings",
+      "file": "cases/findings/avl_nonnull_reject.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-NONNULL"
+      }
+    },
+    {
+      "id": "nonnull_cmp_ok",
+      "group": "findings",
+      "file": "cases/findings/nonnull_cmp_ok.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "7\n"
+      }
+    },
+    {
+      "id": "nonnull_typedef_reject",
+      "group": "findings",
+      "file": "cases/findings/nonnull_typedef_reject.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-NONNULL"
+      }
+    },
+    {
+      "id": "nonnull_function_pointer_probe",
+      "group": "findings",
+      "file": "cases/findings/nonnull_function_pointer_probe.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-NONNULL"
+      }
+    },
+    {
+      "id": "nonnull_member_init_probe",
+      "group": "findings",
+      "file": "cases/findings/nonnull_member_init_probe.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "3\n"
+      },
+      "note": {
+        "finding": "false_negative: designated/brace initializer with NULL is not diagnosed"
+      }
+    },
+    {
+      "id": "nonnull_field_name_probe",
+      "group": "findings",
+      "file": "cases/findings/nonnull_field_name_probe.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "41\n"
+      }
+    },
+    {
+      "id": "nonnull_macro_probe",
+      "group": "findings",
+      "file": "cases/findings/nonnull_macro_probe.cp",
+      "kind": "check",
+      "expect": {
+        "result": "accept"
+      },
+      "note": {
+        "finding": "false_negative: NULL behind a macro is not expanded by the token-level check"
+      }
+    },
+    {
+      "id": "nonnull_paren_zero_probe",
+      "group": "findings",
+      "file": "cases/findings/nonnull_paren_zero_probe.cp",
+      "kind": "check",
+      "expect": {
+        "result": "accept"
+      },
+      "note": {
+        "finding": "false_negative: parenthesized (0) is not recognized as a cast/constant"
+      }
+    },
+    {
+      "id": "nonnull_nullable_syntax_ok",
+      "group": "findings",
+      "file": "cases/findings/nonnull_nullable_syntax_ok.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "1\n"
+      }
+    },
+    {
+      "id": "nonnull_nullptr_exempt",
+      "group": "findings",
+      "file": "cases/findings/nonnull_nullptr_exempt.cp",
+      "kind": "check",
+      "expect": {
+        "result": "accept"
+      },
+      "note": {
+        "finding": "documented asymmetry: nullptr is exempt from CPLUS-NONNULL"
+      }
+    },
+    {
+      "id": "template_box",
+      "group": "language",
+      "file": "cases/language/template_box.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "int=41 double=2.5 add=42 4.0 size=4\n"
+      }
+    },
+    {
+      "id": "function_pointers",
+      "group": "language",
+      "file": "cases/language/function_pointers.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "12 35 5\n"
+      }
+    },
+    {
+      "id": "nested_aggregates",
+      "group": "language",
+      "file": "cases/language/nested_aggregates.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "6 1 2 16909060\n"
+      }
+    },
+    {
+      "id": "variadic",
+      "group": "language",
+      "file": "cases/language/variadic.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "100\n"
+      }
+    },
+    {
+      "id": "atomics",
+      "group": "language",
+      "file": "cases/language/atomics.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "42\n"
+      }
+    },
+    {
+      "id": "alloc_realloc",
+      "group": "language",
+      "file": "cases/language/alloc_realloc.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "total=36\n"
+      }
+    },
+    {
+      "id": "recursion",
+      "group": "language",
+      "file": "cases/language/recursion.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "fib20=6765\n"
+      }
+    },
+    {
+      "id": "macros",
+      "group": "language",
+      "file": "cases/language/macros.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "x=41 myvar 6\n"
+      }
+    },
+    {
+      "id": "multidim",
+      "group": "language",
+      "file": "cases/language/multidim.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "sum=130560 corner=255\n"
+      }
+    },
+    {
+      "id": "init_align",
+      "group": "language",
+      "file": "cases/language/init_align.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "x=1,0,3 align=16 tag=9 sum=5\n"
+      }
+    },
+    {
+      "id": "arithmetic_guard_fp",
+      "group": "language",
+      "file": "cases/language/arithmetic_guard_fp.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-ARITH"
+      },
+      "note": {
+        "finding": "false_positive: b == 0 guard does not suppress remainder-by-zero warning"
+      }
+    },
+    {
+      "id": "null_deref",
+      "group": "safety",
+      "file": "cases/safety/null_deref.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-LIFETIME"
+      }
+    },
+    {
+      "id": "use_after_free",
+      "group": "safety",
+      "file": "cases/safety/use_after_free.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-LIFETIME"
+      }
+    },
+    {
+      "id": "double_free",
+      "group": "safety",
+      "file": "cases/safety/double_free.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-OWNER"
+      }
+    },
+    {
+      "id": "bounds_constant_oob",
+      "group": "safety",
+      "file": "cases/safety/bounds_constant_oob.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-BOUNDS"
+      }
+    },
+    {
+      "id": "bounds_runtime_oob",
+      "group": "safety",
+      "file": "cases/safety/bounds_runtime_oob.cp",
+      "kind": "run",
+      "expect": {
+        "result": "runtime_fault"
+      },
+      "stdin": "6\n"
+    },
+    {
+      "id": "integer_overflow",
+      "group": "safety",
+      "file": "cases/safety/integer_overflow.cp",
+      "kind": "check",
+      "expect": {
+        "result": "reject",
+        "diagnostic": "CPLUS-ARITH"
+      }
+    },
+    {
+      "id": "stack_exhaustion",
+      "group": "safety",
+      "file": "cases/safety/stack_exhaustion.cp",
+      "kind": "run",
+      "expect": {
+        "result": "runtime_fault"
+      }
+    },
+    {
+      "id": "alloc_failure",
+      "group": "safety",
+      "file": "cases/safety/alloc_failure.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "alloc-failed\n"
+      }
+    },
+    {
+      "id": "heap_bounded",
+      "group": "safety",
+      "file": "cases/safety/heap_bounded.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "rounds=8 chunk=4194304\n"
+      }
+    },
+    {
+      "id": "strict_div_zero",
+      "group": "safety",
+      "file": "cases/safety/strict_div_zero.cp",
+      "kind": "strict_divergence",
+      "expect": {
+        "result": "strict_reject",
+        "diagnostic": "CPLUS-ARITH"
+      }
+    },
+    {
+      "id": "strict_indirect",
+      "group": "safety",
+      "file": "cases/safety/strict_indirect.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "42\n"
+      }
+    },
+    {
+      "id": "sanitizer_probe",
+      "group": "safety",
+      "file": "cases/safety/sanitizer_probe.cp",
+      "kind": "sanitizer",
+      "expect": {
+        "result": "stdout",
+        "stdout": "asan-ok sum=10\n"
+      }
+    },
+    {
+      "id": "strict_memset_macro",
+      "group": "safety",
+      "file": "cases/safety/strict_memset_macro.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "1\n2\n"
+      },
+      "strict_expect": {
+        "result": "skip",
+        "reason": "platform-dependent: macOS libc expands memset as a macro so strict rejects arithmetic in its argument with CPLUS-FFI; Linux glibc provides a function and strict accepts"
+      },
+      "finding": "platform-dependent strict-mode macro-expansion finding"
+    }
+  ]
+}

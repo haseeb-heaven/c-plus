@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/haseeb-heaven/c-plus/blob/develop/tests/investigation/schema.json",
+  "title": "C+ compiler investigation report",
+  "description": "Machine-readable results of the CPLUS-59 investigation. Every result carries an explicit status; UNKNOWN, UNSUPPORTED and INFRA_ERROR are never treated as PASS.",
+  "type": "object",
+  "required": ["schema", "generated_at", "compiler", "host", "production_api", "findings", "parity"],
+  "properties": {
+    "schema": { "const": "cplus.investigation/1" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "compiler": {
+      "type": "object",
+      "required": ["version", "git_head"],
+      "properties": {
+        "version": { "type": "object", "description": "Parsed output of c+ --version --format=json" },
+        "git_head": { "type": "string" },
+        "worktree_dirty": { "type": "boolean" },
+        "binary": { "type": "string" }
+      }
+    },
+    "host": {
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string" },
+        "machine": { "type": "string" },
+        "python": { "type": "string" }
+      }
+    },
+    "production_api": {
+      "description": "Optional record of the polite production probe (tests/investigation/production_probe.json).",
+      "type": ["object", "null"]
+    },
+    "findings": {
+      "description": "Optional structured findings (tests/investigation/findings.json).",
+      "type": ["object", "null"]
+    },
+    "parity": {
+      "type": "object",
+      "required": ["backends", "summary", "cases"],
+      "properties": {
+        "backends": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "description"],
+            "properties": {
+              "id": { "type": "string", "enum": ["wasm_api", "native_check", "local_cli", "strict_pipeline"] },
+              "description": { "type": "string" }
+            }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "description": "Per-backend counts keyed by status",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "group", "file", "kind", "expect", "backends"],
+            "properties": {
+              "id": { "type": "string" },
+              "group": { "type": "string", "enum": ["findings", "language", "safety"] },
+              "file": { "type": "string" },
+              "kind": { "type": "string", "enum": ["run", "check", "strict_divergence", "sanitizer"] },
+              "expect": { "$ref": "#/$defs/expectation" },
+              "note": { "type": ["string", "null"] },
+              "finding": { "type": ["string", "null"] },
+              "backends": {
+                "type": "object",
+                "required": ["wasm_api", "native_check", "local_cli", "strict_pipeline"],
+                "properties": {
+                  "wasm_api": { "$ref": "#/$defs/backendResult" },
+                  "native_check": { "$ref": "#/$defs/backendResult" },
+                  "local_cli": { "$ref": "#/$defs/backendResult" },
+                  "strict_pipeline": { "$ref": "#/$defs/backendResult" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "status": {
+      "type": "string",
+      "enum": ["PASS", "FAIL", "UNSUPPORTED", "UNKNOWN", "INFRA_ERROR", "SKIPPED"]
+    },
+    "expectation": {
+      "type": "object",
+      "required": ["result"],
+      "properties": {
+        "result": { "type": "string", "enum": ["accept", "stdout", "reject", "runtime_fault", "strict_reject"] },
+        "stdout": { "type": "string" },
+        "diagnostic": { "type": "string" }
+      }
+    },
+    "backendResult": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "$ref": "#/$defs/status" },
+        "detail": {
+          "type": "object",
+          "description": "Backend-specific evidence: exit codes, diagnostic codes, output previews, timing."
+        }
+      }
+    }
+  }
+}
