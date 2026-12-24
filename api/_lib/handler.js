@@ -20,8 +20,10 @@ import {
   validateRequest,
 } from "./contract.js";
 import { submit } from "./executor.js";
+import { RETENTION, admit, hashIdentity, limitConfig } from "./limits.js";
 
 const BUNDLE = new URL("../../website/playground/cplus-wasm/", import.meta.url);
+const MAX_BODY_BYTES = LIMITS.source_bytes + 256 * 1024;
 const ASSETS = [
   "sysroot.tar",
   "cplus-runtime.wasmobj",
@@ -58,10 +60,10 @@ function jsonHeaders(extra) {
   };
 }
 
-function send(status, body, requestId) {
+function send(status, body, requestId, extra = {}) {
   return {
     status,
-    headers: jsonHeaders({ "x-request-id": requestId }),
+    headers: jsonHeaders({ "x-request-id": requestId, ...extra }),
     body: JSON.stringify(body),
   };
 }
@@ -78,21 +80,37 @@ export function requestId(supplied) {
 }
 
 /** Keys are optional: without them the deployment is public, and says so. */
-function authorized(headers) {
-  const configured = (process.env.CPLUS_API_KEYS ?? "")
+function configuredKeys() {
+  return (process.env.CPLUS_API_KEYS ?? "")
     .split(",")
     .map((key) => key.trim())
     .filter(Boolean);
-  if (configured.length === 0) return true;
-  const match = /^Bearer\s+(.+)$/i.exec(headers.authorization ?? "");
-  return Boolean(match && configured.includes(match[1].trim()));
 }
 
 function authMode() {
-  return (process.env.CPLUS_API_KEYS ?? "").trim() ? "keys" : "none";
+  return configuredKeys().length > 0 ? "keys" : "none";
+}
+
+/**
+ * The caller a limit is charged to: the key's digest when keys are configured,
+ * otherwise the client address the platform forwards. No other identity is
+ * available to a stateless function, so unauthenticated traffic is keyed per
+ * IP and a missing address shares one bucket.
+ */
+function caller(headers) {
+  const keys = configuredKeys();
+  if (keys.length > 0) {
+    const match = /^Bearer\s+(.+)$/i.exec(headers.authorization ?? "");
+    if (!match || !keys.includes(match[1].trim())) return null;
+    return hashIdentity("key", match[1].trim());
+  }
+  const forwarded = String(headers["x-forwarded-for"] ?? "").split(",")[0].trim();
+  const address = forwarded || String(headers["x-real-ip"] ?? "").trim() || "unknown";
+  return hashIdentity("ip", address);
 }
 
 function versionBody() {
+  const limits = limitConfig();
   return {
     api: { version: API_VERSION, prefix: "/api" },
     compiler: { ...TOOLCHAIN },
@@ -115,7 +133,19 @@ function versionBody() {
       stdin_bytes: LIMITS.stdin_bytes,
       output_bytes: OUTPUT_BYTES,
       max_inline_artifact_bytes: MAX_INLINE_ARTIFACT_BYTES,
+      max_body_bytes: MAX_BODY_BYTES,
     },
+    rate_limit: {
+      requests: limits.rateRequests,
+      window_seconds: Math.max(1, Math.round(limits.rateWindowMs / 1000)),
+      scope: "per_api_key_or_client_ip",
+    },
+    quota: {
+      requests_per_day: limits.dailyQuota,
+      reset: "utc_midnight",
+      scope: "per_api_key_or_client_ip",
+    },
+    retention: RETENTION,
   };
 }
 
@@ -251,7 +281,34 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
 
     const mutating = { "/api/check": true, "/api/compile": true, "/api/run": true };
     if (mutating[pathname] && method === "POST") {
-      if (!authorized(headers)) throw problems.unauthenticated();
+      const identity = caller(headers);
+      if (identity === null) throw problems.unauthenticated();
+      const bodyBytes = Buffer.byteLength(body, "utf8");
+      if (bodyBytes > MAX_BODY_BYTES) {
+        throw problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes (received ${bodyBytes})`);
+      }
+      const decision = admit(identity);
+      if (!decision.allowed) {
+        if (decision.reason === "quota") {
+          throw new ApiError({
+            status: 429,
+            slug: "quota-exceeded",
+            title: "Daily request quota exhausted",
+            detail: `this caller has used its ${decision.limit} requests for the UTC day; the quota resets at 00:00 UTC`,
+            retryable: true,
+            retryAfterSeconds: decision.retryAfterSeconds,
+          });
+        }
+        throw problems.rateLimited(
+          `rate limit of ${decision.limit} requests per ${decision.windowSeconds} s exceeded for this caller`,
+          decision.retryAfterSeconds,
+        );
+      }
+      const rateHeaders = {
+        "x-ratelimit-limit": String(decision.limit),
+        "x-ratelimit-remaining": String(decision.remaining),
+        "x-ratelimit-reset": String(decision.resetSeconds),
+      };
       const contentType = String(headers["content-type"] ?? "").toLowerCase();
       if (!contentType.startsWith("application/json")) throw problems.unsupportedMediaType();
       const parsed = parseBody(body);
@@ -268,7 +325,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
           toolchain: { ...TOOLCHAIN },
           limits_applied: limitsApplied(OUTPUT_BYTES),
           timing: { total_ms: outcome.elapsedMs },
-        }, id);
+        }, id, rateHeaders);
       }
 
       const outcome = await compileOnly(parsed, COMPILE_BUDGET_MS);
@@ -283,7 +340,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
       if (pathname === "/api/compile") {
         payload.artifact = verdict.status === "PASS" && outcome.wasm ? artifactBlock(outcome.wasm) : null;
       }
-      return send(200, payload, id);
+      return send(200, payload, id, rateHeaders);
     }
 
     if (["/api/check", "/api/compile", "/api/run", "/api/version", "/api/health"].includes(pathname)) {
