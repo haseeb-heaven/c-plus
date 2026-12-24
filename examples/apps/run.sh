@@ -88,10 +88,21 @@ if [ -x "$OUT/maze3d_gui" ]; then
     fi
 fi
 
-# Normalise screenshots to PNG next to the raw BMP/PNG the apps write.
+# Normalise screenshots to PNG next to the raw BMP/PNG the apps write and
+# publish a copy under the owning app's screenshots/ folder.
 for image in calculator_gui snake_gui maze3d_gui text_proof image_proof; do
     if [ -f "$OUT/$image.bmp" ] && command -v sips >/dev/null 2>&1; then
         sips -s format png "$OUT/$image.bmp" --out "$OUT/$image.png" >/dev/null 2>&1 || true
+    fi
+    case "$image" in
+        calculator_gui) owner=calculator ;;
+        snake_gui|maze3d_gui) owner=games ;;
+        text_proof|image_proof) owner=media ;;
+        *) owner= ;;
+    esac
+    if [ -n "$owner" ] && [ -s "$OUT/$image.png" ]; then
+        mkdir -p "$HERE/$owner/screenshots"
+        cp "$OUT/$image.png" "$HERE/$owner/screenshots/$image.png"
     fi
 done
 

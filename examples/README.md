@@ -10,9 +10,9 @@ An interactive index of every example is generated into
 python3 examples/generate_index.py
 ```
 
-The click-to-play [Demos gallery](../website/demos/index.html) lists every demo
+The click-to-play [gallery](../website/demos/index.html) lists every example
 with whether it runs in the browser (WASM playground) or locally, a screenshot
-where the demo has a window, and the exact run command. All suites are verified
+where the app has a window, and the exact run command. All suites are verified
 end to end by `sh tests/examples/run_all.sh`.
 
 > User `.cp` files only need `#include "stdlib/..."` - you do **not** need
@@ -71,7 +71,7 @@ views (`string`, `string_arena`, `string_methods`, `span`, `string_view`,
 
 ## 2. Apps and GUIs
 
-### [`apps/`](apps/README.md) - proof-backed apps
+### [`apps/`](apps/README.md) - apps
 
 Ten targets that print a machine-readable proof line (GUI apps also write a
 screenshot). Build with `sh examples/apps/build.sh [target]`.
@@ -106,16 +106,16 @@ sh examples/games/run.sh pacman
 sh examples/games/run.sh retro_maze_3d
 ```
 
-## 4. Library demos
+## 4. Library apps
 
-### [`stb_demos/`](stb_demos/README.md) - nothings/stb demos
+### [`stb_demos/`](stb_demos/README.md) - stb image and text apps
 
 | File | stb libraries | Screenshot |
 |---|---|---|
 | `text_poster.cp` | stb_truetype, stb_image_write | `screenshots/stb_text_poster.png` |
 | `image_lab.cp` | stb_image, stb_image_write | `screenshots/stb_image_plasma.png`, `screenshots/stb_image_blurred.png` |
 
-### [`sokol_demos/`](sokol_demos/README.md) - floooh/sokol demos
+### [`sokol_demos/`](sokol_demos/README.md) - sokol 2D and 3D apps
 
 | File | Sample | Screenshot |
 |---|---|---|

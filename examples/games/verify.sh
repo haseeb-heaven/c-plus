@@ -12,7 +12,7 @@ cd "$DIR" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
 OUT="$DIR/out"
-SHOTS="$DIR/screenshots"
+SHOTS="$DIR/pacman/screenshots"
 mkdir -p "$OUT" "$SHOTS" "$DIR/retro_maze_3d/screenshots"
 
 cases=0; pass=0; fail=0

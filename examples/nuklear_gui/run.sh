@@ -49,5 +49,10 @@ grep -qF "NUKLEAR_GUI frames=" "$OUT/run.log" && check ok marker || check no mar
 [ -s "$OUT/nuklear_gui.bmp" ] && check ok bmp || check no bmp
 [ "$(head -c 2 "$OUT/nuklear_gui.bmp")" = "BM" ] && check ok bmp-magic || check no bmp-magic
 
+if [ -s "$OUT/nuklear_gui.bmp" ] && command -v sips >/dev/null 2>&1; then
+    mkdir -p "$D/screenshots"
+    sips -s format png "$OUT/nuklear_gui.bmp" --out "$D/screenshots/nuklear_gui.png" >/dev/null 2>&1 || true
+fi
+
 echo "NUKLEAR_GUI_TEST $cases $pass $fail"
 [ "$fail" -eq 0 ]
