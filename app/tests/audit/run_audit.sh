@@ -1,0 +1,13 @@
+#!/bin/sh
+# Bounded audit gate for bgrep, bfd and bdu: functional suites plus the seeded
+# argument fuzz. Optional SANITIZER=1 builds address+undefined variants first.
+# Usage: BIN_DIR=build/app sh app/tests/audit/run_audit.sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+BIN=${BIN_DIR:-"$ROOT/build/app"}
+status=0
+for tool in bgrep bfd bdu; do
+    BIN_DIR="$BIN" sh "$ROOT/app/tests/audit/${tool}_audit.sh" || status=1
+done
+BIN_DIR="$BIN" python3 "$ROOT/app/tests/audit/fuzz_cli.py" 80 || status=1
+exit "$status"
