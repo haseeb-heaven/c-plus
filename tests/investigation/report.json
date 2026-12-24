@@ -1,0 +1,3137 @@
+{
+  "schema": "cplus.investigation/1",
+  "generated_at": "2026-12-24T07:54:24Z",
+  "compiler": {
+    "version": {
+      "schema": "cplus.version/1",
+      "compiler_version": "0.3.3-alpha",
+      "language_version": "0.3.3-alpha",
+      "target_triple": "arm64-apple-darwin27.2.0",
+      "git_sha": "fbeda2a85aa1",
+      "build_id": "0.3.3+fbeda2a85aa1"
+    },
+    "git_head": "0d96c936690c3e8bf7d1414d36120d72daccef08",
+    "worktree_dirty": true,
+    "binary": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/build/c+"
+  },
+  "host": {
+    "platform": "darwin",
+    "machine": "arm64",
+    "python": "3.15.3"
+  },
+  "production_api": {
+    "schema": "cplus.investigation.production/1",
+    "base_url": "https://cplus-api.vercel.app",
+    "generated_at": "2026-12-24T07:50:19Z",
+    "note": "Manual, low-volume probe; documented rate limit is 10 requests per 60 s per IP and 100 per UTC day.",
+    "probes": [
+      {
+        "id": "version",
+        "method": "GET",
+        "path": "/api/version",
+        "file": null,
+        "http_status": 200,
+        "elapsed_s": 1.38,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "result": {
+          "api": {
+            "version": "1.0.0",
+            "prefix": "/api"
+          },
+          "compiler": {
+            "compiler": {
+              "version": "C+ wasm bundle",
+              "language_version": "C+",
+              "git_sha": null,
+              "build_id": null
+            },
+            "backend": {
+              "family": "clang",
+              "version": "wasm32-wasi",
+              "sanitizer_runtime": null
+            },
+            "frontend": {
+              "id": "wasm_lowering",
+              "parity": "lowering_checks_only"
+            },
+            "api_version": "1.0.0"
+          },
+          "capabilities": {
+            "targets": [
+              "wasm32_wasi"
+            ],
+            "emit_kinds": [
+              "wasm_module"
+            ],
+            "modes": [
+              "safe"
+            ],
+            "execution": {
+              "runnable_targets": [
+                "wasm32_wasi"
+              ],
+              "isolation": "wasi_preview1_no_host_access",
+              "sandbox": {
+                "network": "denied",
+                "filesystem": "wasi_in_memory",
+                "ambient_env": "none",
+                "rlimits": [
+                  "source_bytes",
+                  "stdin_bytes",
+                  "output_bytes",
+                  "args"
+                ],
+                "process_group": "not_applicable"
+              },
+              "enforced_limits": [
+                "source_bytes",
+                "stdin_bytes",
+                "output_bytes",
+                "args"
+              ],
+              "unenforced_limits": [
+                "wall_time_ms",
+                "cpu_time_ms",
+                "memory_mb"
+              ],
+              "time_budget_ms": 25000
+            }
+          },
+          "auth": "none",
+          "limits": {
+            "source_bytes": 1048576,
+            "stdin_bytes": 65536,
+            "output_bytes": 65536,
+            "max_inline_artifact_bytes": 786432,
+            "max_body_bytes": 1310720
+          },
+          "rate_limit": {
+            "requests": 10,
+            "window_seconds": 60,
+            "scope": "per_api_key_or_client_ip"
+          },
+          "quota": {
+            "requests_per_day": 100,
+            "reset": "utc_midnight",
+            "scope": "per_api_key_or_client_ip"
+          },
+          "retention": {
+            "source": "request_only",
+            "artifacts": "response_only",
+            "request_logs": "no_source_or_output",
+            "counters": "in_memory_window_only"
+          }
+        }
+      },
+      {
+        "id": "lcs_run",
+        "method": "POST",
+        "path": "/api/run",
+        "file": "cases/findings/lcs.cp",
+        "http_status": 200,
+        "elapsed_s": 10.18,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Ratelimit-Limit": "10",
+          "X-Ratelimit-Remaining": "9",
+          "X-Ratelimit-Reset": "60"
+        },
+        "result": {
+          "compile": {
+            "status": "PASS",
+            "reason": null,
+            "diagnostics": [],
+            "diagnostics_truncated": false,
+            "diagnostics_omitted": 0,
+            "backend_log": "",
+            "backend_log_truncated": false,
+            "safety": {
+              "memory_safety_checked": false,
+              "legacy_c": false,
+              "strict": false,
+              "warnings_as_errors": true,
+              "limits_only": false,
+              "sanitizer_probe_executed": false
+            },
+            "toolchain": {
+              "compiler": {
+                "version": "C+ wasm bundle",
+                "language_version": "C+",
+                "git_sha": null,
+                "build_id": null
+              },
+              "backend": {
+                "family": "clang",
+                "version": "wasm32-wasi",
+                "sanitizer_runtime": null
+              },
+              "frontend": {
+                "id": "wasm_lowering",
+                "parity": "lowering_checks_only"
+              },
+              "api_version": "1.0.0"
+            }
+          },
+          "execution": {
+            "status": "EXITED",
+            "reason": null,
+            "exit_code": 0,
+            "signal": null,
+            "timed_out_at_ms": null,
+            "limit_kind": null,
+            "stdout": "4\n",
+            "stderr": "",
+            "stdout_truncated": false,
+            "stderr_truncated": false,
+            "cpu_time_ms": null,
+            "wall_time_ms": 9063,
+            "peak_memory_kb": null,
+            "isolation": "wasi_preview1_no_host_access",
+            "sandbox": {
+              "network": "denied",
+              "filesystem": "wasi_in_memory",
+              "ambient_env": "none",
+              "rlimits": [
+                "source_bytes",
+                "stdin_bytes",
+                "output_bytes",
+                "args"
+              ],
+              "process_group": "not_applicable"
+            }
+          },
+          "timing": {
+            "total_ms": 9063
+          }
+        }
+      },
+      {
+        "id": "lcs_compile",
+        "method": "POST",
+        "path": "/api/compile",
+        "file": "cases/findings/lcs.cp",
+        "http_status": 200,
+        "elapsed_s": 11.68,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Ratelimit-Limit": "10",
+          "X-Ratelimit-Remaining": "9",
+          "X-Ratelimit-Reset": "60"
+        },
+        "result": {
+          "status": "PASS",
+          "reason": null,
+          "diagnostics": [],
+          "backend_log": "",
+          "safety": {
+            "memory_safety_checked": false,
+            "legacy_c": false,
+            "strict": false,
+            "warnings_as_errors": true,
+            "limits_only": false,
+            "sanitizer_probe_executed": false
+          },
+          "toolchain": {
+            "compiler": {
+              "version": "C+ wasm bundle",
+              "language_version": "C+",
+              "git_sha": null,
+              "build_id": null
+            },
+            "backend": {
+              "family": "clang",
+              "version": "wasm32-wasi",
+              "sanitizer_runtime": null
+            },
+            "frontend": {
+              "id": "wasm_lowering",
+              "parity": "lowering_checks_only"
+            },
+            "api_version": "1.0.0"
+          },
+          "timing": {
+            "total_ms": 9841
+          }
+        }
+      },
+      {
+        "id": "linked_list_nonnull_reject_compile",
+        "method": "POST",
+        "path": "/api/compile",
+        "file": "cases/findings/linked_list_nonnull_reject.cp",
+        "http_status": 200,
+        "elapsed_s": 0.61,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Ratelimit-Limit": "10",
+          "X-Ratelimit-Remaining": "8",
+          "X-Ratelimit-Reset": "47"
+        },
+        "result": {
+          "status": "FAIL",
+          "reason": null,
+          "diagnostics": [
+            {
+              "severity": "error",
+              "code": "CPLUS-NONNULL",
+              "message": "null constant returned from non-nullable pointer function 'pick'",
+              "file": "main.cp",
+              "line": 15,
+              "column": 12,
+              "help": null,
+              "origin": "cplus_frontend",
+              "notes": []
+            },
+            {
+              "severity": "error",
+              "code": "CPLUS-NONNULL",
+              "message": "null constant assigned to non-nullable pointer 'head'",
+              "file": "main.cp",
+              "line": 21,
+              "column": 16,
+              "help": null,
+              "origin": "cplus_frontend",
+              "notes": []
+            },
+            {
+              "severity": "error",
+              "code": "CPLUS-NONNULL",
+              "message": "null constant passed to non-nullable pointer parameter 'p'",
+              "file": "main.cp",
+              "line": 22,
+              "column": 11,
+              "help": null,
+              "origin": "cplus_frontend",
+              "notes": []
+            }
+          ],
+          "backend_log": "",
+          "safety": {
+            "memory_safety_checked": false,
+            "legacy_c": false,
+            "strict": false,
+            "warnings_as_errors": true,
+            "limits_only": false,
+            "sanitizer_probe_executed": false
+          },
+          "toolchain": {
+            "compiler": {
+              "version": "C+ wasm bundle",
+              "language_version": "C+",
+              "git_sha": null,
+              "build_id": null
+            },
+            "backend": {
+              "family": "clang",
+              "version": "wasm32-wasi",
+              "sanitizer_runtime": null
+            },
+            "frontend": {
+              "id": "wasm_lowering",
+              "parity": "lowering_checks_only"
+            },
+            "api_version": "1.0.0"
+          },
+          "timing": {
+            "total_ms": 4
+          }
+        }
+      },
+      {
+        "id": "null_deref_compile",
+        "method": "POST",
+        "path": "/api/compile",
+        "file": "cases/safety/null_deref.cp",
+        "http_status": 200,
+        "elapsed_s": 4.08,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Ratelimit-Limit": "10",
+          "X-Ratelimit-Remaining": "7",
+          "X-Ratelimit-Reset": "45"
+        },
+        "result": {
+          "status": "PASS",
+          "reason": null,
+          "diagnostics": [],
+          "backend_log": "",
+          "safety": {
+            "memory_safety_checked": false,
+            "legacy_c": false,
+            "strict": false,
+            "warnings_as_errors": true,
+            "limits_only": false,
+            "sanitizer_probe_executed": false
+          },
+          "toolchain": {
+            "compiler": {
+              "version": "C+ wasm bundle",
+              "language_version": "C+",
+              "git_sha": null,
+              "build_id": null
+            },
+            "backend": {
+              "family": "clang",
+              "version": "wasm32-wasi",
+              "sanitizer_runtime": null
+            },
+            "frontend": {
+              "id": "wasm_lowering",
+              "parity": "lowering_checks_only"
+            },
+            "api_version": "1.0.0"
+          },
+          "timing": {
+            "total_ms": 2732
+          }
+        }
+      }
+    ]
+  },
+  "findings": {
+    "schema": "cplus.investigation.findings/1",
+    "compiler_git_sha": "fbeda2a85aa1",
+    "lcs_intermittent": {
+      "classification": "api_worker_timeout",
+      "compiler_bug": false,
+      "wasm_bundle_bug": false,
+      "summary": "The empty-diagnostics failure is the hosted API's analysis-budget response, not a C+ compiler or WASM bundle failure. When the 20 s compile budget expires, api/_lib/handler.js returns status UNKNOWN, reason analysis_budget_exhausted, diagnostics [] and backend_log '' (executor.js terminates the worker). No compiler failure path produces FAIL with empty diagnostics: formatDiagnostics() returns 'C+ compilation failed.' when the diagnostics list is empty.",
+      "evidence": {
+        "production_lcs_run": {
+          "status": "PASS",
+          "stdout": "4\n",
+          "exit_code": 0,
+          "timing_total_ms": 9063,
+          "wall_s": 10.18
+        },
+        "production_lcs_compile": {
+          "status": "PASS",
+          "diagnostics": 0,
+          "wall_s": 11.68,
+          "timing_total_ms": 9841
+        },
+        "local_wasm_lcs": {
+          "status": "PASS",
+          "stdout": "4\n",
+          "compile_and_run_ms": 1330
+        },
+        "budget_expiry_reproduction": {
+          "command": "CPLUS_API_COMPILE_BUDGET_MS=1 CPLUS_API_RUN_BUDGET_MS=1 node tests/investigation/backends/wasm_api.mjs tests/investigation/cases/findings/lcs.cp run 'AGGTAB GXTXAYB'",
+          "compile": {
+            "status": "UNKNOWN",
+            "reason": "analysis_budget_exhausted",
+            "diagnostics": [],
+            "backend_log": ""
+          },
+          "execution": {
+            "status": "TIMEOUT",
+            "timed_out_at_ms": 1
+          }
+        }
+      },
+      "observed_signature_matches": "UNKNOWN / analysis_budget_exhausted / 0 diagnostics / empty backend_log; retry succeeds on a warm worker",
+      "recommendation": "Treat status UNKNOWN as retryable (reason analysis_budget_exhausted), surface retry-after/reason in clients, and keep retries idempotent. The host code is api/_lib/executor.js and api/_lib/handler.js; no language-semantics change is warranted.",
+      "residual_uncertainty": "The exact historical response payload was not archived; this conclusion is based on reproducing the signature by forcing the budget to expire and on eliminating every non-empty compiler failure path.",
+      "worker_race_consideration": "api/_lib/executor.js reuses one worker per warm instance and starts each request's budget timer at submission. Concurrent requests are serialized inside that worker, so a queued request can exhaust its budget while an earlier compile is still running. This is still a timeout-class failure (not a language/compiler race): the fix is client retry and/or raising or queue-aware budgeting, not compiler semantics.",
+      "provenance": "Handler path: api/_lib/handler.js exhaustedVerdict() -> status UNKNOWN, reason analysis_budget_exhausted, diagnostics []; executor.js submit() terminates the worker at COMPILE_BUDGET_MS (default 20000)."
+    },
+    "nonnull": {
+      "summary": "CPLUS-NONNULL is a token-level, declaration-driven rule for .cp/.hp sources. Plain pointer declarations are non-nullable and reject NULL, 0 (including casts) assigned, returned, or passed to pointer parameters. Comparisons with NULL are permitted. Empty diagnostics on linked list/BST/AVL code occur only when the pointer was declared non-nullable; add CPLUS_NULLABLE to the declaration, return type or parameter.",
+      "diagnosed": [
+        "assignment to a non-nullable pointer (init or later): [CPLUS-NONNULL] null constant assigned to non-nullable pointer '<p>'",
+        "return from a non-nullable pointer function: [CPLUS-NONNULL] null constant returned from non-nullable pointer function '<f>'",
+        "argument to a non-nullable pointer parameter: [CPLUS-NONNULL] null constant passed to non-nullable pointer parameter '<p>'",
+        "pointer typedefs and member/pointer-field declarations included; function-pointer typedefs included; casts like (Node *)0 and suffixed 0U included"
+      ],
+      "accepted": [
+        "comparison with NULL/0, e.g. if (p == NULL), if (p != 0)",
+        "assignment to a struct member through . or ->, e.g. node->next = NULL (the check skips member writes; declaration of the field must be annotated for documentation/symmetry)",
+        "CPLUS_NULLABLE before the type (CPLUS_NULLABLE Node *p), after the star (Node *CPLUS_NULLABLE p), on parameters and on return types",
+        "nullptr: documented divergence NULL-2; nullptr is not an exact null constant for this check"
+      ],
+      "false_positives": [
+        "None demonstrated on valid linked list, BST or AVL code once nullable-marked; the diagnostic is intentionally structural, not flow-based. A function that may return no node must declare CPLUS_NULLABLE on its return type."
+      ],
+      "false_negatives": [
+        "brace/designated initializers: Node n = { 2, NULL }; is not diagnosed",
+        "macros: #define NOTHING NULL; int *p = NOTHING; is not expanded before the token check",
+        "parenthesized zero: int *p = (0); is not recognized",
+        "pointer-to-pointer member writes via array subscripts are not covered"
+      ],
+      "how_to_write_the_structures": "Use CPLUS_NULLABLE on the root/head local, every function that can return an empty link, and every nullable parameter. A non-nullable pointer parameter documents a caller precondition and needs no mark."
+    },
+    "nullability_and_ownership": {
+      "docs": "docs/NULLABILITY_AND_OWNERSHIP.md",
+      "nullable_syntax": [
+        "CPLUS_NULLABLE T *p = NULL; (include <cplus/cplus.h>)",
+        "T *CPLUS_NULLABLE p = NULL;",
+        "static CPLUS_NULLABLE Node *find(...);",
+        "void visit(CPLUS_NULLABLE Node *p);"
+      ],
+      "ownership_summary": "C+ tracks resources (resource struct/class with automatic drop), managed allocations (managed T *p = cplus_new(T)/cplus_new_array or cplus_alloc/cplus_zalloc released at scope exit), and borrows of tracked values. cplus_move transfers ownership and leaves the source moved-from; double move/use-after-move and double release/use-after-release are diagnosed. realloc into the same binding is rejected. Raw pointers outside these three tracked forms are plain C and outside the ownership model; C+ has no Rust-style borrow checker or lifetimes (OWN-10/NIM-1).",
+      "structures_verdict": "Linked list, BST and AVL tree were implemented and run with no unsafe operations, no legacy-c fallback and no cplus_unsafe/cast workarounds. Only raw malloc/free for node storage is used; explicit manual destroy traversals are required. Recursion in the AVL/BST destroy functions is bounded by tree shape.",
+      "unsafe_fallback_used": false
+    },
+    "language_advanced": {
+      "summary": "All ten advanced-language cases passed native check, native build/run, strict check and local WASM API compile/run, with one arithmetic-analysis false positive noted separately.",
+      "features": {
+        "templates": "PASS",
+        "function_pointers": "PASS",
+        "nested_structs_unions_enums": "PASS",
+        "variadic_functions": "PASS",
+        "c11_atomics": "PASS",
+        "dynamic_allocation_realloc": "PASS",
+        "recursive_algorithms": "PASS",
+        "macro_expansion": "PASS",
+        "large_multidimensional_arrays": "PASS",
+        "c11_initialization_alignment": "PASS"
+      },
+      "known_false_positive": {
+        "case": "arithmetic_guard_fp",
+        "native": "rejected with [CPLUS-ARITH] remainder by zero cannot be excluded despite the b == 0 guard",
+        "wasm": "accepted (no CPLUS-ARITH check in the WASM lowering frontend)"
+      }
+    },
+    "safety": {
+      "compile_time_detected": {
+        "null_deref": "CPLUS-LIFETIME",
+        "use_after_free": "CPLUS-LIFETIME",
+        "double_free": "CPLUS-OWNER",
+        "constant_buffer_overflow": "CPLUS-BOUNDS + CPLUS-SAFE-BOUNDS",
+        "integer_overflow": "CPLUS-ARITH + CPLUS-FFI",
+        "division_by_zero_runtime": "CPLUS-ARITH (warning; fatal under default policy, error under --strict)"
+      },
+      "runtime_detected": {
+        "dynamic_array_index_out_of_bounds": "native runtime abort exit -6 (SIGABRT, shell 134) with 'C+ error: index 6 is outside the bounds of a'; WASM prints the same error and exits 1",
+        "stack_exhaustion": "no compiler diagnostic; native terminates with SIGSEGV (exit -11 / shell 139); WASM reports '[wasm] memory access out of bounds' and exits 1",
+        "allocation_failure": "native allocation of an oversized request returns NULL and the program reports alloc-failed; WASM malloc of the same request returned non-NULL (allocator behaviour differs); true heap exhaustion was not attempted because this is an 8 GiB shared laptop \u2014 bounded heap stress (8 x 4 MiB) passed",
+        "sanitizer_integration": "c+ build --sanitize=address built and ran sanitizer_probe; WASM API has no sanitizer runtime (UNSUPPORTED)"
+      },
+      "strict_mode": {
+        "div_zero": "default check --no-werror accepts with a warning, --strict rejects with CPLUS-ARITH",
+        "indirect_call": "accepted in both modes (no strict-only rejection observed)",
+        "known_false_positive": "heap_bounded is rejected in strict mode with [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented (memset's i+1)"
+      },
+      "verification_pipeline": "c+ verify --backend esbmc reports UNAVAILABLE exit 3 because no ESBMC/Frama-C tool is installed here; recorded UNSUPPORTED, never a pass."
+    },
+    "backend_parity": {
+      "native_check": "39/39 PASS",
+      "local_cli": "39/39 PASS",
+      "strict_pipeline": "39/39 PASS when strict-specific documented expectations are honored; one real strict-mode false positive (heap_bounded, CPLUS-FFI)",
+      "wasm_api": "32 PASS, 6 FAIL, 1 UNSUPPORTED (sanitizer_probe)",
+      "wasm_gaps": [
+        "AST-level safety diagnostics are not enforced by the WASM lowering frontend: null_deref, use_after_free, double_free, integer_overflow are accepted (compile PASS) while native rejects them",
+        "CPLUS-ARITH is absent in WASM; arithmetic_guard_fp is accepted there",
+        "WASM diagnostics carry messages without the [CPLUS-*] tag (e.g. 'null constant assigned...' instead of '[CPLUS-NONNULL] ...')",
+        "oversized malloc((size_t)-1/2) succeeded in WASM whereas native returns NULL",
+        "sanitizer runtime is null on the hosted API"
+      ],
+      "verification": "c+ verify: UNAVAILABLE (exit 3) for all cases because ESBMC/Frama-C are not installed in this environment; status recorded as UNSUPPORTED, not PASS."
+    }
+  },
+  "parity": {
+    "backends": [
+      {
+        "id": "wasm_api",
+        "description": "api/_lib/handler.js + local WebAssembly bundle (same handler and bundle as cplus-api.vercel.app)"
+      },
+      {
+        "id": "native_check",
+        "description": "c+ check --default --sanitize=none"
+      },
+      {
+        "id": "local_cli",
+        "description": "c+ build --sanitize=none (+ --no-werror for accepted cases) and execute"
+      },
+      {
+        "id": "strict_pipeline",
+        "description": "c+ check --strict --sanitize=none, plus c+ verify backend availability"
+      }
+    ],
+    "summary": {
+      "wasm_api": {
+        "PASS": 32,
+        "FAIL": 6,
+        "UNSUPPORTED": 1
+      },
+      "native_check": {
+        "PASS": 39
+      },
+      "local_cli": {
+        "PASS": 39
+      },
+      "strict_pipeline": {
+        "PASS": 39
+      }
+    },
+    "cases": [
+      {
+        "id": "lcs",
+        "group": "findings",
+        "file": "cases/findings/lcs.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "4\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "4",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 1073
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/lcs.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "4",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/lcs.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "linked_list_ok",
+        "group": "findings",
+        "file": "cases/findings/linked_list_ok.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "list: 3 2 1\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "list: 3 2 1",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 821
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_ok.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "list: 3 2 1",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [
+                "CPLUS-MULTITU"
+              ],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_ok.cp ok\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_ok.cp: note: [CPLUS-MULTITU] STRICT analysis is per-translation-unit: functions 'cplus_fatal' have no definition in this TU; cross-TU control/data flow is not safety-checked here",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "linked_list_nonnull_reject",
+        "group": "findings",
+        "file": "cases/findings/linked_list_nonnull_reject.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-NONNULL"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "FAIL",
+              "compile_reason": null,
+              "diagnostics": [
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant returned from non-nullable pointer function 'pick'",
+                  "file": "main.cp",
+                  "line": 15,
+                  "column": 12,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                },
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant assigned to non-nullable pointer 'head'",
+                  "file": "main.cp",
+                  "line": 21,
+                  "column": 16,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                },
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant passed to non-nullable pointer parameter 'p'",
+                  "file": "main.cp",
+                  "line": 22,
+                  "column": 11,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                }
+              ],
+              "backend_log": "null constant returned from non-nullable pointer function 'pick' \nnull constant assigned to non-nullable pointer 'head' \nnull constant passed to non-nullable pointer parameter 'p'",
+              "execution": null,
+              "timing": {
+                "total_ms": 3
+              },
+              "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:15:12: error: [CPLUS-NONNULL] null constant returned from non-nullable pointer function 'pick'\n      return NULL;\n             ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:21:16: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'head'\n    Node *head = NULL;\n                 ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:22:11: error: [CPLUS-NONNULL\u2026"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:15:12: error: [CPLUS-NONNULL] null constant returned from non-nullable pointer function 'pick'\n      return NULL;\n             ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:21:16: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'head'\n    Node *head = NULL;\n                 ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:22:11: error: [CPLUS-NONNULL\u2026"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:15:12: error: [CPLUS-NONNULL] null constant returned from non-nullable pointer function 'pick'\n      return NULL;\n             ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:21:16: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'head'\n    Node *head = NULL;\n                 ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/linked_list_nonnull_reject.cp:22:11: error: [CPLUS-NONNULL\u2026",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "bst_ok",
+        "group": "findings",
+        "file": "cases/findings/bst_ok.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "inorder: 1 2 3 4 5\nfound 3=1\nmissing 9=0\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "inorder: 1 2 3 4 5\nfound 3=1\nmissing 9=0",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 409
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/bst_ok.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "inorder: 1 2 3 4 5\nfound 3=1\nmissing 9=0",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [
+                "CPLUS-MULTITU"
+              ],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/bst_ok.cp ok\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/bst_ok.cp: note: [CPLUS-MULTITU] STRICT analysis is per-translation-unit: functions 'cplus_fatal' have no definition in this TU; cross-TU control/data flow is not safety-checked here",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "bst_nonnull_reject",
+        "group": "findings",
+        "file": "cases/findings/bst_nonnull_reject.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-NONNULL"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "FAIL",
+              "compile_reason": null,
+              "diagnostics": [
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant assigned to non-nullable pointer 'root'",
+                  "file": "main.cp",
+                  "line": 20,
+                  "column": 20,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                }
+              ],
+              "backend_log": "null constant assigned to non-nullable pointer 'root'",
+              "execution": null,
+              "timing": {
+                "total_ms": 1
+              },
+              "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/bst_nonnull_reject.cp:20:20: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'root'\n    TreeNode *root = NULL;\n                     ^~~~"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/bst_nonnull_reject.cp:20:20: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'root'\n    TreeNode *root = NULL;\n                     ^~~~"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/bst_nonnull_reject.cp:20:20: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'root'\n    TreeNode *root = NULL;\n                     ^~~~",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "avl_ok",
+        "group": "findings",
+        "file": "cases/findings/avl_ok.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "height=3\ninorder: 1 2 3 4 5 6 7\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "height=3\ninorder: 1 2 3 4 5 6 7",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 335
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_ok.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "height=3\ninorder: 1 2 3 4 5 6 7",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [
+                "CPLUS-MULTITU"
+              ],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_ok.cp ok\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_ok.cp: note: [CPLUS-MULTITU] STRICT analysis is per-translation-unit: functions 'cplus_fatal' have no definition in this TU; cross-TU control/data flow is not safety-checked here",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "avl_nonnull_reject",
+        "group": "findings",
+        "file": "cases/findings/avl_nonnull_reject.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-NONNULL"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "FAIL",
+              "compile_reason": null,
+              "diagnostics": [
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant returned from non-nullable pointer function 'empty_tree'",
+                  "file": "main.cp",
+                  "line": 11,
+                  "column": 10,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                },
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant assigned to non-nullable pointer 'root'",
+                  "file": "main.cp",
+                  "line": 15,
+                  "column": 19,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                }
+              ],
+              "backend_log": "null constant returned from non-nullable pointer function 'empty_tree' \nnull constant assigned to non-nullable pointer 'root'",
+              "execution": null,
+              "timing": {
+                "total_ms": 1
+              },
+              "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_nonnull_reject.cp:11:10: error: [CPLUS-NONNULL] null constant returned from non-nullable pointer function 'empty_tree'\n    return NULL;\n           ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_nonnull_reject.cp:15:19: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'root'\n    AvlNode *root = NULL;\n                    ^~~~"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_nonnull_reject.cp:11:10: error: [CPLUS-NONNULL] null constant returned from non-nullable pointer function 'empty_tree'\n    return NULL;\n           ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_nonnull_reject.cp:15:19: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'root'\n    AvlNode *root = NULL;\n                    ^~~~"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_nonnull_reject.cp:11:10: error: [CPLUS-NONNULL] null constant returned from non-nullable pointer function 'empty_tree'\n    return NULL;\n           ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/avl_nonnull_reject.cp:15:19: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'root'\n    AvlNode *root = NULL;\n                    ^~~~",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_cmp_ok",
+        "group": "findings",
+        "file": "cases/findings/nonnull_cmp_ok.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "7\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "7",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 227
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_cmp_ok.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "7",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_cmp_ok.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_typedef_reject",
+        "group": "findings",
+        "file": "cases/findings/nonnull_typedef_reject.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-NONNULL"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "FAIL",
+              "compile_reason": null,
+              "diagnostics": [
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant assigned to non-nullable pointer 'p'",
+                  "file": "main.cp",
+                  "line": 13,
+                  "column": 15,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                },
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant passed to non-nullable pointer parameter 'p'",
+                  "file": "main.cp",
+                  "line": 14,
+                  "column": 7,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                }
+              ],
+              "backend_log": "null constant assigned to non-nullable pointer 'p' \nnull constant passed to non-nullable pointer parameter 'p'",
+              "execution": null,
+              "timing": {
+                "total_ms": 0
+              },
+              "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_typedef_reject.cp:13:15: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'p'\n    PairPtr p = NULL;\n                ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_typedef_reject.cp:14:7: error: [CPLUS-NONNULL] null constant passed to non-nullable pointer parameter 'p'\n    use(NULL);\n        ^~~~"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_typedef_reject.cp:13:15: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'p'\n    PairPtr p = NULL;\n                ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_typedef_reject.cp:14:7: error: [CPLUS-NONNULL] null constant passed to non-nullable pointer parameter 'p'\n    use(NULL);\n        ^~~~"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_typedef_reject.cp:13:15: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'p'\n    PairPtr p = NULL;\n                ^~~~\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_typedef_reject.cp:14:7: error: [CPLUS-NONNULL] null constant passed to non-nullable pointer parameter 'p'\n    use(NULL);\n        ^~~~",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_function_pointer_probe",
+        "group": "findings",
+        "file": "cases/findings/nonnull_function_pointer_probe.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-NONNULL"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "FAIL",
+              "compile_reason": null,
+              "diagnostics": [
+                {
+                  "severity": "error",
+                  "code": "CPLUS-NONNULL",
+                  "message": "null constant assigned to non-nullable pointer 'op'",
+                  "file": "main.cp",
+                  "line": 8,
+                  "column": 11,
+                  "help": null,
+                  "origin": "cplus_frontend",
+                  "notes": []
+                }
+              ],
+              "backend_log": "null constant assigned to non-nullable pointer 'op'",
+              "execution": null,
+              "timing": {
+                "total_ms": 0
+              },
+              "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_function_pointer_probe.cp:8:11: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'op'\n    Op op = NULL;\n            ^~~~"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_function_pointer_probe.cp:8:11: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'op'\n    Op op = NULL;\n            ^~~~"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-NONNULL"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_function_pointer_probe.cp:8:11: error: [CPLUS-NONNULL] null constant assigned to non-nullable pointer 'op'\n    Op op = NULL;\n            ^~~~",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_member_init_probe",
+        "group": "findings",
+        "file": "cases/findings/nonnull_member_init_probe.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "3\n"
+        },
+        "note": {
+          "finding": "false_negative: designated/brace initializer with NULL is not diagnosed"
+        },
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "3",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 521
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_member_init_probe.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "3",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_member_init_probe.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_field_name_probe",
+        "group": "findings",
+        "file": "cases/findings/nonnull_field_name_probe.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "41\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "41",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 817
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_field_name_probe.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "41",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [
+                "CPLUS-MULTITU"
+              ],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_field_name_probe.cp ok\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_field_name_probe.cp: note: [CPLUS-MULTITU] STRICT analysis is per-translation-unit: functions 'cplus_fatal' have no definition in this TU; cross-TU control/data flow is not safety-checked here",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_macro_probe",
+        "group": "findings",
+        "file": "cases/findings/nonnull_macro_probe.cp",
+        "kind": "check",
+        "expect": {
+          "result": "accept"
+        },
+        "note": {
+          "finding": "false_negative: NULL behind a macro is not expanded by the token-level check"
+        },
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 527
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_macro_probe.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_macro_probe.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_paren_zero_probe",
+        "group": "findings",
+        "file": "cases/findings/nonnull_paren_zero_probe.cp",
+        "kind": "check",
+        "expect": {
+          "result": "accept"
+        },
+        "note": {
+          "finding": "false_negative: parenthesized (0) is not recognized as a cast/constant"
+        },
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 554
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_paren_zero_probe.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_paren_zero_probe.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_nullable_syntax_ok",
+        "group": "findings",
+        "file": "cases/findings/nonnull_nullable_syntax_ok.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "1\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "1",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 690
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_nullable_syntax_ok.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "1",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [
+                "CPLUS-MULTITU"
+              ],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_nullable_syntax_ok.cp ok\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_nullable_syntax_ok.cp: note: [CPLUS-MULTITU] STRICT analysis is per-translation-unit: functions 'cplus_fatal' have no definition in this TU; cross-TU control/data flow is not safety-checked here",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nonnull_nullptr_exempt",
+        "group": "findings",
+        "file": "cases/findings/nonnull_nullptr_exempt.cp",
+        "kind": "check",
+        "expect": {
+          "result": "accept"
+        },
+        "note": {
+          "finding": "documented asymmetry: nullptr is exempt from CPLUS-NONNULL"
+        },
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 452
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_nullptr_exempt.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/findings/nonnull_nullptr_exempt.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "template_box",
+        "group": "language",
+        "file": "cases/language/template_box.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "int=41 double=2.5 add=42 4.0 size=4\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "int=41 double=2.5 add=42 4.0 size=4",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 740
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/template_box.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "int=41 double=2.5 add=42 4.0 size=4",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/template_box.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "function_pointers",
+        "group": "language",
+        "file": "cases/language/function_pointers.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "12 35 5\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "12 35 5",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 662
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/function_pointers.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "12 35 5",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/function_pointers.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "nested_aggregates",
+        "group": "language",
+        "file": "cases/language/nested_aggregates.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "6 1 2 16909060\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "6 1 2 16909060",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 541
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/nested_aggregates.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "6 1 2 16909060",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/nested_aggregates.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "variadic",
+        "group": "language",
+        "file": "cases/language/variadic.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "100\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "100",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 711
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/variadic.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "100",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/variadic.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "atomics",
+        "group": "language",
+        "file": "cases/language/atomics.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "42\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "42",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 647
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/atomics.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "42",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/atomics.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "alloc_realloc",
+        "group": "language",
+        "file": "cases/language/alloc_realloc.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "total=36\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "total=36",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 764
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/alloc_realloc.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "total=36",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/alloc_realloc.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "recursion",
+        "group": "language",
+        "file": "cases/language/recursion.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "fib20=6765\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "fib20=6765",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 652
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/recursion.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "fib20=6765",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/recursion.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "macros",
+        "group": "language",
+        "file": "cases/language/macros.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "x=41 myvar 6\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "x=41 myvar 6",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 533
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/macros.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "x=41 myvar 6",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/macros.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "multidim",
+        "group": "language",
+        "file": "cases/language/multidim.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "sum=130560 corner=255\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "sum=130560 corner=255",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 765
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/multidim.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "sum=130560 corner=255",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/multidim.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "init_align",
+        "group": "language",
+        "file": "cases/language/init_align.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "x=1,0,3 align=16 tag=9 sum=5\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "x=1,0,3 align=16 tag=9 sum=5",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 641
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/init_align.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "x=1,0,3 align=16 tag=9 sum=5",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/init_align.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "arithmetic_guard_fp",
+        "group": "language",
+        "file": "cases/language/arithmetic_guard_fp.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-ARITH"
+        },
+        "note": {
+          "finding": "false_positive: b == 0 guard does not suppress remainder-by-zero warning"
+        },
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "FAIL",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 277
+              },
+              "note": "WASM backend accepted a program the manifest expects to be rejected"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-ARITH"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/arithmetic_guard_fp.cp:5:59: warning: [CPLUS-ARITH] remainder by zero cannot be excluded\n  static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); }\n                                                            ^\nerror: 1 C+ warning(s) treated as errors (default warning policy)"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-ARITH"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/arithmetic_guard_fp.cp:5:59: warning: [CPLUS-ARITH] remainder by zero cannot be excluded\n  static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); }\n                                                            ^\nerror: 1 C+ warning(s) treated as errors (default warning policy)"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-ARITH"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/language/arithmetic_guard_fp.cp:5:59: error: [CPLUS-ARITH] remainder by zero cannot be excluded\n  static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); }\n                                                            ^",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "null_deref",
+        "group": "safety",
+        "file": "cases/safety/null_deref.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-LIFETIME"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "FAIL",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 514
+              },
+              "note": "WASM backend accepted a program the manifest expects to be rejected"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-LIFETIME",
+                "CPLUS-SAFE-LIFETIME"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/null_deref.cp:5:18: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] null pointer dereference\n    printf(\"%d\\n\", *p);\n                   ^"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-LIFETIME",
+                "CPLUS-SAFE-LIFETIME"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/null_deref.cp:5:18: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] null pointer dereference\n    printf(\"%d\\n\", *p);\n                   ^"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-LIFETIME",
+                "CPLUS-SAFE-LIFETIME"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/null_deref.cp:5:18: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] null pointer dereference\n    printf(\"%d\\n\", *p);\n                   ^",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "use_after_free",
+        "group": "safety",
+        "file": "cases/safety/use_after_free.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-LIFETIME"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "FAIL",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 697
+              },
+              "note": "WASM backend accepted a program the manifest expects to be rejected"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-LIFETIME",
+                "CPLUS-SAFE-LIFETIME"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:11:18: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] use-after-free: dereference of released pointer 'p'\n    printf(\"%d\\n\", *p);\n                   ^\nhelp: suggested correction: do not use after release; copy the data or transfer ownership with cplus_move()\nnote: allocation: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:5\nnote: owner released: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:10"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-LIFETIME",
+                "CPLUS-SAFE-LIFETIME"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:11:18: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] use-after-free: dereference of released pointer 'p'\n    printf(\"%d\\n\", *p);\n                   ^\nhelp: suggested correction: do not use after release; copy the data or transfer ownership with cplus_move()\nnote: allocation: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:5\nnote: owner released: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:10"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-LIFETIME",
+                "CPLUS-SAFE-LIFETIME"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:11:18: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] use-after-free: dereference of released pointer 'p'\n    printf(\"%d\\n\", *p);\n                   ^\nhelp: suggested correction: do not use after release; copy the data or transfer ownership with cplus_move()\nnote: allocation: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:5\nnote: owner released: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/use_after_free.cp:10",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "double_free",
+        "group": "safety",
+        "file": "cases/safety/double_free.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-OWNER"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "FAIL",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 592
+              },
+              "note": "WASM backend accepted a program the manifest expects to be rejected"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-OWNER"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/double_free.cp:10:3: error: [CPLUS-OWNER] double free of 'p'\n    free(p);\n    ^~~~\nhelp: suggested correction: release each owner exactly once; use cplus_move() to transfer ownership"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-OWNER"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/double_free.cp:10:3: error: [CPLUS-OWNER] double free of 'p'\n    free(p);\n    ^~~~\nhelp: suggested correction: release each owner exactly once; use cplus_move() to transfer ownership"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-OWNER"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/double_free.cp:10:3: error: [CPLUS-OWNER] double free of 'p'\n    free(p);\n    ^~~~\nhelp: suggested correction: release each owner exactly once; use cplus_move() to transfer ownership",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "bounds_constant_oob",
+        "group": "safety",
+        "file": "cases/safety/bounds_constant_oob.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-BOUNDS"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "FAIL",
+              "compile_reason": null,
+              "diagnostics": [
+                {
+                  "severity": "error",
+                  "code": "CPLUS-BOUNDS",
+                  "message": "constant array index 4 is outside the bounds of 'a'",
+                  "file": "main.cp",
+                  "line": 5,
+                  "column": 19,
+                  "help": "array contains 4 elements; valid indices are 0..3",
+                  "origin": "cplus_frontend",
+                  "notes": []
+                }
+              ],
+              "backend_log": "constant array index 4 is outside the bounds of 'a' array contains 4 elements; valid indices are 0..3",
+              "execution": null,
+              "timing": {
+                "total_ms": 1
+              },
+              "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-BOUNDS",
+                "CPLUS-SAFE-BOUNDS"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_constant_oob.cp:5:19: error: [CPLUS-BOUNDS] constant array index 4 is outside the bounds of 'a'\n    printf(\"%d\\n\", a[4]);\n                    ^\nhelp: array contains 4 elements; valid indices are 0..3\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_constant_oob.cp:5:18: error: [CPLUS-SAFE-BOUNDS] constant array index 4 is outside the bounds of 'a'\n    printf(\"%d\\n\", a[4]);\n                   ^\nhelp: array contains 4 elements; valid indices are 0..3"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-BOUNDS",
+                "CPLUS-SAFE-BOUNDS"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_constant_oob.cp:5:19: error: [CPLUS-BOUNDS] constant array index 4 is outside the bounds of 'a'\n    printf(\"%d\\n\", a[4]);\n                    ^\nhelp: array contains 4 elements; valid indices are 0..3\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_constant_oob.cp:5:18: error: [CPLUS-SAFE-BOUNDS] constant array index 4 is outside the bounds of 'a'\n    printf(\"%d\\n\", a[4]);\n                   ^\nhelp: array contains 4 elements; valid indices are 0..3"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-BOUNDS",
+                "CPLUS-SAFE-BOUNDS"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_constant_oob.cp:5:19: error: [CPLUS-BOUNDS] constant array index 4 is outside the bounds of 'a'\n    printf(\"%d\\n\", a[4]);\n                    ^\nhelp: array contains 4 elements; valid indices are 0..3\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_constant_oob.cp:5:18: error: [CPLUS-SAFE-BOUNDS] constant array index 4 is outside the bounds of 'a'\n    printf(\"%d\\n\", a[4]);\n                   ^\nhelp: array contains 4 elements; valid indices are 0..3",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "bounds_runtime_oob",
+        "group": "safety",
+        "file": "cases/safety/bounds_runtime_oob.cp",
+        "kind": "run",
+        "expect": {
+          "result": "runtime_fault"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "C+ error: index 6 is outside the bounds of 'a' (length 4)\n\n[wasm] unreachable",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 923
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_runtime_oob.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": -6,
+              "stdout": "",
+              "stderr": "C+ error: index 6 is outside the bounds of 'a' (length 4)"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/bounds_runtime_oob.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "integer_overflow",
+        "group": "safety",
+        "file": "cases/safety/integer_overflow.cp",
+        "kind": "check",
+        "expect": {
+          "result": "reject",
+          "diagnostic": "CPLUS-ARITH"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "FAIL",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [
+                {
+                  "severity": "warning",
+                  "code": null,
+                  "message": "overflow in expression; result is -2'147'483'648 with type 'int' [-Winteger-overflow]",
+                  "file": "main.cp",
+                  "line": 5,
+                  "column": 19,
+                  "help": null,
+                  "origin": "backend",
+                  "notes": []
+                }
+              ],
+              "backend_log": "1 warning generated.\noverflow in expression; result is -2'147'483'648 with type 'int' [-Winteger-overflow]",
+              "execution": null,
+              "timing": {
+                "total_ms": 713
+              },
+              "note": "WASM backend accepted a program the manifest expects to be rejected"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-ARITH",
+                "CPLUS-FFI"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/integer_overflow.cp:5:19: warning: [CPLUS-FFI] overflow in expression; result is -2'147'483'648 with type 'int'\n    int x = INT_MAX + 1;\n                    ^\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/integer_overflow.cp:5:11: warning: [CPLUS-ARITH] signed integer overflow in addition\n    int x = INT_MAX + 1;\n            ^~~~~~~\nerror: 2 C+ warning(s) treated as errors (default warning policy)"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "build",
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-ARITH",
+                "CPLUS-FFI"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/integer_overflow.cp:5:19: warning: [CPLUS-FFI] overflow in expression; result is -2'147'483'648 with type 'int'\n    int x = INT_MAX + 1;\n                    ^\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/integer_overflow.cp:5:11: warning: [CPLUS-ARITH] signed integer overflow in addition\n    int x = INT_MAX + 1;\n            ^~~~~~~\nerror: 2 C+ warning(s) treated as errors (default warning policy)"
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-ARITH",
+                "CPLUS-FFI"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/integer_overflow.cp:5:19: error: [CPLUS-FFI] overflow in expression; result is -2'147'483'648 with type 'int'\n    int x = INT_MAX + 1;\n                    ^\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/integer_overflow.cp:5:11: error: [CPLUS-ARITH] signed integer overflow in addition\n    int x = INT_MAX + 1;\n            ^~~~~~~",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "stack_exhaustion",
+        "group": "safety",
+        "file": "cases/safety/stack_exhaustion.cp",
+        "kind": "run",
+        "expect": {
+          "result": "runtime_fault"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "[wasm] memory access out of bounds",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 1009
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/stack_exhaustion.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": -11,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/stack_exhaustion.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "alloc_failure",
+        "group": "safety",
+        "file": "cases/safety/alloc_failure.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "alloc-failed\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "FAIL",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "unexpected",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 787
+              },
+              "expected_stdout": "alloc-failed\n"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/alloc_failure.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "alloc-failed",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/alloc_failure.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "heap_bounded",
+        "group": "safety",
+        "file": "cases/safety/heap_bounded.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "rounds=8 chunk=4194304\n"
+        },
+        "note": null,
+        "finding": "strict-mode false positive: memset macro argument arithmetic is reported as uninstrumentable even though the expression is checked bounds arithmetic",
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "rounds=8 chunk=4194304",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 786
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/heap_bounded.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "rounds=8 chunk=4194304",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-FFI"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/heap_bounded.cp:13:5: error: [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented; STRICT cannot prove it safe\n      memset(p, (int)(i + 1), chunk);\n      ^~~~~~",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "strict_div_zero",
+        "group": "safety",
+        "file": "cases/safety/strict_div_zero.cp",
+        "kind": "strict_divergence",
+        "expect": {
+          "result": "strict_reject",
+          "diagnostic": "CPLUS-ARITH"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": null,
+              "timing": {
+                "total_ms": 609
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "default_no_werror": "accepted",
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/strict_div_zero.cp ok\n/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/strict_div_zero.cp:4:10: warning: [CPLUS-ARITH] division by zero cannot be excluded\n    return dividend / divisor;\n           ^~~~~~~~"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "5",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 1,
+              "diagnostic_codes": [
+                "CPLUS-ARITH"
+              ],
+              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/strict_div_zero.cp:4:10: error: [CPLUS-ARITH] division by zero cannot be excluded\n    return dividend / divisor;\n           ^~~~~~~~",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "strict_indirect",
+        "group": "safety",
+        "file": "cases/safety/strict_indirect.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "42\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "42",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 642
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/strict_indirect.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "42",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/strict_indirect.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "sanitizer_probe",
+        "group": "safety",
+        "file": "cases/safety/sanitizer_probe.cp",
+        "kind": "sanitizer",
+        "expect": {
+          "result": "stdout",
+          "stdout": "asan-ok sum=10\n"
+        },
+        "note": null,
+        "finding": null,
+        "backends": {
+          "wasm_api": {
+            "status": "UNSUPPORTED",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "asan-ok sum=10",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 760
+              },
+              "note": "hosted WASM API has no sanitizer runtime (sanitizer_runtime: null)"
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/sanitizer_probe.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "asan-ok sum=10",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/sanitizer_probe.cp ok",
+              "verify": {
+                "status": "UNSUPPORTED",
+                "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

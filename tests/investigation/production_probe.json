@@ -1,0 +1,371 @@
+{
+  "schema": "cplus.investigation.production/1",
+  "base_url": "https://cplus-api.vercel.app",
+  "generated_at": "2026-12-24T07:50:19Z",
+  "note": "Manual, low-volume probe; documented rate limit is 10 requests per 60 s per IP and 100 per UTC day.",
+  "probes": [
+    {
+      "id": "version",
+      "method": "GET",
+      "path": "/api/version",
+      "file": null,
+      "http_status": 200,
+      "elapsed_s": 1.38,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8"
+      },
+      "result": {
+        "api": {
+          "version": "1.0.0",
+          "prefix": "/api"
+        },
+        "compiler": {
+          "compiler": {
+            "version": "C+ wasm bundle",
+            "language_version": "C+",
+            "git_sha": null,
+            "build_id": null
+          },
+          "backend": {
+            "family": "clang",
+            "version": "wasm32-wasi",
+            "sanitizer_runtime": null
+          },
+          "frontend": {
+            "id": "wasm_lowering",
+            "parity": "lowering_checks_only"
+          },
+          "api_version": "1.0.0"
+        },
+        "capabilities": {
+          "targets": [
+            "wasm32_wasi"
+          ],
+          "emit_kinds": [
+            "wasm_module"
+          ],
+          "modes": [
+            "safe"
+          ],
+          "execution": {
+            "runnable_targets": [
+              "wasm32_wasi"
+            ],
+            "isolation": "wasi_preview1_no_host_access",
+            "sandbox": {
+              "network": "denied",
+              "filesystem": "wasi_in_memory",
+              "ambient_env": "none",
+              "rlimits": [
+                "source_bytes",
+                "stdin_bytes",
+                "output_bytes",
+                "args"
+              ],
+              "process_group": "not_applicable"
+            },
+            "enforced_limits": [
+              "source_bytes",
+              "stdin_bytes",
+              "output_bytes",
+              "args"
+            ],
+            "unenforced_limits": [
+              "wall_time_ms",
+              "cpu_time_ms",
+              "memory_mb"
+            ],
+            "time_budget_ms": 25000
+          }
+        },
+        "auth": "none",
+        "limits": {
+          "source_bytes": 1048576,
+          "stdin_bytes": 65536,
+          "output_bytes": 65536,
+          "max_inline_artifact_bytes": 786432,
+          "max_body_bytes": 1310720
+        },
+        "rate_limit": {
+          "requests": 10,
+          "window_seconds": 60,
+          "scope": "per_api_key_or_client_ip"
+        },
+        "quota": {
+          "requests_per_day": 100,
+          "reset": "utc_midnight",
+          "scope": "per_api_key_or_client_ip"
+        },
+        "retention": {
+          "source": "request_only",
+          "artifacts": "response_only",
+          "request_logs": "no_source_or_output",
+          "counters": "in_memory_window_only"
+        }
+      }
+    },
+    {
+      "id": "lcs_run",
+      "method": "POST",
+      "path": "/api/run",
+      "file": "cases/findings/lcs.cp",
+      "http_status": 200,
+      "elapsed_s": 10.18,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Ratelimit-Limit": "10",
+        "X-Ratelimit-Remaining": "9",
+        "X-Ratelimit-Reset": "60"
+      },
+      "result": {
+        "compile": {
+          "status": "PASS",
+          "reason": null,
+          "diagnostics": [],
+          "diagnostics_truncated": false,
+          "diagnostics_omitted": 0,
+          "backend_log": "",
+          "backend_log_truncated": false,
+          "safety": {
+            "memory_safety_checked": false,
+            "legacy_c": false,
+            "strict": false,
+            "warnings_as_errors": true,
+            "limits_only": false,
+            "sanitizer_probe_executed": false
+          },
+          "toolchain": {
+            "compiler": {
+              "version": "C+ wasm bundle",
+              "language_version": "C+",
+              "git_sha": null,
+              "build_id": null
+            },
+            "backend": {
+              "family": "clang",
+              "version": "wasm32-wasi",
+              "sanitizer_runtime": null
+            },
+            "frontend": {
+              "id": "wasm_lowering",
+              "parity": "lowering_checks_only"
+            },
+            "api_version": "1.0.0"
+          }
+        },
+        "execution": {
+          "status": "EXITED",
+          "reason": null,
+          "exit_code": 0,
+          "signal": null,
+          "timed_out_at_ms": null,
+          "limit_kind": null,
+          "stdout": "4\n",
+          "stderr": "",
+          "stdout_truncated": false,
+          "stderr_truncated": false,
+          "cpu_time_ms": null,
+          "wall_time_ms": 9063,
+          "peak_memory_kb": null,
+          "isolation": "wasi_preview1_no_host_access",
+          "sandbox": {
+            "network": "denied",
+            "filesystem": "wasi_in_memory",
+            "ambient_env": "none",
+            "rlimits": [
+              "source_bytes",
+              "stdin_bytes",
+              "output_bytes",
+              "args"
+            ],
+            "process_group": "not_applicable"
+          }
+        },
+        "timing": {
+          "total_ms": 9063
+        }
+      }
+    },
+    {
+      "id": "lcs_compile",
+      "method": "POST",
+      "path": "/api/compile",
+      "file": "cases/findings/lcs.cp",
+      "http_status": 200,
+      "elapsed_s": 11.68,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Ratelimit-Limit": "10",
+        "X-Ratelimit-Remaining": "9",
+        "X-Ratelimit-Reset": "60"
+      },
+      "result": {
+        "status": "PASS",
+        "reason": null,
+        "diagnostics": [],
+        "backend_log": "",
+        "safety": {
+          "memory_safety_checked": false,
+          "legacy_c": false,
+          "strict": false,
+          "warnings_as_errors": true,
+          "limits_only": false,
+          "sanitizer_probe_executed": false
+        },
+        "toolchain": {
+          "compiler": {
+            "version": "C+ wasm bundle",
+            "language_version": "C+",
+            "git_sha": null,
+            "build_id": null
+          },
+          "backend": {
+            "family": "clang",
+            "version": "wasm32-wasi",
+            "sanitizer_runtime": null
+          },
+          "frontend": {
+            "id": "wasm_lowering",
+            "parity": "lowering_checks_only"
+          },
+          "api_version": "1.0.0"
+        },
+        "timing": {
+          "total_ms": 9841
+        }
+      }
+    },
+    {
+      "id": "linked_list_nonnull_reject_compile",
+      "method": "POST",
+      "path": "/api/compile",
+      "file": "cases/findings/linked_list_nonnull_reject.cp",
+      "http_status": 200,
+      "elapsed_s": 0.61,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Ratelimit-Limit": "10",
+        "X-Ratelimit-Remaining": "8",
+        "X-Ratelimit-Reset": "47"
+      },
+      "result": {
+        "status": "FAIL",
+        "reason": null,
+        "diagnostics": [
+          {
+            "severity": "error",
+            "code": "CPLUS-NONNULL",
+            "message": "null constant returned from non-nullable pointer function 'pick'",
+            "file": "main.cp",
+            "line": 15,
+            "column": 12,
+            "help": null,
+            "origin": "cplus_frontend",
+            "notes": []
+          },
+          {
+            "severity": "error",
+            "code": "CPLUS-NONNULL",
+            "message": "null constant assigned to non-nullable pointer 'head'",
+            "file": "main.cp",
+            "line": 21,
+            "column": 16,
+            "help": null,
+            "origin": "cplus_frontend",
+            "notes": []
+          },
+          {
+            "severity": "error",
+            "code": "CPLUS-NONNULL",
+            "message": "null constant passed to non-nullable pointer parameter 'p'",
+            "file": "main.cp",
+            "line": 22,
+            "column": 11,
+            "help": null,
+            "origin": "cplus_frontend",
+            "notes": []
+          }
+        ],
+        "backend_log": "",
+        "safety": {
+          "memory_safety_checked": false,
+          "legacy_c": false,
+          "strict": false,
+          "warnings_as_errors": true,
+          "limits_only": false,
+          "sanitizer_probe_executed": false
+        },
+        "toolchain": {
+          "compiler": {
+            "version": "C+ wasm bundle",
+            "language_version": "C+",
+            "git_sha": null,
+            "build_id": null
+          },
+          "backend": {
+            "family": "clang",
+            "version": "wasm32-wasi",
+            "sanitizer_runtime": null
+          },
+          "frontend": {
+            "id": "wasm_lowering",
+            "parity": "lowering_checks_only"
+          },
+          "api_version": "1.0.0"
+        },
+        "timing": {
+          "total_ms": 4
+        }
+      }
+    },
+    {
+      "id": "null_deref_compile",
+      "method": "POST",
+      "path": "/api/compile",
+      "file": "cases/safety/null_deref.cp",
+      "http_status": 200,
+      "elapsed_s": 4.08,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Ratelimit-Limit": "10",
+        "X-Ratelimit-Remaining": "7",
+        "X-Ratelimit-Reset": "45"
+      },
+      "result": {
+        "status": "PASS",
+        "reason": null,
+        "diagnostics": [],
+        "backend_log": "",
+        "safety": {
+          "memory_safety_checked": false,
+          "legacy_c": false,
+          "strict": false,
+          "warnings_as_errors": true,
+          "limits_only": false,
+          "sanitizer_probe_executed": false
+        },
+        "toolchain": {
+          "compiler": {
+            "version": "C+ wasm bundle",
+            "language_version": "C+",
+            "git_sha": null,
+            "build_id": null
+          },
+          "backend": {
+            "family": "clang",
+            "version": "wasm32-wasi",
+            "sanitizer_runtime": null
+          },
+          "frontend": {
+            "id": "wasm_lowering",
+            "parity": "lowering_checks_only"
+          },
+          "api_version": "1.0.0"
+        },
+        "timing": {
+          "total_ms": 2732
+        }
+      }
+    }
+  ]
+}
