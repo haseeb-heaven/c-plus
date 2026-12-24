@@ -45,7 +45,8 @@ export async function runWasm(bytes, stdinText, options) {
   const wasi = new WASI(
     (opts.args || []).map(String),
     ['CPLUS_FORCE_NO_THREAD_BACKEND=1'],
-    [new OpenFile(new File(stdinBytes)), stdoutFd, stderrFd]
+    [new OpenFile(new File(stdinBytes)), stdoutFd, stderrFd],
+    { debug: false }
   );
   let exitCode = 0;
   try {
