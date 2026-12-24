@@ -178,33 +178,41 @@ toolchain: /path/to/c-plus/build/c+
 | `CPLUS_API_TOOLCHAIN` | `build/c+` if present, else `c+` on `PATH` | Which compiler binary serves requests |
 | `CPLUS_API_PORT` | `8080` | Listening port |
 | `CPLUS_API_HOST` | `127.0.0.1` | Bind address. Non-loopback requires `CPLUS_API_KEYS`, and the service refuses to start without it |
-| `CPLUS_API_EXECUTION` | `local` on loopback in dev mode, `disabled` when keys are set | `local` executes `/v1/run`; `disabled` compiles only and returns `NOT_RUN` |
+| `CPLUS_API_EXECUTION` | `sandboxed` on Linux when the sandbox probe passes; otherwise `local` on loopback dev; `disabled` when keys are set | `sandboxed` executes `/v1/run` under the Linux sandbox (user/mount/net/pid/ipc/uts namespaces, seccomp, non-root identity, private workspace); `local` is the unsandboxed bounded child process and is allowed only on loopback; `disabled` compiles only and returns `NOT_RUN` |
+| `CPLUS_API_SANDBOX` | `<service>/bin/cplus-sandbox` | Path to the Linux sandbox launcher; its `--probe` decides whether `sandboxed` mode is available |
 | `CPLUS_API_KEYS` | unset (dev mode) | Comma-separated bearer keys. Setting it, or binding off loopback, turns the dev-mode defaults off |
 | `CPLUS_API_MAX_JOBS` | `2` | Compile workers admitted at once (each is a child process) |
 | `CPLUS_API_ARTIFACT_TTL_SECONDS` | `600` | Artifact lifetime before `410` |
 | `CPLUS_API_COMPILE_MEMORY_MB` | `4096` | Address-space ceiling for the compile worker (and for a run whose request asks for no sanitizer). A sanitized build is exempt: its runtime reserves a shadow address space of its own |
 | `CPLUS_API_SAMPLE_INTERVAL_MS` | `50` | How often the executed program's process group is sampled for resident memory and live process count |
 
-**What execution isolation is and is not.** A run is a child process in its own
-process group with a scrubbed environment and a private 0700 workspace, bounded
-by wall clock, CPU time, resident memory, process count, file size and captured
-output. It is **not** isolated from the filesystem or the network, and it runs on
-the same host as the service: every response says `execution.isolation:
-process_group_rlimits`, `execution.sandbox.filesystem: not_isolated` and
-`execution.sandbox.network: enabled`, and the service never calls itself a
-sandbox.
+**What execution isolation is and is not.** On Linux, where the sandbox helper
+passes its probe, a run is executed by an OS-enforced sandbox: unprivileged user
+namespace mapping the service uid to 65534, private mount/network/PID/IPC/UTS
+namespaces, a tmpfs root that contains only the private workspace plus read-only
+loader libraries and device nodes, a seccomp denylist for network and escape
+syscalls, `no_new_privs`, no capabilities and kernel rlimits. Every response
+reports `execution.isolation:
+linux_userns_mountns_netns_seccomp_rlimits`, `execution.sandbox.filesystem:
+private_workspace`, `execution.sandbox.network: denied`, the namespaces and
+identity in `execution.sandbox`.
+
+Elsewhere the service may run its bounded child-process mode, and then it says
+so: `capabilities.execution.native: bounded_child_process`,
+`execution.isolation: process_group_rlimits`, `filesystem: not_isolated`,
+`network: enabled`. That mode is never labelled `sandboxed` and is refused on a
+non-loopback bind. A deployment can also be `disabled`, which compiles only.
 
 Which limits are *enforced* is reported per deployment in
 `capabilities.execution.enforced_limits` (`unenforced_limits` is empty) and per
 run in `execution.sandbox.rlimits`, which lists the kernel limits this host
-applied. Two of them are enforced by sampling the program's process group rather
-than by `setrlimit`: `RLIMIT_AS` does not exist on macOS (the call returns
-`EINVAL`), and `RLIMIT_NPROC` counts a user's processes rather than a program
-tree. Sampling is also what lets the response name the limit that fired, so
-memory exhaustion is `RESOURCE_EXCEEDED` with `limit_kind: memory` and a
-measured `peak_memory_kb`, never a bare `SIGNALED`. The cost is a miss window of
-one sampling interval, bounded on linux by an `RLIMIT_AS` backstop at four times
-the memory budget. See
+applied. Wall clock and captured output are enforced by the service; on Linux
+`RLIMIT_CPU`, `RLIMIT_AS`, `RLIMIT_FSIZE`, `RLIMIT_CORE` and `RLIMIT_NPROC` are
+set by the sandbox launcher, and resident memory and live process count are
+also sampled so the response can name the limit that fired (`RESOURCE_EXCEEDED`,
+`limit_kind: memory|process_count`, measured `peak_memory_kb`). The cost is a
+miss window of one sampling interval; on Linux the `RLIMIT_AS` backstop at four
+times the memory budget bounds it. See
 [`ISOLATION_AND_THREAT_MODEL.md`](api/ISOLATION_AND_THREAT_MODEL.md) §5.3.
 
 ## 5. Testing every endpoint
@@ -242,8 +250,10 @@ curl -s http://127.0.0.1:8080/v1/health
 
 **Observed live:** `200`, `status: ok`, and the four check names
 (`toolchain`, `compile_workers`, `artifact_store`, `execution_sandbox`) with
-`execution_sandbox` reporting `degraded`. **Shape-only:** `uptime_seconds`, the
-`queue` counters and the numbers inside `compile_workers.detail`.
+`execution_sandbox` reporting `ok` for the Linux sandbox or `degraded` for the
+unsandboxed local mode (`unavailable` when execution is disabled). **Shape-only:**
+`uptime_seconds`, the `queue` counters and the numbers inside
+`compile_workers.detail`.
 
 ```json
 {
@@ -252,7 +262,7 @@ curl -s http://127.0.0.1:8080/v1/health
     { "name": "toolchain", "status": "ok" },
     { "name": "compile_workers", "status": "ok", "detail": "0/2 busy, 0 queued" },
     { "name": "artifact_store", "status": "ok" },
-    { "name": "execution_sandbox", "status": "degraded", "detail": "child process, own process group, cpu/memory/process-count/file-size/output/wall limits; filesystem and network are not denied" }
+    { "name": "execution_sandbox", "status": "ok", "detail": "Linux user/mount/net/pid/ipc/uts namespaces, seccomp syscall denylist, non-root identity, private workspace, read-only runtime libraries, rlimits and sampled memory/process/output/wall limits" }
   ],
   "queue": { "depth": 0, "oldest_wait_ms": 0 },
   "uptime_seconds": 12,
@@ -260,9 +270,9 @@ curl -s http://127.0.0.1:8080/v1/health
 }
 ```
 
-Proves the service started, found a usable `c+`, and can write artifacts. Note
-that `status` is `ok` while `execution_sandbox` is `degraded` — deliberate: a
-degraded execution sandbox does not make compilation unusable, and only an
+Proves the service started, found a usable `c+`, and can write artifacts. On a
+host without the Linux sandbox `execution_sandbox` reports `degraded` with the
+unsandboxed wording; that does not make compilation unusable, and only an
 `unavailable` non-execution check flips the top-level status.
 
 ### 5.2 `GET /v1/version`
@@ -294,7 +304,7 @@ and the deployment that answer, so read them from your own response.
     "execution": {
       "runnable_targets": ["native_host"],
       "native": "sandboxed",
-      "isolation": "process_group_rlimits",
+      "isolation": "linux_userns_mountns_netns_seccomp_rlimits",
       "enforced_limits": ["wall_time_ms", "cpu_time_ms", "memory_mb", "process_count", "output_bytes", "file_size", "core"],
       "unenforced_limits": []
     }
@@ -481,13 +491,17 @@ Expected, inside the same `200` response:
     "cpu_time_ms": null,
     "wall_time_ms": 3,
     "peak_memory_kb": 1536,
-    "isolation": "process_group_rlimits",
+    "isolation": "linux_userns_mountns_netns_seccomp_rlimits",
     "sandbox": {
-      "network": "enabled",
-      "filesystem": "not_isolated",
+      "network": "denied",
+      "filesystem": "private_workspace",
       "ambient_env": "none",
-      "rlimits": ["core", "cpu_time", "process_count", "file_size"],
-      "process_group": "isolated"
+      "rlimits": ["core", "cpu_time", "address_space", "process_count", "file_size"],
+      "process_group": "isolated",
+      "namespaces": ["user", "mount", "net", "pid", "ipc", "uts"],
+      "seccomp": "deny_list",
+      "identity": "unprivileged_uid_65534",
+      "runtime_libraries": "read_only"
     }
   },
   "toolchain": { "…": "as in /v1/version" },
@@ -548,25 +562,23 @@ with 100 % line coverage of `src/**`.
 
 Stated so a reader does not infer a guarantee the code does not enforce:
 
-- **`/v1/run` executes native binaries on the service host.** The contract's
-  result-model note 6 describes a future `wasm32-wasi` capability sandbox; the
-  reference service executes a `native_host` binary as a bounded child process
-  instead. `execution.isolation` and `execution.sandbox` are what to read for
-  what actually applied.
-- **Memory and process count are sampled, not set by the kernel.** `memory_mb`
-  and `process_count` are enforced by reading the program's process group every
-  `CPLUS_API_SAMPLE_INTERVAL_MS`, not by a per-process rlimit that would cap the
-  right thing (`RLIMIT_AS` does not exist on macOS; `RLIMIT_NPROC` is per user).
-  A program can therefore cross its budget by up to one sampling interval of
-  allocation before it is stopped, which is why the response reports the
-  `peak_memory_kb` it measured instead of claiming the budget was never
-  exceeded. On darwin `ps` also reports a freshly `exec`'d process's resident
-  size with a delay of a few hundred milliseconds, so the overshoot there is
-  larger than on linux, where `RLIMIT_AS` at four times the budget bounds it.
-- **No filesystem or network isolation.** The program can read and write
-  anything the service user can, and reach the network. §4 and
-  [`ISOLATION_AND_THREAT_MODEL.md`](api/ISOLATION_AND_THREAT_MODEL.md) say so per
-  response rather than in prose.
+- **Native execution is sandboxed only on Linux with the helper.** On Linux the
+  sandbox launcher enforces filesystem, network, PID, process, identity and
+  syscall boundaries reported per run in `execution.sandbox`. On macOS there is
+  no such boundary: the local child-process mode is bounded by rlimits and
+  sampling only, is allowed only on loopback, is reported as
+  `bounded_child_process` and `filesystem: not_isolated` /
+  `network: enabled`, and is refused on a non-loopback bind.
+- **Memory and process count are sampled as well as limited.** On Linux
+  `RLIMIT_AS` (four times the memory budget) and `RLIMIT_NPROC` bound bursts;
+  the sampler attributes the stop. On macOS `RLIMIT_AS` does not exist and
+  `RLIMIT_NPROC` is per user, so the sampler is the bound and the overshoot can
+  be larger. In both modes the response reports the `peak_memory_kb` it measured
+  rather than claiming the budget was never crossed.
+- **In the unsandboxed local mode there is no filesystem or network isolation.**
+  The program can read and write anything the service user can and reach the
+  network; responses say so. The Linux sandbox is the supported way to execute
+  untrusted code.
 - **The compile worker has no kernel sandbox.** A memory-safety bug in the C++
   front end fed attacker input is contained by a process boundary and a
   per-request temp directory, not by seccomp or a VM.

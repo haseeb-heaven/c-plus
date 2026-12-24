@@ -1414,7 +1414,7 @@ describe("e2e: startup gates", { skip: HAVE_TOOLCHAIN ? false : `no toolchain at
   test("refuses to start on a public interface without an explicit execution choice", async () => {
     const result = await runToExit(["--host", "0.0.0.0", "--port", "0"], { CPLUS_API_KEYS: "alpha" });
     assert.notEqual(result.code, 0);
-    assert.match(result.stderr, /CPLUS_API_EXECUTION=local or CPLUS_API_EXECUTION=disabled/);
+    assert.match(result.stderr, /CPLUS_API_EXECUTION=sandboxed or CPLUS_API_EXECUTION=disabled/);
   });
 
   test("refuses an unknown execution mode", async () => {
