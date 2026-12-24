@@ -16,24 +16,21 @@ test suite in its own folder:
 ## Build, test, run
 
 ```sh
-app/build.sh                      # builds build/app/{bgrep,bfd,bdu} from build/c+
-app/run.sh                        # build + end-to-end tests for bgrep/bfd/bdu
+app/build.sh                      # build all six ports into build/app
+sh app/tests/run_all.sh           # build all six + run the four e2e suites
 sh app/tests/run_cli_tests.sh     # end-to-end tests for bgrep/bfd/bdu
 sh app/coverage.sh                # LLVM line coverage over the bgrep/bfd/bdu e2e suite
 ```
 
-The per-tool suites (bawk, bjq, blood-tools) and the shared coverage script live
-in `app/tests/`:
+`app/build.sh` builds every port with `build/c+` (or `CPLUS_BIN`) and the same
+flags: `--release --default --no-werror --sanitize=none -I.`
+(`blood-tools` also gets `-Iapp/blood-tools`). Outputs are
+`build/app/{bawk-rel,bjq-rel,blood-tools-rel,bgrep,bfd,bdu}`.
+`app/tests/run_all.sh` exits non-zero if any suite fails.
+
+The per-tool suites and shared coverage script live in `app/tests/`:
 
 ```sh
-nice -n 10 ./build/c+ app/bawk/bawk.cp --release --default --no-werror \
-    --sanitize=none -I. -o build/app/bawk-rel
-nice -n 10 ./build/c+ app/bjq/bjq.cp --release --default --no-werror \
-    --sanitize=none -I. -o build/app/bjq-rel
-nice -n 10 ./build/c+ app/blood-tools/blood_tools.cp --release --default \
-    --no-werror --sanitize=none -I. -Iapp/blood-tools \
-    -o build/app/blood-tools-rel
-
 python3 app/tests/bawk_test.py
 python3 app/tests/bjq_test.py
 python3 app/tests/blood_tools_test.py
@@ -155,29 +152,80 @@ kernfs checks, and I/O-failure returns whose behavior is exercised with
 closed stdout. The script exits nonzero if any non-excluded line is uncovered
 and reports the raw measured percentage separately from the reachable total.
 
-### Blood parity and benchmark
+### Differential results against Blood
 
-Verified against the prebuilt Blood binaries on the shared benchmark corpus
-(`~/.capy/work/cli-corpus`) and on overlapping fixture cases: sorted
-`bgrep --no-heading -n -F needle_7f3a tree` output is byte-identical to Blood,
-`bfd` matches Blood's benchmark digest (`0a5670dd...`), and `bdu --apparent -s
-tree` agreed (`10465 tree`), with JSON/paths-only/`-0`/GNU modes checked on the
-fixture.
+All six ports are compared against the prebuilt Blood reference binaries
+(`~/.capy/work/blood-bin/<tool>-<version>/<tool>`). Raw counts, the exact
+commands and the benchmark tables are in
+[app/tests/bench_results.md](tests/bench_results.md).
 
-Benchmark run with the `benchmarks/cli` harness (`--repeats 11`) on this
-machine:
+| Tool | Blood reference | Differential check | Matched |
+|---|---|---|---:|
+| bawk | bawk 0.1.3 | `bawk_differential.py`: 48 cases (stdout bytes + exit code; stderr too on 11 error cases with exact-wording contract) | 48/48 |
+| bjq | bjq 0.1.2 | `bjq_differential.py`: 94 cases (stdout bytes + exit code) | 94/94 |
+| blood-tools | blood-tools 0.2.1 | `blood_tools_differential.py`: 26 cases (stdout + stderr bytes + exit code) | 26/26 |
+| bgrep | bgrep 0.1.9 | benchmark workload digest (no case-by-case differential script) | 1/1 |
+| bfd | bfd 0.1.5 | benchmark workload digest (no case-by-case differential script) | 1/1 |
+| bdu | bdu 0.1.3 | benchmark workload digest (no case-by-case differential script) | 1/1 |
 
-| tool | Blood median | C+ median | expected digest |
-|------|-------------:|----------:|-----------------|
-| bfd  | 3.98 ms | 7.27 ms | PASS |
-| bdu  | 3.51 ms | 7.30 ms | PASS |
-| bgrep | 8.84 ms | 211.92 ms | PASS |
+```sh
+BAWK_BIN="$PWD/build/app/bawk-rel" \
+BAWK_BLOOD="$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" \
+    python3 app/tests/bawk_differential.py
+BJQ_BIN="$PWD/build/app/bjq-rel" \
+BJQ_BLOOD="$HOME/.capy/work/blood-bin/bjq-0.1.2/bjq" \
+    python3 app/tests/bjq_differential.py
+BLOOD_TOOLS_BIN="$PWD/build/app/blood-tools-rel" \
+BLOOD_TOOLS_BLOOD="$HOME/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools" \
+    python3 app/tests/blood_tools_differential.py
+```
 
-The bgrep expected digest in `benchmarks/cli/expected.json` was corrected to
-the digest both Blood and the C+ port produce (`f50f56b5...`). The bgrep C+
-port is slower than Blood because its regex/literal matching takes the generic
-C+ scanning path rather than Blood's optimized matcher; correctness digests
-match. Workloads are small, so process startup dominates bfd/bdu medians.
+### C+ vs Blood benchmark
+
+Measured 2026-12-24 on an Apple M2 (8 cores, 8 GiB RAM, macOS 27.2.1) with
+`benchmarks/cli/measure.py` over the fixed corpus generated at
+`$HOME/.capy/work/cli-corpus`: one unrecorded warm-up run, then 11 measured
+end-to-end runs per binary; every run's stdout SHA-256 is verified against
+`benchmarks/cli/expected.json`, and C+ and Blood produce the same digest for
+every tool. C+ binaries are `--release` builds (`-O2`, runtime safety checks
+still on) from `app/build.sh`; Blood binaries are the prebuilt `macos-arm64`
+releases.
+
+| Tool | C+ median ms | Blood median ms | C+ / Blood time | C+ bytes | Blood bytes | C+ / Blood size | Digest |
+|---|---:|---:|---:|---:|---:|---:|---|
+| bawk | 55.53 | 14.20 | 3.91x slower | 291,320 | 1,332,672 | 0.22x | PASS |
+| bjq | 42.46 | 23.53 | 1.80x slower | 291,112 | 3,020,928 | 0.10x | PASS |
+| blood-tools | 3.51 | 45.89 | 13.1x faster | 273,488 | 369,648 | 0.74x | PASS |
+| bgrep | 83.93 | 8.46 | 9.92x slower | 111,256 | 4,004,480 | 0.03x | PASS |
+| bfd | 4.14 | 3.72 | 1.11x slower | 109,936 | 1,599,088 | 0.07x | PASS |
+| bdu | 3.99 | 4.71 | 1.18x faster | 126,192 | 1,351,088 | 0.09x | PASS |
+
+Caveats: bfd, bdu and blood-tools run in 3-46 ms, so process start-up and
+dynamic loading are a large share of those medians, and the 3-5 ms workloads
+show 20-60% run-to-run spread; millisecond differences there are noise.
+`bgrep` (9.9x) and `bawk` (3.9x) are real throughput gaps on this corpus.
+`blood-tools` is faster in C+ because it is a single-purpose shim generator
+while the Blood binary is a larger runtime. Reproduction commands:
+
+```sh
+python3 benchmarks/cli/gen_corpus.py "$HOME/.capy/work/cli-corpus"
+# warm-up (unrecorded), then measurement, for each tool
+python3 benchmarks/cli/measure.py --binary "$PWD/build/app/bawk-rel" \
+    --tool bawk --repeats 1 --corpus "$HOME/.capy/work/cli-corpus" \
+    --expect benchmarks/cli/expected.json --label "c+ bawk warmup"
+python3 benchmarks/cli/measure.py --binary "$PWD/build/app/bawk-rel" \
+    --tool bawk --repeats 11 --corpus "$HOME/.capy/work/cli-corpus" \
+    --expect benchmarks/cli/expected.json --label "c+ bawk release"
+python3 benchmarks/cli/measure.py \
+    --binary "$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" --tool bawk \
+    --repeats 11 --corpus "$HOME/.capy/work/cli-corpus" \
+    --expect benchmarks/cli/expected.json --label "blood bawk"
+```
+
+Use the path of each tool's binary (`bawk-rel`, `bjq-rel`, `blood-tools-rel`,
+`bgrep`, `bfd`, `bdu` under `build/app/`) for the other rows; the corpus is
+generated outside the repository so Blood and C+ do not see the repository's
+`benchmarks/**/*.log` ignore rule differently.
 
 ### Known differences from Blood
 
@@ -189,50 +237,11 @@ match. Workloads are small, so process startup dominates bfd/bdu medians.
   Blood, and hardlinks are counted on first encounter.
 - Ignore rules cover repository-style `.gitignore` files present in the
   walked tree; there is no global gitignore or config-file discovery.
-
-## bawk, bjq, blood-tools: binary size and speed (measured 2026-12-24, macOS arm64)
-
-Machine: MacBook Pro, Apple M2 (8 cores), 8 GiB RAM, macOS 27.2.1,
-shared with other agents (load average ~8 during the final run).
-
-| Tool | C+ bytes | Blood bytes | Size ratio (C+/Blood) | C+ median ms | Blood median ms | Time ratio (C+/Blood) |
-|---|---:|---:|---:|---:|---:|---:|
-| bawk | 291,256 | 1,332,672 | 0.22× (4.6× smaller) | 54.32 | 14.40 | 3.77× (C+ slower) |
-| bjq | 291,064 | 3,020,928 | 0.10× (10.4× smaller) | 40.06 | 23.50 | 1.70× (C+ slower) |
-| blood-tools | 273,424 | 369,648 | 0.74× (1.4× smaller) | 3.30 | 42.26 | 0.08× (12.8× faster) |
-| bgrep | — | 4,004,480 | — | — | 8.26 | — |
-| bfd | — | 1,599,088 | — | — | 4.04 | — |
-| bdu | — | 1,351,088 | — | — | 3.73 | — |
-
-- C+ binary sizes come from `stat -f '%z'` on the binaries built from the commands
-  above. Blood sizes are the published `macos-arm64` release binaries.
-- C+ medians are from `--repeats 11` on the checked-in corpus; every run verifies
-  the output SHA-256 against `benchmarks/cli/expected.json` (`PASS`).
-- Blood medians for bawk/bjq/blood-tools are from the same machine and same
-  11-repeat run. The committed baseline in
-  `benchmarks/cli/baseline/blood-macos-arm64.tsv` (15.03 / 24.43 / 35.57 ms)
-  agrees within run-to-run noise; `blood-tools` is the noisiest because its
-  workload writes shim files.
-- `bgrep`/`bfd`/`bdu` show only the committed Blood baseline medians here; their
-  C+ benchmark results are in the bgrep/bfd/bdu section above.
-
-**Caveat:** these workloads run in milliseconds, so process start-up and dynamic
-loading dominate a large share of each number. A difference of a few
-milliseconds is start-up overhead, not scanning speed; both sides pay the same
-cost, so the ratios are still like-for-like. The C+ ports are deliberately
-small and startup-dominated; `blood-tools` shows the largest gap because the
-Blood binary is a larger general-purpose runtime while the C+ shim generator is
-a single static program.
-
-### Exact commands
-
-```sh
-python3 benchmarks/cli/gen_corpus.py benchmarks/cli/out/corpus
-cd benchmarks/cli
-python3 measure.py --binary "$PWD/../../build/app/bawk-rel" --tool bawk \
-    --repeats 11 --corpus out/corpus --expect expected.json --label "c+ bawk"
-python3 measure.py --binary "$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" --tool bawk \
-    --repeats 11 --corpus out/corpus --expect expected.json --label "blood bawk"
-```
-
-`--binary` must be an absolute path.
+- Blood `bgrep`/`bfd` read ignore files from parent directories up to the
+  repository root; the C+ ports only read ignore rules inside the walked tree.
+  On a corpus placed under `benchmarks/cli/out/`, Blood therefore skips the
+  `*.log` files ignored by the repository `.gitignore` and C+ does not; the
+  benchmark runs on a corpus outside the repository for that reason.
+- Path rendering differs on some flags: `bgrep --files` prints `alpha.txt` in
+  Blood but `./alpha.txt` in C+, and `bfd --type f alpha .` prints
+  `./alpha.txt` in Blood but `alpha.txt` in C+.
