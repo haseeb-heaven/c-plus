@@ -125,7 +125,8 @@ that are not implemented instead of silently ignoring them.
 
 ### Tests and coverage
 
-`app/tests/run_cli_tests.sh` is an end-to-end suite of 323 checks over a
+`app/tests/run_cli_tests.sh` is an end-to-end suite of 323 checks (321 on
+filesystems that cannot hold 2 PiB sparse files; those two print `SKIP`) over a
 real fixture tree (hidden files, ignore rules, symlinks, hardlinks, FIFOs,
 Unix sockets, empty files and directories, binary data, symlink loops, long
 lines/options, permission failures, dangling links, and sparse-size units). It
