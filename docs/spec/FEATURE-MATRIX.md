@@ -39,7 +39,10 @@ by requirement id); the case column is the test under
 | Destruction on `return` / per iteration | — | Supported | RES-3 | `s04/pass/res_drop_on_return.cp` |
 | Implicit copy rejected | `T b = a;` | Supported | RES-4 | `s04/fail/res_implicit_copy.cp` |
 | Explicit destruction once | `T_drop(&x)` | Supported | RES-6 | `s04/pass/res_explicit_drop_once.cp` |
-| Second explicit destruction | `T_drop(&x); T_drop(&x);` | Unsupported (not diagnosed) | NIM-7 | `s04/unsupported/res_second_explicit_drop.cp` |
+| Conditional destruction both paths | `if (c) T_drop(&x); else T_drop(&x);` | Supported (one destroy per path) | RES-6 | `s04/pass/res_explicit_drop_both_branches.cp` |
+| Second explicit destruction | `T_drop(&x); T_drop(&x);` | Diagnosed (warning by default, error in STRICT) | RES-7 | `s04/fail/res_second_explicit_drop.cp` |
+| Use / move / borrow / return after destroy | `T_drop(&x); ... x ...` | Diagnosed until valid re-initialisation | RES-7 | `s04/fail/res_borrow_after_drop.cp`, `s04/fail/res_move_after_drop.cp` |
+| Re-initialisation after destroy | `T_drop(&x); reinit(&x);` | Supported (re-arms automatic destroy) | RES-6, RES-7 | `s04/pass/res_explicit_drop_reinit_again.cp` |
 | Arrays of resource elements | `T arr[2];` | Unsupported (rejected under the default policy) | RES-8 | `s04/fail/res_array_of_resources.cp` |
 | Return by value | `return r;` | Supported | RES-9 | `s04/pass/res_return_by_value.cp` |
 
@@ -76,6 +79,7 @@ by requirement id); the case column is the test under
 | Nested try and rethrow | — | Supported | EXC-4 | `s07/pass/exc_nested_rethrow.cp` |
 | Multiple catch clauses | `catch (…) { } catch (…) { }` | Unsupported (rejected) | EXC-2 | `s07/fail/exc_second_catch.cp` |
 | `throw` with a live owner | — | Rejected | EXC-3 | `s07/fail/exc_throw_past_owner.cp` |
+| Indirect / cross-TU call with live owner | `fp()` / `extern f()` in a try | Rejected (warning by default, error in STRICT) | EXC-3 | `s07/fail/exc_extern_call_past_owner.cp`, `s07/fail/exc_fnptr_call_past_owner.cp` |
 | Catch parameter type checking | `catch (int e)` | Rejected: `[CPLUS-EXC]` (#337) | EXC-6 | `s07/fail/exc_wrong_handler_type.cp` |
 | Catchable runtime violations | `--auto-runtime` | Supported | EXC-5 | `s07/pass/exc_auto_runtime.cp` |
 | Destructor unwinding on propagation | — | Unsupported (no unwinding) | EXC-3 | — |

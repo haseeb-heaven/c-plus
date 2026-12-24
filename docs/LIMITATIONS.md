@@ -161,6 +161,26 @@ checks; `.len`; `auto` (`__typeof__`); `.cp`/`.hp`; format-free `print`/`scan`;
 default arguments; simple range-`for`; lightweight classes/method sugar;
 mutex primitives; `--legacy-c` compatibility (unsafe).
 
+**Resource destruction state and exceptions (issue #380):** a second explicit
+destructor call on the same still-destroyed object, and use, move, borrow,
+field access or return after explicit destruction, are diagnosed (fatal warning
+in the default safe mode, error in `--strict`) until the binding is validly
+re-initialised by an assignment, an address passed to a re-init call, or a
+member call. Destroys in mutually exclusive `if`/`else`, `switch` or
+returning-branch arms are one destroy per path and keep the runtime
+drop-state guard for exactly-once cleanup. C+ exceptions remain `setjmp`/
+`longjmp`: **no destructor runs during propagation**, and the compiler does not
+claim otherwise. In SAFE/STRICT mode any `throw` or potentially-throwing call
+that can bypass a live owner's cleanup (direct throw, same-TU throwing helper
+including transitive calls, function pointer, `extern`/cross-TU call) is
+rejected; there is no user-facing non-throwing contract, so the only accepted
+proof is a same-TU definition with no throw. Runtime evidence: 49 cases in
+`tests/compiler/raii_cleanup/run_suite.py`; conformance in
+`tests/spec_conformance/sections/s04-resources` and `s07-exceptions`. Known
+pre-existing issue: `--strict` also flags the generated `cplus_exception_*`
+runtime declarations as reserved helpers, so try/catch runtime cases are tested
+in the default safe mode.
+
 **Mode honesty for 0.3.3-alpha:** Safe mode is the default and warnings are
 errors by default in Safe mode. `--strict` is the fail-closed mode: it rejects
 unverified operations rather than warning. `--default` remains available for

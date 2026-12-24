@@ -314,16 +314,31 @@ be used (§6).
 automatic obligation for `x`: the scope exit performs no second destruction when
 the explicit call provably dominates it, and a guarded drop-state flag is
 emitted when it does not (`if (c) T_drop(&x);` still destroys exactly once on
-both paths)
-([compiler/Sema/RaiiLowering.cpp:987-1090](../../compiler/Sema/RaiiLowering.cpp#L987)).
+both paths). Destroys in mutually exclusive arms of an `if`/`else`, `switch`
+case, or a branch that returns before the join count as one destruction per
+path, not as a second destruction of the same object
+([compiler/Sema/RaiiLowering.cpp](../../compiler/Sema/RaiiLowering.cpp)).
 
 *Enforcement:* `s04-resources/pass/res_explicit_drop_once.cp`,
-`pass/res_explicit_drop_conditional.cp`.
+`pass/res_explicit_drop_conditional.cp`,
+`pass/res_explicit_drop_both_branches.cp`,
+`pass/res_explicit_drop_reinit_again.cp`.
 
 **RES-7.** A resource value in automatic storage is destroyed even when its
 destructor runs on a zeroed value; a conforming destructor SHOULD therefore
 tolerate the moved-from state. A second *explicit* destructor call on the same
-object is not diagnosed (§17).
+still-destroyed object is diagnosed with
+`resource '<name>' is explicitly dropped more than once` (a warning in the
+default safe mode, an error in `--strict`). Use, move, borrow, field access or
+return of a destroyed binding is diagnosed (`use of destroyed resource`,
+`move of destroyed resource`, `borrow of destroyed resource`,
+`return of destroyed resource`) until the binding is validly re-initialised by
+an assignment, an address passed to a re-init call, or a member call; the
+re-initialisation re-arms the automatic destruction.
+
+*Enforcement:* `s04-resources/fail/res_second_explicit_drop.cp`,
+`fail/res_move_after_drop.cp`, `fail/res_borrow_after_drop.cp`,
+`pass/res_explicit_drop_reinit_again.cp`.
 
 ### 4.5 Aggregates
 
@@ -522,15 +537,28 @@ Exception type; only the first handler runs`
 **EXC-3.** A `throw` that leaves a scope with a live resource owner is rejected:
 `'throw' bypasses C+ cleanup; destructors may not run` with the help `release
 live owners before throwing, or declare the owner outside the try region`.
-C+ has no exception-driven destruction, so a program MUST destroy owners before
-throwing ([compiler/Sema/RaiiLowering.cpp:1239](../../compiler/Sema/RaiiLowering.cpp#L1239)).
+The same rejection applies, in SAFE and STRICT mode, to any call that can throw
+past a live owner: a direct call to a same-TU throwing helper (including a
+helper that reaches `throw` transitively), a function-pointer call (bound to a
+throwing helper or with an unresolved target), and a call to an `extern`
+function whose body is in another translation unit. The warning is fatal by
+default; `--strict` reports it as an error. C+ has no exception-driven
+destruction — `throw` is lowered to a setjmp/longjmp jump and never runs
+destructors — so a program MUST destroy owners before throwing
+([compiler/Sema/RaiiLowering.cpp](../../compiler/Sema/RaiiLowering.cpp)).
 
-*Enforcement:* `s07-exceptions/fail/exc_throw_past_owner.cp`.
+*Enforcement:* `s07-exceptions/fail/exc_throw_past_owner.cp`,
+`fail/exc_extern_call_past_owner.cp`,
+`fail/exc_fnptr_call_past_owner.cp`.
 
 **EXC-4.** Nested `try` and rethrow are supported: a `throw` inside a `catch`
-clause propagates to the next enclosing handler.
+clause propagates to the next enclosing handler. Owners declared inside a catch
+handler are destroyed on every early exit from that handler (`return`, `break`,
+`continue`); a `goto` or rethrow past a live catch-local owner is diagnosed by
+EXC-3.
 
-*Enforcement:* `s07-exceptions/pass/exc_nested_rethrow.cp`.
+*Enforcement:* `s07-exceptions/pass/exc_nested_rethrow.cp`,
+`pass/exc_catch_early_exit.cp`.
 
 **EXC-5.** With `--auto-runtime`, a runtime safety violation raised while a try
 frame is live becomes a catchable exception carrying the violation's exit code;
@@ -1037,9 +1065,6 @@ attribute (`tests/spec_conformance/sections/s13-ffi-boundary/unsupported/ffi_tru
 `cplus_borrow` is not defined and a call to it is an undeclared-function error
 (`tests/spec_conformance/sections/s06-ownership/unsupported/own_borrow_operator.cp`).
 
-**NIM-7.** A second explicit destructor call on the same object is not
-diagnosed (`.../s04-resources/unsupported/res_second_explicit_drop.cp`).
-
 **NIM-8.** No checked instrumentation for unsigned `+`, `-`, `*` (they keep C17
 wrapping semantics by design, ARI-6); checked signed arithmetic covers the
 runtime cases listed in ARI-6, and the library helpers of ARI-5 remain.
@@ -1059,6 +1084,14 @@ operand is not provably negative, objects without a C+ interface manifest in
 non-STRICT (UNKNOWN; STRICT rejects them), and general races beyond the static
 lockset model. Regression suites: `tests/compiler/raw_extent/`,
 `tests/compiler/abi_manifest/`, `tests/compiler/concurrency/`.
+
+**NIM-12.** No destructor unwinding on exception propagation: `throw` is lowered
+to `cplus_exception_raise()` and a `setjmp`/`longjmp` jump past a live owner
+does NOT run its destructor. A program that can throw past a live resource is
+rejected instead (§7 EXC-3). There is no user-facing non-throwing contract in
+C+ 0.3.3; the only proof a call cannot throw is a definition in the same
+translation unit whose body contains no `throw`, no call to a throwing helper
+(transitively), and no unresolved or indirect call.
 
 ## 18. Known divergences
 
@@ -1089,3 +1122,4 @@ must-fail case, and the rule above is the corrected truth.
 | a braced `defer { … }` block ran immediately and again at scope exit | #339 | `sema: reject a non-Exception catch type and defer a braced block once` | `s05-control-flow/pass/ctl_defer_block_once.cp` |
 | an in-class field initializer was dropped when the class had a constructor | #336 | `Sema: construct a bare class declaration so field initializers run` | `s11-classes-templates/pass/cls_field_init_with_ctor.cp` |
 | `catch (int e)` compiled and reinterpreted the `Exception` | #337 | same commit as #339 | `s07-exceptions/fail/exc_wrong_handler_type.cp` |
+| a second explicit destructor call on the same destroyed object was not diagnosed (NIM-7); destroys in mutually exclusive branches were counted as duplicates | #380 | destruction-state tracking in `RaiiLowering` | `s04-resources/fail/res_second_explicit_drop.cp`, `pass/res_explicit_drop_both_branches.cp` |
