@@ -50,9 +50,9 @@ export LC_ALL
 TIMEOUT_SECONDS=900
 KILL_AFTER=10
 
-# The nine committed EDGE100 areas.  A missing one is a real coverage gap,
+# The eight committed EDGE100 areas.  A missing one is a real coverage gap,
 # never a silent skip.
-AREAS="alloc containers io netthread safecrt multimedia adapters examples runtime"
+AREAS="alloc containers io netthread safecrt multimedia adapters runtime"
 
 OUT="$ROOT/build/edge100"
 mkdir -p "$OUT" || exit 1

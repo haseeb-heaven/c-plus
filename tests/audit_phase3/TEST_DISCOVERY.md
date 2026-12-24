@@ -44,7 +44,6 @@ find tests -type f -name '*.cp' \( -path '*allocation_failure*' -o ... \)
 | `tests/stdlib/allocation_failure/**` | 4 | `run.sh` | Yes, local runner only |
 | `tests/stdlib/container_safety/**` | 4 | `run.sh` | Yes, local runner only |
 | `tests/stdlib/memory_ownership/**` | 2 | `run.sh` | Yes, local runner only |
-| `tests/expanded_examples_adversarial/**` | 0 `.cp` | 7 `.sh` | Yes, `run_all.sh` (full CLI campaigns) |
 
 ## Executed set (114 tests)
 

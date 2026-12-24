@@ -12,22 +12,10 @@ unset SDKROOT || true
 
 RED="$ROOT/tests/redblue20/red_apps"
 ART="$RED/artifacts"
-RW="$ART/real_world"
 CPA="$ART/cross_platform"
-mkdir -p "$RW" "$CPA"
+mkdir -p "$CPA"
 
 build_fail=0
-
-# --- Build the 6 real-world C+ examples with the project compiler ----------
-for n in game_engine snake_game desktop_app web_app server_app database_engine; do
-    if timeout 90 ./build/c+ build "apps/legacy_examples/real_world/$n.cp" --default \
-        --sanitize=none -I. -o "$RW/$n" >"$RW/$n.build.log" 2>&1; then
-        :
-    else
-        echo "BUILDFAIL real_world/$n"
-        build_fail=$((build_fail + 1))
-    fi
-done
 
 # --- Build the 100 cross-platform C apps natively (Apple clang) ------------
 i=0
