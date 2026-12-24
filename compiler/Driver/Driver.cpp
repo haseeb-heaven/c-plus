@@ -1102,6 +1102,15 @@ static std::string runtimeSourcePath() {
 static Sanitizer effectiveSanitizer(const DriverOptions &opts) {
   if (!opts.sanitizerExplicit && opts.mode == Mode::LegacyC)
     return Sanitizer::None;
+#if defined(_WIN32)
+  // The official LLVM Windows packages ship no usable UBSan runtime (the x64
+  // archive's runtime misses its dbghelp dependencies and the arm64 package
+  // omits the library), so the implicit default is off on Windows.  An
+  // explicit --sanitize= still goes through the compile-and-run capability
+  // probe and is rejected when the backend cannot provide it.
+  if (!opts.sanitizerExplicit)
+    return Sanitizer::None;
+#endif
   return opts.sanitizer;
 }
 
