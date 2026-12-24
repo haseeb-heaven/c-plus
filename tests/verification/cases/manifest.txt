@@ -2,8 +2,8 @@
 #
 # Columns: case | mode | expected | why the case exists
 #
-#   mode      safe    : `c+ build -c --emit-c` in default safe mode
-#             legacy  : `c+ build -c --legacy-c --emit-c` (C+ checks off)
+#   mode      safe    : `c+ -c --emit-c` in default safe mode
+#             legacy  : `c+ -c --legacy-c --emit-c` (C+ checks off)
 #   expected  verified    : the backend reports no violation within its bound
 #             falsified   : the backend reports a counterexample
 #             rejected    : c+ itself refuses to lower the program

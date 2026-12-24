@@ -40,7 +40,7 @@ if [ ! -x "$CPLUS" ] || [ ! -f "$YYJSON_LIB" ] || [ ! -f "$SRC" ]; then
 fi
 
 # --strict keeps warnings as errors; sanitizer off keeps the runtime bounded.
-if timeout 180 "$CPLUS" build "$SRC" --strict --sanitize=none \
+if timeout 180 "$CPLUS" "$SRC" --strict --sanitize=none \
         -I"$YYJSON_INC" -L"$ROOT/build/ext" -lyyjson \
         -o "$BIN" >"$OUT/build.log" 2>&1; then
     record ok build

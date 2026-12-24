@@ -7,7 +7,7 @@ bash tests/stress/cplus_stress_10/run_10.sh
 ```
 
 - Cases 01–07 must compile and produce exact expected output.
-- Cases 08–09 must be rejected by `c+ check`.
+- Cases 08–09 must be rejected by `c+ -fsyntax-only`.
 - Case 10 must compile, then terminate with exit code 104.
 
 The runner writes logs under `tests/out/stress/cplus_stress_10/` and returns

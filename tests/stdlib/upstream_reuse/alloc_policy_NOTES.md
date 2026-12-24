@@ -162,7 +162,7 @@ No memory is allocated and no system limit is exhausted.
 Strict / no sanitizer first:
 
 ```sh
-timeout 30 build/c+ build tests/stdlib/upstream_reuse/alloc_policy.cp \
+timeout 30 build/c+ tests/stdlib/upstream_reuse/alloc_policy.cp \
   --strict --sanitize=none -o build/alloc_policy_strict
 timeout 30 build/alloc_policy_strict
 ```
@@ -176,7 +176,7 @@ Then UBSan, using the cross-repo runtime-header workaround documented in
 
 ```sh
 CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include \
-  timeout 30 build/c+ build tests/stdlib/upstream_reuse/alloc_policy.cp \
+  timeout 30 build/c+ tests/stdlib/upstream_reuse/alloc_policy.cp \
   --strict --sanitize=undefined -o build/alloc_policy_ubsan
 timeout 30 build/alloc_policy_ubsan
 ```

@@ -44,9 +44,9 @@ JSON/yyjson (three separate argv operands):
 
 | Mode | Command |
 | --- | --- |
-| `strict-none` (default) | `timeout -k 5 30 build/c+ build <src> --strict --sanitize=none <extra> -o <bin>` |
-| `default` | `timeout -k 5 30 build/c+ build <src> <extra> -o <bin>` |
-| `ubsan` | `timeout -k 5 30 build/c+ build <src> --strict --sanitize=undefined <extra> -o <bin>` |
+| `strict-none` (default) | `timeout -k 5 30 build/c+ <src> --strict --sanitize=none <extra> -o <bin>` |
+| `default` | `timeout -k 5 30 build/c+ <src> <extra> -o <bin>` |
+| `ubsan` | `timeout -k 5 30 build/c+ <src> --strict --sanitize=undefined <extra> -o <bin>` |
 
 Each binary is then executed as `timeout -k 5 30 <bin> < <name>.stdin` when
 `<name>.stdin` exists, otherwise with stdin redirected from `/dev/null`.

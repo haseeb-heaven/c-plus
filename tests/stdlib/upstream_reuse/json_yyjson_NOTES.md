@@ -132,7 +132,7 @@ values (`yyjson.h:1946-1949`); the test pins that explicitly.
 Commands run from the repository root (operands kept separate):
 
 ```sh
-./build/c+ build tests/stdlib/upstream_reuse/json_yyjson.cp \
+./build/c+ tests/stdlib/upstream_reuse/json_yyjson.cp \
   --strict --sanitize=none \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o build/stdlib-tests/json_yyjson.strict

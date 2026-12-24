@@ -171,7 +171,7 @@ Run from the repo root on branch `agent/modern-stdlib`, compiler
 ### 1. Strict + no sanitizer
 
 ```
-timeout 30 ./build/c+ build tests/stdlib/system_safety/support/self_test.cp \
+timeout 30 ./build/c+ tests/stdlib/system_safety/support/self_test.cp \
   --strict --sanitize=none -o build/stdlib-system-safety/self_test_strict
 echo "build rc=$?"     -> 0
 
@@ -208,7 +208,7 @@ stderr: (empty)
 
 ```
 CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include \
-  timeout 30 ./build/c+ build tests/stdlib/system_safety/support/self_test.cp \
+  timeout 30 ./build/c+ tests/stdlib/system_safety/support/self_test.cp \
   --strict --sanitize=undefined -o build/stdlib-system-safety/self_test_ubsan
 echo "build rc=$?"     -> 0
 

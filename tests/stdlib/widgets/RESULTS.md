@@ -48,7 +48,7 @@ sh tests/stdlib/widgets/run.sh                         # rc=0
 The runner builds with the requested mode and archive argument:
 
 ```sh
-./build/c+ build tests/stdlib/widgets/test_widgets.cp \
+./build/c+ tests/stdlib/widgets/test_widgets.cp \
     --default --sanitize=none -I. \
     -o tests/stdlib/widgets/results/test_widgets \
     -- build/libc/libc/libcplus_hardened.a
@@ -64,7 +64,7 @@ driver's own runtime link is sufficient; the runner prints a note in that case.
 ## Final run (stdout)
 
 ```
-BUILD ok: ./build/c+ build test_widgets.cp --default --sanitize=none -I. -- build/libc/libcplus_hardened.a
+BUILD ok: ./build/c+ test_widgets.cp --default --sanitize=none -I. -- build/libc/libcplus_hardened.a
 RUN ok: WIDGETS 144 0 (stdout byte-identical across 2 runs, stderr empty)
 WIDGETS SUITE PASS
 ```

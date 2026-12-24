@@ -110,7 +110,7 @@ lines plus `SOFTBOUND <checks> <failures>`; exit 0 only when failures == 0.
 **Verification actually run (2026-11-23):**
 
 ```
-./build/c+ build tests/stdlib/upstream_reuse/softbound.cp --strict --sanitize=none -o <out>
+./build/c+ tests/stdlib/upstream_reuse/softbound.cp --strict --sanitize=none -o <out>
   BUILD_RC=0  RUN_RC=0  stdout: SOFTBOUND 51 0  stderr: (empty)
 ```
 

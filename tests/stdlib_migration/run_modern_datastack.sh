@@ -55,7 +55,7 @@ MODERN_DS double_free_refused yes
 MODERN_DS_OK
 EOF
 
-if timeout 300 ./build/c+ build "$D/modern_datastack.cp" --default \
+if timeout 300 ./build/c+ "$D/modern_datastack.cp" --default \
       --no-werror --sanitize=none -I. -o "$S/modern_datastack" \
       -- build/libc/libcplus_hardened.a >"$S/build.log" 2>&1; then
     ck 0 build

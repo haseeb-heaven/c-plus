@@ -1,9 +1,9 @@
 /* Tiny self-test for the system_safety/support header-only helpers.
  *
  * Build (from the repo root):
- *   ./build/c+ build tests/stdlib/system_safety/support/self_test.cp \
+ *   ./build/c+ tests/stdlib/system_safety/support/self_test.cp \
  *       --strict --sanitize=none -o build/ss_support_self_strict
- *   ./build/c+ build tests/stdlib/system_safety/support/self_test.cp \
+ *   ./build/c+ tests/stdlib/system_safety/support/self_test.cp \
  *       --strict --sanitize=undefined -o build/ss_support_self_ubsan
  *
  * Exits 0 only when every check passes.  No .expected fixture is created on

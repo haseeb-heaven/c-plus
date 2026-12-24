@@ -80,7 +80,7 @@ repo).
 For each `t` in `net_invalid net_refusal net_partial net_signal net_cycles`:
 
 ```sh
-timeout -k 10 30 ./build/c+ build tests/stdlib/system_safety/$t.cp \
+timeout -k 10 30 ./build/c+ tests/stdlib/system_safety/$t.cp \
   --strict --sanitize=none -o "$TD/${t}_strict"
 timeout -k 5  30 "$TD/${t}_strict" </dev/null \
   > "$TD/${t}.strict.out" 2> "$TD/${t}.strict.err"
@@ -116,7 +116,7 @@ owned files. No compiler/runtime file was edited. A command-line define
 instrumented runtime build, so UBSan was verified without file edits:
 
 ```sh
-timeout -k 10 30 ./build/c+ build tests/stdlib/system_safety/$t.cp \
+timeout -k 10 30 ./build/c+ tests/stdlib/system_safety/$t.cp \
   --strict --sanitize=undefined -DCPLUS_EXIT_ARITHMETIC=110 \
   -o "$TD/${t}_ubsan"
 timeout -k 5  30 "$TD/${t}_ubsan" </dev/null \

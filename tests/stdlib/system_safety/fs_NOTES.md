@@ -36,7 +36,7 @@ Exact command shape (executed from the repo root for each of the five files):
 
 ```sh
 mkdir -p tests/stdlib/system_safety/.fsrun
-timeout -k 5 30 build/c+ build tests/stdlib/system_safety/fs_basic_safety.cp \
+timeout -k 5 30 build/c+ tests/stdlib/system_safety/fs_basic_safety.cp \
   --strict --sanitize=none -o tests/stdlib/system_safety/.fsrun/fs_basic_safety_strict_none \
   > .../fs_basic_safety_strict_none.build.log 2>&1
 timeout -k 5 30 tests/stdlib/system_safety/.fsrun/fs_basic_safety_strict_none \
@@ -65,7 +65,7 @@ local (including each RAII `thread` handle) has a unique name.
 The plain UBSan build fails before reaching any test code:
 
 ```
-$ timeout -k 5 30 build/c+ build tests/stdlib/system_safety/fs_basic_safety.cp \
+$ timeout -k 5 30 build/c+ tests/stdlib/system_safety/fs_basic_safety.cp \
     --strict --sanitize=undefined -o /tmp/fs_ubsan_default_probe
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/cplus_runtime.c:129:23: error: use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'
   129 |     cplus_print_fatal(CPLUS_EXIT_ARITHMETIC, "signed integer overflow", NULL, 0,
@@ -85,7 +85,7 @@ edited.**
 ### Workaround used for verification (backend define only, no file edits)
 
 ```sh
-timeout -k 5 30 build/c+ build tests/stdlib/system_safety/<name>.cp \
+timeout -k 5 30 build/c+ tests/stdlib/system_safety/<name>.cp \
   --strict --sanitize=undefined -o .../<name>_ubsan \
   -- -DCPLUS_EXIT_ARITHMETIC=110
 timeout -k 5 30 .../<name>_ubsan </dev/null > .../<name>.out 2> .../<name>.err

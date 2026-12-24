@@ -140,7 +140,7 @@ refusals in C+:
 ### 1. Strict type-check
 
 ```
-$ ./build/c+ check --strict --sanitize=none tests/stdlib/upstream_reuse/gsl_adapt.cp
+$ ./build/c+ -fsyntax-only --strict --sanitize=none tests/stdlib/upstream_reuse/gsl_adapt.cp
 check: tests/stdlib/upstream_reuse/gsl_adapt.cp ok
 CHECK_RC=0
 ```
@@ -148,7 +148,7 @@ CHECK_RC=0
 ### 2. Strict, no sanitizer
 
 ```
-$ ./build/c+ build --strict --sanitize=none tests/stdlib/upstream_reuse/gsl_adapt.cp -o <tmp>/gsl_adapt_strict_none
+$ ./build/c+ --strict --sanitize=none tests/stdlib/upstream_reuse/gsl_adapt.cp -o <tmp>/gsl_adapt_strict_none
 BUILD_RC=0                      (build log: 0 bytes)
 $ <tmp>/gsl_adapt_strict_none
 RUN_RC=0                        (stderr: 0 bytes)
@@ -175,7 +175,7 @@ pre-existing header/runtime version skew, independent of this port.
 Non-invasive bridge (a compiler flag only — no file was changed):
 
 ```
-$ ./build/c+ build --strict --sanitize=undefined tests/stdlib/upstream_reuse/gsl_adapt.cp -o <tmp>/gsl_adapt_ubsan3 -- -DCPLUS_EXIT_ARITHMETIC=110
+$ ./build/c+ --strict --sanitize=undefined tests/stdlib/upstream_reuse/gsl_adapt.cp -o <tmp>/gsl_adapt_ubsan3 -- -DCPLUS_EXIT_ARITHMETIC=110
 BUILD_RC=0
 $ <tmp>/gsl_adapt_ubsan3
 RUN_RC=0                        (stderr: 0 bytes)
