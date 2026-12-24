@@ -278,7 +278,7 @@ expect_reject borrow_invalid_destructor "$ROOT/tests/safety/borrow_invalid_destr
 expect_reject managed_escape_expr "$ROOT/tests/safety/managed_escape_expr.c"
 expect_reject multi_dim_negative "$ROOT/tests/safety/multi_dim_negative.c"
 expect_trap alloc_overflow_mul "$ROOT/tests/safety/alloc_overflow_mul.cp" 107
-expect_trap double_release_after_realloc "$ROOT/tests/safety/double_release_after_realloc.c" 104
+expect_reject double_release_after_realloc "$ROOT/tests/safety/double_release_after_realloc.c"
 expect_reject alias_borrow_escape "$ROOT/tests/safety/alias_borrow_escape.c"
 expect_reject thread_global_write "$ROOT/tests/safety/thread_global_write.c"
 build_run alloc_bytes_wrong "$ROOT/tests/safety/alloc_bytes_wrong.c"
