@@ -12,6 +12,14 @@
  *
  *===----------------------------------------------------------------------===*/
 
+/* The runtime deliberately uses the portable C functions (getenv, scanf) that
+ * the MSVC CRT marks deprecated; define the standard opt-out before the
+ * headers so clang-cl does not turn those deprecations into errors under the
+ * driver's warnings-as-errors policy. */
+#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+#define _CRT_SECURE_NO_WARNINGS 1
+#endif
+
 #include "cplus/cplus.h"
 #include <ctype.h>
 #include <errno.h>
