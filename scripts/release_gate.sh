@@ -36,7 +36,7 @@ NOTES=${3:-}
 
 [ -d "$ASSETS" ] || { echo "release_gate: no asset directory: $ASSETS" >&2; exit 2; }
 
-EXPECTED_TARGETS="linux-x86_64 linux-arm64 macos-arm64 macos-x86_64"
+EXPECTED_TARGETS="linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64 windows-arm64"
 
 # --- collect ---------------------------------------------------------------
 # Only regular files, and only real artifact types: the artifact download
@@ -66,11 +66,18 @@ has_suffix() {
   printf '%s\n' $asset_list | grep -q "$1\$"
 }
 
-# A target counts as built only when its compiler tarball is present.  Presence
-# of the tarball is what CI verifies (it is created by cmake --install from the
-# jobs that ran a build), so a target whose job failed has nothing here.
+# A target counts as built when its compiler artifact is present: the Unix
+# compiler tarball, or the SDK .zip that carries bin/c+.exe on Windows.
+# Presence is what CI verifies (both are created by cmake --install from the
+# jobs that ran a build and smoke test), so a failed job has nothing here.
 target_built() {
-  has_asset "cplus-${TAG}-$1.tar.gz"
+  has_asset "cplus-${TAG}-$1.tar.gz" || has_asset "cplus-${TAG}-$1.zip"
+}
+
+# Every target also ships the SDK .zip; on Windows it is the compiler archive
+# as well, on Unix it is the same installed tree in zip form.
+sdk_archived() {
+  has_asset "cplus-${TAG}-$1.zip"
 }
 
 missing_targets=""
@@ -98,13 +105,19 @@ has_suffix '\.pkg\.tar\.zst' || core_missing="$core_missing arch-package"
 # --- notes -----------------------------------------------------------------
 {
   printf '## Compiler artifacts in this release\n\n'
-  printf '| Target | Compiler binary |\n| --- | --- |\n'
+  printf '| Target | Compiler binary | SDK archive (.zip) |\n| --- | --- | --- |\n'
   for target in $EXPECTED_TARGETS; do
     if target_built "$target"; then
-      printf '| `%s` | included |\n' "$target"
+      compiler=included
     else
-      printf '| `%s` | **not published** |\n' "$target"
+      compiler='**not published**'
     fi
+    if sdk_archived "$target"; then
+      sdk=included
+    else
+      sdk='**missing**'
+    fi
+    printf '| `%s` | %s | %s |\n' "$target" "$compiler" "$sdk"
   done
   printf '\n'
 

@@ -1,24 +1,28 @@
 #!/bin/sh
-# package-windows.sh -- assemble the Windows C+ SDK archive.
+# package-windows.sh -- assemble a C+ SDK archive (.zip) for any target.
 #
-#   sh packaging/package-windows.sh <stage-dir> <output-dir> [target]
+#   sh packaging/package-windows.sh <stage-dir> <output-dir> [target] [release-tag]
 #
-# <stage-dir> is an installed C+ tree (bin/c+.exe, include/**, stdlib/**,
-# third_party/ctl/**, lib/**, share/cplus/**).  A .zip is produced because that
-# is the native extraction format on Windows and needs no shell tooling.
+# <stage-dir> is an installed C+ tree (bin/c+ or bin/c+.exe, include/**,
+# stdlib/**, third_party/ctl/**, lib/**, share/cplus/**).  A .zip is the SDK
+# archive shipped next to the relocatable tarball on every release target.
+# package-macos.sh already calls this script for its SDK .zip, and the Linux
+# and Windows release jobs call it directly.
 #
 # This script only packages what it is given.  It never fabricates a compiler
-# binary: if <stage-dir>/bin/c+.exe is absent the SDK-source archive is still
-# produced and the missing compiler is reported, so the artifact set stays
-# honest about what a CI run actually built.
+# binary: if the target's compiler executable is absent the SDK-source archive
+# is still produced and the missing compiler is reported, so the artifact set
+# stays honest about what a CI run actually built.
 set -eu
 
-STAGE=${1:?usage: package-windows.sh <stage-dir> <output-dir> [target]}
-OUT=${2:?usage: package-windows.sh <stage-dir> <output-dir> [target]}
+STAGE=${1:?usage: package-windows.sh <stage-dir> <output-dir> [target] [release-tag]}
+OUT=${2:?usage: package-windows.sh <stage-dir> <output-dir> [target] [release-tag]}
 TARGET=${3:-windows-x86_64}
+TAG=${4:-}
 
 VERSION=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\).*/\1/p' "$(dirname "$0")/../CMakeLists.txt" | head -1)
 [ -n "$VERSION" ] || VERSION=0.0.0
+TAG=${TAG:-v${VERSION}-alpha}
 
 # Resolve both paths to absolute form first: the archive is written after a
 # `cd` into a scratch directory, so a relative <output-dir> (CI passes `dist`)
@@ -30,38 +34,43 @@ mkdir -p "$OUT"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cplus-win.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
-DATA="$WORK/cplus-v${VERSION}-alpha-${TARGET}"
+DATA="$WORK/cplus-${TAG}-${TARGET}"
 mkdir -p "$DATA"
 cp -R "$STAGE"/. "$DATA"/
 
 COMPILER=missing
-if [ -f "$DATA/bin/c+.exe" ]; then
-  COMPILER=present
-elif [ -f "$DATA/bin/c+" ]; then
-  # A cross-built ELF/Mach-O driver may be staged before the PE is available;
-  # rename it so the archive never implies a c+.exe exists.
-  mv "$DATA/bin/c+" "$DATA/bin/c+"
-  COMPILER=non-pe
-fi
+case "$TARGET" in
+  windows-*)
+    # The Windows compiler executable is bin/c+.exe; a bare bin/c+ is a
+    # non-Windows binary and does not make this archive runnable on Windows.
+    if [ -f "$DATA/bin/c+.exe" ]; then
+      COMPILER=present
+    fi
+    ;;
+  *)
+    if [ -f "$DATA/bin/c+" ]; then
+      COMPILER=present
+    fi
+    ;;
+esac
 
 cat >"$DATA/PLATFORM_STATUS.txt" <<EOF
 C+ v${VERSION}-alpha SDK for $TARGET
 
 compiler_binary: $COMPILER
-  present  = a runnable bin/c+.exe is in this archive
-  non-pe   = bin/c+ is a non-Windows binary (cross-built elsewhere); rebuild locally
-  missing  = this archive is SDK source only
+  present  = a runnable compiler binary for $TARGET is in this archive
+  missing  = this archive carries the SDK only, no usable compiler binary
 
 Standard libraries: unchanged C stdlib and C ABI; the C+ stdlib (stdlib/,
 third_party/ctl) is optional.  See SDK_README.md.
 EOF
 
-ARCHIVE="$OUT/cplus-v${VERSION}-alpha-${TARGET}.zip"
+ARCHIVE="$OUT/cplus-${TAG}-${TARGET}.zip"
 if command -v zip >/dev/null 2>&1; then
-  ( cd "$WORK" && zip -q -r -X "$ARCHIVE" "cplus-v${VERSION}-alpha-${TARGET}" )
+  ( cd "$WORK" && zip -q -r -X "$ARCHIVE" "cplus-${TAG}-${TARGET}" )
 else
   # Fall back to Python's zipfile, which is available on every runner.
-  python3 - "$WORK" "$ARCHIVE" "cplus-v${VERSION}-alpha-${TARGET}" <<'PY'
+  python3 - "$WORK" "$ARCHIVE" "cplus-${TAG}-${TARGET}" <<'PY'
 import os, sys, zipfile
 root, archive, top = sys.argv[1], sys.argv[2], sys.argv[3]
 base = os.path.join(root, top)

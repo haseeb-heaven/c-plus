@@ -54,6 +54,10 @@ jobs:
             runner: ubuntu-24.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+          - target: windows-x86_64
+            runner: windows-2022
+          - target: windows-arm64
+            runner: windows-11-arm
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools (macOS)
@@ -66,6 +70,42 @@ jobs:
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
+      - name: Install LLVM toolchain (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          LLVM_VERSION: 20.1.8
+        run: |
+          set -eu
+          # The official clang+llvm archive carries LLVMConfig.cmake,
+          # ClangConfig.cmake and the LLVM/Clang import libraries the compiler
+          # links against.  Neither the choco llvm package nor the LLVM-*.exe
+          # installer provides those development files.
+          case "${{ matrix.target }}" in
+            windows-x86_64) LLVM_ARCH=x86_64 ;;
+            windows-arm64)  LLVM_ARCH=aarch64 ;;
+            *) echo "unknown Windows target: ${{ matrix.target }}" >&2; exit 1 ;;
+          esac
+          work=$(cygpath -u "$RUNNER_TEMP")
+          dist="$work/llvm-dist"
+          rm -rf "$dist"
+          mkdir -p "$dist"
+          archive="$work/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+          # Windows' bsdtar reads .tar.xz without extra tooling from Git Bash.
+          tar_exe=/c/Windows/System32/tar.exe
+          [ -x "$tar_exe" ] || tar_exe=tar
+          "$tar_exe" -xf "$archive" -C "$dist"
+          rm -f "$archive"
+          llvm_root="$dist/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc"
+          test -f "$llvm_root/lib/cmake/llvm/LLVMConfig.cmake"
+          test -f "$llvm_root/lib/cmake/clang/ClangConfig.cmake"
+          test -x "$llvm_root/bin/clang-cl.exe"
+          echo "CPLUS_LLVM_ROOT=$(cygpath -w "$llvm_root")" >> "$GITHUB_ENV"
+          cygpath -w "$llvm_root/bin" >> "$GITHUB_PATH"
+          "$llvm_root/bin/clang-cl.exe" --version
+          "$llvm_root/bin/llvm-config.exe" --version
       - name: Configure and build
         shell: bash
         run: |
@@ -75,25 +115,76 @@ jobs:
             cmake -S . -B build -G Ninja \
               -DLLVM_DIR="$PREFIX/lib/cmake/llvm" \
               -DClang_DIR="$PREFIX/lib/cmake/clang"
-          else
+          elif [ "${{ runner.os }}" = Linux ]; then
             LLVM_VER="$(llvm-config --version | cut -d. -f1)"
             cmake -S . -B build -G Ninja \
               -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
               -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
+          else
+            llvm_root=$(cygpath -u "$CPLUS_LLVM_ROOT")
+            cmake -S . -B build -G Ninja \
+              -DCMAKE_C_COMPILER=clang-cl \
+              -DCMAKE_CXX_COMPILER=clang-cl \
+              -DLLVM_DIR="$llvm_root/lib/cmake/llvm" \
+              -DClang_DIR="$llvm_root/lib/cmake/clang"
           fi
-          cmake --build build --target c+ cplus_runtime --parallel
-          CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
-          CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
+          cmake --build build --target c+ cplus_runtime --parallel 2
+          if [ "${{ runner.os }}" != Windows ]; then
+            CPLUS_CLANG=clang sh tests/libc/build_libc.sh >/dev/null
+            CPLUS_CLANG=clang sh scripts/build_safecrt.sh >/dev/null
+          fi
+      - name: Windows SDK smoke (build and run C and C+ programs)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          work=$(cygpath -u "$RUNNER_TEMP")
+          SDK="$work/cplus-sdk-smoke"
+          rm -rf "$SDK"
+          mkdir -p "$SDK"
+          cmake --install build --prefix "$SDK"
+          test -f "$SDK/bin/c+.exe"
+          test -f "$SDK/include/cplus/cplus.h"
+          test -f "$SDK/share/cplus/libc_contracts.json"
+          test -f "$SDK/lib/cplus_runtime.lib"
+          cat > "$SDK/smoke_plain.c" <<'EOF'
+          #include <stdio.h>
+          int main(void) { printf("plain-ok\n"); return 0; }
+          EOF
+          "$SDK/bin/c+.exe" build --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
+          test "$("$SDK/smoke_plain.exe" | tr -d '\r')" = "plain-ok"
+          echo "Windows SDK unchanged-C smoke: ok"
+          cat > "$SDK/smoke_cplus.cp" <<'EOF'
+          #include <stdio.h>
+          #include "cplus/cplus.h"
+          int main(void) {
+            int a[4] = {0};
+            int *p = cplus_new_array(int, 5);
+            if (a.len != 4 || p.len != 5) return 1;
+            cplus_release(p);
+            printf("cplus-ok\n");
+            return 0;
+          }
+          EOF
+          "$SDK/bin/c+.exe" build "$SDK/smoke_cplus.cp" -I"$SDK/include" -o "$SDK/smoke_cplus.exe"
+          test "$("$SDK/smoke_cplus.exe" | tr -d '\r')" = "cplus-ok"
+          echo "Windows SDK C+ smoke: ok"
+          "$SDK/bin/c+.exe" --version
+          echo "CPLUS_RELEASE_STATUS ${{ matrix.target }}: VERIFIED (built and executed on ${{ matrix.runner }})"
       - name: Record toolchain provenance
         shell: bash
         run: |
           set -eu
           # Exact versions this target was built with, printed here and shipped
           # inside the artifact as TOOLCHAIN.txt.
+          work="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null 2>&1; then
+            work=$(cygpath -u "$RUNNER_TEMP")
+          fi
           CPLUS_CXX="$(cmake -LA -N build | sed -n 's/^CMAKE_CXX_COMPILER:FILEPATH=//p')" \
           CPLUS_BUILD_TYPE="$(cmake -LA -N build | sed -n 's/^CMAKE_BUILD_TYPE:STRING=//p')" \
           CPLUS_SOURCE_COMMIT="${GITHUB_SHA:-unknown}" \
-            sh scripts/release_toolchain.sh "$RUNNER_TEMP/TOOLCHAIN.txt"
+            sh scripts/release_toolchain.sh "$work/TOOLCHAIN.txt"
       - name: Package
         shell: bash
         env:
@@ -102,14 +193,20 @@ jobs:
           set -eu
           rm -rf stage
           cmake --install build --prefix stage
-          cp build/libc/libcplus_hardened.a stage/lib/
-          cp build/safe/libcplus_safecrt.a stage/lib/
-          cp "$RUNNER_TEMP/TOOLCHAIN.txt" stage/TOOLCHAIN.txt
+          if [ "${{ runner.os }}" != Windows ]; then
+            cp build/libc/libcplus_hardened.a stage/lib/
+            cp build/safe/libcplus_safecrt.a stage/lib/
+          fi
+          work="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null 2>&1; then
+            work=$(cygpath -u "$RUNNER_TEMP")
+          fi
+          cp "$work/TOOLCHAIN.txt" stage/TOOLCHAIN.txt
           if [ "${{ runner.os }}" = macOS ]; then
             # Bundles LLVM/z3/zstd, rewrites them to @rpath, re-signs ad-hoc and
             # verifies the result; also writes the SDK .zip.
             sh packaging/package-macos.sh stage dist "$TARGET" "$RELEASE_TAG"
-          else
+          elif [ "${{ runner.os }}" = Linux ]; then
             # Deterministic archive: sorted names, pinned mtime/owner, gzip -n.
             # Not a tar|gzip pipeline: under the runner's `-o pipefail` a
             # failure in either half only surfaced as "tar: stdout: write
@@ -166,6 +263,29 @@ jobs:
             [ "$first" = ".PKGINFO" ] || { echo "invalid Arch package"; exit 1; }
           fi
           echo "distribution package checks: ok"
+
+      # The SDK .zip is the same installed tree in the archive format every
+      # target ships; macOS's package-macos.sh already wrote it.  On Windows it
+      # is also the compiler archive (bin/c+.exe).
+      - name: SDK archive (.zip) (Linux / Windows)
+        if: runner.os != 'macOS'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          mkdir -p dist
+          sh packaging/package-windows.sh stage dist "$TARGET" "$RELEASE_TAG"
+          zip="dist/cplus-${RELEASE_TAG}-${TARGET}.zip"
+          test -s "$zip"
+          python3 - "$zip" "$TARGET" <<'PY'
+          import sys, zipfile
+          archive, target = sys.argv[1], sys.argv[2]
+          names = zipfile.ZipFile(archive).namelist()
+          want = "/bin/c+.exe" if target.startswith("windows-") else "/bin/c+"
+          assert any(n.endswith(want) for n in names), f"{archive} has no {want}"
+          print(f"SDK archive contains {want}: {archive}")
+          PY
 
       - uses: actions/upload-artifact@v4
         with:

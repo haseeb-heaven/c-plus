@@ -35,6 +35,16 @@ set(LLVM_BUILD_LLVM_DYLIB OFF CACHE BOOL "" FORCE)
 find_package(LLVM REQUIRED CONFIG)
 find_package(Clang REQUIRED CONFIG)
 
+# Static library naming is platform-specific: libLLVMCore.a on Unix,
+# LLVMCore.lib on Windows (MSVC ABI, including clang-cl).
+if(MSVC)
+  set(CPLUS_STATIC_PREFIX "")
+  set(CPLUS_STATIC_SUFFIX ".lib")
+else()
+  set(CPLUS_STATIC_PREFIX "lib")
+  set(CPLUS_STATIC_SUFFIX ".a")
+endif()
+
 # The imported target `LLVM::LLVM` is the shared libLLVM dylib, which on this
 # machine is a 0-byte stub and would abort the link.  Every LLVM component
 # target transitively depends on it, so we replace it with the static
@@ -66,14 +76,18 @@ if(TARGET LLVM)
     foreach(item ${LLVM_STATIC_LIBS_LIST})
       if(item MATCHES "^-l(.+)$")
         set(comp "${CMAKE_MATCH_1}")
-        if(EXISTS "${LLVM_LIBRARY_DIR}/lib${comp}.a")
-          list(APPEND LLVM_STATIC_ARCHIVES "${LLVM_LIBRARY_DIR}/lib${comp}.a")
+        set(_archive
+            "${LLVM_LIBRARY_DIR}/${CPLUS_STATIC_PREFIX}${comp}${CPLUS_STATIC_SUFFIX}")
+        if(EXISTS "${_archive}")
+          list(APPEND LLVM_STATIC_ARCHIVES "${_archive}")
         endif()
       endif()
     endforeach()
+    set(_llvm_core_archive
+        "${LLVM_LIBRARY_DIR}/${CPLUS_STATIC_PREFIX}LLVMCore${CPLUS_STATIC_SUFFIX}")
     set_target_properties(LLVM PROPERTIES
-      IMPORTED_LOCATION "${LLVM_LIBRARY_DIR}/libLLVMCore.a"
-      IMPORTED_LOCATION_RELEASE "${LLVM_LIBRARY_DIR}/libLLVMCore.a"
+      IMPORTED_LOCATION "${_llvm_core_archive}"
+      IMPORTED_LOCATION_RELEASE "${_llvm_core_archive}"
       INTERFACE_LINK_LIBRARIES "")
     target_link_libraries(LLVM INTERFACE ${LLVM_STATIC_ARCHIVES})
   endif()
@@ -85,8 +99,12 @@ message(STATUS "Using Clang from ${Clang_DIR}")
 # The in-process AST checker needs Clang's builtin headers (stdarg.h,
 # stddef.h, ...). Tooling cannot infer the resource dir from the c+ binary
 # path, so resolve it from the Clang installation we link against.
+set(CPLUS_CLANG_PROBE "${LLVM_TOOLS_BINARY_DIR}/clang")
+if(MSVC AND EXISTS "${LLVM_TOOLS_BINARY_DIR}/clang.exe")
+  set(CPLUS_CLANG_PROBE "${LLVM_TOOLS_BINARY_DIR}/clang.exe")
+endif()
 execute_process(
-  COMMAND "${LLVM_TOOLS_BINARY_DIR}/clang" -print-resource-dir
+  COMMAND "${CPLUS_CLANG_PROBE}" -print-resource-dir
   OUTPUT_VARIABLE CPLUS_CLANG_RESOURCE_DIR
   OUTPUT_STRIP_TRAILING_WHITESPACE
   ERROR_QUIET)
@@ -159,13 +177,23 @@ endif()
 # archives is not expressible in a single CMake target in a portable way.
 # Only static archives: the shared libclang-cpp.dylib would drag in the
 # (possibly stub) shared libLLVM.dylib.
-file(GLOB CLANG_STATIC_LIBS "${CLANG_INSTALL_PREFIX}/lib/libclang*.a")
+file(GLOB CLANG_STATIC_LIBS
+  "${CLANG_INSTALL_PREFIX}/lib/${CPLUS_STATIC_PREFIX}clang*${CPLUS_STATIC_SUFFIX}")
 list(SORT CLANG_STATIC_LIBS)
 set(CLANG_LINK_LIBS "")
 foreach(lib ${CLANG_STATIC_LIBS})
   get_filename_component(base "${lib}" NAME_WE)
   string(REGEX REPLACE "^lib" "" base "${base}")
-  list(APPEND CLANG_LINK_LIBS "${base}")
+  if(base STREQUAL "clang" OR base STREQUAL "clang-cpp")
+    continue()
+  endif()
+  if(TARGET ${base})
+    list(APPEND CLANG_LINK_LIBS "${base}")
+  else()
+    # An archive without an exported CMake target still has to be linked by
+    # its file path so the linker can find it on every platform.
+    list(APPEND CLANG_LINK_LIBS "${lib}")
+  endif()
 endforeach()
 # The `clang` and `clang-cpp` CMake targets are shared libraries that pull in
 # libLLVM.dylib; drop them so we link purely against the static archives.
@@ -229,9 +257,14 @@ set(LLVM_SYSTEM_LIBS_LIST "")
 foreach(_sl ${LLVM_SYSTEM_LIBS_RAW_LIST})
   if(_sl MATCHES "^-l(.+)$")
     set(_name "${CMAKE_MATCH_1}")
-    find_library(_found_${_name} NAMES ${_name}
-      PATHS /opt/homebrew/lib /usr/local/lib
-      NO_DEFAULT_PATH)
+    if(MSVC)
+      find_library(_found_${_name} NAMES ${_name}
+        PATHS "${LLVM_LIBRARY_DIR}" NO_DEFAULT_PATH)
+    else()
+      find_library(_found_${_name} NAMES ${_name}
+        PATHS /opt/homebrew/lib /usr/local/lib
+        NO_DEFAULT_PATH)
+    endif()
     if(_found_${_name})
       list(APPEND LLVM_SYSTEM_LIBS_LIST "${_found_${_name}}")
     else()
@@ -241,18 +274,44 @@ foreach(_sl ${LLVM_SYSTEM_LIBS_RAW_LIST})
     list(APPEND LLVM_SYSTEM_LIBS_LIST "${_sl}")
   endif()
 endforeach()
-# Homebrew installs zstd/zlib outside the default search path.
-find_library(CPLUS_ZSTD_LIB zstd PATHS /opt/homebrew/lib /usr/local/lib)
-find_library(CPLUS_Z_LIB z PATHS /opt/homebrew/lib /usr/local/lib)
-if(CPLUS_ZSTD_LIB)
-  list(APPEND LLVM_SYSTEM_LIBS_LIST "${CPLUS_ZSTD_LIB}")
+if(MSVC)
+  # The official clang+llvm Windows archive does not ship libxml2s.lib although
+  # llvm-config lists it (llvm/llvm-project#172890), and some llvm-config
+  # builds leak the builder's absolute archive paths.  The C+ driver never
+  # links the LLVM manifest merger that needs libxml2, so map a leaked path to
+  # the same-named library in this LLVM installation when present and drop
+  # libxml2 instead of failing at link time on an archive that is not shipped.
+  set(_win_system_libs "")
+  foreach(_sl ${LLVM_SYSTEM_LIBS_LIST})
+    if(_sl MATCHES "^[A-Za-z]:[/\\\\]")
+      get_filename_component(_base "${_sl}" NAME)
+      if(EXISTS "${LLVM_LIBRARY_DIR}/${_base}")
+        list(APPEND _win_system_libs "${LLVM_LIBRARY_DIR}/${_base}")
+      else()
+        message(STATUS "Ignoring unavailable LLVM system library ${_sl}")
+      endif()
+    elseif(_sl MATCHES "[xX][mM][lL]2")
+      message(STATUS "Ignoring libxml2 system library ${_sl} (not shipped)")
+    else()
+      list(APPEND _win_system_libs "${_sl}")
+    endif()
+  endforeach()
+  list(APPEND _win_system_libs bcrypt.lib)
+  set(LLVM_SYSTEM_LIBS_LIST "${_win_system_libs}")
 else()
-  list(APPEND LLVM_SYSTEM_LIBS_LIST zstd)
-endif()
-if(CPLUS_Z_LIB)
-  list(APPEND LLVM_SYSTEM_LIBS_LIST "${CPLUS_Z_LIB}")
-else()
-  list(APPEND LLVM_SYSTEM_LIBS_LIST z)
+  # Homebrew installs zstd/zlib outside the default search path.
+  find_library(CPLUS_ZSTD_LIB zstd PATHS /opt/homebrew/lib /usr/local/lib)
+  find_library(CPLUS_Z_LIB z PATHS /opt/homebrew/lib /usr/local/lib)
+  if(CPLUS_ZSTD_LIB)
+    list(APPEND LLVM_SYSTEM_LIBS_LIST "${CPLUS_ZSTD_LIB}")
+  else()
+    list(APPEND LLVM_SYSTEM_LIBS_LIST zstd)
+  endif()
+  if(CPLUS_Z_LIB)
+    list(APPEND LLVM_SYSTEM_LIBS_LIST "${CPLUS_Z_LIB}")
+  else()
+    list(APPEND LLVM_SYSTEM_LIBS_LIST z)
+  endif()
 endif()
 target_link_libraries(cplus_core PUBLIC ${LLVM_SYSTEM_LIBS_LIST})
 if(APPLE)
@@ -285,7 +344,9 @@ target_compile_options(cplus_frontend_fuzz PRIVATE -fno-rtti)
 # ---------------------------------------------------------------------------
 add_library(cplus_runtime STATIC runtime/cplus_runtime.c)
 target_include_directories(cplus_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include)
-target_link_libraries(cplus_runtime PUBLIC m)
+if(NOT MSVC)
+  target_link_libraries(cplus_runtime PUBLIC m)
+endif()
 if(APPLE)
   target_link_libraries(cplus_runtime PUBLIC pthread)
 endif()
