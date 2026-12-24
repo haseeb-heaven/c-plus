@@ -306,6 +306,9 @@ class BfdFinder {
     unsigned long found;
     int stop;
     int searched_roots;
+    dev_t *anc_dev;
+    ino_t *anc_ino;
+    size_t anc_cap;
 
     BfdFinder(void) {
         this->opts = (BfdOptions *)0;
@@ -313,14 +316,60 @@ class BfdFinder {
         this->found = 0;
         this->stop = 0;
         this->searched_roots = 0;
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
         this->matcher.reset();
         this->rules.init();
+    }
+
+    int anc_reserve(size_t need) {
+        size_t next;
+        dev_t *nd;
+        ino_t *ni;
+        size_t i;
+        if (need <= this->anc_cap)
+            return 0;
+        next = this->anc_cap == 0u ? (size_t)64 : this->anc_cap;
+        while (next < need) {
+            if (next > ((size_t)-1) / 2u)
+                return -1;
+            next *= 2u;
+        }
+        nd = (dev_t *)stdlib_calloc(next, sizeof(dev_t));
+        ni = (ino_t *)stdlib_calloc(next, sizeof(ino_t));
+        if (nd == (dev_t *)0 || ni == (ino_t *)0) {
+            if (nd != (dev_t *)0)
+                stdlib_release(nd);
+            if (ni != (ino_t *)0)
+                stdlib_release(ni);
+            return -1;
+        }
+        for (i = 0; i < this->anc_cap; i++) {
+            nd[i] = this->anc_dev[i];
+            ni[i] = this->anc_ino[i];
+        }
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = nd;
+        this->anc_ino = ni;
+        this->anc_cap = next;
+        return 0;
     }
 
     int setup_error(void) { return this->matcher.failed() ? -2 : -1; }
     void cleanup(void) {
         this->matcher.drop();
         this->rules.drop();
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
     }
     int should_stop(void) { return this->stop; }
     int roots_searched(void) { return this->searched_roots; }
@@ -555,8 +604,7 @@ class BfdFinder {
         return this->stop;
     }
 
-    int walk_dir(const char *root, const char *rel, int depth,
-                 dev_t *anc_dev, ino_t *anc_ino, int anc_count) {
+    int walk_dir(const char *root, const char *rel, int depth, int anc_count) {
         char dirpath[PATH_MAX];
         char child_rel[PATH_MAX];
         char child_path[PATH_MAX];
@@ -628,17 +676,18 @@ class BfdFinder {
                     (unsigned long)depth >= this->opts->max_depth)
                     continue;
                 for (j = 0; j < anc_count; j++) {
-                    if (anc_dev[j] == st.st_dev && anc_ino[j] == st.st_ino) {
+                    if (this->anc_dev[j] == st.st_dev &&
+                        this->anc_ino[j] == st.st_ino) {
                         blocked = 1;
                         break;
                     }
                 }
-                if (blocked || anc_count >= 64)
+                if (blocked ||
+                    this->anc_reserve((size_t)anc_count + 1u) != 0)
                     continue;
-                anc_dev[anc_count] = st.st_dev;
-                anc_ino[anc_count] = st.st_ino;
-                this->walk_dir(root, child_rel, depth + 1, anc_dev, anc_ino,
-                               anc_count + 1);
+                this->anc_dev[anc_count] = st.st_dev;
+                this->anc_ino[anc_count] = st.st_ino;
+                this->walk_dir(root, child_rel, depth + 1, anc_count + 1);
             }
         }
         closedir(d);
@@ -671,13 +720,11 @@ class BfdFinder {
         }
         is_dir = S_ISDIR(st.st_mode) ? 1 : 0;
         if (is_dir) {
-            dev_t anc_dev[64];
-            ino_t anc_ino[64];
-            memset(anc_dev, 0, sizeof(anc_dev));
-            memset(anc_ino, 0, sizeof(anc_ino));
-            anc_dev[0] = st.st_dev;
-            anc_ino[0] = st.st_ino;
-            if (this->walk_dir(root, "", 1, anc_dev, anc_ino, 1) != 0)
+            if (this->anc_reserve(1u) != 0)
+                return -1;
+            this->anc_dev[0] = st.st_dev;
+            this->anc_ino[0] = st.st_ino;
+            if (this->walk_dir(root, "", 1, 1) != 0)
                 return -1;
         } else {
             const char *base = root;

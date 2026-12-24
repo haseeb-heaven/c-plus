@@ -340,6 +340,9 @@ class BduScanner {
     unsigned long error_count;
     long long scan_ms;
     int failed;
+    dev_t *anc_dev;
+    ino_t *anc_ino;
+    size_t anc_cap;
 
     BduScanner(void) {
         this->opts = (BduOptions *)0;
@@ -351,6 +354,45 @@ class BduScanner {
         this->error_count = 0;
         this->scan_ms = 0;
         this->failed = 0;
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
+    }
+
+    int anc_reserve(size_t need) {
+        size_t next;
+        dev_t *nd;
+        ino_t *ni;
+        size_t i;
+        if (need <= this->anc_cap)
+            return 0;
+        next = this->anc_cap == 0u ? (size_t)64 : this->anc_cap;
+        while (next < need) {
+            if (next > ((size_t)-1) / 2u)
+                return -1;
+            next *= 2u;
+        }
+        nd = (dev_t *)stdlib_calloc(next, sizeof(dev_t));
+        ni = (ino_t *)stdlib_calloc(next, sizeof(ino_t));
+        if (nd == (dev_t *)0 || ni == (ino_t *)0) {
+            if (nd != (dev_t *)0)
+                stdlib_release(nd);
+            if (ni != (ino_t *)0)
+                stdlib_release(ni);
+            return -1;
+        }
+        for (i = 0; i < this->anc_cap; i++) {
+            nd[i] = this->anc_dev[i];
+            ni[i] = this->anc_ino[i];
+        }
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = nd;
+        this->anc_ino = ni;
+        this->anc_cap = next;
+        return 0;
     }
 
     void set_options(BduOptions *o) { this->opts = o; }
@@ -361,6 +403,13 @@ class BduScanner {
     void drop(void) {
         this->entries.drop();
         this->inodes.drop();
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
     }
 
     int excluded(const char *name, const char *path) {
@@ -397,7 +446,7 @@ class BduScanner {
     }
 
     void scan_dir(const char *dirpath, int parent, int depth, dev_t root_dev,
-                  dev_t *anc_dev, ino_t *anc_ino, int anc_count) {
+                  int anc_count) {
         DIR *d = opendir(dirpath);
         struct dirent *ent;
         if (d == (DIR *)0) {
@@ -448,7 +497,8 @@ class BduScanner {
                 if (this->opts->exclude_caches && this->has_cache_tag(child))
                     continue;
                 for (j = 0; j < anc_count; j++) {
-                    if (anc_dev[j] == st.st_dev && anc_ino[j] == st.st_ino) {
+                    if (this->anc_dev[j] == st.st_dev &&
+                        this->anc_ino[j] == st.st_ino) {
                         cycle = 1;
                         break;
                     }
@@ -475,11 +525,13 @@ class BduScanner {
             }
             if (is_dir) {
                 this->dir_count++;
-                if (anc_count < 64) {
-                    anc_dev[anc_count] = st.st_dev;
-                    anc_ino[anc_count] = st.st_ino;
-                    this->scan_dir(child, idx, depth + 1, root_dev, anc_dev,
-                                   anc_ino, anc_count + 1);
+                if (this->anc_reserve((size_t)anc_count + 1u) != 0) {
+                    this->failed = 1;
+                } else {
+                    this->anc_dev[anc_count] = st.st_dev;
+                    this->anc_ino[anc_count] = st.st_ino;
+                    this->scan_dir(child, idx, depth + 1, root_dev,
+                                   anc_count + 1);
                 }
             } else if (is_link) {
                 this->symlink_count++;
@@ -554,14 +606,14 @@ class BduScanner {
             return -1;
         }
         if (is_dir) {
-            dev_t anc_dev[64];
-            ino_t anc_ino[64];
             this->dir_count++;
-            memset(anc_dev, 0, sizeof(anc_dev));
-            memset(anc_ino, 0, sizeof(anc_ino));
-            anc_dev[0] = st.st_dev;
-            anc_ino[0] = st.st_ino;
-            this->scan_dir(path, idx, 1, st.st_dev, anc_dev, anc_ino, 1);
+            if (this->anc_reserve(1u) != 0) {
+                this->failed = 1;
+            } else {
+                this->anc_dev[0] = st.st_dev;
+                this->anc_ino[0] = st.st_ino;
+                this->scan_dir(path, idx, 1, st.st_dev, 1);
+            }
         } else if (is_link) {
             this->symlink_count++;
         } else {

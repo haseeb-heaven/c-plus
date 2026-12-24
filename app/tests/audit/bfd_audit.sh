@@ -62,5 +62,15 @@ check_text "reject malformed size" 2 "" "$BF" -S 5x a "$F"
 check_text "reject negative when" 2 "" "$BF" --changed-within -1d a "$F"
 check_text "reject overflow when" 2 "" "$BF" --changed-within 99999999999999999999y a "$F"
 
+# Trees deeper than 64 levels must not be silently truncated.
+p="$F/deep"
+mkdir -p "$p"
+i=0
+while [ "$i" -lt 75 ]; do p="$p/d"; mkdir "$p"; i=$((i + 1)); done
+printf 'leaf\n' > "$p/leaf.txt"
+check_text "deep tree beyond 64" 0 "$p/leaf.txt" "$BF" --exact leaf.txt "$F/deep"
+ln -s ../.. "$p/up"
+check_text "follow loop terminates" 0 "$p/leaf.txt" "$BF" -L --exact leaf.txt "$F/deep"
+
 echo "BFD_AUDIT $pass passed $fail failed"
 [ "$fail" -eq 0 ]

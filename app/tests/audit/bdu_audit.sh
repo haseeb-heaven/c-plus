@@ -117,5 +117,15 @@ else
     ok
 fi
 
+# Trees deeper than 64 levels must be counted, and -L loops must terminate.
+p="$F/deep"
+mkdir -p "$p"
+i=0
+while [ "$i" -lt 75 ]; do p="$p/d"; mkdir "$p"; i=$((i + 1)); done
+printf 'leaf\n' > "$p/leaf.txt"
+check_contains "deep tree counted" 0 "leaf.txt" "$BD" -a --paths-only "$F/deep"
+ln -s ../.. "$p/up"
+check_contains "follow loop terminates" 0 "leaf.txt" "$BD" -L -a --paths-only "$F/deep"
+
 echo "BDU_AUDIT $pass passed $fail failed"
 [ "$fail" -eq 0 ]
