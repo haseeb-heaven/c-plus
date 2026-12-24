@@ -308,6 +308,18 @@ def main():
             json_ok = False
         check("status-json-escapes-path", r.returncode == 0 and json_ok)
 
+        # shim writes replace symlinks instead of following them
+        symlink_dir = os.path.join(tmp, "symlink-dir")
+        os.makedirs(symlink_dir)
+        symlink_target = os.path.join(tmp, "symlink-target")
+        with open(symlink_target, "w") as fh:
+            fh.write("original\n")
+        os.symlink(symlink_target, os.path.join(symlink_dir, "rg"))
+        r = run(["shim", "rg", "--dir", symlink_dir])
+        check("shim-replaces-symlink", r.returncode == 0 and
+              not os.path.islink(os.path.join(symlink_dir, "rg")) and
+              open(symlink_target).read() == "original\n")
+
         # no HOME env reports the missing shim dir like Blood
         clean_env = {"PATH": os.environ.get("PATH", "")}
         r = subprocess.run([BIN, "shim", "rg"], stdout=subprocess.PIPE,

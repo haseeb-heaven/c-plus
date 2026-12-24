@@ -206,7 +206,14 @@ static int shim_write_fail(const char *path) {
 
 static int write_shim(const char *dir, int idx, int no_fallback) {
     char path[PATH_MAX];
-    snprintf(path, sizeof(path), "%s/%s", dir, TOOLS[idx].standard);
+    if (snprintf(path, sizeof(path), "%s/%s", dir, TOOLS[idx].standard) >=
+        (int)sizeof(path)) {
+        errno = ENAMETOOLONG;
+        return shim_write_fail(path);
+    }
+    struct stat lst;
+    if (lstat(path, &lst) == 0 && S_ISLNK(lst.st_mode))
+        unlink(path);
     FILE *fp = fopen(path, "w");
     if (fp == (FILE *)0) return shim_write_fail(path);
     const char *tpl;
