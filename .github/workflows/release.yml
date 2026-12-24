@@ -219,7 +219,7 @@ jobs:
           #include <stdio.h>
           int main(void) { printf("plain-ok\n"); return 0; }
           EOF
-          "$SDK/bin/c+.exe" build --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
+          "$SDK/bin/c+.exe" --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
           test "$("$SDK/smoke_plain.exe" | tr -d '\r')" = "plain-ok"
           echo "Windows SDK unchanged-C smoke: ok"
           cat > "$SDK/smoke_cplus.cp" <<'EOF'
@@ -234,7 +234,7 @@ jobs:
             return 0;
           }
           EOF
-          "$SDK/bin/c+.exe" build "$SDK/smoke_cplus.cp" -I"$SDK/include" -o "$SDK/smoke_cplus.exe"
+          "$SDK/bin/c+.exe" -I"$SDK/include" "$SDK/smoke_cplus.cp" -o "$SDK/smoke_cplus.exe"
           test "$("$SDK/smoke_cplus.exe" | tr -d '\r')" = "cplus-ok"
           echo "Windows SDK C+ smoke: ok"
           "$SDK/bin/c+.exe" --version
@@ -367,7 +367,10 @@ jobs:
           root="$RUNNER_TEMP/cplus-smoke-$TARGET"
           rm -rf "$root"
           mkdir -p "$root"
-          tar -xzf "cplus-${RELEASE_TAG}-${TARGET}.tar.gz" -C "$root"
+          archive="cplus-${RELEASE_TAG}-${TARGET}.tar.gz"
+          # macOS packaging writes into dist/, Linux writes to the workdir.
+          [ -f "$archive" ] || archive="dist/$archive"
+          tar -xzf "$archive" -C "$root"
           test -x "$root/bin/c+"
           run_env="env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u LD_LIBRARY_PATH"
           $run_env "$root/bin/c+" --version

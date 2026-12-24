@@ -196,7 +196,7 @@ jobs:
           #include <stdio.h>
           int main(void) { printf("plain-ok\n"); return 0; }
           EOF
-          "$SDK/bin/c+.exe" build --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
+          "$SDK/bin/c+.exe" --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
           test "$("$SDK/smoke_plain.exe" | tr -d '\r')" = "plain-ok"
           cat > "$SDK/smoke_cplus.cp" <<'EOF'
           #include <stdio.h>
@@ -210,7 +210,7 @@ jobs:
             return 0;
           }
           EOF
-          "$SDK/bin/c+.exe" build "$SDK/smoke_cplus.cp" -I"$SDK/include" -o "$SDK/smoke_cplus.exe"
+          "$SDK/bin/c+.exe" -I"$SDK/include" "$SDK/smoke_cplus.cp" -o "$SDK/smoke_cplus.exe"
           test "$("$SDK/smoke_cplus.exe" | tr -d '\r')" = "cplus-ok"
           "$SDK/bin/c+.exe" --version
           echo "CPLUS_RELEASE_STATUS ${{ matrix.target }}: VERIFIED (built and executed on ${{ matrix.runner }})"
