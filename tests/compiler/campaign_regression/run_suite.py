@@ -168,12 +168,13 @@ def check_stream_crt():
                 "reasons": ["tests/crt/unit/test_stream_reuse_tmpfile.c not present"], "steps": []}
     lib = ROOT / "build" / "safe" / "libcplus_safecrt.a"
     steps = []
-    if not lib.exists():
-        prep = run(["sh", str(ROOT / "scripts" / "build_safecrt.sh")])
-        steps.append({"step": "build_safecrt", **prep})
-        if prep["rc"] != 0 or prep["timeout"]:
-            return {"name": name, "kind": "crt", "status": "FAIL",
-                    "reasons": ["INFRA safecrt build failed rc=%s" % prep["rc"]], "steps": steps}
+    # Always refresh the archive so a stale local build cannot hide a new
+    # runtime symbol (and CI/reused checkouts get the current sources).
+    prep = run(["sh", str(ROOT / "scripts" / "build_safecrt.sh")])
+    steps.append({"step": "build_safecrt", **prep})
+    if prep["rc"] != 0 or prep["timeout"] or not lib.exists():
+        return {"name": name, "kind": "crt", "status": "FAIL",
+                "reasons": ["INFRA safecrt build failed rc=%s" % prep["rc"]], "steps": steps}
     cc = os.environ.get("CPLUS_CLANG", "clang")
     exe = str(RESULTS / "stream_reuse_tmpfile")
     argv = [cc, "-O2", "-std=c99", "-I" + str(ROOT), "-I" + str(ROOT / "stdlib" / "safe"),
