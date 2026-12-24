@@ -28,7 +28,7 @@ printing exactly `<header> <method> PASS|FAIL`. Files created here:
 ## Exact commands
 
 All build commands are run from the repo root and use the required form
-`./build/c+ build <test>.cp --strict --sanitize=none ... -o <bin>`.
+`./build/c+ <test>.cp --strict --sanitize=none ... -o <bin>`.
 
 ```sh
 SDL="-I/opt/homebrew/include -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3"
@@ -36,13 +36,13 @@ FF="-I/opt/homebrew/Cellar/ffmpeg/9.0.2_1/include -L/opt/homebrew/Cellar/ffmpeg/
 ROOT=$PWD
 D=tests/stdlib/method_tests/multimedia
 
-./build/c+ build $D/window_methods.cp   --strict --sanitize=none $SDL -o $D/out/window_methods
-./build/c+ build $D/graphics_methods.cp --strict --sanitize=none $SDL -o $D/out/graphics_methods
-./build/c+ build $D/input_methods.cp    --strict --sanitize=none $SDL -o $D/out/input_methods
-./build/c+ build $D/image_methods.cp    --strict --sanitize=none -I$ROOT/third_party/stb -L$ROOT/build/ext -lstb -o $D/out/image_methods
-./build/c+ build $D/audio_methods.cp    --strict --sanitize=none -I$ROOT/third_party/miniaudio -L$ROOT/build/ext -lminiaudio -Wl,-framework,CoreFoundation -Wl,-framework,CoreAudio -Wl,-framework,AudioToolbox -o $D/out/audio_methods
-./build/c+ build $D/gui_methods.cp      --strict --sanitize=none $SDL -I$ROOT/third_party/nuklear -L$ROOT/build/ext -lnuklear -o $D/out/gui_methods
-./build/c+ build $D/video_methods.cp    --strict --sanitize=none $FF -o $D/out/video_methods
+./build/c+ $D/window_methods.cp   --strict --sanitize=none $SDL -o $D/out/window_methods
+./build/c+ $D/graphics_methods.cp --strict --sanitize=none $SDL -o $D/out/graphics_methods
+./build/c+ $D/input_methods.cp    --strict --sanitize=none $SDL -o $D/out/input_methods
+./build/c+ $D/image_methods.cp    --strict --sanitize=none -I$ROOT/third_party/stb -L$ROOT/build/ext -lstb -o $D/out/image_methods
+./build/c+ $D/audio_methods.cp    --strict --sanitize=none -I$ROOT/third_party/miniaudio -L$ROOT/build/ext -lminiaudio -Wl,-framework,CoreFoundation -Wl,-framework,CoreAudio -Wl,-framework,AudioToolbox -o $D/out/audio_methods
+./build/c+ $D/gui_methods.cp      --strict --sanitize=none $SDL -I$ROOT/third_party/nuklear -L$ROOT/build/ext -lnuklear -o $D/out/gui_methods
+./build/c+ $D/video_methods.cp    --strict --sanitize=none $FF -o $D/out/video_methods
 ```
 
 Run each with a 30-second cap:

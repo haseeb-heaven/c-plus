@@ -92,7 +92,7 @@ Exact commands, executed from the repo root with
 ```sh
 mkdir -p "$OUT"
 for t in diag_identity diag_liveness diag_telemetry; do
-  timeout -k 5 30 build/c+ build tests/stdlib/allocator/$t.cp \
+  timeout -k 5 30 build/c+ tests/stdlib/allocator/$t.cp \
     --strict --sanitize=none -o "$OUT/${t}_strict_none" \
     > "$OUT/${t}_strict_none.build.log" 2>&1
   timeout -k 5 30 "$OUT/${t}_strict_none" </dev/null \
@@ -118,7 +118,7 @@ Results (all builds rc=0, all runs rc=0, all stderr empty):
 The first UBSan build attempt failed before reaching any test code:
 
 ```
-$ timeout -k 5 30 build/c+ build tests/stdlib/allocator/diag_identity.cp \
+$ timeout -k 5 30 build/c+ tests/stdlib/allocator/diag_identity.cp \
     --strict --sanitize=undefined -o ... 
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/cplus_runtime.c:129:23: error:
   use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'
@@ -152,7 +152,7 @@ source; the toolchain then builds cleanly:
 
 ```sh
 CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include \
-  timeout -k 5 30 build/c+ build tests/stdlib/allocator/$t.cp \
+  timeout -k 5 30 build/c+ tests/stdlib/allocator/$t.cp \
     --strict --sanitize=undefined -o "$OUT/${t}_ubsan" \
     > "$OUT/${t}_ubsan.build.log" 2>&1
 timeout -k 5 30 "$OUT/${t}_ubsan" </dev/null \

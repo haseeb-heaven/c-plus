@@ -59,14 +59,14 @@ log "RESULT reference clang -std=c89 -pedantic-errors hello89.c exit=$CMD_EXIT"
 log ""
 log "--- 2. C+ driver: hello89.c, -std spelling variants ---"
 for s in c89 c90 iso9899:1990 gnu89; do
-    run "$CPLUS" build hello89.c "-std=$s" --sanitize=none -o "hello89.cplus.$s"
+    run "$CPLUS" hello89.c "-std=$s" --sanitize=none -o "hello89.cplus.$s"
     log "RESULT spelling=$s source=hello89.c build_exit=$CMD_EXIT"
 done
 
 log ""
 log "--- 3. C+ driver: hello89.c, -std spelling variants + -pedantic-errors ---"
 for s in c89 c90 iso9899:1990 gnu89; do
-    run "$CPLUS" build hello89.c "-std=$s" -pedantic-errors --sanitize=none -o "hello89.ped.$s"
+    run "$CPLUS" hello89.c "-std=$s" -pedantic-errors --sanitize=none -o "hello89.ped.$s"
     log "RESULT spelling=$s source=hello89.c pedantic=1 build_exit=$CMD_EXIT"
 done
 
@@ -77,9 +77,9 @@ log ""
 log "--- 4. Negative control: C99 mixed declaration in probe_c99.c ---"
 run "$CLANG" -std=c89 -pedantic-errors -fsyntax-only probe_c99.c
 log "RESULT reference probe_c99.c c89 pedantic exit=$CMD_EXIT (expected nonzero)"
-run "$CPLUS" build probe_c99.c -std=c89 --sanitize=none -o probe.cplus.c89
+run "$CPLUS" probe_c99.c -std=c89 --sanitize=none -o probe.cplus.c89
 log "RESULT c+ probe_c99.c -std=c89 (no pedantic) exit=$CMD_EXIT"
-run "$CPLUS" build probe_c99.c -std=c89 -pedantic-errors --sanitize=none -o probe.cplus.ped
+run "$CPLUS" probe_c99.c -std=c89 -pedantic-errors --sanitize=none -o probe.cplus.ped
 log "RESULT c+ probe_c99.c -std=c89 -pedantic-errors exit=$CMD_EXIT (expected nonzero)"
 
 # ---------------------------------------------------------------------------
@@ -117,10 +117,10 @@ for p in game_a/original/snake.c game_b/original/2048.c cli_app/original/xdump.c
     run "$CLANG" -std=c89 -pedantic-errors -fsyntax-only "$PROJ/$p"
     log "RESULT clang_ref -std=c89 -pedantic-errors $p exit=$CMD_EXIT"
 
-    run "$CPLUS" build "$PROJ/$p" -std=c89 --sanitize=none -o "$HERE/c89-$name.cplus"
+    run "$CPLUS" "$PROJ/$p" -std=c89 --sanitize=none -o "$HERE/c89-$name.cplus"
     log "RESULT c+ default(Safe) -std=c89 $p exit=$CMD_EXIT"
 
-    run "$CPLUS" build "$PROJ/$p" --legacy-c -std=c89 -pedantic-errors --sanitize=none -o "$HERE/c89-$name.legacy"
+    run "$CPLUS" "$PROJ/$p" --legacy-c -std=c89 -pedantic-errors --sanitize=none -o "$HERE/c89-$name.legacy"
     log "RESULT c+ --legacy-c -std=c89 -pedantic-errors $p exit=$CMD_EXIT"
 done
 
@@ -129,7 +129,7 @@ done
 # ---------------------------------------------------------------------------
 log ""
 log "--- 7. Unknown -std spelling ---"
-run "$CPLUS" build hello89.c -std=bogus --sanitize=none -o hello89.bogus
+run "$CPLUS" hello89.c -std=bogus --sanitize=none -o hello89.bogus
 log "RESULT -std=bogus exit=$CMD_EXIT (expected nonzero)"
 
 log ""

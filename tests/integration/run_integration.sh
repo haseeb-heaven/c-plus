@@ -52,15 +52,15 @@ fi
 #    --sanitize=none keeps those flags out of the instrumented-runtime compile
 #    too (that step receives every pass-through argument verbatim); the suite
 #    checks lowering, linking and observable SafeCRT behaviour, not sanitizers.
-if ./build/c+ build --release --sanitize=none tests/integration/app.cp \
+if ./build/c+ --release --sanitize=none tests/integration/app.cp \
         -I. -Istdlib/safe -Ilibc/install-include \
         -o "$OUT/app" -- \
         -Lbuild/safe -lcplus_safecrt \
         -Lbuild/libc -lcplus_hardened -lm -pthread \
         >"$OUT/app.build.log" 2>&1; then
-    ok "c+ build --release app.cp (driver lowering + link)"
+    ok "c+ --release app.cp (driver lowering + link)"
 else
-    bad "c+ build --release app.cp (driver lowering + link)" "$OUT/app.build.log"
+    bad "c+ --release app.cp (driver lowering + link)" "$OUT/app.build.log"
 fi
 
 # 3. The produced program must exit 0 and announce success on stdout.
@@ -94,13 +94,13 @@ fi
 #    emit the substring recorded in expected_diag.txt (derived from the real
 #    current diagnostic, not guessed).
 probe_rc=0
-./build/c+ check tests/integration/contract_probe.c \
+./build/c+ -fsyntax-only tests/integration/contract_probe.c \
     >"$OUT/probe.stdout" 2>"$OUT/probe.stderr" || probe_rc=$?
 cat "$OUT/probe.stdout" "$OUT/probe.stderr" >"$OUT/probe.all" 2>/dev/null || true
 if [ "$probe_rc" -ne 0 ]; then
-    ok "c+ check rejects contract_probe.c (rc=$probe_rc)"
+    ok "c+ -fsyntax-only rejects contract_probe.c (rc=$probe_rc)"
 else
-    bad "c+ check rejects contract_probe.c (rc=0)"
+    bad "c+ -fsyntax-only rejects contract_probe.c (rc=0)"
 fi
 if grep -F -q -f tests/integration/expected_diag.txt "$OUT/probe.all" 2>/dev/null; then
     ok "diagnostic contains expected substring"

@@ -22,14 +22,14 @@ export CPLUS_CLANG=/usr/bin/clang
 sh scripts/build_safecrt.sh          # build/safe/libcplus_safecrt.a
 sh tests/libc/build_libc.sh          # build/libc/libcplus_hardened.a
 
-./build/c+ build --release tests/integration/app.cp \
+./build/c+ --release tests/integration/app.cp \
   -I. -Istdlib/safe -Ilibc/install-include \
   -o build/integration/app -- \
   build/safe/libcplus_safecrt.a build/libc/libcplus_hardened.a -lm -pthread
 
 ./build/integration/app build/integration/app_io.bin   # expect exit 0 + "integration: ok"
 
-./build/c+ check tests/integration/contract_probe.c    # expect nonzero + expected_diag.txt substring
+./build/c+ -fsyntax-only tests/integration/contract_probe.c    # expect nonzero + expected_diag.txt substring
 ```
 
 The PATH prefix is intentional: the default Homebrew `clang` on this machine
@@ -39,14 +39,14 @@ both library builds and for the driver's C backend.
 ## What is proven
 
 - **Driver lowering and --release link**: `app.cp` is fed to the real
-  `./build/c+ build --release` driver and linked against both
+  `./build/c+ --release` driver and linked against both
   `libcplus_safecrt.a` and `libcplus_hardened.a`. This is not a direct
   `clang` compile.
-- **Compiler diagnostic**: `c+ check` rejects `contract_probe.c`, whose
+- **Compiler diagnostic**: `c+ -fsyntax-only` rejects `contract_probe.c`, whose
   `values[9]` against `int values[4]` is provable at compile time. The runner
   asserts a nonzero exit and the diagnostic substring recorded in
   `expected_diag.txt`. That substring was copied from the actual current
-  `c+ check` output, not guessed.
+  `c+ -fsyntax-only` output, not guessed.
 - **Hardened libc runtime**: ordinary `malloc/calloc/realloc/free`,
   `memset/memcpy/memmove/memcmp`, `strcpy/strnlen`, `snprintf/printf`, and
   `fopen/fwrite/fread/fclose` all execute through the linked runtime

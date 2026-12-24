@@ -86,7 +86,7 @@ def main() -> int:
 
         probe = WORK / (name + ".cp")
         probe.write_text('#include "%s"\nint main(void) { return 0; }\n' % rel)
-        proc = run([str(CPLUS), "check", "--legacy-c", "--no-werror"] +
+        proc = run([str(CPLUS), "-fsyntax-only", "--legacy-c", "--no-werror"] +
                    extra_flags(name) + [str(probe)])
         (WORK / (name + ".log")).write_text(
             "RC: %d\n--- stdout ---\n%s--- stderr ---\n%s" %

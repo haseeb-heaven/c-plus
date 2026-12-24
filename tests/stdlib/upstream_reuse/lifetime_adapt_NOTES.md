@@ -193,12 +193,12 @@ Run from the repo root (`/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`):
 
 ```sh
 # 1) strict, NO sanitizer (first)
-./build/c+ build --strict --sanitize=none \
+./build/c+ --strict --sanitize=none \
   tests/stdlib/upstream_reuse/lifetime_adapt.cp -o /tmp/lifetime_adapt_strict_none
 /tmp/lifetime_adapt_strict_none
 
 # 2) strict + UBSan
-./build/c+ build --strict --sanitize=undefined \
+./build/c+ --strict --sanitize=undefined \
   tests/stdlib/upstream_reuse/lifetime_adapt.cp -o /tmp/lifetime_adapt_ubsan
 /tmp/lifetime_adapt_ubsan
 ```
@@ -246,7 +246,7 @@ error: failed to compile instrumented C+ runtime
 ```
 
 Reproduced with an untouched existing test
-(`./build/c+ build --strict --sanitize=undefined tests/stdlib/memory_ownership/mo_alloc_edges.cp`)
+(`./build/c+ --strict --sanitize=undefined tests/stdlib/memory_ownership/mo_alloc_edges.cp`)
 — same error. Cause: the driver compiles that runtime with
 `-I…/c-plus-stdlib/runtime/include`, whose `cplus/cplus.h` lacks
 `CPLUS_EXIT_ARITHMETIC`, although `c-plus-core/runtime/include/cplus/cplus.h:85`

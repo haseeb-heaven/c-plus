@@ -38,7 +38,7 @@ document and are not used afterwards.
 STRICT --sanitize=none (run FIRST):
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/agent2/cross_module.cp" \
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/agent2/cross_module.cp" \
   --strict --sanitize=none \
   -I"$ROOT/third_party/yyjson" -L"$ROOT/build/ext" -lyyjson \
   -o "$TMPD/cross_module_strict_none"
@@ -49,7 +49,7 @@ timeout 30 "$TMPD/cross_module_strict_none" \
 Default:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/agent2/cross_module.cp" \
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/agent2/cross_module.cp" \
   -I"$ROOT/third_party/yyjson" -L"$ROOT/build/ext" -lyyjson \
   -o "$TMPD/cross_module_default"
 timeout 30 "$TMPD/cross_module_default" \
@@ -59,7 +59,7 @@ timeout 30 "$TMPD/cross_module_default" \
 UBSan:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/agent2/cross_module.cp" \
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/agent2/cross_module.cp" \
   --strict --sanitize=undefined \
   -I"$ROOT/third_party/yyjson" -L"$ROOT/build/ext" -lyyjson \
   -o "$TMPD/cross_module_ubsan"

@@ -68,7 +68,7 @@ def syntax_case(d):
         for n in range(1, 42):
             f.write("int filler_%d;\n" % n)
         f.write("int broken = ;\n")
-    rc, out = run([BIN, "build", "--default", "--sanitize=none", src,
+    rc, out = run([BIN, "--default", "--sanitize=none", src,
                    "-o", os.path.join(d, "syntax.bin")])
     ok = rc != 0 and re.search(r"syntax\.cp:42:", out) is not None
     return ok, "rc=%s %s" % (rc, out[:400])
@@ -85,7 +85,7 @@ def ubsan_case(d):
                 "int main(int argc, char **argv){ (void)argv; "
                 "return f(argc + 8); }\n")
     exe = os.path.join(d, "oob.bin")
-    rc, out = run([BIN, "build", "--legacy-c", "--sanitize=undefined",
+    rc, out = run([BIN, "--legacy-c", "--sanitize=undefined",
                    "--no-werror", src, "-o", exe])
     if rc != 0 or not os.path.exists(exe):
         return False, "build_rc=%s %s" % (rc, out[:400])
@@ -103,7 +103,7 @@ def injection_case(d):
                 'resource struct R { int id; };\n'
                 'void R_drop(R *r){ printf("D%d\\n", r->id); r->id = 0; }\n'
                 'int main(void){ R a = {1}; { R b = {2}; } return a.id; }\n')
-    rc, out = run([BIN, "build", "--default", "--sanitize=none", src,
+    rc, out = run([BIN, "--default", "--sanitize=none", src,
                    "--emit-c", lowered, "-o", os.path.join(d, "raii.bin")])
     if rc != 0 or not os.path.exists(lowered):
         return False, "build_rc=%s %s" % (rc, out[:400])
@@ -134,7 +134,7 @@ def nested_scope_cleanup_case(d):
                 '  }\n'
                 '  return a.id;\n'
                 '}\n')
-    rc, out = run([BIN, "build", "--default", "--sanitize=none", src,
+    rc, out = run([BIN, "--default", "--sanitize=none", src,
                    "--emit-c", lowered, "-o", os.path.join(d, "nested.bin")])
     if rc != 0 or not os.path.exists(lowered):
         return False, "build_rc=%s %s" % (rc, out[:400])
@@ -165,7 +165,7 @@ def bounds_wrapper_cleanup_case(d):
                 '  { R b = {2}; if (*p == 3) printf("P\\n"); }\n'
                 '  return *p - 3;\n'
                 '}\n')
-    rc, out = run([BIN, "build", "--default", "--sanitize=none", src,
+    rc, out = run([BIN, "--default", "--sanitize=none", src,
                    "--emit-c", lowered, "-o", exe,
                    "--", "-fcplus-disjoint-bounds"])
     if rc != 0 or not os.path.exists(lowered) or not os.path.exists(exe):
@@ -210,7 +210,7 @@ def diagnostic_original_cp_case(d):
                 'resource struct R { int id; };\n'
                 'void R_drop(R *r){ printf("D%d\\n", r->id); }\n'
                 'int main(void){ R a = {1}; { R b = {2}; } return a.id; }\n')
-    rc, out = run([BIN, "build", "--default", "--sanitize=none", src,
+    rc, out = run([BIN, "--default", "--sanitize=none", src,
                    "-o", os.path.join(d, "diag.bin")])
     ok = (rc != 0 and re.search(r"diag\.cp:2:", out) is not None and
           "error:" in out)

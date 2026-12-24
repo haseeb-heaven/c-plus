@@ -1,6 +1,6 @@
 /* End-to-end integration program for the C+ toolchain.
  *
- * Built by the real driver (`./build/c+ build --release`) and linked against
+ * Built by the real driver (`./build/c+ --release`) and linked against
  * BOTH runtime libraries: build/safe/libcplus_safecrt.a (checked SafeCRT) and
  * build/libc/libcplus_hardened.a (hardened libc).  Ordinary C spellings are
  * deliberately kept in the source; safe_c.h redirects them to the checked

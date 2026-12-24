@@ -8,7 +8,7 @@ Three independent escapes/OOB gaps are covered:
   * out-of-bounds constant subscripts on pointer arrays (T **);
   * negative constant indices into a heap flexible array member.
 
-Every case is checked only with `c+ check --strict --sanitize=none`; no
+Every case is checked only with `c+ -fsyntax-only --strict --sanitize=none`; no
 build, no run, no network. Negative cases must be rejected with the stated
 diagnostic fragment; positive controls must check cleanly.
 
@@ -44,7 +44,7 @@ CASES = [
 def run_case(name, reject, fragment):
     path = os.path.join(CASES_DIR, name)
     result = subprocess.run(
-        [BIN, "check", "--strict", "--sanitize=none", path],
+        [BIN, "-fsyntax-only", "--strict", "--sanitize=none", path],
         capture_output=True, check=False, timeout=60)
     output = (result.stdout + result.stderr).decode(errors="replace")
     ok = result.returncode != 0 if reject else result.returncode == 0

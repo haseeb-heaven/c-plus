@@ -7,7 +7,7 @@ the Global Game Jam 2021 with raylib.
 
 It is a single-file game: one translation unit, no generated runtime C, and
 it builds with zero C+ diagnostics under
-`c+ build retro_maze_3d.cp --default --sanitize=none -std=c99`.
+`c+ retro_maze_3d.cp --default --sanitize=none -std=c99`.
 
 ## Game
 

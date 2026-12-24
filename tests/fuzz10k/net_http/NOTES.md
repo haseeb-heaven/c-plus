@@ -24,7 +24,7 @@ by `size != 0 &&` but the checker cannot exclude the zero divisor) and at
 with a minimal probe (`_strict_probe.cp`):
 
 ```
-$ timeout 120 ./build/c+ build tests/fuzz10k/net_http/_strict_probe.cp --strict --sanitize=none -lcurl -o tests/fuzz10k/net_http/results/_strict_probe
+$ timeout 120 ./build/c+ tests/fuzz10k/net_http/_strict_probe.cp --strict --sanitize=none -lcurl -o tests/fuzz10k/net_http/results/_strict_probe
 STRICT_RC=1
 ./stdlib/http.hp:106:30: error: [CPLUS-ARITH] division by zero cannot be excluded
       }
@@ -46,7 +46,7 @@ own documentation (`tests/stdlib/method_tests/net_http/RUN_NOTES.md:142-173`,
 the header was not edited, so the build uses the required mode:
 
 ```
-./build/c+ build tests/fuzz10k/net_http/fuzz10k_net_http.cp --default --sanitize=none -lcurl -o <bin>
+./build/c+ tests/fuzz10k/net_http/fuzz10k_net_http.cp --default --sanitize=none -lcurl -o <bin>
 ```
 
 The `clang: warning: -lcurl: 'linker' input unused [-Wunused-command-line-argument]`
@@ -63,7 +63,7 @@ artifacts).
 ### 2.1 Build
 
 ```
-$ timeout 180 ./build/c+ build tests/fuzz10k/net_http/fuzz10k_net_http.cp --default --sanitize=none -lcurl -o tests/fuzz10k/net_http/results/fuzz10k_net_http
+$ timeout 180 ./build/c+ tests/fuzz10k/net_http/fuzz10k_net_http.cp --default --sanitize=none -lcurl -o tests/fuzz10k/net_http/results/fuzz10k_net_http
 BUILD_RC=0
 ```
 

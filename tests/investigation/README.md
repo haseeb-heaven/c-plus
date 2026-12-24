@@ -47,8 +47,8 @@ sh tests/investigation/run_tests.sh
 
 `run_investigation.py --skip-wasm` excludes the WebAssembly backend; the full
 run executes every case against the local WASM API handler (the same
-`api/_lib/handler.js` the hosted deployment uses), `c+ check --default`, the
-local `c+ build`/run CLI and `c+ check --strict`.
+`api/_lib/handler.js` the hosted deployment uses), `c+ -fsyntax-only --default`, the
+local `c+`/run CLI and `c+ -fsyntax-only --strict`.
 
 The `c+ verify` backend reports `UNAVAILABLE` (exit 3) because no ESBMC or
 Frama-C tool is installed in this environment; each strict-pipeline detail

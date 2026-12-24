@@ -2,7 +2,7 @@
 """Parent-owned regression harness for adversarial-campaign bypasses.
 
 Each case embeds a minimal C source reported by a red agent, then records the
-ACTUAL result of `c+ check --strict --sanitize=none` (exit code + stdout/stderr)
+ACTUAL result of `c+ -fsyntax-only --strict --sanitize=none` (exit code + stdout/stderr)
 against whatever binary CPLUS_BIN points at.  This is deliberately a measurement
 tool, not a claim: run it before fixes to capture "accepted", rebuild, and run
 again to show which are now "rejected".  No `|| true`, no suppressed failures;
@@ -145,7 +145,7 @@ def main():
         path = os.path.join(OUT, "case_" + name + ".c")
         with open(path, "w") as f:
             f.write(src)
-        cmd = [BIN, "check", "--strict", "--sanitize=none"]
+        cmd = [BIN, "-fsyntax-only", "--strict", "--sanitize=none"]
         cmd += EXTRA_ARGS.get(name, [])
         cmd += [path]
         try:
@@ -160,7 +160,7 @@ def main():
                      "command": " ".join([os.path.basename(BIN)] + cmd[1:])})
         print("%-28s rc=%-8s accepted=%-5s" % (name, rc, accepted))
     payload = {"generated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-               "binary": BIN, "mode": "c+ check --strict --sanitize=none",
+               "binary": BIN, "mode": "c+ -fsyntax-only --strict --sanitize=none",
                "note": "accepted_by_strict=True means the bypass is PRESENT in this binary",
                "results": rows}
     with open(os.path.join(OUT, "bypass_results.json"), "w") as f:

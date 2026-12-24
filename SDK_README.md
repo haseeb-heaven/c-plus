@@ -43,15 +43,15 @@ An external project consumes this tree without hardcoding paths:
 
 ```sh
 # 1. Pure C with standard C stdlib (unchanged C ABI)
-./bin/c+ build --strict hello.c -o hello && ./hello
+./bin/c+ --strict hello.c -o hello && ./hello
 
 # 2. Optional Safe-C (_s) checked allocation
 #    Just include the SafeLibs header. The driver resolves and links
 #    libcplus_safecrt.a + libcplus_hardened.a automatically; no -L/-l needed.
-./bin/c+ build --strict safe_alloc_demo.c -o safe_alloc_demo
+./bin/c+ --strict safe_alloc_demo.c -o safe_alloc_demo
 
 # 3. Optional zero-heap C++-style CTL container
-./bin/c+ build ctl_demo.cp -o ctl_demo && ./ctl_demo
+./bin/c+ ctl_demo.cp -o ctl_demo && ./ctl_demo
 ```
 
 Because `bin/c+` automatically resolves sibling `include/`, `stdlib/`, `third_party/ctl/`, `lib/libcplus_runtime.a`, and `share/cplus/libc_contracts.json` relative to the executable, you can compile programs in any directory without extra `-I` flags for the C+ SDK. In the `.deb` and Arch packages the SDK data trees live under `share/cplus/` (`/usr/share/cplus/stdlib`, `/usr/share/cplus/third_party`); the driver resolves that layout too, and `cplus_stdlibdir` reports it.

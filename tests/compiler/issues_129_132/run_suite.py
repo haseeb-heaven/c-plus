@@ -38,7 +38,7 @@ def build_and_run(td, name, src, mode="--default", extra_flags=None):
     exe = os.path.join(td, f"{name}.bin")
     with open(cp, "w") as f:
         f.write(src)
-    cmd = [BIN, "build", mode, "--sanitize=none", "--no-werror", "--emit-c", emitted, cp, "-o", exe]
+    cmd = [BIN, mode, "--sanitize=none", "--no-werror", "--emit-c", emitted, cp, "-o", exe]
     if extra_flags:
         cmd.extend(extra_flags)
     b = run_cmd(cmd)

@@ -118,7 +118,7 @@ done
 
 echo "-- C+ driver (--sanitize=none) --"
 for std in c23 c2x gnu23 gnu2x; do
-    capture "src_cplus_$std" "$CP" build "$HERE/source.c" -std=$std --sanitize=none -o "$LOGDIR/src_cplus_$std.bin"
+    capture "src_cplus_$std" "$CP" "$HERE/source.c" -std=$std --sanitize=none -o "$LOGDIR/src_cplus_$std.bin"
     ec=$?
     if [ $ec -eq 0 ]; then
         timeout 30 "$LOGDIR/src_cplus_$std.bin" >"$LOGDIR/src_cplus_$std.run.out" 2>&1
@@ -131,7 +131,7 @@ done
 # --------------------------------------------------------------------------
 hr "4. C+ FRONTEND: nullptr special-case rejection (any -std)"
 # --------------------------------------------------------------------------
-capture "cplus_nullptr_reject" "$CP" build "$PROBES/nullptr.c" -std=c2x --sanitize=none -o "$LOGDIR/nullptr.bin"
+capture "cplus_nullptr_reject" "$CP" "$PROBES/nullptr.c" -std=c2x --sanitize=none -o "$LOGDIR/nullptr.bin"
 echo "--- exact C+ diagnostics for nullptr ---"
 cat "$LOGDIR/cplus_nullptr_reject.err"
 
@@ -150,7 +150,7 @@ echo "-- default (safe) mode: expect C+ safety diagnostics, no binary --"
 for i in 0 1 2; do
     for std in c23 c2x; do
         tag="proj_${PROJ_TAG[$i]}_safe_$std"
-        capture "$tag" "$CP" build "${PROJ_PATH[$i]}" -std=$std --sanitize=none -o "$LOGDIR/${tag}.bin"
+        capture "$tag" "$CP" "${PROJ_PATH[$i]}" -std=$std --sanitize=none -o "$LOGDIR/${tag}.bin"
         echo "    first diag: $(head -1 "$LOGDIR/$tag.err")"
     done
 done
@@ -159,7 +159,7 @@ echo "-- --legacy-c mode: c2x builds, c23 rejected by clang backend --"
 for i in 0 1 2; do
     for std in c23 c2x; do
         tag="proj_${PROJ_TAG[$i]}_legacy_$std"
-        capture "$tag" "$CP" build "${PROJ_PATH[$i]}" --legacy-c -std=$std --sanitize=none -o "$LOGDIR/${tag}.bin"
+        capture "$tag" "$CP" "${PROJ_PATH[$i]}" --legacy-c -std=$std --sanitize=none -o "$LOGDIR/${tag}.bin"
         echo "    first diag: $(head -1 "$LOGDIR/$tag.err")"
     done
 done

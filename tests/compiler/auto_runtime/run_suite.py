@@ -125,7 +125,7 @@ def runtime_case(rows, fails, name, src, out_name, extra, want_rc, want_out,
     # The .cp fixtures intentionally warn (e.g. [CPLUS-ARITH]) so the failure is
     # reached at run time; --no-werror is the documented diagnostic-only
     # opt-out from the default warnings-as-errors policy.
-    argv = [BIN, "build", "--default", "--sanitize=none", "--no-werror", *extra,
+    argv = [BIN, "--default", "--sanitize=none", "--no-werror", *extra,
             os.path.join(FIX, src), "-o", exe]
     b = run(argv, BUILD_TIMEOUT)
     evidence = {"build_command": " ".join(argv), "build": describe(b)}
@@ -146,7 +146,7 @@ def runtime_case(rows, fails, name, src, out_name, extra, want_rc, want_out,
 
 
 def build(src, exe, extra):
-    argv = [BIN, "build", "--default", "--sanitize=none", "--no-werror", *extra,
+    argv = [BIN, "--default", "--sanitize=none", "--no-werror", *extra,
             os.path.join(FIX, src), "-o", exe]
     return argv, run(argv, BUILD_TIMEOUT)
 
@@ -238,7 +238,7 @@ def main():
 
     # 8. Structural check: guarded constructor is emitted before the first #line.
     gen = os.path.join(OUT, "with_handler.generated.c")
-    argv = [BIN, "build", "--default", "--sanitize=none", "--no-werror",
+    argv = [BIN, "--default", "--sanitize=none", "--no-werror",
             "--emit-c", gen, os.path.join(FIX, "with_handler.cp"), "-o",
             os.path.join(OUT, "with_handler.emit.bin")]
     b = run(argv, BUILD_TIMEOUT)
@@ -261,7 +261,7 @@ def main():
     # 9. LEGACY bytes stay identical (the constructor block must not leak).
     legacy_src = os.path.join(FIX, "legacy_preserve.c")
     legacy_gen = os.path.join(OUT, "legacy_preserve.c")
-    argv = [BIN, "build", "--legacy-c", "--sanitize=none", "--emit-c",
+    argv = [BIN, "--legacy-c", "--sanitize=none", "--emit-c",
             legacy_gen, legacy_src, "-o", os.path.join(OUT, "legacy.bin")]
     b = run(argv, BUILD_TIMEOUT)
     raw = open(legacy_src, "rb").read()

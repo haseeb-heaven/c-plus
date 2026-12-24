@@ -268,7 +268,7 @@ def run_unit(unit: tuple[dict, str]) -> list[dict]:
         cbin.unlink(missing_ok=True)
         genpath.unlink(missing_ok=True)
 
-        cmd = [CPLUS, "build", mode["flag"], "--sanitize=none",
+        cmd = [CPLUS, mode["flag"], "--sanitize=none",
                "-std=" + std, "--emit-c", str(genpath), str(srcpath),
                "-o", str(cbin)]
         cell["commands"].append(" ".join(cmd))
@@ -279,7 +279,7 @@ def run_unit(unit: tuple[dict, str]) -> list[dict]:
 
         if cb["timed_out"]:
             cell.update(status="FAIL_TIMEOUT",
-                        reason="c+ build timed out after %ds" % BUILD_TIMEOUT)
+                        reason="c+ timed out after %ds" % BUILD_TIMEOUT)
             cells.append(cell)
             continue
         if cb["rc"] != 0:
@@ -291,7 +291,7 @@ def run_unit(unit: tuple[dict, str]) -> list[dict]:
                 cell.update(status="MODE_REJECTED", reason=which)
             else:
                 cell.update(status="FAIL_BUILD",
-                            reason="c+ build failed rc=%s" % cb["rc"])
+                            reason="c+ failed rc=%s" % cb["rc"])
             cells.append(cell)
             continue
 
@@ -306,7 +306,7 @@ def run_unit(unit: tuple[dict, str]) -> list[dict]:
             cells.append(cell)
             continue
         if not cbin.is_file():
-            cell.update(status="FAIL_BUILD", reason="c+ build produced no binary")
+            cell.update(status="FAIL_BUILD", reason="c+ produced no binary")
             cells.append(cell)
             continue
 

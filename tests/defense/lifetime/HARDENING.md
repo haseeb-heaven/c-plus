@@ -134,7 +134,7 @@ false; it consults metadata only and never touches the target.
 Build/run of the new regression test:
 
 ```
-./build/c+ build tests/defense/lifetime/lifetime_hardening.cp --strict --sanitize=none -I. -o tests/defense/lifetime/out/lifetime_hardening
+./build/c+ tests/defense/lifetime/lifetime_hardening.cp --strict --sanitize=none -I. -o tests/defense/lifetime/out/lifetime_hardening
 tests/defense/lifetime/out/lifetime_hardening
 # LIFETIME_HARDEN 39 0   (exit 0)
 ```

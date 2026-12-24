@@ -39,7 +39,7 @@ requested network/thread safety properties:
   Measured wall time: **7.49 s** (well inside the bound). Four consecutive
   clean-rebuild runs produced 2048/2048/0 each. A failing case, if any, emits
   a `FAILCASE F=<family> idx=<i> param=<p> rc=<n>` diagnostic to the log.
-- **Build:** `build/c+ build proof.cp --sanitize=none -w -I<root>
+- **Build:** `build/c+ proof.cp --sanitize=none -w -I<root>
   -L<out> -lchecked -lcurl -pthread`. `libchecked.a` is a symlink to the
   checked-sync archive `build/libc/libcplus_hardened.a`, exposed with a
   conventional `-l` name because the C+ driver forwards extra args to both

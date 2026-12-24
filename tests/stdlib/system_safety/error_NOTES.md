@@ -129,13 +129,13 @@ TMPD=/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/eh_work
 STRICT / `--sanitize=none` — run FIRST, as required:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/system_safety/error_hub_core.cp" --strict --sanitize=none -o "$TMPD/error_hub_core_strict_none"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/system_safety/error_hub_core.cp" --strict --sanitize=none -o "$TMPD/error_hub_core_strict_none"
 timeout 30 "$TMPD/error_hub_core_strict_none" > "$TMPD/core.strict_none.out" 2> "$TMPD/core.strict_none.err"
 
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/system_safety/error_hub_system.cp" --strict --sanitize=none -I"$ROOT/third_party/yyjson" -L"$ROOT/build/ext" -lyyjson -o "$TMPD/error_hub_system_strict_none"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/system_safety/error_hub_system.cp" --strict --sanitize=none -I"$ROOT/third_party/yyjson" -L"$ROOT/build/ext" -lyyjson -o "$TMPD/error_hub_system_strict_none"
 timeout 30 "$TMPD/error_hub_system_strict_none" > "$TMPD/system.strict_none.out" 2> "$TMPD/system.strict_none.err"
 
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/system_safety/error_hub_multi_main.cp" "$ROOT/tests/stdlib/system_safety/error_hub_multi_cb.cp" --strict --sanitize=none -o "$TMPD/error_hub_multi_strict_none"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/system_safety/error_hub_multi_main.cp" "$ROOT/tests/stdlib/system_safety/error_hub_multi_cb.cp" --strict --sanitize=none -o "$TMPD/error_hub_multi_strict_none"
 timeout 30 "$TMPD/error_hub_multi_strict_none" > "$TMPD/multi.strict_none.out" 2> "$TMPD/multi.strict_none.err"
 ```
 
@@ -149,8 +149,8 @@ from the compile-only step in both modes; linking succeeds and JSON checks pass.
 Regression re-run (no edits to these files):
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/deep_error_task5.cp" --strict --sanitize=none -o "$TMPD/reg_deep_error_task5"
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/agent2/extra_error_metadata.cp" --strict --sanitize=none -o "$TMPD/reg_extra_error_metadata"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/deep_error_task5.cp" --strict --sanitize=none -o "$TMPD/reg_deep_error_task5"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/agent2/extra_error_metadata.cp" --strict --sanitize=none -o "$TMPD/reg_extra_error_metadata"
 ```
 
 ### Result matrix (all after the header fix)

@@ -10,7 +10,7 @@ For every case in `manifest.json` the harness:
    URL with `curl -fsSL` and verifies its SHA-256 against the manifest. A
    download or hash failure is a hard failure.
 2. Builds with
-   `c+ build --legacy-c --sanitize=none --emit-c <generated.c> <src> -o <bin>`
+   `c+ --legacy-c --sanitize=none --emit-c <generated.c> <src> -o <bin>`
    and builds the same source with
    `/usr/bin/clang -std=gnu89 -O2 <src> -o <ref_bin>`.
 3. Emits C: requires exactly one leading `#line N "path"` directive and requires

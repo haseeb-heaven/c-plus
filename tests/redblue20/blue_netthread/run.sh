@@ -13,7 +13,7 @@ mkdir -p "$OUT"
 ln -sf "$ROOT/build/libc/libcplus_hardened.a" "$OUT/libchecked.a"
 
 BUILD_LOG="$OUT/build.log"
-"$ROOT/build/c+" build "$SCRIPT_DIR/proof.cp" --sanitize=none -w \
+"$ROOT/build/c+" "$SCRIPT_DIR/proof.cp" --sanitize=none -w \
     -I"$ROOT" -L"$OUT" -lchecked -lcurl -pthread -o "$OUT/proof" \
     >"$BUILD_LOG" 2>&1
 if [ $? -ne 0 ]; then

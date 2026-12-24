@@ -98,7 +98,7 @@ run_pass() {
   exe="$OUT/$name.bin"
   log="$OUT/$name.build.log"
   extra=$(case_args "${src%.*}.args")
-  if ! "$CPLUS" build $extra "$src" -o "$exe" >"$log" 2>&1; then
+  if ! "$CPLUS" $extra "$src" -o "$exe" >"$log" 2>&1; then
     fail_case "$name" "expected compilation to succeed; see tests/spec_conformance/out/$(basename "$log")"
     return
   fi
@@ -128,7 +128,7 @@ run_fail() {
     return
   fi
   want=$(head -1 "${src%.*}.err")
-  if "$CPLUS" check $extra "$src" >"$log" 2>&1; then
+  if "$CPLUS" -fsyntax-only $extra "$src" >"$log" 2>&1; then
     fail_case "$name" "expected rejection, but the compiler accepted it"
     return
   fi
@@ -148,7 +148,7 @@ run_unsupported() {
   rec=$(sed -n 's/^status=\([a-z]*\).*/\1/p' "${src%.*}.unsupported" | head -1)
   note=$(sed -n 's/^issue=\(.*\)/\1/p' "${src%.*}.unsupported" | head -1)
   log="$OUT/$name.unsupported.log"
-  if "$CPLUS" check --no-werror "$src" >"$log" 2>&1; then
+  if "$CPLUS" -fsyntax-only --no-werror "$src" >"$log" 2>&1; then
     got=accepted
   else
     got=rejected
@@ -174,7 +174,7 @@ run_runtrap() {
   want=$(head -1 "${src%.*}.stderr")
   expect=$(head -1 "${src%.*}.exit" 2>/dev/null)
   [ -n "$expect" ] || expect=134
-  if ! "$CPLUS" build --no-werror "$src" -o "$exe" >"$log" 2>&1; then
+  if ! "$CPLUS" --no-werror "$src" -o "$exe" >"$log" 2>&1; then
     fail_case "$name" "expected the program to build and trap at run time; see tests/spec_conformance/out/$name.build.log"
     return
   fi

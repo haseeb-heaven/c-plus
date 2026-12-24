@@ -64,7 +64,7 @@ for name in string_arena string_methods string_view_methods string_span_borrow; 
   fi
 
   # Gate 1: no-heap build must succeed with a completely quiet diagnostic log.
-  if timeout 300 "$COMPILER" build "$src" --default --no-werror \
+  if timeout 300 "$COMPILER" "$src" --default --no-werror \
         --sanitize=none -DCPLUS_NO_HEAP -I. -o "$bin" -- "$CPLUS_LIB" \
         >"$log" 2>&1; then
     if [ -s "$log" ]; then

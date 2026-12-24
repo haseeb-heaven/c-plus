@@ -128,7 +128,7 @@ forced by the host toolchain, not a preference:
   fails at process start (`sanitizer_malloc_mac.inc:189`). No ASan pass is
   claimed anywhere in this campaign.
 - **Canonical UBSan is blocked by an external `CPLUS_EXIT_ARITHMETIC`
-  blocker.** `./build/c+ build <any>.cp --strict --sanitize=undefined` fails
+  blocker.** `./build/c+ <any>.cp --strict --sanitize=undefined` fails
   while rebuilding the C+ runtime:
   `.../c-plus-core/runtime/cplus_runtime.c:129:23: error: use of undeclared
   identifier 'CPLUS_EXIT_ARITHMETIC'`. This reproduces with untouched tests

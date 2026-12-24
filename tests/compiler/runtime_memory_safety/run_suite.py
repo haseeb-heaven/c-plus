@@ -3,9 +3,9 @@
 
 Every case is compiled and *executed* in two independent modes:
 
-  * primary       -- ``c+ build --strict --sanitize=none`` (C+ runtime checks
+  * primary       -- ``c+ --strict --sanitize=none`` (C+ runtime checks
                      only, no sanitizer).  This is the authoritative mode.
-  * supplementary -- ``c+ build --strict --sanitize=address`` (ASan).  This is
+  * supplementary -- ``c+ --strict --sanitize=address`` (ASan).  This is
                      an independent second witness, never a replacement.
 
 Assertions are exact, never "bare nonzero":
@@ -427,7 +427,7 @@ def evaluate_mode(case: Case, mode: str, src: pathlib.Path):
     # Static check runs in the primary mode only.  The supplementary mode is
     # validated through its instrumented build+run (check never instruments).
     if mode == "primary":
-        argv = [BIN, "check", *flags, str(src)]
+        argv = [BIN, "-fsyntax-only", *flags, str(src)]
         chk = run_cmd(argv, env)
         cdiag = normalise(chk["out"] + chk["err"], src)
         write_log(case.name, "primary.check", argv, chk, cdiag)
@@ -451,7 +451,7 @@ def evaluate_mode(case: Case, mode: str, src: pathlib.Path):
         binary.unlink()
     extra = (["--", "-isysroot", SDKROOT]
              if mode == "supplementary" and HAVE_SDKROOT else [])
-    argv = [BIN, "build", *flags, str(src), "-o", str(binary)] + extra
+    argv = [BIN, *flags, str(src), "-o", str(binary)] + extra
     bld = run_cmd(argv, env)
     bdiag = normalise(bld["out"] + bld["err"], src)
     write_log(case.name, "%s.build" % mode, argv, bld, bdiag)
@@ -601,8 +601,8 @@ def write_summary(records):
     add("binary        : %s" % BIN)
     add("version       : %s" % (payload["binary_version"] or ["(unknown)"])[0])
     add("generated     : %s" % payload["generated_at"])
-    add("primary       : c+ build %s" % " ".join(PRIMARY))
-    add("supplementary : c+ build %s (ASan, live runtime snapshotted per run)" %
+    add("primary       : c+ %s" % " ".join(PRIMARY))
+    add("supplementary : c+ %s (ASan, live runtime snapshotted per run)" %
         " ".join(SUPPLEMENTARY))
     add("timeout       : %ss per subprocess" % TIMEOUT)
     add("")

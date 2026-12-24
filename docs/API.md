@@ -60,7 +60,7 @@ native service's own non-claims.
 | --- | --- | --- | --- | --- | --- |
 | `GET` | `/v1/version` | Reports the API version, the exact compiler that would serve a request, the resolved backend, and the targets/emit kinds/sanitizers/modes and execution policy this deployment offers | none | `200` `VersionInfo` | `503` |
 | `GET` | `/v1/health` | Liveness and readiness: one entry per dependency (`toolchain`, `compile_workers`, `artifact_store`, `execution_sandbox`). The body, not the status code, carries the verdict | none | `200` `HealthInfo` | `503` |
-| `POST` | `/v1/check` | Runs the C+ front end plus the backend's syntax-only pass (`c+ check`). Diagnostics and a verdict, no artifact | `CheckRequest` (`source`, `options`; optional `target`, `limits`) | `200` `CheckResult` | `400`, `401`, `413`, `415`, `422`, `429`, `500`, `503`, `504` |
+| `POST` | `/v1/check` | Runs the C+ front end plus the backend's syntax-only pass (`c+ -fsyntax-only`). Diagnostics and a verdict, no artifact | `CheckRequest` (`source`, `options`; optional `target`, `limits`) | `200` `CheckResult` | `400`, `401`, `413`, `415`, `422`, `429`, `500`, `503`, `504` |
 | `POST` | `/v1/compile` | Compiles the unit and returns diagnostics plus an artifact descriptor; textual emissions also come back inline when small enough | `CompileRequest` (`source`, `options`; optional `target`, `emit`, `limits`) | `200` `CompileResult` | `400`, `401`, `413`, `415`, `422`, `429`, `500`, `503`, `504` |
 | `POST` | `/v1/run` | Compiles, then executes the produced binary in a bounded child process when the deployment allows it; otherwise reports `execution.status: NOT_RUN` | `RunRequest` (`source`, `options`; optional `target`, `limits`, `stdin`, `args`) | `200` `RunResult` | `400`, `401`, `403`, `413`, `415`, `422`, `429`, `500`, `503`, `504` |
 | `GET` | `/v1/artifacts/{artifact_id}` | Downloads the bytes behind an id issued by `/v1/compile`. `artifact_id` is a 128-bit opaque capability, `^[0-9a-f]{32}$` | none | `200` bytes (+ `X-Artifact-Sha256`) | `401`, `404`, `410`, `429`, `500` |
@@ -142,7 +142,7 @@ look like exit 1, and a killed process has no exit code at all. So
 `services/api/src/pipeline.js` classifies in this order: cancellation and
 timeouts first (as non-verdicts), then driver-level capability refusals (as
 `UNSUPPORTED`), then — only if a **located** diagnostic exists — `FAIL`. Exit 0
-additionally has to be corroborated: `c+ check` reports success with a
+additionally has to be corroborated: `c+ -fsyntax-only` reports success with a
 `check: <file> ok` line, and exit 0 without it is reported `UNKNOWN` with
 `reason: verdict_not_reported` rather than being taken as a pass. On a
 `/v1/run`, the compile verdict is decided first and separately, so a `FAIL`

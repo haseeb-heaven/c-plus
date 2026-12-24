@@ -60,8 +60,8 @@ printf 'SECTION 2: C+ driver -std=<val> --sanitize=none\n' >> "$cmd_log"
 for s in $SPELLINGS; do
     k=$(slug "$s")
     bin="$A/cplus_$k"
-    note "./build/c+ build $SRC_REL -std=$s --sanitize=none -o $A_REL/cplus_$k"
-    ./build/c+ build "$SRC_REL" -std="$s" --sanitize=none -o "$bin" \
+    note "./build/c+ $SRC_REL -std=$s --sanitize=none -o $A_REL/cplus_$k"
+    ./build/c+ "$SRC_REL" -std="$s" --sanitize=none -o "$bin" \
         > "$A/cplus_$k.stdout" 2> "$A/cplus_$k.stderr"
     echo $? > "$A/cplus_$k.exit"
     if [ -x "$bin" ]; then
@@ -70,8 +70,8 @@ for s in $SPELLINGS; do
         echo $? > "$A/cplus_$k.run.exit"
     fi
     # Prove the spelling reaches clang's backend (last -std wins).
-    note "./build/c+ build $SRC_REL -std=$s --sanitize=none --verbose -o $A_REL/verbose_$k"
-    ./build/c+ build "$SRC_REL" -std="$s" --sanitize=none --verbose \
+    note "./build/c+ $SRC_REL -std=$s --sanitize=none --verbose -o $A_REL/verbose_$k"
+    ./build/c+ "$SRC_REL" -std="$s" --sanitize=none --verbose \
         -o "$A/verbose_$k" > "$A/cplus_$k.verbose.stdout" 2> "$A/cplus_$k.verbose.stderr"
     grep '^  -std=' "$A/cplus_$k.verbose.stdout" > "$A/cplus_$k.effective_std" 2>/dev/null || true
 done
@@ -82,13 +82,13 @@ note "$CLANG -std=c89 -pedantic-errors $SRC_REL (expected failure)"
     > "$A/neg_c89_plain.stdout" 2> "$A/neg_c89_plain.stderr"
 echo $? > "$A/neg_c89_plain.exit"
 
-note "./build/c+ build $SRC_REL -std=c89 --sanitize=none (expected failure)"
-./build/c+ build "$SRC_REL" -std=c89 --sanitize=none -o "$A/neg_c89_cplus" \
+note "./build/c+ $SRC_REL -std=c89 --sanitize=none (expected failure)"
+./build/c+ "$SRC_REL" -std=c89 --sanitize=none -o "$A/neg_c89_cplus" \
     > "$A/neg_c89_cplus.stdout" 2> "$A/neg_c89_cplus.stderr"
 echo $? > "$A/neg_c89_cplus.exit"
 
-note "./build/c+ build $SRC_REL -std=bogus --sanitize=none (expected failure)"
-./build/c+ build "$SRC_REL" -std=bogus --sanitize=none -o "$A/neg_bogus_cplus" \
+note "./build/c+ $SRC_REL -std=bogus --sanitize=none (expected failure)"
+./build/c+ "$SRC_REL" -std=bogus --sanitize=none -o "$A/neg_bogus_cplus" \
     > "$A/neg_bogus_cplus.stdout" 2> "$A/neg_bogus_cplus.stderr"
 echo $? > "$A/neg_bogus_cplus.exit"
 
@@ -109,20 +109,20 @@ echo $? > "$A/copy_fixture.exit"
 
 for p in game_a_snake game_b_2048 cli_app_xdump; do
     # Document the C+ Safe-mode outcome too (safety diagnostics, not C17).
-    note "./build/c+ build $A_REL/$p.c -std=c17 --sanitize=none (Safe mode)"
-    ./build/c+ build "$A_REL/$p.c" -std=c17 --sanitize=none \
+    note "./build/c+ $A_REL/$p.c -std=c17 --sanitize=none (Safe mode)"
+    ./build/c+ "$A_REL/$p.c" -std=c17 --sanitize=none \
         -o "$A/safe_$p" > "$A/safe_$p.build.stdout" 2> "$A/safe_$p.build.stderr"
     echo $? > "$A/safe_$p.build.exit"
 
-    note "./build/c+ build --legacy-c $A_REL/$p.c -std=c17 --sanitize=none -o $A_REL/$p"
-    ./build/c+ build --legacy-c "$A_REL/$p.c" -std=c17 --sanitize=none \
+    note "./build/c+ --legacy-c $A_REL/$p.c -std=c17 --sanitize=none -o $A_REL/$p"
+    ./build/c+ --legacy-c "$A_REL/$p.c" -std=c17 --sanitize=none \
         -o "$A/$p" > "$A/real_$p.build.stdout" 2> "$A/real_$p.build.stderr"
     echo $? > "$A/real_$p.build.exit"
     grep '^  -std=' "$A/real_$p.build.stderr" > /dev/null 2>&1 || true
 done
 # Effective std of the legacy-c path (verbose).
-note "./build/c+ build --legacy-c $A_REL/game_b_2048.c -std=c17 --sanitize=none --verbose"
-./build/c+ build --legacy-c "$A_REL/game_b_2048.c" -std=c17 --sanitize=none --verbose \
+note "./build/c+ --legacy-c $A_REL/game_b_2048.c -std=c17 --sanitize=none --verbose"
+./build/c+ --legacy-c "$A_REL/game_b_2048.c" -std=c17 --sanitize=none --verbose \
     -o "$A/verbose_legacy" > "$A/real_legacy.verbose.stdout" 2> "$A/real_legacy.verbose.stderr"
 grep '^  -std=' "$A/real_legacy.verbose.stdout" > "$A/real_legacy.effective_std" 2>/dev/null || true
 

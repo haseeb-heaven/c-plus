@@ -37,7 +37,7 @@ cat > "$WORK/src/main.c" <<'EOF'
 int main(void){ Probe205 p = {9}; printf("%d\n", p.get()); return 0; }
 EOF
 ENV="env -u SDKROOT -u CPLUS_CLANG PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
-TMPDIR="$WORK/tmp" $ENV "$CPLUS" build --strict --sanitize=none \
+TMPDIR="$WORK/tmp" $ENV "$CPLUS" --strict --sanitize=none \
     "$WORK/src/main.c" -o "$WORK/main.bin" >"$WORK/build.log" 2>&1 ||
     { cat "$WORK/build.log" >&2; fail "driver smoke build failed"; }
 [ "$("$WORK/main.bin" 2>/dev/null)" = "9" ] ||

@@ -95,11 +95,11 @@ Commands (from repository root; `./build/c+` is the deterministic driver):
 
 ```
 # BEFORE: temporarily restore the original stdlib/memory.hp, then
-./build/c+ build tests/defense/containers2/repro_large_count.cp \
+./build/c+ tests/defense/containers2/repro_large_count.cp \
   --strict --sanitize=none -I. -o out/repro_before
 timeout 10 out/repro_before
 
-./build/c+ build tests/defense/containers2/test_containers2.cp \
+./build/c+ tests/defense/containers2/test_containers2.cp \
   --strict --sanitize=none -I. -o out/before
 timeout 60 out/before
 ```

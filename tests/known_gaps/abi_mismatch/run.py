@@ -91,7 +91,7 @@ def main():
         objs = []
         for idx, src in enumerate((DEF_SRC, DECL_SRC)):
             obj = work / ("%s.%s.o" % (src.stem, mode.lstrip("-")))
-            rec = run([CPLUS_BIN, "build", str(src), mode, SANITIZE,
+            rec = run([CPLUS_BIN, str(src), mode, SANITIZE,
                        "-c", "-o", str(obj)])
             rec["step"] = "compile_%s_tu%d" % (mode.lstrip("-"), idx)
             steps.append(rec)

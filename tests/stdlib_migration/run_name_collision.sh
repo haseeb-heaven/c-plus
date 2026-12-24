@@ -51,7 +51,7 @@ INCLUDES='-I. -Iruntime/include -Istdlib -Ilibc/install-include -Ithird_party/ex
 
 # Case 1: both families in one TU lower and type-check with warnings as errors.
 # shellcheck disable=SC2086
-if timeout 180 "$CPLUS" check "$TU" -Werror $INCLUDES >"$LOG" 2>&1; then
+if timeout 180 "$CPLUS" -fsyntax-only "$TU" -Werror $INCLUDES >"$LOG" 2>&1; then
     record ok one_tu_check
 else
     record fail one_tu_check

@@ -45,7 +45,7 @@ performed. No header, compiler, or runtime source was edited.
 Build (exact prescribed form):
 
 ```sh
-./build/c+ build tests/adversarial_1000/json_log/adv1000_json_log.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/adversarial_1000/json_log/results/adv1000_json_log
+./build/c+ tests/adversarial_1000/json_log/adv1000_json_log.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/adversarial_1000/json_log/results/adv1000_json_log
 ```
 
 - exit 0.

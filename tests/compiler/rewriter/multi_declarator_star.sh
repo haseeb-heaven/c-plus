@@ -47,7 +47,7 @@ fail() {
     exit 1
 }
 
-if ! "$CPLUS" build "$OUT/probe.c" --default --sanitize=none \
+if ! "$CPLUS" "$OUT/probe.c" --default --sanitize=none \
         --emit-c "$OUT/probe.lowered.c" -o "$OUT/probe.bin" \
         >"$OUT/build.log" 2>&1; then
     cat "$OUT/build.log" >&2

@@ -36,7 +36,7 @@ awk 'BEGIN { for (i=0;i<256;i++) printf "%c", 165 }' > "$GARBAGE"
 ls -l "$CLIP" "$TRUNC" "$GARBAGE"
 
 echo "== [2/4] build harness (method-test flags) =="
-if ! "$C" build "$D/harness.cp" --legacy-c --sanitize=none \
+if ! "$C" "$D/harness.cp" --legacy-c --sanitize=none \
         $SDL $STB $MINIAUDIO $NUKLEAR $FF -o "$R/harness" \
         >"$R/build.log" 2>&1; then
     echo "BUILD FAILED; see $R/build.log" >&2

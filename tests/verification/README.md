@@ -1,6 +1,6 @@
 # Independent verification with ESBMC (issue #285)
 
-An opt-in bridge that hands **lowered C+** (`c+ build --emit-c`) to
+An opt-in bridge that hands **lowered C+** (`c+ --emit-c`) to
 [ESBMC](https://esbmc.github.io), an independent bounded model checker, and
 compares its verdict with a written expectation for each case. The point is
 evidence about the C+ safety story from a tool that is not the C+ compiler.
@@ -10,10 +10,10 @@ missing verification tool skips; it never fails the normal suite.
 
 ## Why the lowered C, and which lowered C
 
-`c+ check --emit-c` and `c+ build --emit-c` do not emit the same program: only
+`c+ -fsyntax-only --emit-c` and `c+ --emit-c` do not emit the same program: only
 `build` writes the safety instrumentation (`__cplus_bounds_check`,
 `CPLUS_NONNULL`, allocation registration). The runner therefore always lowers
-with `c+ build -c --emit-c`, which stops before linking so programs can call
+with `c+ -c --emit-c`, which stops before linking so programs can call
 `__VERIFIER_nondet_int()` and be linked to nothing.
 
 The emitted C keeps `#line` directives pointing back at the `.cp` source, so
@@ -114,7 +114,7 @@ c+ verify --backend esbmc --runtime --report json tests/verification/cases/array
 ```
 
 It discovers installed backends (`esbmc`, `frama-c`), lowers with
-`c+ build -c --emit-c`, requires both the tool and its adapter in
+`c+ -c --emit-c`, requires both the tool and its adapter in
 `tools/verify/backends/`, and reports `UNAVAILABLE` with exit code `3` when
 nothing is installed. The ESBMC adapter is `tools/verify/backends/esbmc.sh`;
 the **Frama-C backend is NOT AVAILABLE in this environment** — no adapter is

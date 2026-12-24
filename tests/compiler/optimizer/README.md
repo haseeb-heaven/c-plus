@@ -31,7 +31,7 @@ differs only in the optimization level requested through C+ flags.
 
 For each case and each of the six configurations:
 
-* `c+ build <src> <flags> --emit-c <out.c> -o <bin>` must succeed (exit 0).
+* `c+ <src> <flags> --emit-c <out.c> -o <bin>` must succeed (exit 0).
 * Running `<bin>` must produce the exact declared stdout and exit code.
 * The emitted C must contain every declared native-guard token in the five
   Safe-mode configs.

@@ -5,8 +5,8 @@ For every scenario this runner WRITES an equivalent C program and Rust program
 that perform the *same* unsafe operation, then executes, with a hard 45s timeout
 per process and no shell short-circuits:
 
-  c+ check --strict --sanitize=none <c>            (compile-time evidence)
-  c+ build --strict --sanitize=none <c> -o <bin>   (build evidence)
+  c+ -fsyntax-only --strict --sanitize=none <c>            (compile-time evidence)
+  c+ --strict --sanitize=none <c> -o <bin>   (build evidence)
   <c-bin>                                          (runtime evidence)
   rustc --edition 2021 -C overflow-checks=on <rs> -o <bin>  (compile evidence)
   <rs-bin>                                         (runtime evidence)
@@ -421,9 +421,9 @@ def main() -> int:
             cbin = str(pathlib.Path(td) / f"{sid}.c.bin")
             rbin = str(pathlib.Path(td) / f"{sid}.rs.bin")
 
-            c_check = run([CPLUS_BIN, "check", "--strict", "--sanitize=none", str(cf)],
+            c_check = run([CPLUS_BIN, "-fsyntax-only", "--strict", "--sanitize=none", str(cf)],
                           cwd=str(HERE), env=env)
-            c_build = run([CPLUS_BIN, "build", "--strict", "--sanitize=none", str(cf),
+            c_build = run([CPLUS_BIN, "--strict", "--sanitize=none", str(cf),
                            "-o", cbin], cwd=str(HERE), env=env)
             c_runtime = (run([cbin], cwd=str(HERE), env=env, input_text="")
                          if c_build["rc"] == 0 else
@@ -493,8 +493,8 @@ def main() -> int:
         "rustc_version": (rustc_v["stdout"] + rustc_v["stderr"]).strip(),
         "timeout_seconds": TIMEOUT_S,
         "commands": {
-            "c_check": "c+ check --strict --sanitize=none <c>",
-            "c_build": "c+ build --strict --sanitize=none <c> -o <bin>",
+            "c_check": "c+ -fsyntax-only --strict --sanitize=none <c>",
+            "c_build": "c+ --strict --sanitize=none <c> -o <bin>",
             "c_runtime": "<c-bin>",
             "rust_compile": "rustc --edition 2021 -C overflow-checks=on <rs> -o <bin>",
             "rust_runtime": "<rs-bin>",

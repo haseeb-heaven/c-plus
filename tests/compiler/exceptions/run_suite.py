@@ -170,7 +170,7 @@ def main():
         path = os.path.join(OUT, name + ".cp")
         open(path, "w").write(src)
         exe = os.path.join(OUT, name + ".bin")
-        build_cmd = ([BIN, "build", "--default", "--sanitize=none"] +
+        build_cmd = ([BIN, "--default", "--sanitize=none"] +
                      EXTRA_BUILD_FLAGS.get(name, []) + [path, "-o", exe])
         b = run(build_cmd)
         rec = {"case": name, "build_rc": b.returncode,
@@ -227,7 +227,7 @@ def main():
                   "C+ error: index 9 is outside the bounds of 'a' (length 4)\n")
         # LEGACY preserves the original source bytes after #line.
         gen = os.path.join(OUT, name + ".legacy.c")
-        lb = run([BIN, "build", "--legacy-c", "--sanitize=none", "--emit-c",
+        lb = run([BIN, "--legacy-c", "--sanitize=none", "--emit-c",
                   gen, path, "-o", os.path.join(OUT, name + ".legacy.bin")])
         raw = open(path, "rb").read()
         em = open(gen, "rb").read() if os.path.exists(gen) else b""

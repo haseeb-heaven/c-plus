@@ -87,7 +87,7 @@ Safe mode rejects all three unmodified sources before `-std` matters).
 
 Source: `tests/c_standards/real_projects/RESULTS.md` and
 `tests/c_standards/real_projects/logs/results.tsv`. Matrix A = prescribed command
-(`c+ build … -std=<val> --sanitize=none`, default Safe mode). Matrix B = same plus
+(`c+ … -std=<val> --sanitize=none`, default Safe mode). Matrix B = same plus
 `--legacy-c`.
 
 | Std spelling | Matrix A (3 projects) | Matrix B (3 projects) | Per-cell evidence |

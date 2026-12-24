@@ -11,7 +11,7 @@ memory. Signals, hangs (>200 ms) and unexpected exits are `CRASH`. Deliberate
 reported as `REFUSED`.
 
 **Build/run:** `bash tests/redblue20/red_error/run.sh` (build and run each under
-`timeout 60`, command form `./build/c+ build --default --sanitize=none -I. -o`).
+`timeout 60`, command form `./build/c+ --default --sanitize=none -I. -o`).
 
 ## Result (exact, reproducible)
 

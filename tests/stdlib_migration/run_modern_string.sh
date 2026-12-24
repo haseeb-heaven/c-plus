@@ -23,7 +23,7 @@ pass=0; fail=0; cases=0
 
 # Gate 1: the alpha compiler accepts the example under the no-heap policy.
 cases=$((cases + 1))
-if timeout 300 "$CPLUS_BIN" build "$SRC" --default --no-werror --sanitize=none \
+if timeout 300 "$CPLUS_BIN" "$SRC" --default --no-werror --sanitize=none \
       -DCPLUS_NO_HEAP -I. -o "$OUT/modern_string" -- "$CPLUS_LIB" \
       >"$OUT/build.log" 2>&1; then
     pass=$((pass + 1))

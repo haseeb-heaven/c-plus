@@ -70,19 +70,19 @@ each run consumes the `.stdin` fixture. Flags are separate argv operands
 
 ```sh
 # 1) STRICT --sanitize=none (FIRST)
-timeout 30 build/c+ build tests/stdlib/agent2/extra_io_whitespace.cp \
+timeout 30 build/c+ tests/stdlib/agent2/extra_io_whitespace.cp \
   --strict --sanitize=none -o "$TMPD/strict_none"
 timeout 30 "$TMPD/strict_none" \
   < tests/stdlib/agent2/extra_io_whitespace.stdin > "$TMPD/strict_none.out"
 
 # 2) DEFAULT
-timeout 30 build/c+ build tests/stdlib/agent2/extra_io_whitespace.cp \
+timeout 30 build/c+ tests/stdlib/agent2/extra_io_whitespace.cp \
   -o "$TMPD/default"
 timeout 30 "$TMPD/default" \
   < tests/stdlib/agent2/extra_io_whitespace.stdin > "$TMPD/default.out"
 
 # 3) UBSan
-timeout 30 build/c+ build tests/stdlib/agent2/extra_io_whitespace.cp \
+timeout 30 build/c+ tests/stdlib/agent2/extra_io_whitespace.cp \
   --strict --sanitize=undefined -o "$TMPD/ubsan"
 timeout 30 "$TMPD/ubsan" \
   < tests/stdlib/agent2/extra_io_whitespace.stdin > "$TMPD/ubsan.out"

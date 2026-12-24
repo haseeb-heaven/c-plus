@@ -20,7 +20,7 @@
  *   BLUE20 alloc <cases> <passed> <failed>
  *
  * Build (from repo root):
- *   ./build/c+ build tests/redblue20/blue_alloc/proof.cp \
+ *   ./build/c+ tests/redblue20/blue_alloc/proof.cp \
  *     --default --sanitize=none -I. \
  *     -o tests/redblue20/blue_alloc/out/proof \
  *     -- build/libc/libcplus_hardened.a

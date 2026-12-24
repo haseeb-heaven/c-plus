@@ -1,7 +1,7 @@
 #!/bin/sh
 # Independent verification of C+ programs with ESBMC (issue #285).
 #
-# The suite lowers each case with `c+ build -c --emit-c`, hands the lowered C
+# The suite lowers each case with `c+ -c --emit-c`, hands the lowered C
 # plus tests/verification/model/cplus_runtime_model.c to ESBMC, and compares
 # the backend's verdict with what tests/verification/cases/manifest.txt says
 # the case is.  It is opt-in: nothing in the normal build or tests/run_tests.sh
@@ -128,7 +128,7 @@ while IFS= read -r line; do
 
     MODE_FLAG=""
     [ "$MODE" = "legacy" ] && MODE_FLAG="--legacy-c"
-    if "$CPLUS" build -c $MODE_FLAG --emit-c "$LOWERED" -o "$OUT/$STEM.o" \
+    if "$CPLUS" -c $MODE_FLAG --emit-c "$LOWERED" -o "$OUT/$STEM.o" \
             "$CASES/$CASE" >"$LOWER_LOG" 2>&1; then
         ADAPTER_OUT=$(ESBMC_BIN="$ESBMC" sh "$ADAPTER" --lowered "$LOWERED" \
             --model "$MODEL" --unwind "$UNWIND" --timeout "$LIMIT" 2>"$BACKEND_LOG")

@@ -152,9 +152,9 @@ def main():
         with open(path, "w") as f:
             f.write(src)
         steps = []
-        base = [BIN, "build", *flags(case)]
+        base = [BIN, *flags(case)]
         if case["expect"] == "reject":
-            r = run([BIN, "check", *flags(case), path], CHECK_TIMEOUT)
+            r = run([BIN, "-fsyntax-only", *flags(case), path], CHECK_TIMEOUT)
             steps.append(r)
             ok = (r["rc"] not in (0, None) and not r["timed_out"] and
                   case["diag"] in r["stderr"])

@@ -57,7 +57,7 @@ an explicit modelling choice, not a claim that a `future` type exists.
 Build (exact required invocation):
 
 ```sh
-./build/c+ build tests/fuzz10k/thread_async/fuzz10k_thread_async.cp --strict --sanitize=none \
+./build/c+ tests/fuzz10k/thread_async/fuzz10k_thread_async.cp --strict --sanitize=none \
     -I/opt/homebrew/include -L/opt/homebrew/lib -luv -I. \
     -o tests/fuzz10k/thread_async/fuzz10k_thread_async.bin
 ```

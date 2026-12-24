@@ -2,8 +2,8 @@
  *
  * Source of the gap classes: tests/stdlib/compile_time/{string,vector,
  * collections,file,net,thread,error}.json plus the JSON borrowed-view notes in
- * docs/stdlib/DEEP_JSON_CONTRACT.md. Those suites prove that `c+ check
- * --strict` / `c+ build --strict` ACCEPT many unsafe shapes (drop()/close()
+ * docs/stdlib/DEEP_JSON_CONTRACT.md. Those suites prove that `c+ -fsyntax-only
+ * --strict` / `c+ --strict` ACCEPT many unsafe shapes (drop()/close()
  * state, owner liveness, view/owner relationships, guard ownership, aliases,
  * released-pointer arguments). This file does NOT re-run the compiler. It
  * proves, with ordinary hardened C APIs and NO raw UB, what the runtime layer

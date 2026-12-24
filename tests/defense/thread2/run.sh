@@ -29,7 +29,7 @@ cp "$ROOT"/stdlib/*.hp "$BEFORE/stdlib/"
 cp "$HERE/before/async_original.hp" "$BEFORE/stdlib/async.hp"
 cp "$HERE/test_thread2.cp" "$BEFORE/test_thread2.cp"
 echo "== BEFORE build (pre-fix async.hp fixture) =="
-(cd "$BEFORE" && "$ROOT/build/c+" build test_thread2.cp --strict --sanitize=none \
+(cd "$BEFORE" && "$ROOT/build/c+" test_thread2.cp --strict --sanitize=none \
     -I. -I"$UVINC" -L"$UVLIB" -luv -o thread2_before) \
     >"$OUT/before.build.log" 2>&1
 BR=$?
@@ -50,7 +50,7 @@ fi
 
 # ---- (2) AFTER: current fixed headers --------------------------------------
 echo "== AFTER build (current fixed headers) =="
-"$ROOT/build/c+" build "$HERE/test_thread2.cp" --strict --sanitize=none \
+"$ROOT/build/c+" "$HERE/test_thread2.cp" --strict --sanitize=none \
     -I"$ROOT" -I"$UVINC" -L"$UVLIB" -luv -o "$OUT/thread2_after" \
     >"$OUT/after.build.log" 2>&1
 BR=$?

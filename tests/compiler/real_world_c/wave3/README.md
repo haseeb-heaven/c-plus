@@ -15,7 +15,7 @@ For every cell it:
 
 1. downloads the pinned source and verifies SHA-256;
 2. builds the same source with `/usr/bin/clang -std=<std> -O2`;
-3. builds with `c+ build <mode> --sanitize=none -std=<std> --emit-c ...`;
+3. builds with `c+ <mode> --sanitize=none -std=<std> --emit-c ...`;
 4. checks `--emit-c` preservation — **exact** (one leading `#line`, then
    byte-identical original) in `--legacy-c`; **structural** (one `#line 1`
    with the source path) in the safety modes, where the rewriter legitimately

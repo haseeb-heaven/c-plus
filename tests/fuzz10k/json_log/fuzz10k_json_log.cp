@@ -20,7 +20,7 @@
  * through a real log_sink to <log-path> (default results/scenarios.log).
  *
  * Exact build (from repo root):
- *   ./build/c+ build tests/fuzz10k/json_log/fuzz10k_json_log.cp \
+ *   ./build/c+ tests/fuzz10k/json_log/fuzz10k_json_log.cp \
  *     --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *     -o tests/fuzz10k/json_log/results/fuzz10k_json_log
  * Run:  timeout 600 <bin> <log-path>   (log-path defaults to results/scenarios.log)

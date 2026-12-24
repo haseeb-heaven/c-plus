@@ -15,9 +15,9 @@ mkdir -p "$OUT"
 cd "$ROOT" || exit 1
 
 $CC $SAFE tests/stdlib/bench_plain.c -o "$OUT/plain_safe" || exit 1
-"$CPLUS" build tests/stdlib/bench_compare.cp -o "$OUT/cplus_safe" >/dev/null || exit 1
+"$CPLUS" tests/stdlib/bench_compare.cp -o "$OUT/cplus_safe" >/dev/null || exit 1
 $CC -O2 tests/stdlib/bench_plain.c -o "$OUT/plain_fast" || exit 1
-"$CPLUS" build --release tests/stdlib/bench_compare.cp -o "$OUT/cplus_fast" >/dev/null || exit 1
+"$CPLUS" --release tests/stdlib/bench_compare.cp -o "$OUT/cplus_fast" >/dev/null || exit 1
 
 run3extra() { # name -> best-of-three "json_ms file_ms alloc_ms"
   name="$1"
@@ -48,7 +48,7 @@ run3() { # name -> best-of-three "vector_ms string_ms checksum"
 # extra: JSON parse, file I/O, allocation throughput (same work both sides)
 $CC $SAFE tests/stdlib/bench_extra.c -o "$OUT/extra_plain_safe" -Ithird_party/yyjson \
   -Lbuild/ext -lyyjson || exit 1
-"$CPLUS" build tests/stdlib/bench_extra.cp -Ithird_party/yyjson -Lbuild/ext -lyyjson \
+"$CPLUS" tests/stdlib/bench_extra.cp -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o "$OUT/extra_cplus_safe" >/dev/null || exit 1
 
 printf '%-14s %10s %10s\n' "workload" "vector_ms" "string_ms"

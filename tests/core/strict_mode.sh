@@ -15,7 +15,7 @@ bad() { echo "  FAIL $1: $2"; FAIL=$((FAIL+1)); }
 # Proven unsafe regardless of mode.
 expect_reject() {
   name=$1; mode=$2; src=$3
-  if "$CPLUS" check "$mode" "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
+  if "$CPLUS" -fsyntax-only "$mode" "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
     bad "$name" "unsafe program accepted in $mode"
   else
     ok "$name"
@@ -24,7 +24,7 @@ expect_reject() {
 # Verified-safe program must compile in both modes.
 expect_accept() {
   name=$1; mode=$2; src=$3
-  if "$CPLUS" check "$mode" "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
+  if "$CPLUS" -fsyntax-only "$mode" "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
     ok "$name"
   else
     bad "$name" "safe program rejected in $mode"
@@ -33,14 +33,14 @@ expect_accept() {
 # Unverified: warning in DEFAULT, error in STRICT.
 expect_warn_then_reject() {
   name=$1; src=$2
-  if ! "$CPLUS" check --default "$src" >"$OUT/$name.d.stdout" 2>"$OUT/$name.d.stderr"; then
+  if ! "$CPLUS" -fsyntax-only --default "$src" >"$OUT/$name.d.stdout" 2>"$OUT/$name.d.stderr"; then
     bad "$name-default" "unverified program rejected in DEFAULT"; return
   fi
   if ! grep -q "warning:" "$OUT/$name.d.stderr"; then
     bad "$name-default" "expected a warning in DEFAULT"; return
   fi
   ok "$name-default"
-  if "$CPLUS" check --strict "$src" >"$OUT/$name.s.stdout" 2>"$OUT/$name.s.stderr"; then
+  if "$CPLUS" -fsyntax-only --strict "$src" >"$OUT/$name.s.stdout" 2>"$OUT/$name.s.stderr"; then
     bad "$name-strict" "unverified program accepted in STRICT"; return
   fi
   if ! grep -q "error:" "$OUT/$name.s.stderr"; then
@@ -63,7 +63,7 @@ expect_warn_then_reject thread_volatile_race "$ROOT/tests/safety/thread_volatile
 expect_warn_then_reject pointer_from_int "$ROOT/tests/safety/pointer_from_int.c"
 
 # UAF diagnostic must name the pointer and show the source-location chain.
-"$CPLUS" check --default "$FIX/uaf_chain.c" >"$OUT/chain.stdout" 2>"$OUT/chain.stderr" || true
+"$CPLUS" -fsyntax-only --default "$FIX/uaf_chain.c" >"$OUT/chain.stdout" 2>"$OUT/chain.stderr" || true
 for needle in "dereference of released pointer 'q'" "note: allocation:" \
               "note: alias created:" "note: owner released:" \
               "suggested correction:"; do

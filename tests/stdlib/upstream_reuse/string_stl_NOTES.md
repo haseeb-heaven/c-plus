@@ -84,7 +84,7 @@ from the fetched sources).
 Canonical strict/no-sanitizer first:
 
 ```
-./build/c+ build --strict --sanitize=none tests/stdlib/upstream_reuse/string_stl.cp \
+./build/c+ --strict --sanitize=none tests/stdlib/upstream_reuse/string_stl.cp \
   -o $TMP/string_stl_strict
 # BUILD_RC=0
 $TMP/string_stl_strict
@@ -97,7 +97,7 @@ UBSan, canonical mode attempted second and **blocked by an external toolchain
 issue** (not by this change):
 
 ```
-./build/c+ build --strict --sanitize=undefined ... -o $TMP/string_stl_ubsan
+./build/c+ --strict --sanitize=undefined ... -o $TMP/string_stl_ubsan
 # UBSAN_BUILD_RC=1: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/cplus_runtime.c
 # error: use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'
 # (external core/runtime header mismatch; documented in other suite runners)
@@ -107,7 +107,7 @@ Documented workaround (keep the runtime unsanitized, pass Clang UBSan flags to
 the lowered headers) succeeded:
 
 ```
-./build/c+ build --strict --sanitize=none tests/stdlib/upstream_reuse/string_stl.cp \
+./build/c+ --strict --sanitize=none tests/stdlib/upstream_reuse/string_stl.cp \
   -o $TMP/string_stl_ubsan_alt -- -fsanitize=undefined -fno-sanitize-recover=all
 # ALT_BUILD_RC=0
 $TMP/string_stl_ubsan_alt

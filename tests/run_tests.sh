@@ -70,7 +70,7 @@ for src in "$ROOT"/tests/cases/*.c "$ROOT"/tests/cases/*.cp; do
   name=$(basename "$src"); name=${name%.c}; name=${name%.cp}
   matches "$name" || continue
   exe="$OUT/$name"
-  if ! "$CPLUS" build --no-werror "$src" -o "$exe" >"$OUT/$name.build.log" 2>&1; then
+  if ! "$CPLUS" --no-werror "$src" -o "$exe" >"$OUT/$name.build.log" 2>&1; then
     fail "$name" "compilation failed; see tests/out/$name.build.log"
     continue
   fi
@@ -101,7 +101,7 @@ for src in "$ROOT"/tests/compile_pass/*.c "$ROOT"/tests/compile_pass/*.cp; do
   [ -e "$src" ] || continue
   name=$(basename "$src"); name=${name%.c}; name=${name%.cp}
   matches "$name" || continue
-  if "$CPLUS" check "$src" >"$OUT/$name.log" 2>&1; then
+  if "$CPLUS" -fsyntax-only "$src" >"$OUT/$name.log" 2>&1; then
     pass "$name"
   else
     fail "$name" "expected compilation to succeed, but it failed; see tests/out/$name.log"
@@ -114,7 +114,7 @@ for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
   [ -e "$src" ] || continue
   name=$(basename "$src"); name=${name%.c}; name=${name%.cp}
   matches "$name" || continue
-  "$CPLUS" check "$src" >"$OUT/$name.log" 2>&1
+  "$CPLUS" -fsyntax-only "$src" >"$OUT/$name.log" 2>&1
   negative_rc=$?
   if [ "$negative_rc" -eq 0 ]; then
     # Documented warning-only known gap (tests/known_gaps/README.md):
@@ -127,14 +127,14 @@ for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
       pass "$name (warning-only known gap; not a compile-time rejection)"
     elif [ "$name" = "bugcat8" ]; then
       # Real compiler gap: the VLA's side-effecting extent is lowered instead
-      # of rejected, so `c+ check` exits 0 (even with --strict).  This case
+      # of rejected, so `c+ -fsyntax-only` exits 0 (even with --strict).  This case
       # therefore CANNOT pass as a compile_fail test.  Exercise the lowered
       # program for evidence, but record it as a GAP, never as a pass.
       # Blocker: CPlusRewriter.cpp must reject a VLA extent with side effects
       # (or an unchecked run-time bound); compiler/ is owned by another agent,
       # so report the blocker rather than fabricate a compile-time rejection.
       # See tests/known_gaps/README.md.
-      if timeout 60 "$CPLUS" build --no-werror -w "$src" \
+      if timeout 60 "$CPLUS" --no-werror -w "$src" \
               -o "$OUT/$name.lowered" >>"$OUT/$name.log" 2>&1 &&
          timeout 10 "$OUT/$name.lowered" >>"$OUT/$name.runlog" 2>&1; then
         gap "$name (VLA compiles and runs, but is NOT rejected by the compiler)"
@@ -170,7 +170,7 @@ done
 
 if matches "realloc_saved_alias"; then
   exe="$OUT/realloc_saved_alias"
-  if "$CPLUS" build --no-werror "$ROOT/tests/cases/realloc_saved_alias.c" \
+  if "$CPLUS" --no-werror "$ROOT/tests/cases/realloc_saved_alias.c" \
       --default --sanitize=none -o "$exe" >"$OUT/realloc_saved_alias.log" 2>&1 \
      && [ "$("$exe")" = "SAVED_ALIAS_OK" ] \
      && ! grep -q "CPLUS-REALLOC" "$OUT/realloc_saved_alias.log"; then
@@ -184,7 +184,7 @@ fi
 # --- cross-translation-unit free effects ----------------------------------
 
 if matches "cross_tu_free"; then
-  if "$CPLUS" check "$ROOT/tests/multitu/use_after_cross_tu_free.c" \
+  if "$CPLUS" -fsyntax-only "$ROOT/tests/multitu/use_after_cross_tu_free.c" \
         "$ROOT/tests/multitu/free_helper.c" \
         >"$OUT/cross_tu_free.log" 2>&1; then
     fail "cross_tu_free" "use-after-free across a translation unit was accepted; see tests/out/cross_tu_free.log"
@@ -196,7 +196,7 @@ if matches "cross_tu_free"; then
 fi
 
 if matches "cross_tu_free_ok"; then
-  if "$CPLUS" check "$ROOT/tests/multitu/use_before_cross_tu_free.c" \
+  if "$CPLUS" -fsyntax-only "$ROOT/tests/multitu/use_before_cross_tu_free.c" \
         "$ROOT/tests/multitu/free_helper.c" \
         >"$OUT/cross_tu_free_ok.log" 2>&1; then
     pass "cross_tu_free_ok"
@@ -290,7 +290,7 @@ for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do
   name=$(basename "$src"); name=${name%.c}; name=${name%.cp}
   matches "$name" || continue
   exe="$OUT/$name"
-  if ! "$CPLUS" build --no-werror "$src" -o "$exe" >"$OUT/$name.build.log" 2>&1; then
+  if ! "$CPLUS" --no-werror "$src" -o "$exe" >"$OUT/$name.build.log" 2>&1; then
     fail "$name" "compilation failed; see tests/out/$name.build.log"
     continue
   fi
@@ -334,7 +334,7 @@ done
 
 if [ -f "$ROOT/tests/legacy/plain.c" ] && matches "legacy"; then
   exe="$OUT/legacy_plain"
-  if "$CPLUS" build "$ROOT/tests/legacy/plain.c" --legacy-c -o "$exe" \
+  if "$CPLUS" "$ROOT/tests/legacy/plain.c" --legacy-c -o "$exe" \
       >"$OUT/legacy_plain.log" 2>&1 &&
      [ "$("$exe")" = "legacy ok" ]; then
     pass "legacy_plain"
@@ -495,6 +495,19 @@ if matches "version_json"; then
   else
     cat "$OUT/version_json.suite.log" >&2
     fail "version_json" "see $OUT/version_json.suite.log"
+  fi
+fi
+
+# --- gcc-style compiler driver compatibility -------------------------------
+
+if matches "cli_compat"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/cli_compat_test.sh" \
+      >"$OUT/cli_compat.suite.log" 2>&1; then
+    pass "cli_compat"
+  else
+    cat "$OUT/cli_compat.suite.log" >&2
+    fail "cli_compat" "see $OUT/cli_compat.suite.log"
   fi
 fi
 

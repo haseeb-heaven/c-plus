@@ -37,7 +37,7 @@ EOF
 
 # GNU timeout when present; otherwise rely on the shell's own kill.
 if command -v timeout >/dev/null 2>&1; then TIMEOUT="timeout 30"; else TIMEOUT=""; fi
-if $ENV $TIMEOUT "$CPLUS" build --strict --sanitize=none "$WORK/cycle.c" \
+if $ENV $TIMEOUT "$CPLUS" --strict --sanitize=none "$WORK/cycle.c" \
     -o "$WORK/cycle.bin" >"$WORK/log" 2>&1; then
   got=$("$WORK/cycle.bin" 2>/dev/null)
   [ "$got" = "7" ] || fail "cyclic headers produced '$got', expected 7"
@@ -70,7 +70,7 @@ int main(void){
   return 0;
 }
 EOF
-if $ENV "$CPLUS" build --strict --sanitize=none "$WORK/noise.c" \
+if $ENV "$CPLUS" --strict --sanitize=none "$WORK/noise.c" \
     -o "$WORK/noise.bin" >"$WORK/log" 2>&1; then
   got=$("$WORK/noise.bin" 2>/dev/null)
   [ "$got" = '5#include "reg_missing_string.hp"' ] ||
@@ -94,7 +94,7 @@ class RegU2 { int y; int get(void){ return this->y; } };
 EOF
 printf '#include "u1.hp"\nint main(void){return 0;}\n' > "$WORK/unguarded.c"
 set +e
-$ENV $TIMEOUT "$CPLUS" check --strict "$WORK/unguarded.c" >"$WORK/log" 2>&1
+$ENV $TIMEOUT "$CPLUS" -fsyntax-only --strict "$WORK/unguarded.c" >"$WORK/log" 2>&1
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "unguarded .hp cycle was accepted"

@@ -58,7 +58,7 @@ if [ ! -f "$HARDENED" ]; then
     fi
 fi
 
-if ! run_with_timeout 300 "$CPLUS" build "$D/test.cp" --default --no-werror \
+if ! run_with_timeout 300 "$CPLUS" "$D/test.cp" --default --no-werror \
       --sanitize=none -I. -o "$D/test" -- "$HARDENED" \
       >"$D/build.log" 2>&1; then
     echo "ISSUE252_TEST FAIL build"

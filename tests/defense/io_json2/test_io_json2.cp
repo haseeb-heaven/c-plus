@@ -16,7 +16,7 @@
  * invalid escapes, depth boundaries and json_builder cleanup.
  *
  * Build (from repo root):
- *   ./build/c+ build tests/defense/io_json2/test_io_json2.cp \
+ *   ./build/c+ tests/defense/io_json2/test_io_json2.cp \
  *     --default --sanitize=none -I. -Ithird_party/yyjson \
  *     -Lbuild/ext -lyyjson -o <bin>
  * Run: timeout 60 <bin>

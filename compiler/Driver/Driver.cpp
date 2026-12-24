@@ -1738,7 +1738,7 @@ withoutLinkerFlags(const std::vector<std::string> &args) {
       continue;
     // Linker inputs passed as plain file paths (static archives, shared
     // objects and object files) must not reach a -c compile step. Otherwise
-    // a c+ build invocation hands a multi-megabyte archive to Clang as C
+    // a c+ invocation hands a multi-megabyte archive to Clang as C
     // source, which parses it for minutes.
     auto isLinkInput = [](llvm::StringRef s) {
       return s.ends_with(".a") || s.ends_with(".so") || s.ends_with(".dylib") ||
@@ -2001,7 +2001,12 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     else if (opts.assemblyOnly)
       output = defaultOutputName(inputs[0]) + ".s";
     else
-      output = defaultOutputName(inputs[0]);
+      output = "a.out";
+  }
+  if (!opts.output.empty() && inputs.size() > 1 &&
+      (opts.compileOnly || opts.assemblyOnly || opts.preprocessOnly)) {
+    errs << "error: cannot specify -o with -c, -S or -E with multiple files\n";
+    return 1;
   }
   std::vector<std::string> base = backendArgs(opts);
   // `check` and `build` must feed the safety analyser the SAME gate tokens.
@@ -2043,7 +2048,8 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   }
   // Recompiling the C+ runtime with sanitizer flags is part of building an
   // instrumented executable. `check` never produces an executable, so skip it.
-  if (san != Sanitizer::None && !isCheckCommand(opts)) {
+  if (san != Sanitizer::None && !isCheckCommand(opts) && !opts.compileOnly &&
+      !opts.preprocessOnly && !opts.assemblyOnly) {
     std::string runtimeSrc = runtimeSourcePath();
     if (runtimeSrc.empty()) {
       errs << "warning: C+ runtime source not found; runtime library will "
@@ -2096,6 +2102,13 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     bool haveLocalManifest = false;
     InterfaceManifest localManifest;
     std::string localManifestErr;
+    std::string fileOutput = output;
+    if (opts.output.empty()) {
+      if (opts.compileOnly)
+        fileOutput = defaultOutputName(input) + ".o";
+      else if (opts.assemblyOnly)
+        fileOutput = defaultOutputName(input) + ".s";
+    }
     clearExternalClasses();
     DiagnosticEngine diags;
     std::string err;
@@ -2390,8 +2403,8 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       // Multi-TU `-c`/`-S`/`-E` can have written an output for an earlier TU
       // before a later TU failed. Never leave an artifact that looks like a
       // successful build of a rejected program.
-      if (!output.empty())
-        llvm::sys::fs::remove(output);
+      if (!fileOutput.empty())
+        llvm::sys::fs::remove(fileOutput);
       return json.finish(1, os);
     }
     if (opts.mode == Mode::Safe && opts.command != "check") {
@@ -2408,6 +2421,20 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       }
       if (opts.verbose)
         human << "lowered C written to " << opts.emitC << "\n";
+    }
+
+    // `-E` has no textual C+ preprocessor stage; it emits the lowered C that
+    // the backend receives, to -o when given or to stdout otherwise.
+    if (opts.preprocessOnly) {
+      if (!fileOutput.empty()) {
+        if (!writeFile(fileOutput, loweredText, &err)) {
+          errs << "error: cannot write '" << fileOutput << "': " << err << "\n";
+          return json.finish(1, os);
+        }
+      } else {
+        human << loweredText;
+      }
+      continue;
     }
 
     llvm::SmallString<256> tempPath;
@@ -2452,20 +2479,14 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     appendSafetyTail(args);
     if (opts.command == "check") {
       args.push_back("-fsyntax-only");
-    } else if (opts.preprocessOnly) {
-      args.push_back("-E");
-      if (!output.empty()) {
-        args.push_back("-o");
-        args.push_back(output);
-      }
     } else if (opts.assemblyOnly) {
       args.push_back("-S");
       args.push_back("-o");
-      args.push_back(output);
+      args.push_back(fileOutput);
     } else if (opts.compileOnly) {
       args.push_back("-c");
       args.push_back("-o");
-      args.push_back(output);
+      args.push_back(fileOutput);
     } else {
       llvm::SmallString<256> objPath;
       if (llvm::sys::fs::createTemporaryFile("cplus", ".o", objPath)) {
@@ -2587,7 +2608,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     linkArgs.push_back(obj);
   // Link the C+ runtime AFTER the user's inputs.  A static linker resolves
   // left to right, so an archive that is listed before the archive that
-  // defines its symbols never picks them up: `c+ build main.c libuser.a`
+  // defines its symbols never picks them up: `c+ main.c libuser.a`
   // failed with "undefined reference to __cplus_checked_mul_i64" for any
   // instrumented arithmetic inside libuser.a, even though libcplus_runtime.a
   // defines it.

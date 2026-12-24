@@ -47,7 +47,7 @@ the task (yyjson triplet as separate operands); each binary is run under
 `timeout 30`.
 
 ```sh
-./build/c+ build tests/stdlib/method_tests/json_log_time/json_methods.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/stdlib/method_tests/json_log_time/json_methods
+./build/c+ tests/stdlib/method_tests/json_log_time/json_methods.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/stdlib/method_tests/json_log_time/json_methods
 timeout 30 ./tests/stdlib/method_tests/json_log_time/json_methods
 ```
 
@@ -94,7 +94,7 @@ RESULT failures 0
 ```
 
 ```sh
-./build/c+ build tests/stdlib/method_tests/json_log_time/log_methods.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/stdlib/method_tests/json_log_time/log_methods
+./build/c+ tests/stdlib/method_tests/json_log_time/log_methods.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/stdlib/method_tests/json_log_time/log_methods
 timeout 30 ./tests/stdlib/method_tests/json_log_time/log_methods
 ```
 
@@ -121,7 +121,7 @@ RESULT failures 0
 ```
 
 ```sh
-./build/c+ build tests/stdlib/method_tests/json_log_time/time_methods.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/stdlib/method_tests/json_log_time/time_methods
+./build/c+ tests/stdlib/method_tests/json_log_time/time_methods.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/stdlib/method_tests/json_log_time/time_methods
 timeout 30 ./tests/stdlib/method_tests/json_log_time/time_methods
 ```
 

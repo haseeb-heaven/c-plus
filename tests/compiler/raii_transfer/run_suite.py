@@ -27,7 +27,7 @@ def main():
  for name,src in CASES.items():
   p=os.path.join(HERE,name+'.cp'); open(p,'w').write(src)
   exe=os.path.join(OUT,name+'.bin')
-  b=run([BIN,'build','--strict','--sanitize=none',p,'-o',exe]); steps=[b]
+  b=run([BIN,'--strict','--sanitize=none',p,'-o',exe]); steps=[b]
   ok=b['rc']==0 and os.path.exists(exe)
   if ok:
    r=run([exe]); steps.append(r)

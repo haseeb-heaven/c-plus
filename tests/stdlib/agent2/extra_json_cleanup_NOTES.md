@@ -22,7 +22,7 @@ Each binary was executed under `timeout 30`.
 TDIR=/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode
 
 # 1. STRICT, sanitizers off (run first)
-./build/c+ build tests/stdlib/agent2/extra_json_cleanup.cp \
+./build/c+ tests/stdlib/agent2/extra_json_cleanup.cp \
   --strict --sanitize=none \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o "$TDIR/extra_json_cleanup_strict_none"
@@ -30,14 +30,14 @@ timeout 30 "$TDIR/extra_json_cleanup_strict_none" \
   > "$TDIR/ejc_strict_none.stdout" 2> "$TDIR/ejc_strict_none.stderr"
 
 # 2. Default mode (no --strict, no --sanitize)
-./build/c+ build tests/stdlib/agent2/extra_json_cleanup.cp \
+./build/c+ tests/stdlib/agent2/extra_json_cleanup.cp \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o "$TDIR/extra_json_cleanup_default"
 timeout 30 "$TDIR/extra_json_cleanup_default" \
   > "$TDIR/ejc_default.stdout" 2> "$TDIR/ejc_default.stderr"
 
 # 3. STRICT + UBSan
-./build/c+ build tests/stdlib/agent2/extra_json_cleanup.cp \
+./build/c+ tests/stdlib/agent2/extra_json_cleanup.cp \
   --strict --sanitize=undefined \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o "$TDIR/extra_json_cleanup_ubsan"

@@ -91,13 +91,13 @@ default and UBSan. All commands below were run from the repository root.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH
 export CPLUS_CLANG=/usr/bin/clang
 
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_containers.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_containers.cp \
   --strict --sanitize=none -o build/adv-regressions/adv_containers.strict-none
 # build stdout/stderr: (empty)   BUILD_RC=0
 timeout 30 build/adv-regressions/adv_containers.strict-none
 # RUN_RC=0   stderr bytes: 0   footer: ADV_CONTAINERS 70 0
 
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_stale_views.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_stale_views.cp \
   --strict --sanitize=none -o build/adv-regressions/adv_stale_views.strict-none
 # build stdout/stderr: (empty)   BUILD_RC=0
 timeout 30 build/adv-regressions/adv_stale_views.strict-none
@@ -111,13 +111,13 @@ explicitly initialised (`got = 0, rc = 0`) and the final strict build is clean.
 ### 4.2 Default mode
 
 ```sh
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_containers.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_containers.cp \
   -o build/adv-regressions/adv_containers.default
 # BUILD_RC=0   build log: (empty)
 timeout 30 build/adv-regressions/adv_containers.default
 # RUN_RC=0   stderr bytes: 0   footer: ADV_CONTAINERS 70 0
 
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_stale_views.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_stale_views.cp \
   -o build/adv-regressions/adv_stale_views.default
 # BUILD_RC=0   build log: (empty)
 timeout 30 build/adv-regressions/adv_stale_views.default
@@ -127,13 +127,13 @@ timeout 30 build/adv-regressions/adv_stale_views.default
 ### 4.3 UBSan (`--strict --sanitize=undefined`)
 
 ```sh
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_containers.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_containers.cp \
   --strict --sanitize=undefined -o build/adv-regressions/adv_containers.ubsan
 # BUILD_RC=0   build log: (empty)
 timeout 30 build/adv-regressions/adv_containers.ubsan
 # RUN_RC=0   stderr bytes: 0   footer: ADV_CONTAINERS 70 0
 
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_stale_views.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_stale_views.cp \
   --strict --sanitize=undefined -o build/adv-regressions/adv_stale_views.ubsan
 # BUILD_RC=0   build log: (empty)
 timeout 30 build/adv-regressions/adv_stale_views.ubsan
@@ -143,13 +143,13 @@ timeout 30 build/adv-regressions/adv_stale_views.ubsan
 ### 4.4 Default mode + UBSan (`--default --sanitize=undefined`)
 
 ```sh
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_containers.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_containers.cp \
   --default --sanitize=undefined -o build/adv-regressions/adv_containers.default_ubsan
 # BUILD_RC=0   build log: (empty)
 timeout 30 build/adv-regressions/adv_containers.default_ubsan
 # RUN_RC=0   stderr bytes: 0   footer: ADV_CONTAINERS 70 0
 
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_stale_views.cp \
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_stale_views.cp \
   --default --sanitize=undefined -o build/adv-regressions/adv_stale_views.default_ubsan
 # BUILD_RC=0   build log: (empty)
 timeout 30 build/adv-regressions/adv_stale_views.default_ubsan

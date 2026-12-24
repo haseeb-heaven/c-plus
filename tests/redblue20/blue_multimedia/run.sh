@@ -38,7 +38,7 @@ export CPLUS_CLANG
 # C-only patterns, and this proof deliberately exercises anti-patterns (double
 # drop, null handles) that the C+ safety AST rejects statically.  Use the real
 # C backend, exactly as tests/stdlib/method_tests/multimedia/run_all.sh does.
-if ! timeout 120 "$C" build "$HERE/proof.cp" --legacy-c \
+if ! timeout 120 "$C" "$HERE/proof.cp" --legacy-c \
         --sanitize=none $SDL $STB $MINIAUDIO $NUKLEAR $FF -o "$BIN" \
         >"$BUILDLOG" 2>&1; then
     echo "BLUE20 multimedia build failed (see $BUILDLOG)" >&2

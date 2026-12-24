@@ -40,7 +40,7 @@ Environment overrides:
 Build command shape (flags word-split exactly as shown):
 
 ```sh
-timeout -k 5 30 "$CPLUS" build <source> <mode flags> -o <binary>
+timeout -k 5 30 "$CPLUS" <source> <mode flags> -o <binary>
 ```
 
 Run command shape:
@@ -97,7 +97,7 @@ fixtures may legitimately print diagnostics while still passing.
 | --- | --- | --- |
 | `PASS` | Build and run exited 0 (or the `.exit` value), and any `.expected` / `.stderr.expected` checks passed. | no |
 | `FAIL` | Built and ran, but the exit code or output expectation was wrong. A crash (e.g. rc 139) is a `FAIL`, not a timeout. | **yes** |
-| `BUILD_FAILURE` | `c+ build` exited nonzero (not a timeout). | **yes** |
+| `BUILD_FAILURE` | `c+` exited nonzero (not a timeout). | **yes** |
 | `TIMEOUT` | `timeout` returned 124 (TERM) or 137 (KILL). Applies to both build and run. | **yes** |
 | `SKIPPED` | Explicit `.skip`, `--only` filter, or mode not in `.modes`. | no |
 | `BLOCKED` | Per-test `.blocked` marker, or a global environment block (missing `c+` / `timeout`). | **yes** |

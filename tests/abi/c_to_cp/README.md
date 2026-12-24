@@ -67,13 +67,13 @@ Every command below exited **0**.
   > $ROOT/tests/abi/c_to_cp/artifacts/nm_libc_to_cp.txt       # rc=0
 
 # 3. direct-link probe (no suppression flag): proves the .a is linked directly
-$ROOT/build/c+ build --strict --sanitize=none \
+$ROOT/build/c+ --strict --sanitize=none \
   tests/abi/c_to_cp/c_to_cp_caller.cp \
   -o $ROOT/tests/abi/c_to_cp/artifacts/caller_direct \
   -- $ROOT/tests/abi/c_to_cp/artifacts/libc_to_cp.a           # rc=0
 
 # 4. production C+ build (suppresses compile-step-only warning) + run
-$ROOT/build/c+ build --strict --sanitize=none \
+$ROOT/build/c+ --strict --sanitize=none \
   tests/abi/c_to_cp/c_to_cp_caller.cp \
   -o $ROOT/tests/abi/c_to_cp/artifacts/c_to_cp_caller \
   -- $ROOT/tests/abi/c_to_cp/artifacts/libc_to_cp.a \

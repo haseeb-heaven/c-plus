@@ -1,7 +1,7 @@
 /* C+ application linked against the ALREADY-BUILT precompiled C library.
  *
  * Build (see build_app_against_precompiled.sh):
- *   ./build/c+ build --sanitize=none tests/abi/precompiled/precomp_app.cp \
+ *   ./build/c+ --sanitize=none tests/abi/precompiled/precomp_app.cp \
  *     -o build/abi-precompiled/app_static \
  *     -- build/abi-precompiled/libprecomp.a \
  *        -I$ROOT/tests/abi/precompiled \

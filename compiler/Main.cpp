@@ -3,12 +3,10 @@
 // The `c+` command line driver.
 //
 //   c+ --version
-//   c+ build  main.cp           [--release|--debug] [--legacy-c]
-//   c+ run    main.c            [--release|--debug] [--legacy-c]
-//   c+ check  main.c            [--release|--debug] [--legacy-c]
+//   c+ main.cp -o app           [--release|--debug] [--legacy-c]
+//   c+ -c main.cp -o main.o
+//   c+ -fsyntax-only main.cp    [--release|--debug] [--legacy-c]
 //   c+ verify main.cp           [--backend frama-c|esbmc|all] [--report json]
-//   c+ test   [pattern]
-//   c+ bench  [pattern]
 //
 //===----------------------------------------------------------------------===//
 
@@ -54,6 +52,7 @@ struct Options {
   bool compileOnly = false;
   bool preprocessOnly = false;
   bool assemblyOnly = false;
+  bool syntaxOnly = false;
   std::vector<std::string> extraArgs;
 };
 
@@ -85,22 +84,31 @@ void printVersionJson(raw_ostream &os) {
 }
 
 void printUsage(raw_ostream &os) {
-  os << "usage: c+ <command> [options] <file>\n\n";
+  os << "usage: c+ [options] file...\n\n";
   os << "extensions: .cp/.hp recommended for modern C+; .c/.h remain supported\n\n";
-  os << "commands:\n";
-  os << "  build <file.c>   lower C+ and compile it to a native executable\n";
-  os << "  run   <file.c>   build, then run the executable\n";
-  os << "  check <file.c>   lower and type-check without writing an executable\n";
-  os << "  verify <file.c>  lower and run installed verification backends\n";
-  os << "                   (--backend frama-c|esbmc|all, --runtime, --report json)\n";
-  os << "  test  [pattern]  run the automated test suite\n";
-  os << "  bench [pattern]  run the benchmark suite\n";
-  os << "  demos            build and run the demo programs\n";
-  os << "  --version        print version information\n";
-  os << "  --version --format=json\n";
-  os << "                   print version information as one JSON object\n";
-  os << "  --help           print this message\n\n";
+  os << "examples:\n";
+  os << "  c+ main.cp -o app        lower C+ and link a native executable\n";
+  os << "  c+ main.cp               link the default output a.out\n";
+  os << "  c+ -c main.cp -o main.o  compile to an object file\n";
+  os << "  c+ -fsyntax-only main.cp lower and type-check without writing output\n\n";
   os << "options:\n";
+  os << "  -o <file>        output path (default: a.out, or <stem>.o with -c)\n";
+  os << "  -c               compile only; do not link\n";
+  os << "  -S               compile to assembly\n";
+  os << "  -E               write the lowered C source to stdout (or -o <file>)\n";
+  os << "  -fsyntax-only    lower and type-check without writing output\n";
+  os << "  -O0              debug mode: -O0 plus debug info (default)\n";
+  os << "  -O1 -O2 -O3 -Os  release mode: -O2 (runtime safety checks stay on)\n";
+  os << "  -I <dir>         add an include directory\n";
+  os << "  -D <name>[=val]  define a preprocessor macro\n";
+  os << "  -U <name>        undefine a preprocessor macro\n";
+  os << "  -L <dir>         add a library search directory\n";
+  os << "  -l <lib>         link a library\n";
+  os << "  -w               suppress backend warnings in --legacy-c only; never\n";
+  os << "                   suppresses C+ diagnostics or safety gates in Safe mode\n";
+  os << "  -Werror          accepted for compatibility; warnings are already errors\n";
+  os << "  --no-werror      opt out of warning-as-error (diagnostic only; not a safety\n";
+  os << "                   gate, and unavailable as a proof in STRICT mode)\n";
   os << "  --release        -O2 (runtime safety checks stay on)\n";
   os << "  --debug          -O0 plus debug info (default)\n";
   os << "  --legacy-c       legacy C compatibility mode (NOT memory safe)\n";
@@ -111,49 +119,20 @@ void printUsage(raw_ostream &os) {
   os << "  --no-sanitize    plain unsanitized build (alias: --sanitize=none)\n";
   os << "  --auto-runtime   runtime safety violations become catchable C+ exceptions "
         "inside try/catch; fatal when no handler exists\n";
-  os << "  --print-sanitizers  print sanitizer names and backend, no build\n";
-  os << "  -o <file>        output path\n";
   os << "  --emit-c <file>  write the lowered C source for inspection\n";
   os << "  --keep-temp      keep the generated C file\n";
-  os << "  -Werror          accepted for compatibility; warnings are already errors\n";
-  os << "  --no-werror      opt out of warning-as-error (diagnostic only; not a safety\n";
-  os << "                   gate, and unavailable as a proof in STRICT mode)\n";
   os << "  --diagnostics-format=json\n";
   os << "                   emit one JSON diagnostics record on stdout (exit codes\n";
-  os << "                   unchanged; not available with `run`, which forwards the\n";
-  os << "                   program's own stdout)\n";
+  os << "                   unchanged; not available while running a built program)\n";
   os << "  --verbose        show the backend command line\n";
   os << "  --log            enable compiler/runtime logging (off by default)\n";
   os << "  --log-level LVL  trace|debug|info|warn|error|fatal (default warn)\n";
-  os << "  -w               suppress backend warnings in --legacy-c only; never\n";
-  os << "                   suppresses C+ diagnostics or safety gates in Safe mode\n";
-  os << "  -c / -S / -E     object / assembly / preprocess (gcc compatible)\n";
-  os << "  -O2 -g -std=...  passed through to the C backend\n";
-  os << "  c+ file.c -o f   gcc-style invocation (no subcommand needed)\n";
+  os << "  --print-sanitizers  print sanitizer names and backend, no build\n";
+  os << "  --version        print version information\n";
+  os << "  --version --format=json\n";
+  os << "                   print version information as one JSON object\n";
+  os << "  --help           print this message\n";
   os << "  --               pass the remaining arguments to the C compiler\n";
-}
-
-bool runScript(const std::string &relative, const std::string &pattern,
-               bool bench) {
-  std::string root = findSourceRoot();
-  if (root.empty()) {
-    errs() << "error: cannot locate the C+ source tree (set CPLUS_ROOT)\n";
-    return false;
-  }
-  std::string script = root + "/" + relative;
-  if (!llvm::sys::fs::exists(script)) {
-    errs() << "error: " << script << " not found\n";
-    return false;
-  }
-  std::vector<std::string> args;
-  // Prefer the host shell; the suite is deliberately plain POSIX sh.
-  std::string shell = "/bin/sh";
-  std::vector<StringRef> argv{shell, script};
-  if (!pattern.empty())
-    argv.push_back(pattern);
-  int rc = llvm::sys::ExecuteAndWait(shell, argv);
-  (void)bench;
-  return rc == 0;
 }
 
 // `c+ verify` dispatches to tools/verify/cplus-verify.sh so the verification
@@ -193,7 +172,8 @@ int runVerify(int argc, char **argv) {
 int main(int argc, char **argv) {
   InitLLVM X(argc, argv);
 
-  if (argc >= 2 && std::string(argv[1]) == "verify")
+  if (argc >= 2 && std::string(argv[1]) == "verify" &&
+      !llvm::sys::fs::exists(argv[1]))
     return runVerify(argc - 2, argv + 2);
 
   Options opts;
@@ -368,6 +348,19 @@ int main(int argc, char **argv) {
       opts.assemblyOnly = true;
       continue;
     }
+    if (a == "-fsyntax-only") {
+      opts.syntaxOnly = true;
+      continue;
+    }
+    if (a == "-O" || a == "-O1" || a == "-O2" || a == "-O3" || a == "-Os" ||
+        a == "-Oz" || a == "-Og") {
+      opts.opt = OptMode::Release;
+      continue;
+    }
+    if (a == "-O0") {
+      opts.opt = OptMode::Debug;
+      continue;
+    }
     if (a == "--log") {
       opts.logging = true;
       continue;
@@ -449,7 +442,10 @@ int main(int argc, char **argv) {
       opts.extraArgs.emplace_back(a);
       continue;
     }
-    if (a == "-I" || a == "-D" || a == "-U" || a == "-L" || a == "-l") {
+    if (a == "-I" || a == "-D" || a == "-U" || a == "-L" || a == "-l" ||
+        a == "-isysroot" || a == "-isystem" || a == "-iquote" ||
+        a == "-idirafter" || a == "-include" || a == "-imacros" ||
+        a == "-arch" || a == "-target") {
       if (i + 1 >= argc) {
         errs() << "error: " << a << " requires a value\n";
         return 1;
@@ -486,24 +482,52 @@ int main(int argc, char **argv) {
       opts.emitC = argv[++i];
       continue;
     }
+    // Long-form clang options are not accepted as user flags, but they must
+    // reach the driver's pass-through gates so STRICT produces its own
+    // diagnostic instead of an opaque unknown-option error.
+    if (a == "--sysroot" || a == "--ld-path" || a == "--language" ||
+        a == "--target") {
+      if (i + 1 >= argc) {
+        errs() << "error: " << a << " requires a value\n";
+        return 1;
+      }
+      opts.extraArgs.emplace_back(a);
+      opts.extraArgs.emplace_back(argv[++i]);
+      continue;
+    }
+    if (a.rfind("--sysroot=", 0) == 0 || a.rfind("--ld-path=", 0) == 0 ||
+        a.rfind("--language=", 0) == 0 || a.rfind("--target=", 0) == 0 ||
+        a.rfind("-Xclang", 0) == 0) {
+      opts.extraArgs.emplace_back(a);
+      continue;
+    }
     // Pass through common gcc/g++ options unchanged.
     if (a.rfind("-I", 0) == 0 || a.rfind("-D", 0) == 0 ||
         a.rfind("-U", 0) == 0 || a.rfind("-l", 0) == 0 ||
-        a.rfind("-L", 0) == 0 || a.rfind("-O", 0) == 0 ||
-        a.rfind("-std=", 0) == 0 || a.rfind("-W", 0) == 0 ||
-        a.rfind("-f", 0) == 0 || a == "-pthread" || a == "-shared" ||
+        a.rfind("-L", 0) == 0 || a.rfind("-std=", 0) == 0 ||
+        a.rfind("--std=", 0) == 0 ||
+        a.rfind("-W", 0) == 0 || a.rfind("-f", 0) == 0 ||
+        a.rfind("-m", 0) == 0 || a.rfind("-g", 0) == 0 ||
+        a.rfind("-isysroot", 0) == 0 || a.rfind("-isystem", 0) == 0 ||
+        a.rfind("-Wl,", 0) == 0 ||
+        a == "-pthread" || a == "-shared" || a == "-static" ||
         a == "-pedantic" || a == "-ansi" || a == "-pipe") {
       opts.extraArgs.emplace_back(a);
       continue;
     }
     if (a.size() > 1 && a[0] == '-' && a != "-") {
-      opts.extraArgs.emplace_back(a);
-      continue;
+      errs() << "error: unknown option '" << a << "'\n";
+      errs() << "try 'c+ --help' for supported options\n";
+      return 1;
     }
     positional.emplace_back(a);
   }
 
   if (positional.empty()) {
+    if (opts.syntaxOnly) {
+      errs() << "error: no input files\n";
+      return 1;
+    }
     printUsage(errs());
     return 1;
   }
@@ -512,29 +536,25 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  auto isKnownCommand = [](const std::string &s) {
-    return s == "build" || s == "run" || s == "check" || s == "test" ||
-           s == "bench" || s == "demos";
+  // `build`, `run` and `check` remain accepted as legacy aliases only when the
+  // first word is not an existing file, so a source file named `build` or
+  // `check` still compiles as a normal input.
+  auto isLegacyCommand = [](const std::string &s) {
+    return s == "build" || s == "run" || s == "check";
   };
-  // gcc/g++ accept bare source names with no extension and multiple inputs.
-  // Anything that is not a C+ subcommand is therefore an implicit `build`,
-  // matching `gcc file.c -o file` and `c+ c4.c -o c4`.
-  if (!isKnownCommand(positional[0]))
-    positional.insert(positional.begin(), "build");
-
-  opts.command = positional[0];
-  for (size_t i = 1; i < positional.size(); ++i)
-    opts.inputs.push_back(positional[i]);
+  if (isLegacyCommand(positional[0]) && !llvm::sys::fs::exists(positional[0])) {
+    opts.command = positional[0];
+    for (size_t i = 1; i < positional.size(); ++i)
+      opts.inputs.push_back(positional[i]);
+  } else {
+    opts.command = opts.syntaxOnly ? "check" : "build";
+    for (const auto &arg : positional)
+      opts.inputs.push_back(arg);
+  }
+  if (opts.syntaxOnly)
+    opts.command = "check";
   if (!opts.inputs.empty())
     opts.input = opts.inputs[0];
-
-  if (opts.command == "test" || opts.command == "bench" ||
-      opts.command == "demos") {
-    const char *script = opts.command == "test"    ? "tests/run_tests.sh"
-                         : opts.command == "bench" ? "benchmarks/run_bench.sh"
-                                                   : "demos/run_demos.sh";
-    return runScript(script, opts.input, opts.command == "bench") ? 0 : 1;
-  }
 
   if (opts.command != "build" && opts.command != "run" &&
       opts.command != "check") {
@@ -544,7 +564,7 @@ int main(int argc, char **argv) {
   }
 
   if (opts.input.empty()) {
-    errs() << "error: " << opts.command << " requires an input file\n";
+    errs() << "error: no input files\n";
     return 1;
   }
 
@@ -554,7 +574,7 @@ int main(int argc, char **argv) {
   if (opts.command == "run" && !opts.diagnosticsFormat.empty()) {
     errs() << "error: --diagnostics-format cannot be combined with `run`: the "
               "program's own stdout would be interleaved with the record; use "
-              "`c+ build` and execute the artifact separately\n";
+              "`c+` and execute the artifact separately\n";
     return 1;
   }
 

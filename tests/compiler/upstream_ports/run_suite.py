@@ -10,8 +10,8 @@ recorded per case in ``manifest.json``.
 For every case and both safety modes (DEFAULT and STRICT) the runner:
 
   1. verifies the case source hash from the manifest;
-  2. runs ``c+ check --<mode> --sanitize=none``;
-  3. runs ``c+ build --<mode> --sanitize=none ... -o <bin>``;
+  2. runs ``c+ -fsyntax-only --<mode> --sanitize=none``;
+  3. runs ``c+ --<mode> --sanitize=none ... -o <bin>``;
   4. runs the produced binary when the build was accepted.
 
 Expectations are exact: compiler return codes, exact normalised diagnostic
@@ -149,13 +149,13 @@ def run_case(case: dict) -> dict:
         mode_result: dict = {"steps": {}, "failures": []}
         f = mode_result["failures"]
 
-        c = invoke([BIN, "check", flag, "--sanitize=none", str(src)], src, binary)
+        c = invoke([BIN, "-fsyntax-only", flag, "--sanitize=none", str(src)], src, binary)
         if c["rc"] is not None and c["rc"] < 0:
             c["crashed"] = True
         mode_result["steps"]["check"] = c
         check_step(f"{name}/{mode}/check", exp["check"], c, f)
 
-        b = invoke([BIN, "build", flag, "--sanitize=none", str(src), "-o", str(binary)], src, binary)
+        b = invoke([BIN, flag, "--sanitize=none", str(src), "-o", str(binary)], src, binary)
         if b["rc"] is not None and b["rc"] < 0:
             b["crashed"] = True
         mode_result["steps"]["build"] = b

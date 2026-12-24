@@ -205,7 +205,7 @@ for src in "$ROOT"/tests/stdlib/*.cp; do
   case "$name" in
     sdl_test|gui_test|image_test|video_test|demo_sdl_demo|demo_gui_demo|demo_image_demo|demo_video_demo) extra="--default --no-werror" ;;
   esac
-  if ! "$CPLUS" build $extra "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
+  if ! "$CPLUS" $extra "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
     fail "$name" "compilation failed; see build/stdlib-tests/$name.build.log"
     continue
   fi
@@ -260,7 +260,7 @@ for src in "$ROOT"/tests/stdlib/examples/*.cp; do
   case "$name" in
     sdl_test|gui_test|image_test|video_test|demo_sdl_demo|demo_gui_demo|demo_image_demo|demo_video_demo) extra="--default --no-werror" ;;
   esac
-  if ! "$CPLUS" build $extra "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
+  if ! "$CPLUS" $extra "$src" $libs -o "$exe" >"$OUT/$name.build.log" 2>&1; then
     fail "$name" "compilation failed; see build/stdlib-tests/$name.build.log"
     continue
   fi
@@ -295,7 +295,7 @@ fi
 # --- multi-TU tests (function-bearing and class-bearing .hp across TUs) ------
 
 if matches "multi_tu"; then
-  if "$CPLUS" build "$ROOT/tests/stdlib/multi_tu/main.cp" \
+  if "$CPLUS" "$ROOT/tests/stdlib/multi_tu/main.cp" \
       "$ROOT/tests/stdlib/multi_tu/part_a.cp" \
       "$ROOT/tests/stdlib/multi_tu/part_b.cp" \
       -o "$OUT/multi_tu" >"$OUT/multi_tu.build.log" 2>&1 && \
@@ -307,7 +307,7 @@ if matches "multi_tu"; then
 fi
 
 if matches "multi_tu"; then
-  if "$CPLUS" build "$ROOT/tests/stdlib/multi_tu_meta/main.cp" \
+  if "$CPLUS" "$ROOT/tests/stdlib/multi_tu_meta/main.cp" \
       "$ROOT/tests/stdlib/multi_tu_meta/part_a.cp" \
       "$ROOT/tests/stdlib/multi_tu_meta/part_b.cp" \
       -o "$OUT/multi_tu_meta" >"$OUT/multi_tu_meta.build.log" 2>&1 && \
@@ -322,7 +322,7 @@ if matches "multi_tu"; then
 fi
 
 if matches "class_linkage"; then
-  if "$CPLUS" build "$ROOT/tests/stdlib/known_gaps/class_linkage/main.cp" \
+  if "$CPLUS" "$ROOT/tests/stdlib/known_gaps/class_linkage/main.cp" \
       "$ROOT/tests/stdlib/known_gaps/class_linkage/part_a.cp" \
       "$ROOT/tests/stdlib/known_gaps/class_linkage/part_b.cp" \
       -o "$OUT/class_linkage" >"$OUT/class_linkage.log" 2>&1 && \

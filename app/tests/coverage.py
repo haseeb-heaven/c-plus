@@ -197,7 +197,7 @@ def main():
 
     binary = os.path.join(out_dir, "cov_bin")
     build_cmd = [
-        CPLUS, "build", args.source, "--default", "--no-werror",
+        CPLUS, args.source, "--default", "--no-werror",
         "--sanitize=none", "-I.", "--keep-temp",
         "-fprofile-instr-generate", "-fcoverage-mapping", "-o", binary,
     ]

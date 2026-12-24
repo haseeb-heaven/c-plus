@@ -5,11 +5,11 @@ CC=${CPLUS_BIN:-$ROOT/build/c+}
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OUT="$ROOT/tests/out/core/quarantine"
 mkdir -p "$OUT"
-"$CC" build "$HERE/eviction.c" -o "$OUT/eviction" >"$OUT/eviction.build.log" 2>&1
+"$CC" "$HERE/eviction.c" -o "$OUT/eviction" >"$OUT/eviction.build.log" 2>&1
 # stale_check deliberately queries a released pointer. Compile-time rejection
 # is a stronger guarantee than the runtime liveness trap.
 stale_rejected=0
-if "$CC" build "$HERE/stale_check.c" -o "$OUT/stale_check" >"$OUT/stale_check.build.log" 2>&1; then
+if "$CC" "$HERE/stale_check.c" -o "$OUT/stale_check" >"$OUT/stale_check.build.log" 2>&1; then
   stale_rejected=0
 else
   stale_rejected=1
@@ -18,7 +18,7 @@ fi
 # compile time that is a stronger guarantee than the runtime quarantine; only
 # build the binary when the checker accepts the source.
 raw_rejected=0
-if "$CC" build "$HERE/raw_deref.c" -o "$OUT/raw_deref" >"$OUT/raw_deref.build.log" 2>&1; then
+if "$CC" "$HERE/raw_deref.c" -o "$OUT/raw_deref" >"$OUT/raw_deref.build.log" 2>&1; then
   raw_rejected=0
 else
   raw_rejected=1

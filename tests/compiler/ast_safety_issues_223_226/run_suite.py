@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regressions for AstSafetyCheck.cpp issues #223, #224, #225 and #226.
 
-Every case is checked with `c+ check --sanitize=none --no-werror` only --
+Every case is checked with `c+ -fsyntax-only --sanitize=none --no-werror` only --
 no build, no run, no network. Each case declares whether the checker must
 reject it, and (where useful) the exact diagnostic fragment that must appear.
 A pos_* case must compile cleanly, which also proves the compiler did not
@@ -51,7 +51,7 @@ CASES = [
 def run_case(name, reject, fragment):
     path = os.path.join(CASES_DIR, name)
     result = subprocess.run(
-        [BIN, "check", "--sanitize=none", "--no-werror", path],
+        [BIN, "-fsyntax-only", "--sanitize=none", "--no-werror", path],
         capture_output=True, check=False, timeout=60)
     output = (result.stdout + result.stderr).decode(errors="replace")
     ok = result.returncode != 0 if reject else result.returncode == 0

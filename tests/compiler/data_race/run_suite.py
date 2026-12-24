@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paired safe/unsafe concurrency regression suite.
 
-Unsafe cases must be rejected by `c+ check --strict`; paired safe cases must
+Unsafe cases must be rejected by `c+ -fsyntax-only --strict`; paired safe cases must
 be accepted. Exact commands, exit codes, stdout and stderr are recorded. No
 skips, no `|| true`, hard timeouts.
 
@@ -166,7 +166,7 @@ def main():
         path = os.path.join(CASE_DIR, name + ".c")
         with open(path, "w") as f:
             f.write(src)
-        step = run([BIN, "check", "--strict", "--sanitize=none", path])
+        step = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path])
         ok = step["rc"] not in (0, None) and diag in step["stderr"]
         rows.append({"case": name, "status": "PASS" if ok else "FAIL",
                      "expected": diag, "steps": [step]})
@@ -177,7 +177,7 @@ def main():
         path = os.path.join(CASE_DIR, name + ".c")
         with open(path, "w") as f:
             f.write(src)
-        step = run([BIN, "check", "--strict", "--sanitize=none", path])
+        step = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path])
         ok = step["rc"] == 0 and not step["timed_out"]
         rows.append({"case": name, "status": "PASS" if ok else "FAIL",
                      "expected": "accept", "steps": [step]})

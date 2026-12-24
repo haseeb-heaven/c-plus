@@ -24,7 +24,7 @@ cat > "$WORK/src/main.c" <<'EOF'
 int main(void) { TempProbe p = {5}; return p.get() == 5 ? 0 : 1; }
 EOF
 
-TMPDIR="$WORK/tmp" CPLUS_KEEP_TEMP=1 "$CPLUS" build --no-werror \
+TMPDIR="$WORK/tmp" CPLUS_KEEP_TEMP=1 "$CPLUS" --no-werror \
     --emit-c "$WORK/lowered.c" "$WORK/src/main.c" -o "$WORK/main.bin" \
     >"$WORK/build.log" 2>&1 ||
     { cat "$WORK/build.log" >&2; fail "build failed"; }

@@ -68,7 +68,7 @@ build-and-run protocol.
 
 | Set | Count | Status for this audit | Exact reason |
 |---|---:|---|---|
-| `tests/stdlib/agent1_handoff/**/*.cp` | 52 | **BLOCKED / NEVER RUN** | No runner consumes the 10 `manifest.json` files; they record "observed ACCEPT" known gaps and `c+ check --strict` diagnostics, not build-and-run pass/fail. Not executable under the mandated protocol without writing a new manifest runner. |
+| `tests/stdlib/agent1_handoff/**/*.cp` | 52 | **BLOCKED / NEVER RUN** | No runner consumes the 10 `manifest.json` files; they record "observed ACCEPT" known gaps and `c+ -fsyntax-only --strict` diagnostics, not build-and-run pass/fail. Not executable under the mandated protocol without writing a new manifest runner. |
 | `tests/adversarial_1000/**` | 8 `.cp` | Covered, not executed | Aggregate runner `tests/adversarial_1000/run_all.sh` bounds each group at 600 s and validates exact `ADV1000` final lines; re-running the whole campaign here is out of scope and would duplicate its authoritative result. |
 | `tests/fuzz10k/**` | 8 `.cp` | Covered, not executed | `tests/fuzz10k/run_all.sh` bounds each group at 900 s with 10 000 scenarios; same reason. |
 | `tests/redteam/**`, `tests/defense/**`, `tests/security/**` | 32 `.cp` | Covered, not executed | Each subdirectory has its own runner; these are attack/campaign suites, not deep/regression unit tests. |

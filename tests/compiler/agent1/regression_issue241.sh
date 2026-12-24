@@ -12,7 +12,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # Negative: both the dereference and the second free through the surviving
 # alias must be rejected, with diagnostics naming the alias.
-if "$CPLUS" check --strict --sanitize=none --no-werror \
+if "$CPLUS" -fsyntax-only --strict --sanitize=none --no-werror \
       "$D/issue241_alias_uaf_null.c" >"$OUT" 2>&1; then
   cat "$OUT" >&2
   fail "dangling alias accepted after p = NULL"
@@ -25,7 +25,7 @@ grep -qF "double free of 'q'" "$OUT" ||
 # Positive controls: the fix must still revive the name that was assigned a
 # fresh value, whether it is the original owner or the alias itself.
 for src in issue241_owner_fresh.c issue241_alias_fresh.c; do
-  if ! "$CPLUS" check --strict --sanitize=none --no-werror \
+  if ! "$CPLUS" -fsyntax-only --strict --sanitize=none --no-werror \
         "$D/$src" >"$OUT" 2>&1; then
     cat "$OUT" >&2
     fail "freshly assigned name rejected in $src"

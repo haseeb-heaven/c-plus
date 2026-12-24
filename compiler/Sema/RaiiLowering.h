@@ -17,7 +17,7 @@
 //   * before `break` / `continue` for the scopes they exit.
 //
 // Cleanup is intentionally explicit source text, so the result is auditable
-// with `c+ build --emit-c`.
+// with `c+ --emit-c`.
 //
 //===----------------------------------------------------------------------===//
 

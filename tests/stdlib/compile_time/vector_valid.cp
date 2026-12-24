@@ -1,7 +1,7 @@
 /* EXPECT: ACCEPT (positive control).
  *
  * Reason: every operation uses a live vector and the checked accessors with
- * in-range indices.  c+ check --strict and c+ build --strict --sanitize=none
+ * in-range indices.  c+ -fsyntax-only --strict and c+ --strict --sanitize=none
  * must both succeed with no [CPLUS- diagnostic, and the program must exit 0.
  */
 #include "cplus/cplus.h"

@@ -53,7 +53,7 @@ run_case() { # name source extra-args...
   rm -f "$bin" "$blog" "$so1" "$se1" "$so2" "$se2"
 
   # shellcheck disable=SC2086
-  if ! $TIMEOUT "$BUILD_TIMEOUT" "$CPLUS" build "$DIR/test_issue$name.cp" \
+  if ! $TIMEOUT "$BUILD_TIMEOUT" "$CPLUS" "$DIR/test_issue$name.cp" \
       $COMMON "$@" -o "$bin" >"$blog" 2>&1; then
     echo "BUILD-FAIL issue$name (see $blog)"
     tail -n 12 "$blog" | sed 's/^/           /'

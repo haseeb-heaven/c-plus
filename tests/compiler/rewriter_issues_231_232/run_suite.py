@@ -12,7 +12,7 @@
       compound operator must be deduplicated instead of emitting two
       nested CPLUS_CMPD_BIN wrappers.
 
-Every case is built with `c+ build --default --sanitize=none --emit-c`,
+Every case is built with `c+ --default --sanitize=none --emit-c`,
 inspects the generated C, and (where applicable) runs the binary and checks
 exact stdout or the runtime trap diagnostic.  All outputs go to a temporary
 directory; nothing is written into the repository.
@@ -58,7 +58,7 @@ def compile_case(td, name, source):
     exe = os.path.join(td, name + ".bin")
     with open(cp, "w") as f:
         f.write(source.lstrip("\n"))
-    step = run([BIN, "build", "--default", "--sanitize=none", "--no-werror",
+    step = run([BIN, "--default", "--sanitize=none", "--no-werror",
                 cp, "--emit-c", c, "-o", exe])
     c_text = ""
     if os.path.exists(c):

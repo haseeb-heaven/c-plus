@@ -62,7 +62,7 @@ export CPLUS_CLANG=/usr/bin/clang
 1. STRICT `--sanitize=none` — **run FIRST**:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/agent2/extra_collections_clear.cp" \
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/agent2/extra_collections_clear.cp" \
   --strict --sanitize=none -DSTDLIB_ALLOC_LIMIT=256 -o "$TMPD/ecc_strict_none"
 timeout 30 "$TMPD/ecc_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_none.err"
 ```
@@ -70,7 +70,7 @@ timeout 30 "$TMPD/ecc_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_no
 2. Default (no mode flags):
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/agent2/extra_collections_clear.cp" \
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/agent2/extra_collections_clear.cp" \
   -DSTDLIB_ALLOC_LIMIT=256 -o "$TMPD/ecc_default"
 timeout 30 "$TMPD/ecc_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
 ```
@@ -78,7 +78,7 @@ timeout 30 "$TMPD/ecc_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
 3. UBSan:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/agent2/extra_collections_clear.cp" \
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/agent2/extra_collections_clear.cp" \
   --strict --sanitize=undefined -DSTDLIB_ALLOC_LIMIT=256 -o "$TMPD/ecc_ubsan"
 timeout 30 "$TMPD/ecc_ubsan" > "$TMPD/ubsan.out" 2> "$TMPD/ubsan.err"
 ```

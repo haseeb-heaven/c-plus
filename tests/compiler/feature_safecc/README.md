@@ -29,7 +29,7 @@ CPLUS_BIN=/path/to/c+ python3 tests/compiler/feature_safecc/run_suite.py
 `neg_*` cases must be rejected with the asserted `[CPLUS-SAFECC]` fragment;
 there is deliberately no fallback to the older `[CPLUS-LIFETIME]` null-deref
 diagnostic, so a case that only trips the lifetime pass fails the suite.
-`pos_*` cases must compile cleanly. The suite uses `c+ check --sanitize=none`
+`pos_*` cases must compile cleanly. The suite uses `c+ -fsyntax-only --sanitize=none`
 only — no build, network, game assets or live injection.
 
 A second, additive implementation of issue #180 lives in

@@ -43,7 +43,7 @@ for mode in default_none ubsan; do
     diffout="$OUT/arena_reset_overflow_$mode.diff"
 
     printf 'BUILD %s\n' "$mode"
-    timeout -k 5 60 "$CPLUS" build "$DIR/arena_gen_helper.cp" $FLAGS -I"$ROOT" \
+    timeout -k 5 60 "$CPLUS" "$DIR/arena_gen_helper.cp" $FLAGS -I"$ROOT" \
         -c -o "$hobj" >"$hblog" 2>&1
     hrc=$?
     if [ "$hrc" -ne 0 ]; then
@@ -51,7 +51,7 @@ for mode in default_none ubsan; do
         fail=1
         continue
     fi
-    timeout -k 5 60 "$CPLUS" build "$DIR/arena_reset_overflow.cp" $FLAGS -I"$ROOT" \
+    timeout -k 5 60 "$CPLUS" "$DIR/arena_reset_overflow.cp" $FLAGS -I"$ROOT" \
         -o "$exe" -- "$hobj" >"$blog" 2>&1
     brc=$?
     if [ "$brc" -ne 0 ]; then

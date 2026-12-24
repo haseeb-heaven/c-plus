@@ -33,7 +33,7 @@ cp "$HEADER" "$WORK/user_include/libkern/OSByteOrder.h"
 # The SDK copy must be recognised as a system header: no CPLUS-FFI diagnostic
 # and a successful check/build in both modes.
 for mode in default strict; do
-  if $RUN "$CPLUS" check --$mode "$WORK/use_header.c" \
+  if $RUN "$CPLUS" -fsyntax-only --$mode "$WORK/use_header.c" \
       >"$WORK/check.$mode.log" 2>&1 &&
      ! grep -qF "$MSG" "$WORK/check.$mode.log"; then
     ok "check --$mode: no provenance diagnostic from SDK header"
@@ -41,7 +41,7 @@ for mode in default strict; do
     cat "$WORK/check.$mode.log" >&2
     fail "check --$mode reported a system-header cast"
   fi
-  if $RUN "$CPLUS" build --$mode "$WORK/use_header.c" \
+  if $RUN "$CPLUS" --$mode "$WORK/use_header.c" \
       -o "$WORK/use_header.$mode" >"$WORK/build.$mode.log" 2>&1 &&
      ! grep -qF "$MSG" "$WORK/build.$mode.log"; then
     ok "build --$mode: system header compiles without warnings-as-errors"
@@ -54,7 +54,7 @@ done
 # Positive control: identical header body, but reached through -I so Clang
 # treats it as user code. The check must keep flagging those casts.
 for mode in default strict; do
-  if ! $RUN "$CPLUS" check --$mode -I"$WORK/user_include" \
+  if ! $RUN "$CPLUS" -fsyntax-only --$mode -I"$WORK/user_include" \
       "$WORK/use_header.c" >"$WORK/user.$mode.log" 2>&1 &&
      grep -qF "$MSG" "$WORK/user.$mode.log" &&
      grep -qF "$WORK/user_include/libkern/OSByteOrder.h" \

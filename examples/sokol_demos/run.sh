@@ -47,7 +47,7 @@ build_demo() { # name
     build_objc_stubs
     build_stb
     echo "  c+     $1"
-    "$CPLUS" build "$HERE/$1.cp" --default --sanitize=none -std=c99 \
+    "$CPLUS" "$HERE/$1.cp" --default --sanitize=none -std=c99 \
         -I"$HERE/sokol" -I"$ROOT/third_party/stb" -o "$OUT/$1" -- \
         "$OUT/sokol.o" "$OUT/objc_stubs.o" "$OUT/stb_impl.o" \
         -framework QuartzCore -framework Cocoa -framework Metal \

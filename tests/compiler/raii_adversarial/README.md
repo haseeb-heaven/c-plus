@@ -16,10 +16,10 @@ records a `cplus_alloc` pointer per resource in a fixed-size ledger; after all
 scopes exit, `main` prints `live=<n>` where `<n>` counts ledger entries whose
 `cplus_allocation_generation()` is non-zero. The public query is declared in
 `runtime/include/cplus/cplus.h`; the global `cplus_alloc_live_count()` lives in
-the hardened libc and is not linked into a default `c+ build` executable, so
+the hardened libc and is not linked into a default `c+` executable, so
 this per-pointer query is used instead. All cases assert `live=0` and rc == 0.
 
-Every case builds with `c+ build --default --sanitize=none` and runs under a
+Every case builds with `c+ --default --sanitize=none` and runs under a
 60 s build / 10 s run timeout. Build and run commands, exit codes, stdout and
 stderr are recorded verbatim in `results/summary.json` and
 `results/summary.txt`. No case is skipped and no failure is suppressed. The

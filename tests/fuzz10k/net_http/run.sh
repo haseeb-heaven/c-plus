@@ -17,7 +17,7 @@ SRC=tests/fuzz10k/net_http/fuzz10k_net_http.cp
 BIN="$R/fuzz10k_net_http"
 
 echo "FUZZ10K BUILD: $SRC --default --no-werror --sanitize=none -lcurl"
-timeout 180 ./build/c+ build "$SRC" --default --no-werror --sanitize=none -lcurl -o "$BIN" \
+timeout 180 ./build/c+ "$SRC" --default --no-werror --sanitize=none -lcurl -o "$BIN" \
     >"$R/build.log" 2>&1
 echo "FUZZ10K BUILD_RC=0 (diagnostics in $R/build.log)"
 

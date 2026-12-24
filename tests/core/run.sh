@@ -11,7 +11,7 @@ bad() { echo "  FAIL $1: $2"; FAIL=$((FAIL+1)); }
 
 build_run() {
   name=$1; src=$2
-  if ! "$CPLUS" build --no-werror "$src" -o "$OUT/$name" >"$OUT/$name.log" 2>&1; then
+  if ! "$CPLUS" --no-werror "$src" -o "$OUT/$name" >"$OUT/$name.log" 2>&1; then
     bad "$name" "build failed"; return
   fi
   if ! "$OUT/$name" </dev/null >"$OUT/$name.stdout" 2>>"$OUT/$name.log"; then
@@ -22,7 +22,7 @@ build_run() {
 
 build_expect_stderr() {
   name=$1; src=$2; needle=$3
-  if ! "$CPLUS" build --no-werror "$src" -o "$OUT/$name" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
+  if ! "$CPLUS" --no-werror "$src" -o "$OUT/$name" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
     bad "$name" "build failed"; return
   fi
   if ! grep -q "$needle" "$OUT/$name.stderr"; then
@@ -39,7 +39,7 @@ build_expect_stderr() {
 # their existing reject/warn assertions unchanged.
 build_run_no_leak() {
   name=$1; src=$2
-  if ! "$CPLUS" build "$src" -o "$OUT/$name" >"$OUT/$name.log" 2>&1; then
+  if ! "$CPLUS" "$src" -o "$OUT/$name" >"$OUT/$name.log" 2>&1; then
     bad "$name" "default-policy build failed (unexpected warning, e.g. NULL-path leak)"
     return
   fi
@@ -56,7 +56,7 @@ build_run_no_leak() {
 
 expect_reject() {
   name=$1; src=$2
-  if "$CPLUS" check "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
+  if "$CPLUS" -fsyntax-only "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
     bad "$name" "unsafe program accepted"
   else
     ok "$name"
@@ -65,7 +65,7 @@ expect_reject() {
 
 expect_strict_reject() {
   name=$1; src=$2
-  if "$CPLUS" check --strict "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
+  if "$CPLUS" -fsyntax-only --strict "$src" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr"; then
     bad "$name" "unsafe program accepted in STRICT"
   else
     ok "$name"
@@ -74,7 +74,7 @@ expect_strict_reject() {
 
 expect_trap() {
   name=$1; src=$2; code=$3
-  if ! "$CPLUS" build --no-werror "$src" -o "$OUT/$name" >"$OUT/$name.log" 2>&1; then
+  if ! "$CPLUS" --no-werror "$src" -o "$OUT/$name" >"$OUT/$name.log" 2>&1; then
     bad "$name" "build failed"; return
   fi
   # Some sanitizer runtimes print a fatal diagnostic and then hang on this
@@ -166,7 +166,7 @@ build_run valid_alias_writes "$ROOT/tests/core/positive/valid_alias_writes.c"
 build_expect_stderr thread_stack_borrow "$ROOT/tests/safety/thread_stack_borrow.c" "stack borrow passed to thread"
 build_expect_stderr longjmp_warning "$ROOT/tests/safety/classic_bug34_longjmp.c" "bypasses C+ deterministic cleanup"
 
-if "$CPLUS" build "$ROOT/tests/core/positive/multi_tu_main.c" \
+if "$CPLUS" "$ROOT/tests/core/positive/multi_tu_main.c" \
    "$ROOT/tests/core/positive/multi_tu_helper.c" -o "$OUT/multi_tu" \
    >"$OUT/multi_tu.log" 2>&1 && [ "$("$OUT/multi_tu")" = "40" ]; then
   ok multi_tu
@@ -174,20 +174,20 @@ else
   bad multi_tu "build/link/run failed"
 fi
 
-if "$CPLUS" build "$ROOT/tests/core/positive/recursive_resource.cp" --release -o "$OUT/release_recursive" \
+if "$CPLUS" "$ROOT/tests/core/positive/recursive_resource.cp" --release -o "$OUT/release_recursive" \
    >"$OUT/release_recursive.log" 2>&1 && "$OUT/release_recursive"; then
   ok release_recursive
 else
   bad release_recursive "release recursive build/run failed"
 fi
-if "$CPLUS" build "$ROOT/tests/safety/release_mode.cp" --release -o "$OUT/release_mode" \
+if "$CPLUS" "$ROOT/tests/safety/release_mode.cp" --release -o "$OUT/release_mode" \
    >"$OUT/release_mode.log" 2>&1 && "$OUT/release_mode"; then
   ok release_mode
 else
   bad release_mode "release build/run failed"
 fi
 
-if "$CPLUS" build "$ROOT/tests/core/positive/multi_tu_resource_main.c" \
+if "$CPLUS" "$ROOT/tests/core/positive/multi_tu_resource_main.c" \
    "$ROOT/tests/core/positive/multi_tu_resource_a.c" \
    -I"$ROOT/tests/core/positive" -o "$OUT/multi_tu_resource" \
    >"$OUT/multi_tu_resource.log" 2>&1 && "$OUT/multi_tu_resource"; then
@@ -196,7 +196,7 @@ else
   bad multi_tu_resource "multi-TU resource build/run failed"
 fi
 
-if "$CPLUS" build "$ROOT/tests/core/multi_tu_lib/part_a.cp" \
+if "$CPLUS" "$ROOT/tests/core/multi_tu_lib/part_a.cp" \
    "$ROOT/tests/core/multi_tu_lib/part_b.cp" \
    -I "$ROOT/tests/core/multi_tu_lib" -o "$OUT/multi_tu_lib" \
    >"$OUT/multi_tu_lib.log" 2>&1 && "$OUT/multi_tu_lib"; then
@@ -205,7 +205,7 @@ else
   bad multi_tu_lib "multi-TU stdlib-like .hp build/link/run failed"
 fi
 
-if "$CPLUS" build "$ROOT/tests/core/multi_tu_hp/part_a.cp" \
+if "$CPLUS" "$ROOT/tests/core/multi_tu_hp/part_a.cp" \
    "$ROOT/tests/core/multi_tu_hp/part_b.cp" \
    -I "$ROOT/tests/core/multi_tu_hp" -o "$OUT/multi_tu_hp" \
    >"$OUT/multi_tu_hp.log" 2>&1 && "$OUT/multi_tu_hp"; then
@@ -264,8 +264,8 @@ ast_parse_fail() {
     bad "$name" "missing CPLUS-ANALYSIS diagnostic"
   fi
 }
-ast_parse_fail ast_parse_check "$CPLUS" check --strict --sanitize=none "$ROOT/tests/safety/ast_parse_failure.c"
-ast_parse_fail ast_parse_build "$CPLUS" build --strict --sanitize=none "$ROOT/tests/safety/ast_parse_failure.c" -o "$OUT/ast_parse_failure.bin"
+ast_parse_fail ast_parse_check "$CPLUS" -fsyntax-only --strict --sanitize=none "$ROOT/tests/safety/ast_parse_failure.c"
+ast_parse_fail ast_parse_build "$CPLUS" --strict --sanitize=none "$ROOT/tests/safety/ast_parse_failure.c" -o "$OUT/ast_parse_failure.bin"
 
 echo "core safety: ownership warnings"
 build_expect_stderr moved_from_warning "$ROOT/tests/safety/moved_from_warning.cp" "use of moved-from"
@@ -312,7 +312,7 @@ expect_reject strncpy_overflow "$ROOT/tests/safety/strncpy_overflow.c"
 expect_reject snprintf_overflow "$ROOT/tests/safety/snprintf_overflow.c"
 expect_reject memcpy_null_source "$ROOT/tests/safety/memcpy_null_source.c"
 
-if "$CPLUS" build --no-werror "$ROOT/tests/core/positive/safe_memory.c" --log --log-level trace \
+if "$CPLUS" --no-werror "$ROOT/tests/core/positive/safe_memory.c" --log --log-level trace \
    -o "$OUT/safe_memory_log" >"$OUT/safe_memory_log.build" 2>&1 && \
    "$OUT/safe_memory_log" >"$OUT/safe_memory_log.stdout" 2>"$OUT/safe_memory_log.stderr" && \
    grep -q "c+ driver start" "$OUT/safe_memory_log.build"; then
@@ -321,7 +321,7 @@ else
   bad runtime_logging "missing runtime trace log"
 fi
 
-if "$CPLUS" build "$ROOT/tests/core/positive/quarantine_probe.c" \
+if "$CPLUS" "$ROOT/tests/core/positive/quarantine_probe.c" \
    -o "$OUT/quarantine_probe" >"$OUT/quarantine_probe.log" 2>&1; then
   CPLUS_QUARANTINE=1 "$OUT/quarantine_probe" \
     >"$OUT/quarantine_probe.stdout" 2>"$OUT/quarantine_probe.stderr"
@@ -340,7 +340,7 @@ done
 # All compiler safety unit tests are native C+ programs built by the C+
 # driver itself (no Python test harness). The harness embeds negative cases
 # with exact expected diagnostics and positive counterparts.
-if "$CPLUS" build --legacy-c "$ROOT/tests/native/cplus_safety_tests.c" \
+if "$CPLUS" --legacy-c "$ROOT/tests/native/cplus_safety_tests.c" \
    -o "$OUT/native_safety_tests" >"$OUT/native_safety_build.log" 2>&1 && \
    CPLUS_BIN="$CPLUS" "$OUT/native_safety_tests" >"$OUT/native_safety.log" 2>&1; then
   ok native_safety_suite
@@ -350,7 +350,7 @@ fi
 
 # The authoritative 40-test STRICT suite (check --strict and
 # --strict --sanitize=none) is driven by a native C+ runner.
-if "$CPLUS" build --legacy-c "$ROOT/tests/native/strict40_runner.c" \
+if "$CPLUS" --legacy-c "$ROOT/tests/native/strict40_runner.c" \
    -o "$OUT/strict40_runner" >"$OUT/strict40_build.log" 2>&1 && \
    CPLUS_BIN="$CPLUS" "$OUT/strict40_runner" \
      "$ROOT/tests/fixtures/strict40" >"$OUT/strict40.log" 2>&1; then

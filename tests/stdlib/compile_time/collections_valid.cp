@@ -2,7 +2,7 @@
  *
  * Reason: every operation uses a live container and the checked accessors
  * with in-range indices; each owned container is dropped exactly once after
- * its last use.  c+ check --strict and c+ build --strict --sanitize=none
+ * its last use.  c+ -fsyntax-only --strict and c+ --strict --sanitize=none
  * must both succeed with no [CPLUS- diagnostic, and the program must exit 0.
  */
 #include "cplus/cplus.h"

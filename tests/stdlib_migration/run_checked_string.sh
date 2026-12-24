@@ -20,7 +20,7 @@ SRC="$ROOT/examples/stdlib_migration/checked_string.cp"
 echo "CHECKED_STRING_RUNNER root=$ROOT build_root=$BUILD_ROOT"
 echo "CHECKED_STRING_RUNNER driver=$DRIVER"
 echo "CHECKED_STRING_RUNNER libs=$SAFE_LIB $HARDENED_LIB"
-echo "CHECKED_STRING_RUNNER cmd=$DRIVER build $SRC --strict --sanitize=none -I$ROOT -I$ROOT/stdlib/safe -I$ROOT/libc/install-include -o <bin> -- -L<safe> -lcplus_safecrt -L<libc> -lcplus_hardened -lm -pthread"
+echo "CHECKED_STRING_RUNNER cmd=$DRIVER $SRC --strict --sanitize=none -I$ROOT -I$ROOT/stdlib/safe -I$ROOT/libc/install-include -o <bin> -- -L<safe> -lcplus_safecrt -L<libc> -lcplus_hardened -lm -pthread"
 
 for req in "$DRIVER" "$SAFE_LIB" "$HARDENED_LIB" "$SRC"; do
     if [ ! -e "$req" ]; then
@@ -39,7 +39,7 @@ BIN="$WORK/checked_string"
 
 # cd to SRC root so relative include resolution is reproducible.
 cd "$ROOT" || exit 2
-timeout 120 "$DRIVER" build "$SRC" --strict --sanitize=none \
+timeout 120 "$DRIVER" "$SRC" --strict --sanitize=none \
     -I"$ROOT" -I"$ROOT/stdlib/safe" -I"$ROOT/libc/install-include" \
     -o "$BIN" -- \
     -L"$(dirname "$SAFE_LIB")" -lcplus_safecrt \

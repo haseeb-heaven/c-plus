@@ -102,7 +102,7 @@ fi
 cd "$WORK" || fail 'cannot enter work dir'
 SAFE_LIB="-l$(basename "$SAFE" | sed 's/^lib//; s/\.a$//')"
 CORE_LIB="-l$(basename "$CORE" | sed 's/^lib//; s/\.a$//')"
-if ! timeout 180 "$CPLUS" build \
+if ! timeout 180 "$CPLUS" \
       "$ROOT/examples/stdlib_migration/checked_crt_boundary.cp" \
       --strict --sanitize=none -I"$ROOT" \
       -L"$(dirname "$SAFE")" "$SAFE_LIB" \

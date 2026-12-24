@@ -7,7 +7,7 @@ passing or failing program, so it is recorded here with the command and its
 output instead of being invented as a case.
 
 ```
-$ build/c+ build --no-werror --target=wasm32-wasi \
+$ build/c+ --no-werror --target=wasm32-wasi \
     tests/spec_conformance/sections/s14-targets/pass/tgt_host_native.cp -o /tmp/x
 In file included from .../runtime/cplus_runtime.c:15:
 .../runtime/include/cplus/cplus.h:16:10: fatal error: 'stdio.h' file not found

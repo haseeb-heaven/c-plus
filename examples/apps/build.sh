@@ -65,14 +65,14 @@ SDL_LIBS="-framework CoreAudio -framework AudioToolbox -framework CoreFoundation
 build_plain() { # name source [extra args...]
     name=$1; src=$2; shift 2
     echo "  c+     $name"
-    "$CPLUS" build "$HERE/$src" --default --no-werror --sanitize=none \
+    "$CPLUS" "$HERE/$src" --default --no-werror --sanitize=none \
         -I"$ROOT" "$@" -o "$OUT/$name"
 }
 
 build_stb_app() { # name source
     build_stb
     echo "  c+     $1"
-    "$CPLUS" build "$HERE/$2" --default --no-werror --sanitize=none \
+    "$CPLUS" "$HERE/$2" --default --no-werror --sanitize=none \
         -I"$ROOT" -I"$ROOT/third_party/stb" -o "$OUT/$1" \
         -- "$OUT/stb_impl.o"
 }
@@ -80,7 +80,7 @@ build_stb_app() { # name source
 build_audio_app() { # name source
     build_miniaudio
     echo "  c+     $1"
-    "$CPLUS" build "$HERE/$2" --default --no-werror --sanitize=none \
+    "$CPLUS" "$HERE/$2" --default --no-werror --sanitize=none \
         -I"$ROOT" -I"$ROOT/third_party/miniaudio" -o "$OUT/$1" \
         -- "$OUT/miniaudio.o" $SDL_LIBS -Wno-unused-command-line-argument
 }
@@ -92,7 +92,7 @@ build_sdl_app() { # name source
         return 0
     }
     echo "  c+     $1"
-    "$CPLUS" build "$HERE/$2" --default --no-werror --sanitize=none \
+    "$CPLUS" "$HERE/$2" --default --no-werror --sanitize=none \
         -I"$ROOT" -I"$ROOT/third_party/miniaudio" $(pkg --cflags sdl3) \
         -o "$OUT/$1" -- "$OUT/miniaudio.o" $(pkg --libs sdl3) $SDL_LIBS \
         -Wno-unused-command-line-argument
@@ -106,7 +106,7 @@ build_gui_app() { # name source
         return 0
     }
     echo "  c+     $1"
-    "$CPLUS" build "$HERE/$2" --default --no-werror --sanitize=none \
+    "$CPLUS" "$HERE/$2" --default --no-werror --sanitize=none \
         -I"$ROOT" -I"$ROOT/third_party/miniaudio" -I"$ROOT/third_party/nuklear" \
         $(pkg --cflags sdl3) -o "$OUT/$1" -- "$OUT/miniaudio.o" \
         "$OUT/nuklear_impl.o" $(pkg --libs sdl3) $SDL_LIBS \
@@ -122,11 +122,11 @@ build_video_app() { # name source
     # FFmpeg 9 headers use union type-punning helpers that the C+ lifetime
     # checker flags as false positives, so the media bridge is built in the
     # compiler's legacy-C compatibility mode.  See examples/apps/README.md.
-    if ! "$CPLUS" build "$HERE/$2" --default --no-werror --sanitize=none \
+    if ! "$CPLUS" "$HERE/$2" --default --no-werror --sanitize=none \
         -I"$ROOT" $(pkg --cflags libavformat libavcodec libavutil) \
         -o "$OUT/$1" -- $(pkg --libs libavformat libavcodec libavutil) \
         -Wno-unused-command-line-argument 2>"$OUT/$1.build.log"; then
-        if ! "$CPLUS" build "$HERE/$2" --legacy-c --no-werror --sanitize=none \
+        if ! "$CPLUS" "$HERE/$2" --legacy-c --no-werror --sanitize=none \
             -I"$ROOT" $(pkg --cflags libavformat libavcodec libavutil) \
             -o "$OUT/$1" -- $(pkg --libs libavformat libavcodec libavutil) \
             -Wno-unused-command-line-argument; then
@@ -143,7 +143,7 @@ build_raylib_app() { # name source
         return 0
     }
     echo "  c+     $1"
-    "$CPLUS" build "$HERE/$2" --default --no-werror --sanitize=none \
+    "$CPLUS" "$HERE/$2" --default --no-werror --sanitize=none \
         -I"$ROOT" $(pkg --cflags raylib) -o "$OUT/$1" -- \
         $(pkg --libs raylib) -Wno-unused-command-line-argument
 }

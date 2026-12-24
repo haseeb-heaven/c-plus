@@ -118,7 +118,7 @@ documented multiplier divergence — it is **not** a verbatim copy.
 
 ## 4. Note on the strict-build header initialisation
 
-`c+ build --strict --sanitize=none` rejected `size_t bytes;` in three places
+`c+ --strict --sanitize=none` rejected `size_t bytes;` in three places
 with `[CPLUS-LIFETIME] variable 'bytes' is uninitialized (read before it is
 initialized)` at `vector.hp:180,317,350`, because the strict analyser does not
 infer that `vector_allocation_bytes(count, &bytes)` writes `*out_bytes` on
@@ -155,7 +155,7 @@ Working directory: `/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`.
 ### Strict, no sanitizer (pass)
 
 ```
-timeout 30 ./build/c+ build tests/stdlib/upstream_reuse/vector_stl.cp --strict --sanitize=none -o build/upstream_reuse/vector_stl_strict
+timeout 30 ./build/c+ tests/stdlib/upstream_reuse/vector_stl.cp --strict --sanitize=none -o build/upstream_reuse/vector_stl_strict
 ```
 `BUILD_RC=0`, empty build log.
 
@@ -185,7 +185,7 @@ VECTOR_STL 14 0
 ### UBSan / integer sanitizer (blocked by host toolchain, NOT by this change)
 
 ```
-timeout 30 ./build/c+ build tests/stdlib/upstream_reuse/vector_stl.cp --strict --sanitize=undefined -o build/upstream_reuse/vector_stl_ubsan
+timeout 30 ./build/c+ tests/stdlib/upstream_reuse/vector_stl.cp --strict --sanitize=undefined -o build/upstream_reuse/vector_stl_ubsan
 ```
 `RC=1`, exact output:
 
@@ -211,10 +211,10 @@ UBSan result is claimed.
 ### Existing committed vector fixtures re-checked (no regression)
 
 ```
-timeout 30 ./build/c+ build tests/stdlib/deep_error_vector.cp --strict --sanitize=none -o build/upstream_reuse/deep_error_vector_check   # BUILD=0, RUN=0
+timeout 30 ./build/c+ tests/stdlib/deep_error_vector.cp --strict --sanitize=none -o build/upstream_reuse/deep_error_vector_check   # BUILD=0, RUN=0
 ... last line: DEEP_ERROR_VECTOR 1 F   (matches tests/stdlib/deep_error_vector.expected byte-for-byte)
 
-timeout 30 ./build/c+ build tests/stdlib/deep_vector_task4.cp --strict --sanitize=none -o build/upstream_reuse/deep_vector_task4_check   # BUILD=0, RUN=0
+timeout 30 ./build/c+ tests/stdlib/deep_vector_task4.cp --strict --sanitize=none -o build/upstream_reuse/deep_vector_task4_check   # BUILD=0, RUN=0
 ... last line: VECTOR_TASK4 16 0
 ```
 

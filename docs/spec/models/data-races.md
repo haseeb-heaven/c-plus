@@ -25,7 +25,7 @@ static void *worker(void *arg) {
   for (int i = 0; i < 1000; i++) g->value++;   /* two workers, no lock */
   return NULL;
 }
-/* c+ check --strict: no race diagnostic */
+/* c+ -fsyntax-only --strict: no race diagnostic */
 ```
 
 The object reaches the workers only through a global, so neither the

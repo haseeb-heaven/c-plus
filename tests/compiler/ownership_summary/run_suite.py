@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-translation-unit ownership summary regression suite.
 
-Builds a library translation unit on its own (`c+ build -c`), asserts the
+Builds a library translation unit on its own (`c+ -c`), asserts the
 out-of-band ownership sidecar is emitted beside the object, then compiles and
 links dependent translation units against the object only (no library source)
 and checks that cross-file use-after-free, double-free, ownership leak,
@@ -71,7 +71,7 @@ def main():
     obj = os.path.join(CASE_DIR, "lib.o")
     sidecar = obj + ".cplus-summary"
 
-    rc, out, err = run([BIN, "build", "-c", lib, "-o", obj])
+    rc, out, err = run([BIN, "-c", lib, "-o", obj])
     record(
         "separate_compile_lib",
         rc == 0 and os.path.exists(obj),
@@ -169,7 +169,7 @@ def main():
         main_path = os.path.join(CASE_DIR, name + ".c")
         with open(main_path, "w") as f:
             f.write(src)
-        rc, out, err = run([BIN, "check", main_path, obj])
+        rc, out, err = run([BIN, "-fsyntax-only", main_path, obj])
         combined = (out + err).strip()
         if expect_reject:
             ok = rc != 0 and want in combined
@@ -190,7 +190,7 @@ def main():
     ]:
         main_path = os.path.join(CASE_DIR, name + ".c")
         exe = os.path.join(CASE_DIR, name + ".bin")
-        rc, out, err = run([BIN, "build", main_path, obj, "-o", exe])
+        rc, out, err = run([BIN, main_path, obj, "-o", exe])
         if rc != 0:
             record(name + "_run", False, f"build rc={rc} stderr={err.strip()[:200]}")
             continue
@@ -223,7 +223,7 @@ def main():
             "fn ext_free frees=0 borrows=- takes=- returns=0\n"
             "fn ext_alloc frees=- borrows=- takes=- returns=1\n"
         )
-    rc, out, err = run([BIN, "check", ext_main, ext_obj])
+    rc, out, err = run([BIN, "-fsyntax-only", ext_main, ext_obj])
     combined = (out + err).strip()
     record(
         "external_annotation_accepts_release",
@@ -241,7 +241,7 @@ def main():
     bad_main = os.path.join(CASE_DIR, "external_annotation_double_free.c")
     with open(bad_main, "w") as f:
         f.write(ext_bad)
-    rc, out, err = run([BIN, "check", bad_main, ext_obj])
+    rc, out, err = run([BIN, "-fsyntax-only", bad_main, ext_obj])
     combined = (out + err).strip()
     record(
         "external_annotation_detects_double_free",

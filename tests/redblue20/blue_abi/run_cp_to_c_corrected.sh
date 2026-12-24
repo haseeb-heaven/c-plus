@@ -115,7 +115,7 @@ log "PREREQUISITE OK: $(ls -l build/libc/libcplus_hardened.a)"
 # 1. Lower a real C+ source (strict mode) to an object, emitting the lowered C
 #    so class lowering is auditable.  Class methods become <Class>_<method>.
 # ---------------------------------------------------------------------------
-step T1_cplus_lower_compile - 180 ./build/c+ build --strict --sanitize=none \
+step T1_cplus_lower_compile - 180 ./build/c+ --strict --sanitize=none \
     tests/abi/cp_to_c/cp_to_c_lib.cp \
     --emit-c "$OUT/cp_to_c_lib.lowered.c" \
     -c -o "$OUT/cp_to_c_lib.o" -- $INC

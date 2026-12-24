@@ -1,7 +1,7 @@
 /* Native C+ safety test harness.
  *
  * Compiled with the C+ driver itself. It writes each embedded scenario to a
- * temporary source file, invokes `c+ check --strict` and
+ * temporary source file, invokes `c+ -fsyntax-only --strict` and
  * `c+ --strict --sanitize=none build`, then asserts the exact diagnostic or
  * clean acceptance. No Python is used by this test path.
  */

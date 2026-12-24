@@ -41,7 +41,7 @@ def run(c):
     src = C + ("int main(void){" + body + "}" if "int main" not in body else body) + "\n"
     p = OUT / f"{name}.c"
     p.write_text(src)
-    r = subprocess.run([CC, "check", str(p)], capture_output=True, text=True)
+    r = subprocess.run([CC, "-fsyntax-only", str(p)], capture_output=True, text=True)
     rejected = r.returncode != 0
     diag = (r.stderr + r.stdout).strip().splitlines()
     want_reject = expect == "reject"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deterministic adversarial fuzz for the C+ SAFE subset.
 # Shell-only equivalent of the former tests/core/adversarial_fuzz.py.
-# Generates parameterised positive and negative programs, runs `c+ check`,
+# Generates parameterised positive and negative programs, runs `c+ -fsyntax-only`,
 # asserts every negative case is rejected (with the expected CPLUS-* category
 # where the checker owns it) and every positive case is accepted. Mismatches
 # are saved under tests/out/core/adversarial/failures/ for regression triage.
@@ -22,7 +22,7 @@ shown=0
 
 run_case() {
   label=$1 path=$2 expect=$3 category=$4
-  if diag=$("$CC" check "$path" 2>&1); then rc=0; else rc=$?; fi
+  if diag=$("$CC" -fsyntax-only "$path" 2>&1); then rc=0; else rc=$?; fi
   rejected=no
   [ "$rc" -ne 0 ] && rejected=yes
   if [ "$expect" = reject ]; then want=yes; else want=no; fi

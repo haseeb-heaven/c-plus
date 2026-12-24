@@ -40,7 +40,7 @@ CASES = [
 def run_case(name, reject, fragments):
     path = os.path.join(CASES_DIR, name)
     result = subprocess.run(
-        [BIN, "check", "--strict", "--sanitize=none", path],
+        [BIN, "-fsyntax-only", "--strict", "--sanitize=none", path],
         capture_output=True, check=False, timeout=60)
     output = (result.stdout + result.stderr).decode(errors="replace")
     ok = result.returncode != 0 if reject else result.returncode == 0

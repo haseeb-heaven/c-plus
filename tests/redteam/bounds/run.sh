@@ -23,7 +23,7 @@ if [ ! -x "$CPLUS" ]; then
 fi
 
 mkdir -p "$HERE/out"
-"$CPLUS" build "$SRC" --strict --sanitize=none -I"$ROOT" -o "$OUT"
+"$CPLUS" "$SRC" --strict --sanitize=none -I"$ROOT" -o "$OUT"
 
 control=$(REDTEAM_SELFCHECK=1 "$OUT")
 printf '%s\n' "$control"

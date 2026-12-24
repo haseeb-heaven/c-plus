@@ -15,11 +15,11 @@ run_case() {
   local name="$1" kind="$2" expected="$3" trap_code="$4"
   local source="$HERE/$name.cp" exe="$OUT/$name" rc=0
   if [ "$kind" = reject ]; then
-    "$CPLUS_BIN" check "$source" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr" || rc=$?
+    "$CPLUS_BIN" -fsyntax-only "$source" >"$OUT/$name.stdout" 2>"$OUT/$name.stderr" || rc=$?
     if [ "$rc" -ne 0 ]; then echo "PASS [reject] $name"; PASS=$((PASS+1)); else echo "FAIL [accepted unsafe] $name"; FAIL=$((FAIL+1)); fi
     return
   fi
-  "$CPLUS_BIN" build --no-werror "$source" -o "$exe" >"$OUT/$name.build.stdout" 2>"$OUT/$name.build.stderr" || rc=$?
+  "$CPLUS_BIN" --no-werror "$source" -o "$exe" >"$OUT/$name.build.stdout" 2>"$OUT/$name.build.stderr" || rc=$?
   if [ "$rc" -ne 0 ]; then
     if [[ "$kind" == "trap" ]]; then echo "PASS [reject] $name (compile-time rejection)"; PASS=$((PASS+1));
     else echo "FAIL [compile] $name (see tests/out/stress/cplus_breaker_v3/$name.build.stderr)"; FAIL=$((FAIL+1));

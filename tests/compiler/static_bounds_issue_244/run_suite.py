@@ -11,7 +11,7 @@ Two root causes are covered:
   token; a second nextSig() stepped over `else`, so its body was walked with
   the joined (Unknown) null fact and definite NULL dereferences were missed.
 
-Every case is compiled with `c+ check --sanitize=none`.  `reject=True` means
+Every case is compiled with `c+ -fsyntax-only --sanitize=none`.  `reject=True` means
 the case must fail with the expected diagnostic; `reject=False` means it must
 compile cleanly.  No game assets, network or live injection needed.
 
@@ -116,7 +116,7 @@ def run_case(binary, name, reject, text, diagnostic):
         with open(path, "w") as handle:
             handle.write(text.strip())
         result = subprocess.run(
-            [binary, "check", "--sanitize=none", path],
+            [binary, "-fsyntax-only", "--sanitize=none", path],
             capture_output=True, check=False, timeout=60)
     output = (result.stdout + result.stderr).decode(errors="replace")
     ok = result.returncode != 0 if reject else result.returncode == 0

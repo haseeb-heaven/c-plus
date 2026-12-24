@@ -130,7 +130,7 @@ def record(rows, name, ok, detail, steps):
 
 def check_case(rows, name, kind, must_reject, fragment):
     src = os.path.join(HERE, name + ".c")
-    step = run([BIN, "check", "--strict", "--sanitize=none", src])
+    step = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", src])
     output = step["stdout"] + step["stderr"]
     ok = not step["timed_out"] and (
         step["rc"] != 0 if must_reject else step["rc"] == 0)
@@ -145,7 +145,7 @@ def build_case(rows, name):
     exe = os.path.join(OUT, name + ".bin")
     emitted = os.path.join(OUT, name + ".c")
     steps = []
-    b = run([BIN, "build", "--strict", "--sanitize=none", "--emit-c", emitted,
+    b = run([BIN, "--strict", "--sanitize=none", "--emit-c", emitted,
              src, "-o", exe])
     steps.append(b)
     ok = (not b["timed_out"] and b["rc"] == 0 and os.path.exists(exe)
@@ -180,7 +180,7 @@ def issue252_case(rows, name, ext, expected, required, forbidden,
     exe = os.path.join(OUT, "issue252_" + name + ".bin")
     emitted = os.path.join(OUT, "issue252_" + name + ".c")
     steps = []
-    b = run([BIN, "build", "--strict", "--sanitize=none", src,
+    b = run([BIN, "--strict", "--sanitize=none", src,
              "--emit-c", emitted, "-o", exe])
     steps.append(b)
     ok = (not b["timed_out"] and b["rc"] == 0 and os.path.exists(exe)

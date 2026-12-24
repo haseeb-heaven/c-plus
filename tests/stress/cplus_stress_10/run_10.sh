@@ -20,7 +20,7 @@ check_case() {
   local rc=0
   echo "===== $name ($kind) ====="
   if [[ "$kind" == compile_fail ]]; then
-    "$CPLUS_BIN" check "$source" >"$log" 2>&1 && rc=0 || rc=$?
+    "$CPLUS_BIN" -fsyntax-only "$source" >"$log" 2>&1 && rc=0 || rc=$?
     if [[ "$rc" -ne 0 ]]; then
       echo "PASS: expected rejection (status $rc)"
       ((pass+=1))
@@ -30,7 +30,7 @@ check_case() {
     fi
     return
   fi
-  "$CPLUS_BIN" build "$source" -o "$exe" >"$log" 2>&1 && rc=0 || rc=$?
+  "$CPLUS_BIN" "$source" -o "$exe" >"$log" 2>&1 && rc=0 || rc=$?
   if [[ "$rc" -ne 0 ]]; then
     if [[ "$kind" == runtime_fail ]]; then
       echo "PASS: compile-time rejection of unsafe case $name"

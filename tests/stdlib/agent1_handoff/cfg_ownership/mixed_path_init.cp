@@ -6,7 +6,7 @@
  * the join must be rejected on the released path.  `string::at()` is safe on
  * a dead owner, so there is no runtime UB in this reproducer.
  *
- * Observed with ./build/c+ check --strict: rc=0, "ok", no diagnostic.
+ * Observed with ./build/c+ -fsyntax-only --strict: rc=0, "ok", no diagnostic.
  * Classification: ACCEPT (false negative).  See NOTES.md.
  */
 #include "cplus/cplus.h"

@@ -14,7 +14,7 @@
  *   CORRUPT       3  canary modified, buffer overrun, or stream/line misalignment
  *
  * Build (from repo root):
- *   ./build/c+ build tests/redblue20/red_io/harness.cp --default \
+ *   ./build/c+ tests/redblue20/red_io/harness.cp --default \
  *     --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *     -o tests/redblue20/red_io/out/harness
  * Run: timeout 60 <bin> [log-path]

@@ -2,7 +2,7 @@
 """Provable OOB expressions must be rejected at compile time, not trapped.
 
 Every case below has a compile-time provable out-of-range index into a
-fixed array. `c+ check --strict --sanitize=none` must return nonzero with a
+fixed array. `c+ -fsyntax-only --strict --sanitize=none` must return nonzero with a
 [CPLUS-BOUNDS] diagnostic; a runtime trap is NOT accepted as proof.
 """
 import glob, json, os, subprocess, sys, datetime
@@ -15,7 +15,7 @@ OUT = os.path.dirname(os.path.abspath(__file__))
 def main():
     rows, fails = [], []
     for src in sorted(glob.glob(os.path.join(OUT, "cases", "*.c"))):
-        p = subprocess.run([BIN, "check", "--strict", "--sanitize=none", src],
+        p = subprocess.run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", src],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
         text = (p.stdout + p.stderr).decode(errors="replace")
         ok = p.returncode != 0 and "[CPLUS-BOUNDS]" in text

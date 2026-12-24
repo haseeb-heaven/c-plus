@@ -83,7 +83,7 @@ MATH3D 36 0
 EOF
 
 # ---- build (bounded) -----------------------------------------------------
-timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$SRC" \
+timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$SRC" \
   --default --no-werror --sanitize=none -I"$ROOT" -o "$BIN" >"$OUT/build.log" 2>&1
 brc=$?
 if [ "$brc" -eq 124 ] || [ "$brc" -ge 128 ]; then

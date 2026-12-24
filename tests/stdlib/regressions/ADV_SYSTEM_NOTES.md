@@ -51,32 +51,32 @@ Thread contention (strict/no-sanitizer first):
 ```sh
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH
 mkdir -p build/adv-regressions
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_thread_contention.cp --strict --sanitize=none -o build/adv-regressions/adv_thread_contention_strict_none
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_thread_contention.cp --strict --sanitize=none -o build/adv-regressions/adv_thread_contention_strict_none
 timeout -k 5 30 build/adv-regressions/adv_thread_contention_strict_none
 
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_thread_contention.cp -o build/adv-regressions/adv_thread_contention_default
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_thread_contention.cp -o build/adv-regressions/adv_thread_contention_default
 timeout -k 5 30 build/adv-regressions/adv_thread_contention_default
 
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_thread_contention.cp --sanitize=undefined -o build/adv-regressions/adv_thread_contention_default_ubsan
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_thread_contention.cp --sanitize=undefined -o build/adv-regressions/adv_thread_contention_default_ubsan
 timeout -k 5 30 build/adv-regressions/adv_thread_contention_default_ubsan
 
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_thread_contention.cp --strict --sanitize=undefined -o build/adv-regressions/adv_thread_contention_strict_ubsan
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_thread_contention.cp --strict --sanitize=undefined -o build/adv-regressions/adv_thread_contention_strict_ubsan
 timeout -k 5 30 build/adv-regressions/adv_thread_contention_strict_ubsan
 ```
 
 JSON/FS/NET (strict/no-sanitizer first; note the three library operands):
 
 ```sh
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_json_fs_net.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_strict_none
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_json_fs_net.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_strict_none
 timeout -k 5 30 build/adv-regressions/adv_json_fs_net_strict_none
 
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_json_fs_net.cp -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_default
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_json_fs_net.cp -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_default
 timeout -k 5 30 build/adv-regressions/adv_json_fs_net_default
 
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_json_fs_net.cp --sanitize=undefined -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_default_ubsan
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_json_fs_net.cp --sanitize=undefined -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_default_ubsan
 timeout -k 5 30 build/adv-regressions/adv_json_fs_net_default_ubsan
 
-timeout -k 5 30 ./build/c+ build tests/stdlib/regressions/adv_json_fs_net.cp --strict --sanitize=undefined -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_strict_ubsan
+timeout -k 5 30 ./build/c+ tests/stdlib/regressions/adv_json_fs_net.cp --strict --sanitize=undefined -Ithird_party/yyjson -Lbuild/ext -lyyjson -o build/adv-regressions/adv_json_fs_net_strict_ubsan
 timeout -k 5 30 build/adv-regressions/adv_json_fs_net_strict_ubsan
 ```
 

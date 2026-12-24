@@ -6,7 +6,7 @@
 # Writes ONLY under tests/c_standards/real_projects/ (generated data under logs/).
 #
 # Primary matrix (A): the exact command required by the task,
-#   ./build/c+ build <file> -std=<val> --sanitize=none -o <bin>
+#   ./build/c+ <file> -std=<val> --sanitize=none -o <bin>
 # Supplementary matrix (B): same command plus --legacy-c ("legacy C compatibility
 # mode"), so that unmodified real C sources can pass the C+ default-mode safety
 # gate.  Without B, the default-mode safety diagnostics (bounds/lifetime/FFI)
@@ -244,12 +244,12 @@ build_cell() {
   local extra=""
   [ "$mode" = B ] && extra=" --legacy-c"
   local bin="$BINS/${mode}__${proj}__${std}"
-  local cmd="$CPLUS build $src -std=$std --sanitize=none$extra -o $bin"
+  local cmd="$CPLUS $src -std=$std --sanitize=none$extra -o $bin"
   local bstdout="$RUNS/${mode}__${proj}__${std}__build.out"
   local bstderr="$RUNS/${mode}__${proj}__${std}__build.err"
   rm -f -- "$bin"
   # shellcheck disable=SC2086
-  ./build/c+ build "$src" -std="$std" --sanitize=none $extra -o "$bin" >"$bstdout" 2>"$bstderr"
+  ./build/c+ "$src" -std="$std" --sanitize=none $extra -o "$bin" >"$bstdout" 2>"$bstderr"
   local rc=$?
   if [ "$rc" -ne 0 ] || [ ! -x "$bin" ]; then
     write_cell "$mode" "$proj" "$std" COMPILE_FAIL "$src" "$cmd" "$rc" "$bstdout" "$bstderr" ""

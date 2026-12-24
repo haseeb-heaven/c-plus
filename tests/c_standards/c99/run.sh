@@ -116,7 +116,7 @@ for src in c99_features c94_features; do
 
     # C+ driver, exact required command form (Safe mode default).
     run_case "cp_build_$base" /dev/null \
-      "$CP" build "$SRC/$src.c" -std="$std" --sanitize=none -o "$WORK/${base}_cp" >/dev/null
+      "$CP" "$SRC/$src.c" -std="$std" --sanitize=none -o "$WORK/${base}_cp" >/dev/null
     rec=$(exit_of "cp_build_$base")
     tsv "cp_compile	$src	$std	$rec"
     if [ "$rec" -eq 0 ]; then
@@ -131,7 +131,7 @@ for src in c99_features c94_features; do
 
     # Extra parity probe: same C+ command with -pedantic-errors forwarded.
     run_case "cpped_build_$base" /dev/null \
-      "$CP" build "$SRC/$src.c" -std="$std" -pedantic-errors --sanitize=none \
+      "$CP" "$SRC/$src.c" -std="$std" -pedantic-errors --sanitize=none \
         -o "$WORK/${base}_cpped" >/dev/null
     rec=$(exit_of "cpped_build_$base")
     tsv "cp_pedantic_compile	$src	$std	$rec"
@@ -155,10 +155,10 @@ build_project() {
   local out="$WORK/${proj}_$(tag "$std")_${mode}"
   if [ "$mode" = "legacy" ]; then
     run_case "$name" /dev/null \
-      "$CP" build "$src" -std="$std" --sanitize=none --legacy-c -o "$out" >/dev/null
+      "$CP" "$src" -std="$std" --sanitize=none --legacy-c -o "$out" >/dev/null
   else
     run_case "$name" /dev/null \
-      "$CP" build "$src" -std="$std" --sanitize=none -o "$out" >/dev/null
+      "$CP" "$src" -std="$std" --sanitize=none -o "$out" >/dev/null
   fi
   printf '%s' "$out"
 }

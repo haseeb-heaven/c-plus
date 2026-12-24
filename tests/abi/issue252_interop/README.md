@@ -54,7 +54,7 @@ command below exited 0.**
   -c $L/issue252_interop_c.c -o $O/i252_c.o
 /usr/bin/clang++ -std=c++17 -Wall -Wextra -pedantic -x c++ -I$ROOT/$L \
   -c $L/issue252_interop_cpp.cpp -o $O/i252_cpp.o
-$ROOT/build/c+ build --strict --sanitize=none $L/issue252_interop_cplus.cp \
+$ROOT/build/c+ --strict --sanitize=none $L/issue252_interop_cplus.cp \
   -c -o $O/i252_cp.o -- -I$ROOT/$L
 /usr/bin/clang -std=c11 -Wall -Wextra -pedantic -I$ROOT/$L \
   -c $L/issue252_interop_driver.c -o $O/i252_driver.o
@@ -67,9 +67,9 @@ $O/i252_app                                      # 15/15 checks match, stderr em
 FFI boundary probes (negative cases must fail; positive must pass):
 
 ```sh
-$ROOT/build/c+ check --strict --sanitize=none $L/cases/neg_pointer_subscript.cp   # rc=1
-$ROOT/build/c+ check --strict --sanitize=none $L/cases/neg_format_string.cp       # rc=1
-$ROOT/build/c+ check --strict --sanitize=none $L/cases/pos_safe_boundary.cp       # rc=0
+$ROOT/build/c+ -fsyntax-only --strict --sanitize=none $L/cases/neg_pointer_subscript.cp   # rc=1
+$ROOT/build/c+ -fsyntax-only --strict --sanitize=none $L/cases/neg_format_string.cp       # rc=1
+$ROOT/build/c+ -fsyntax-only --strict --sanitize=none $L/cases/pos_safe_boundary.cp       # rc=0
 ```
 
 ## 4. Results by property

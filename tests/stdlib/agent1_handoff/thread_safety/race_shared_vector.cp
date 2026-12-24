@@ -1,7 +1,7 @@
 // CASE 1 / P1 "Thread-safety analysis — prevent data races".
 // Shared stdlib vector mutated by two threads with NO guard/lock.
 //
-// EXPECT: ACCEPT under `c+ check --strict` (capability gap: C+ emits no
+// EXPECT: ACCEPT under `c+ -fsyntax-only --strict` (capability gap: C+ emits no
 // [CPLUS- diagnostic for unsynchronised access to a shared container).
 // This file is CHECK-ONLY. It is never built or run by this handoff: doing so
 // would execute a genuine data race. Compile-time evidence is sufficient.

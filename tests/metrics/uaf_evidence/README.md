@@ -22,13 +22,13 @@ Optional environment overrides: `CPLUS_BIN`, `CPLUS_ASAN_CLANG`,
 
 ## What the runner proves
 
-1. **Static stage** — `c+ check --strict --sanitize=none` is run on every case.
+1. **Static stage** — `c+ -fsyntax-only --strict --sanitize=none` is run on every case.
    Six cases are rejected with exact, named C+ diagnostics
    (`[CPLUS-LIFETIME]`, `[CPLUS-OWNER]`, `[CPLUS-ALIAS]`). The other six are
    accepted; these are the static-analysis gaps (callee parameter, cast alias,
    returned alias, runtime array index, and the two safe controls).
 2. **Runtime stage** — each accepted case is built with
-   `c+ build --default --sanitize=address` using
+   `c+ --default --sanitize=address` using
    `CPLUS_CLANG=/opt/homebrew/opt/llvm/bin/clang` and
    `-- -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk`, then run.
    The four unsafe accepted cases must print both

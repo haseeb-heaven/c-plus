@@ -55,7 +55,7 @@ beyond file permissions and random ids.
 
 ## Stage 2 — machine-readable diagnostics in the CLI
 
-**Status: implemented on this branch.** `c+ check main.cp --diagnostics-format=json`
+**Status: implemented on this branch.** `c+ -fsyntax-only main.cp --diagnostics-format=json`
 emits one record on stdout with `schema`, `command`, `input`, `status`
 (`PASS`/`FAIL`/`INCOMPLETE`), `exit_code`, `diagnostics[]` (`severity`, `code`
 split out of the `[CPLUS-…]` tag, `message`, `file`, `line`, `column`, `help`,
@@ -77,7 +77,7 @@ diagnostics are only separable by the absence of a `CPLUS-` tag.
 Proposal — one opt-in flag, no behaviour change by default:
 
 ```sh
-c+ check main.cp --diagnostics-format=json
+c+ -fsyntax-only main.cp --diagnostics-format=json
 ```
 
 ```json

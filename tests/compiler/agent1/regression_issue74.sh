@@ -19,7 +19,7 @@ printf 'int main(void){return 0;}\n' > "$WORK/probe.c"
 # '...' quoting in Driver.cpp's system() call and execute `touch`.
 marker="$WORK/PWNED"
 payload="-DX=a';touch $marker;echo '"
-if ! "$CPLUS" build --sanitize=undefined --no-werror "$WORK/probe.c" \
+if ! "$CPLUS" --sanitize=undefined --no-werror "$WORK/probe.c" \
         -o "$WORK/probe.bin" "$payload" >"$WORK/build.log" 2>&1; then
   cat "$WORK/build.log" >&2
   fail "sanitizer probe build failed with a quoted pass-through flag"
@@ -30,7 +30,7 @@ fi
 qdir="$WORK/bob's project"
 mkdir -p "$qdir" || exit 1
 cp "$WORK/probe.c" "$qdir/probe.c"
-if ! "$CPLUS" build --sanitize=undefined --no-werror "$qdir/probe.c" \
+if ! "$CPLUS" --sanitize=undefined --no-werror "$qdir/probe.c" \
         -o "$WORK/quoted.bin" >"$WORK/quoted.log" 2>&1; then
   cat "$WORK/quoted.log" >&2
   fail "build failed for a source path containing a single quote"
@@ -38,7 +38,7 @@ fi
 "$WORK/quoted.bin" || fail "quoted-path binary did not run"
 
 # Lowered temporary sources must use random suffixes, not pid/index names.
-CPLUS_KEEP_TEMP=1 "$CPLUS" build --sanitize=none --no-werror "$WORK/probe.c" \
+CPLUS_KEEP_TEMP=1 "$CPLUS" --sanitize=none --no-werror "$WORK/probe.c" \
     -o "$WORK/keep.bin" >"$WORK/keep.log" 2>&1 ||
     fail "keep-temp build failed"
 for f in "$WORK"/.cplus-tmp-*.c; do

@@ -8,9 +8,9 @@ sub-corpora under tests/safety/ and tests/known_gaps/), derive an expectation
 from adjacent artifacts (.err/.stderr/.exit, embedded // EXPECT / // DIAG,
 filename conventions) and execute every fixture in:
 
-  * DEFAULT check        : c+ check --default  --sanitize=none <src>
-  * STRICT  check        : c+ check --strict   --sanitize=none <src>
-  * STRICT  build + run  : c+ build --strict   --sanitize=none <src> -o <exe>
+  * DEFAULT check        : c+ -fsyntax-only --default  --sanitize=none <src>
+  * STRICT  check        : c+ -fsyntax-only --strict   --sanitize=none <src>
+  * STRICT  build + run  : c+ --strict   --sanitize=none <src> -o <exe>
                            then <exe>  (stdin=/dev/null, hard 30s timeout)
 
 For the sanitizer/ and runtime_crashes/ corpora also add ASan and UBSan
@@ -325,7 +325,7 @@ def derive_expectation(fx):
 # Execution + evaluation
 # ---------------------------------------------------------------------------
 def build_argv(src, out, strict=True, sanitizer=None, extra_sources=()):
-    argv = [CPLUS, "build", "--strict" if strict else "--default",
+    argv = [CPLUS, "--strict" if strict else "--default",
             "--sanitize=%s" % (sanitizer or "none"), src]
     argv.extend(extra_sources)
     argv.extend(["-o", str(out)])
@@ -346,11 +346,11 @@ def execute_fixture(fx, expect):
 
     # 1. DEFAULT check
     commands["check_default"] = run_cmd(
-        [CPLUS, "check", "--default", "--sanitize=none", src])
+        [CPLUS, "-fsyntax-only", "--default", "--sanitize=none", src])
 
     # 2. STRICT check
     strict_check = run_cmd(
-        [CPLUS, "check", "--strict", "--sanitize=none", src])
+        [CPLUS, "-fsyntax-only", "--strict", "--sanitize=none", src])
     commands["check_strict"] = strict_check
 
     # Multi-TU integration: link the sibling non-main source(s).

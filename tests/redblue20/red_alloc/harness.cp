@@ -18,7 +18,7 @@
  *   CORRUPT        - canary / alignment / documented guarantee violated
  *
  * BUILD (from repository root)
- *   ./build/c+ build tests/redblue20/red_alloc/harness.cp \
+ *   ./build/c+ tests/redblue20/red_alloc/harness.cp \
  *     --default --sanitize=none -I. \
  *     -o tests/redblue20/red_alloc/out/harness \
  *     -- build/libc/libcplus_hardened.a

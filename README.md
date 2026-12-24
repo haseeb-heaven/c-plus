@@ -530,18 +530,21 @@ git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
 cd c-plus
 cmake -S . -B build
 cmake --build build --target c+ -- -j4
-./build/c+ run examples/stdlibs/example_001_print_scan.cp
+./build/c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
 ```
 
 ### CLI
 
-- `c+ build <file.cp> -o <app>` — compile a source file to an executable.
-- `c+ run <file.cp>` — compile and run it.
-- `c+ check <file.cp>` — lower and type-check without writing an executable.
-- `c+ verify <file.cp>` — run the installed verification backends (Frama-C / ESBMC).
-- `c+ test [pattern]` — run the automated test suite.
-- `c+ bench [pattern]` — run the benchmark suite.
-- `c+ demos` — build and run the demo programs.
+`c+` is a gcc-style compiler driver: flags and input files may appear in any
+order.
+
+| Command | Action |
+|:--|:--|
+| `./build/c+ file.cp -o app` | Compile and link |
+| `./build/c+ file.cp` | Compile and link to `a.out` |
+| `./build/c+ -c file.cp -o file.o` | Compile to an object file |
+| `./build/c+ -fsyntax-only file.cp` | Check source without writing output |
+| `./build/c+ --help` | Show every driver option |
 
 ## 🧰 Blood CLI ports (C+ vs Blood)
 
@@ -626,7 +629,7 @@ Identical integer-mix + 2-field struct loop anchored on the runtime argument cou
 | C++ | `clang++ -std=c++20 -O2` | `0.154s` | `1613.5ms` | `1.614` | yes |
 | Rust | `rustc -C opt-level=3` | `0.117s` | `1693.9ms` | `1.694` | yes |
 | C | `/usr/bin/clang -O2` | `0.049s` | `1393.0ms` | `1.393` | yes |
-| C+ | `c+ build --release` (safe guards) | `0.304s` | `1394.3ms` | `1.394` | yes |
+| C+ | `c+ --release` (safe guards) | `0.304s` | `1394.3ms` | `1.394` | yes |
 | C3 | `c3c compile -O3` | `0.978s` | `1395.9ms` | `1.396` | yes |
 | Zig | `zig build-exe -O ReleaseFast` | `5.408s` | `1647.2ms` | `1.647` | yes |
 | Go | `go build` | `2.031s` | `1348.0ms` | `1.348` | yes |
@@ -654,7 +657,7 @@ Real end-to-end medians measured on Apple Silicon arm64 with `run_bench.sh` (`CP
 
 Further C+-only measurements (not tables):
 
-- **The cross-language loop across C+ modes (1B iterations, identical checksum, separate run):** `c+ build --release` (safe guards) `1.359 ns/iter`, `c+ build --release --legacy-c --no-sanitize` `1.332 ns/iter`, `c+ build --release --no-sanitize` `1.741 ns/iter`.
+- **The cross-language loop across C+ modes (1B iterations, identical checksum, separate run):** `c+ --release` (safe guards) `1.359 ns/iter`, `c+ --release --legacy-c --no-sanitize` `1.332 ns/iter`, `c+ --release --no-sanitize` `1.741 ns/iter`.
 - **Paired C+ vs Rust** (`cplus_vs_rust/run_benchmark.py`, 5 samples after warmup, identical stdout): `bounds_sum` C+ `0.1768s` vs Rust `0.0062s` (`28.46x`, peak RSS 1680/1840 KiB); `call_chain` `0.1876s` vs `0.1934s` (`0.97x`, 1648/1824 KiB); `lcg` `0.1884s` vs `0.1900s` (`0.99x`, 1648/1840 KiB); `struct_sum` `0.0355s` vs `0.0165s` (`2.15x`, 1680/1840 KiB).
 - **Allocator microbenchmark** (`run_modern_allocators.sh`, 7 runs after warmup): `BENCH_MEDIAN heap=1155000 arena=11216000 scratch=1031000 (ns/2000 rounds)` (`scratch=1.12x` vs `heap`).
 - **Container comparison** (`tests/stdlib/bench_compare.sh`, `checksum=20000120000`): `plain_safe` vector `4.945 ms`, string `1.740 ms`; `cplus_safe` vector `15.872 ms`, string `23.802 ms`; `plain_fast` vector `0.844 ms`, string `1.391 ms`; `cplus_fast` vector `1.528 ms`, string `3.264 ms`.

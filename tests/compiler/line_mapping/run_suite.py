@@ -90,7 +90,7 @@ def baseline_case(d):
         f.write(SOURCE)
 
     detail = []
-    rc, out = run([BIN, "build", "--default", "--sanitize=none", src,
+    rc, out = run([BIN, "--default", "--sanitize=none", src,
                    "--emit-c", lowered, "-o", exe,
                    "--", "-fcplus-disjoint-bounds"])
     ok = rc == 0 and os.path.exists(lowered)
@@ -136,7 +136,7 @@ def nested_restore_case(d):
         f.write(NESTED_SOURCE)
 
     detail = []
-    rc, out = run([BIN, "build", "--default", "--sanitize=none", src,
+    rc, out = run([BIN, "--default", "--sanitize=none", src,
                    "--emit-c", lowered, "-o", exe,
                    "--", "-fcplus-disjoint-bounds"])
     ok = (rc == 0 and os.path.exists(lowered) and os.path.exists(exe))

@@ -6,7 +6,7 @@
  * stdlib/json.hp, so no honest OOM test can be fabricated here.
  *
  * Build (separate argv operands):
- *   c+ build this.cp --strict --sanitize=none \
+ *   c+ this.cp --strict --sanitize=none \
  *       -Ithird_party/yyjson -Lbuild/ext -lyyjson -o OUT
  * Self-checking: each check prints "<tag> <0|1>"; final line is
  * "JSON_LIFECYCLE <checks> <failures>". Exit 0 only when failures == 0.

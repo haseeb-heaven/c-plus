@@ -171,19 +171,19 @@ def main():
         exe = os.path.join(OUT, name + ".bin")
         steps = []
         if case["expect"] == "reject":
-            check = run([BIN, "check", "--strict", "--sanitize=none", path],
+            check = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path],
                         CHECK_TIMEOUT)
             steps.append(check)
             ok = (check["rc"] not in (0, None) and not check["timed_out"] and
                   case["diag"] in check["stderr"])
-            build = run([BIN, "build", "--strict", "--sanitize=none", path,
+            build = run([BIN, "--strict", "--sanitize=none", path,
                          "-o", exe], BUILD_TIMEOUT)
             steps.append(build)
             ok = ok and build["rc"] not in (0, None) and not build["timed_out"]
             detail = "check_rc=%s build_rc=%s diag=%s" % (
                 check["rc"], build["rc"], case["diag"] in check["stderr"])
         else:
-            build = run([BIN, "build", "--strict", "--sanitize=none", path,
+            build = run([BIN, "--strict", "--sanitize=none", path,
                          "-o", exe], BUILD_TIMEOUT)
             steps.append(build)
             ok = build["rc"] == 0 and not build["timed_out"]

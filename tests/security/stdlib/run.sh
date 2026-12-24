@@ -273,9 +273,9 @@ while IFS="$(printf '\t')" read -r grp nm safe src srel; do
       if grep -q 'stdlib/json.hp' "$src" 2>/dev/null; then
         extra="-I$ROOT/third_party/yyjson -L$ROOT/build/ext -lyyjson"
       fi
-      bcmd="$CPLUS build $src $flags $extra -o $bin"
+      bcmd="$CPLUS $src $flags $extra -o $bin"
       # shellcheck disable=SC2086  # $flags/$extra must word-split into CLI flags
-      timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$src" $flags $extra \
+      timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$src" $flags $extra \
         -o "$bin" > "$blog" 2>&1
       brc=$?
 

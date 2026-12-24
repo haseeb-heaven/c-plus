@@ -15,7 +15,7 @@ TMP=${TMPDIR:-/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode}
 rc=0
 : > "$TMP/str_vec_methods.out"
 for name in string_methods vector_methods; do
-    if ! "$CPLUS" build "tests/stdlib/method_tests/str_vec/$name.cp" $FLAGS \
+    if ! "$CPLUS" "tests/stdlib/method_tests/str_vec/$name.cp" $FLAGS \
             -o "tests/stdlib/method_tests/str_vec/$name" >"$TMP/$name.build.log" 2>&1; then
         echo "BUILD_FAIL $name" >&2
         cat "$TMP/$name.build.log" >&2

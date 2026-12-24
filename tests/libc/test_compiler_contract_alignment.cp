@@ -18,7 +18,7 @@
  *   exits non-zero (1).  No fabricated passes: a check that cannot run fails.
  *
  * Build (yyjson flags MUST be three separate argv operands):
- *   ./build/c+ build tests/libc/test_compiler_contract_alignment.cp \
+ *   ./build/c+ tests/libc/test_compiler_contract_alignment.cp \
  *       -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *       -o build/test_compiler_contract_alignment
  * Run from the repository root (optional argv[1] overrides the contract path):

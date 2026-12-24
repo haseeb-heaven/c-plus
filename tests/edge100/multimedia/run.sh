@@ -28,7 +28,7 @@ cd "$ROOT" || exit 1
 BIN="$OUT/harness"
 # SDL3/ffmpeg/miniaudio headers contain C-only patterns the strict C+ checker
 # rejects, so use --legacy-c like the method-test suite does.
-if ! "$C" build "$HERE/harness.cp" --legacy-c --sanitize=none \
+if ! "$C" "$HERE/harness.cp" --legacy-c --sanitize=none \
         $SDL $FF $STB $NUKLEAR $MINIAUDIO -o "$BIN" \
         >"$OUT/build.log" 2>&1; then
     echo "EDGE100 multimedia BUILD FAILED (see $OUT/build.log)" >&2

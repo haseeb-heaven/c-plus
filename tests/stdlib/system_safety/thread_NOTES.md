@@ -64,7 +64,7 @@ Exact commands, from the repo root, with `OUT` set to the temp dir above:
 OUT=/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/thread-safety
 mkdir -p "$OUT"
 for t in thread_lifecycle thread_contention thread_condvar thread_deadlock; do
-  timeout -k 5 30 build/c+ build tests/stdlib/system_safety/$t.cp \
+  timeout -k 5 30 build/c+ tests/stdlib/system_safety/$t.cp \
     --strict --sanitize=none -o "$OUT/${t}_strict_none" \
     > "$OUT/${t}_strict_none.build.log" 2>&1
   echo "$t build_rc=$?"
@@ -122,7 +122,7 @@ runtime regardless).
 OUT=/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/thread-safety
 CORE_INC=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include
 for t in thread_lifecycle thread_contention thread_condvar thread_deadlock; do
-  CPLUS_INCLUDE="$CORE_INC" timeout -k 5 30 build/c+ build \
+  CPLUS_INCLUDE="$CORE_INC" timeout -k 5 30 build/c+ \
     tests/stdlib/system_safety/$t.cp --strict --sanitize=undefined \
     -o "$OUT/${t}_ubsan" > "$OUT/${t}_ubsan.build.log" 2>&1
   brc=$?

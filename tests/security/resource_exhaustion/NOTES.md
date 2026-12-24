@@ -24,7 +24,7 @@ ROOT=$PWD
 for f in tests/security/resource_exhaustion/re_*.cp; do
   n=$(basename "$f" .cp)
   case "$n" in *json*|*malformed*) extra="-I$ROOT/third_party/yyjson -L$ROOT/build/ext -lyyjson";; *) extra="";; esac
-  timeout -k 5 30 ./build/c+ build "$f" --strict --sanitize=none $extra \
+  timeout -k 5 30 ./build/c+ "$f" --strict --sanitize=none $extra \
       -o "tests/security/resource_exhaustion/.reout/${n}_strict_none"
   timeout -k 5 30 "tests/security/resource_exhaustion/.reout/${n}_strict_none" \
       </dev/null >"tests/security/resource_exhaustion/.reout/${n}.strict.out" \
@@ -53,7 +53,7 @@ Total strict/no-sanitizer: **78 checks, 0 failures**.
 ### 2.1 Plain UBSan build is BLOCKED by an external interface mismatch
 
 ```sh
-timeout -k 5 30 ./build/c+ build tests/security/resource_exhaustion/re_mem_pressure.cp \
+timeout -k 5 30 ./build/c+ tests/security/resource_exhaustion/re_mem_pressure.cp \
     --strict --sanitize=undefined -o tests/security/resource_exhaustion/.reout/re_mem_pressure_ubsan
 ```
 
@@ -81,7 +81,7 @@ ROOT=$PWD
 for f in tests/security/resource_exhaustion/re_*.cp; do
   n=$(basename "$f" .cp)
   case "$n" in *json*|*malformed*) extra="-I$ROOT/third_party/yyjson -L$ROOT/build/ext -lyyjson";; *) extra="";; esac
-  timeout -k 5 30 ./build/c+ build "$f" --strict --sanitize=undefined \
+  timeout -k 5 30 ./build/c+ "$f" --strict --sanitize=undefined \
       -DCPLUS_EXIT_ARITHMETIC=110 $extra \
       -o "tests/security/resource_exhaustion/.reout/${n}_ubsan"
   timeout -k 5 30 "tests/security/resource_exhaustion/.reout/${n}_ubsan" \

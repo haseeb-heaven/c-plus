@@ -93,23 +93,23 @@ TMP=/tmp/f100verify3
 mkdir -p "$TMP"
 
 # 1) strict, sanitizers off (run FIRST for every config)
-./build/c+ build tests/stdlib/fuzz/<file>.cp --strict --sanitize=none \
+./build/c+ tests/stdlib/fuzz/<file>.cp --strict --sanitize=none \
   -o "$TMP/<file>_strict_none"
 timeout 30 "$TMP/<file>_strict_none"
 
 # 2) default
-./build/c+ build tests/stdlib/fuzz/<file>.cp \
+./build/c+ tests/stdlib/fuzz/<file>.cp \
   -o "$TMP/<file>_default"
 timeout 30 "$TMP/<file>_default"
 
 # 3) strict + UBSan
-./build/c+ build tests/stdlib/fuzz/<file>.cp --strict --sanitize=undefined \
+./build/c+ tests/stdlib/fuzz/<file>.cp --strict --sanitize=undefined \
   -o "$TMP/<file>_ubsan"
 timeout 30 "$TMP/<file>_ubsan"
 
 # extra checks (all 15 configs)
-./build/c+ check tests/stdlib/fuzz/<file>.cp
-./build/c+ build tests/stdlib/fuzz/<file>.cp --strict --sanitize=none \
+./build/c+ -fsyntax-only tests/stdlib/fuzz/<file>.cp
+./build/c+ tests/stdlib/fuzz/<file>.cp --strict --sanitize=none \
   -Werror -o "$TMP/<file>_werror"
 ```
 
@@ -143,7 +143,7 @@ f075_digest f23c695fc7d44c74
 F-075 ok 2600 ops
 ```
 
-Additional checks: `c+ check` succeeded for all 15 files; strict `-Werror`
+Additional checks: `c+ -fsyntax-only` succeeded for all 15 files; strict `-Werror`
 builds succeeded for all 15 files; three extra repeat runs of each
 strict/none binary produced the same digest and empty stderr (45/45 PASS).
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """RAII cleanup / control-flow regression suite.
 
-Negative cases must be rejected by `c+ check --strict`; positive cases must
+Negative cases must be rejected by `c+ -fsyntax-only --strict`; positive cases must
 build, run and produce exact destructor-counter stdout. Fixtures use Clang-declaration
 identity through the resource-owner lowering; no case is skipped and no
 failure is suppressed. Hard timeouts throughout.
@@ -283,7 +283,7 @@ def main():
         path = os.path.join(CASE_DIR, name + ".cp")
         with open(path, "w") as f:
             f.write(src)
-        step = run([BIN, "check", "--strict", "--sanitize=none", path])
+        step = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path])
         ok = step["rc"] not in (0, None) and diag in step["stderr"]
         rows.append({"case": name, "status": "PASS" if ok else "FAIL",
                      "expected": diag, "steps": [step]})
@@ -295,7 +295,7 @@ def main():
         with open(path, "w") as f:
             f.write(src)
         exe = os.path.join(OUT, name + ".bin")
-        b = run([BIN, "build", "--strict", "--sanitize=none", path, "-o", exe])
+        b = run([BIN, "--strict", "--sanitize=none", path, "-o", exe])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(exe)
         if ok:
@@ -312,7 +312,7 @@ def main():
         with open(path, "w") as f:
             f.write(src)
         exe = os.path.join(OUT, name + ".bin")
-        b = run([BIN, "build", "--default", "--sanitize=none", path,
+        b = run([BIN, "--default", "--sanitize=none", path,
                  "-o", exe])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(exe)
@@ -330,7 +330,7 @@ def main():
         with open(path, "w") as f:
             f.write(src)
         emitted = os.path.join(OUT, name + ".c")
-        b = run([BIN, "build", "--strict", "--sanitize=none", path,
+        b = run([BIN, "--strict", "--sanitize=none", path,
                  "--emit-c", emitted, "-o", os.path.join(OUT, name + ".bin")])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(emitted)

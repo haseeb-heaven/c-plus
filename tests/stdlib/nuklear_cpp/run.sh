@@ -19,7 +19,7 @@ if [ ! -f build/ext/libnuklear.a ]; then
 fi
 for t in test regression; do
     cases=$((cases + 1))
-    if ! timeout 300 ./build/c+ build "$D/$t.cp" --legacy-c --no-werror --sanitize=none \
+    if ! timeout 300 ./build/c+ "$D/$t.cp" --legacy-c --no-werror --sanitize=none \
           -I. -Istdlib/safe -Ithird_party/nuklear -Ithird_party/exceptions4c \
           $(pkg-config --cflags --libs sdl3) \
           -o "$D/$t" -- build/ext/libnuklear.a build/ext/libstb.a build/safe/libcplus_safecrt.a \

@@ -32,7 +32,7 @@ scope granted for this follow-up, so it was not changed here).
 ## 2. `05_managed_churn` false leak does not reproduce here
 
 ```sh
-./build/c+ check --strict --sanitize=none --no-werror \
+./build/c+ -fsyntax-only --strict --sanitize=none --no-werror \
   tests/stress/cplus_breaker_v3/05_managed_churn.cp
 ```
 

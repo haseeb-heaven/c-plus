@@ -29,8 +29,8 @@ pre-lowering C and cannot see `_Owner`/`_View` or `cplus_move`.
 
 End-to-end STRICT CLI checks can then be exercised with a rebuilt ``c+``:
 
-    build/c+ check --strict --sanitize=none tests/compiler/ownership_issue_227/cases/ffi_neg_struct_by_value.c
-    build/c+ check --strict --sanitize=none tests/compiler/ownership_issue_227/cases/helper_neg_guard_in_header.c
+    build/c+ -fsyntax-only --strict --sanitize=none tests/compiler/ownership_issue_227/cases/ffi_neg_struct_by_value.c
+    build/c+ -fsyntax-only --strict --sanitize=none tests/compiler/ownership_issue_227/cases/helper_neg_guard_in_header.c
 
 Both must fail with ``[CPLUS-FFI]``; the ``ffi_pos_*`` / ``helper_pos_*``
 fixtures must succeed.
@@ -225,7 +225,7 @@ def main():
                    "missing c+ binary or fixture (%s, %s)" % (BIN, fixture),
                    [])
             continue
-        step = run([BIN, "check", "--strict", "--sanitize=none", fixture],
+        step = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", fixture],
                    CHECK_TIMEOUT)
         output = step["stdout"] + step["stderr"]
         ok = not step["timed_out"] and (

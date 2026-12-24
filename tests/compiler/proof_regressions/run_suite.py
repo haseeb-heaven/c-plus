@@ -23,14 +23,14 @@ def run(argv,t=60):
 def main():
  rows,fails=[],[]
  for name,rel,diag in NEG:
-  c=run([BIN,'check','--strict','--sanitize=none',os.path.join(ROOT,rel)])
+  c=run([BIN,'-fsyntax-only','--strict','--sanitize=none',os.path.join(ROOT,rel)])
   ok=c['rc'] not in (0,None) and diag in c['stderr']
   rows.append({'case':name,'status':'PASS' if ok else 'FAIL','expected':diag,'steps':[c]})
   if not ok: fails.append(name)
   print('%-22s %s'%(name,'PASS' if ok else 'FAIL'))
  for name,src in POS.items():
   p=os.path.join(HERE,name+'.c'); open(p,'w').write(src)
-  c=run([BIN,'check','--strict','--sanitize=none',p])
+  c=run([BIN,'-fsyntax-only','--strict','--sanitize=none',p])
   ok=c['rc']==0
   rows.append({'case':name,'status':'PASS' if ok else 'FAIL','expected':'accept','steps':[c]})
   if not ok: fails.append(name)

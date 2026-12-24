@@ -94,7 +94,7 @@ Exact commands (from the repo root; each build and run wrapped in
 ```sh
 mkdir -p tests/stdlib/allocation_failure/.run
 for t in af_hooks af_containers af_string; do
-  timeout -k 5 30 build/c+ build tests/stdlib/allocation_failure/$t.cp \
+  timeout -k 5 30 build/c+ tests/stdlib/allocation_failure/$t.cp \
     --strict --sanitize=none \
     -o tests/stdlib/allocation_failure/.run/${t}_strict_none \
     > tests/stdlib/allocation_failure/.run/${t}_strict_none.build.log 2>&1
@@ -102,7 +102,7 @@ for t in af_hooks af_containers af_string; do
     </dev/null > tests/stdlib/allocation_failure/.run/${t}_strict_none.out \
     2> tests/stdlib/allocation_failure/.run/${t}_strict_none.err
 done
-timeout -k 5 30 build/c+ build tests/stdlib/allocation_failure/af_json_file.cp \
+timeout -k 5 30 build/c+ tests/stdlib/allocation_failure/af_json_file.cp \
   --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o tests/stdlib/allocation_failure/.run/af_json_file_strict_none \
   > tests/stdlib/allocation_failure/.run/af_json_file_strict_none.build.log 2>&1
@@ -132,7 +132,7 @@ Exact loop, with the documented command-line-only toolchain workaround:
 
 ```sh
 for t in af_hooks af_containers af_string; do
-  timeout -k 5 30 build/c+ build tests/stdlib/allocation_failure/$t.cp \
+  timeout -k 5 30 build/c+ tests/stdlib/allocation_failure/$t.cp \
     --strict --sanitize=undefined -DCPLUS_EXIT_ARITHMETIC=110 \
     -o tests/stdlib/allocation_failure/.run/${t}_ubsan \
     > tests/stdlib/allocation_failure/.run/${t}_ubsan.build.log 2>&1
@@ -140,7 +140,7 @@ for t in af_hooks af_containers af_string; do
     </dev/null > tests/stdlib/allocation_failure/.run/${t}_ubsan.out \
     2> tests/stdlib/allocation_failure/.run/${t}_ubsan.err
 done
-timeout -k 5 30 build/c+ build tests/stdlib/allocation_failure/af_json_file.cp \
+timeout -k 5 30 build/c+ tests/stdlib/allocation_failure/af_json_file.cp \
   --strict --sanitize=undefined -DCPLUS_EXIT_ARITHMETIC=110 \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o tests/stdlib/allocation_failure/.run/af_json_file_ubsan \
@@ -168,7 +168,7 @@ A plain `--strict --sanitize=undefined` build initially failed for **every**
 test, including an unrelated existing one:
 
 ```sh
-timeout -k 5 30 build/c+ build tests/stdlib/deep_collections_alloc.cp \
+timeout -k 5 30 build/c+ tests/stdlib/deep_collections_alloc.cp \
   --strict --sanitize=undefined -o /tmp/af_probe_ubsan
 # rc=1
 # /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/cplus_runtime.c:129:23:

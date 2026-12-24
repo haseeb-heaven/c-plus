@@ -4,9 +4,9 @@ Permanent differential harness for unmodified, externally sourced C
 applications and games. It downloads ten programs from a full pinned upstream
 commit, verifies their SHA-256, and runs each one under:
 
-- `c+ build --legacy-c --sanitize=none --emit-c ... -- -std=<std>`
-- `c+ build --default --sanitize=none -- -std=<std>` (where the source builds)
-- `c+ build --strict --sanitize=none -- -std=<std>` (where the source builds)
+- `c+ --legacy-c --sanitize=none --emit-c ... -- -std=<std>`
+- `c+ --default --sanitize=none -- -std=<std>` (where the source builds)
+- `c+ --strict --sanitize=none -- -std=<std>` (where the source builds)
 - `/usr/bin/clang -std=<std> -O2`
 - `/opt/homebrew/bin/gcc-14 -std=<std> -O2` (when available)
 

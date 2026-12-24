@@ -1,7 +1,7 @@
 #!/bin/sh
 # C+ verification orchestrator (issue #285).
 #
-# Lowers a C+ source with `c+ build -c --emit-c`, then runs the requested
+# Lowers a C+ source with `c+ -c --emit-c`, then runs the requested
 # backends in tools/verify/backends/, reporting one explicit status each.
 # Usage: c+ verify [options] <file.cp>
 #   --backend frama-c|esbmc|all   backend selection (default all)
@@ -221,7 +221,7 @@ if [ ! -x "$CPLUS" ]; then
 fi
 
 LOWERED="$WORKDIR/lowered.c"; LOWER_LOG="$WORKDIR/lower.log"
-if "$CPLUS" build -c $MODE_FLAG --emit-c "$LOWERED" -o "$WORKDIR/lowered.o" \
+if "$CPLUS" -c $MODE_FLAG --emit-c "$LOWERED" -o "$WORKDIR/lowered.o" \
         "$SOURCE" >"$LOWER_LOG" 2>&1; then
     LOWERED_BOOL="true"
 else

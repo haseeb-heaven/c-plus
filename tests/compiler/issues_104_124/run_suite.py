@@ -46,7 +46,7 @@ def build_and_run(td, name, src, extra_flags=None, mode="--strict", sanitize="--
     exe = os.path.join(td, f"{name}.bin")
     with open(cp, "w") as f:
         f.write(src)
-    cmd = [BIN, "build", mode, sanitize, "--emit-c", emitted, cp, "-o", exe]
+    cmd = [BIN, mode, sanitize, "--emit-c", emitted, cp, "-o", exe]
     if extra_flags:
         cmd.extend(extra_flags)
     b = run_cmd(cmd)
@@ -246,7 +246,7 @@ int main(void) {
         cp_108 = os.path.join(td, "test_108.cp")
         with open(cp_108, "w") as f:
             f.write(src_108)
-        b_108 = run_cmd([BIN, "build", "--strict", "--sanitize=none", "-v",
+        b_108 = run_cmd([BIN, "--strict", "--sanitize=none", "-v",
                          cp_108, "-o", os.path.join(td, "test_108.bin")])
         v_out = b_108.stdout.decode() + b_108.stderr.decode()
         leftover = glob.glob(os.path.join(td, ".cplus-tmp-*"))
@@ -268,10 +268,10 @@ int main(void) {
             ("leading_space_bounds_macro", "-D __cplus_bounds_check(i,l,n)=(i)"),
             ("Ofast", "-Ofast"),
         ]:
-            r_bad = run_cmd([BIN, "check", "--strict", cp_109, "--", flag])
+            r_bad = run_cmd([BIN, "-fsyntax-only", "--strict", cp_109, "--", flag])
             check(f"109_reject_{tag}", r_bad.returncode != 0,
                   f"unexpectedly succeeded with {flag}")
-        r_good_o2 = run_cmd([BIN, "check", "--strict", cp_109, "--", "-O2", "-DNORMAL_OK=1"])
+        r_good_o2 = run_cmd([BIN, "-fsyntax-only", "--strict", cp_109, "--", "-O2", "-DNORMAL_OK=1"])
         check("109_allow_O2_and_normal_macro", r_good_o2.returncode == 0,
               r_good_o2.stderr.decode()[:200])
 
@@ -394,18 +394,18 @@ int main(void) {
             p_sym = os.path.join(td, f"res_{sym}.cp")
             with open(p_sym, "w") as f:
                 f.write(src_sym)
-            r_sym = run_cmd([BIN, "check", "--strict", p_sym])
+            r_sym = run_cmd([BIN, "-fsyntax-only", "--strict", p_sym])
             check(f"123_reject_def_{sym}", r_sym.returncode != 0,
                   f"allowed definition of {sym}")
         src_rethrow = "int cplus_rethrow_exc = 0;\nint main(void) { return 0; }\n"
         p_rt = os.path.join(td, "res_rethrow.cp")
         with open(p_rt, "w") as f:
             f.write(src_rethrow)
-        r_rt = run_cmd([BIN, "check", "--strict", p_rt])
+        r_rt = run_cmd([BIN, "-fsyntax-only", "--strict", p_rt])
         check("123_reject_def_cplus_rethrow_exc", r_rt.returncode != 0,
               "allowed definition of cplus_rethrow_exc")
         for macro in ["cplus_exception_raise(...)=((void)0)", "cplus_rethrow_exc=0"]:
-            r_m = run_cmd([BIN, "check", "--strict", cp_109, "--", f"-D{macro}"])
+            r_m = run_cmd([BIN, "-fsyntax-only", "--strict", cp_109, "--", f"-D{macro}"])
             check(f"123_reject_macro_{macro.split('(')[0].split('=')[0]}",
                   r_m.returncode != 0, f"allowed -D{macro}")
 
@@ -420,7 +420,7 @@ int main(void) {
         p_124_bad = os.path.join(td, "bad_124.cp")
         with open(p_124_bad, "w") as f:
             f.write(src_124_bad)
-        r_124_bad = run_cmd([BIN, "check", "--strict", p_124_bad])
+        r_124_bad = run_cmd([BIN, "-fsyntax-only", "--strict", p_124_bad])
         check(
             "124_reject_unbraced_if_defer",
             r_124_bad.returncode != 0 and

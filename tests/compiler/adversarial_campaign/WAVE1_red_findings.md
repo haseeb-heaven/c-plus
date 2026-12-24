@@ -6,7 +6,7 @@ AND a one-level control that IS rejected — i.e. a genuine summary blind spot,
 not a checker no-op. Blue fix assignments are recorded inline.
 
 ## S1 — CRITICAL: CLI `-D`/`-I` never forwarded to in-memory AST analysis
-- **Command:** `c+ check --strict --sanitize=none -DDANGER g03.c` → `check: ok rc=0`
+- **Command:** `c+ -fsyntax-only --strict --sanitize=none -DDANGER g03.c` → `check: ok rc=0`
   while the same macro baked into source → `[CPLUS-OWNER] double free` rc=1.
 - **Cause:** `checkAstSafety()` receives `base` (`Driver.cpp:905`) = `backendArgs(opts)`,
   which excludes `opts.extraArgs`. Real compile (`:969`) includes `extraArgs`.
@@ -97,7 +97,7 @@ not a checker no-op. Blue fix assignments are recorded inline.
 ## MEASURED baseline (`verify_bypasses.py`, current `build/c+`)
 
 Parent ran all embedded reproducers against the real binary with
-`c+ check --strict --sanitize=none`. Raw results:
+`c+ -fsyntax-only --strict --sanitize=none`. Raw results:
 `tests/compiler/adversarial_campaign/bypass_results.BEFORE.{json,txt}`.
 
 - **16 / 21 reported bypasses are PRESENT** (accepted, rc=0). Confirmed:

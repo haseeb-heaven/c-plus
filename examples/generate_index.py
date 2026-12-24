@@ -114,7 +114,7 @@ def collect() -> list[dict]:
         text = path.read_text(encoding="utf-8", errors="replace")
         build = APP_BUILD.get(
             name,
-            f"./build/c+ build examples/{rel} --default -I. -o out/{name}",
+            f"./build/c+ examples/{rel} --default -I. -o out/{name}",
         )
         run = APP_RUN.get(name, f"./out/{name}")
         items.append(

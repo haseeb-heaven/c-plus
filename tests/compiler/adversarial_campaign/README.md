@@ -3,7 +3,7 @@
 Continuous red-team / blue-team campaign on branch `agent/core-safety`.
 
 - Red team: 5 agents hunt for concrete bypasses that pass
-  `c+ check --strict --sanitize=none` and produce provable unsafe behaviour.
+  `c+ -fsyntax-only --strict --sanitize=none` and produce provable unsafe behaviour.
 - Blue team: 5 agents harden disjoint compiler/runtime areas in parallel.
 - Integration: parent builds, runs full suites, adds permanent regressions and
   commits each verified wave. No "secure" claim without evidence.

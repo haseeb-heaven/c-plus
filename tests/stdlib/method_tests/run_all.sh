@@ -150,7 +150,7 @@ printf '%s\n' "$GROUP_NOTES" | while IFS= read -r notes; do
             if grep -q 'stdlib/async.hp' "$src"; then
                 flags="$flags -I/opt/homebrew/include -L/opt/homebrew/lib -luv"
             fi
-            if ! timeout 300 ./build/c+ build "$src" $strict --sanitize=none $flags \
+            if ! timeout 300 ./build/c+ "$src" $strict --sanitize=none $flags \
                     -o "$gdir/$name" >"$gdir/$name.build.log" 2>&1; then
                 printf '[run_all] %-16s BUILD_FAIL %s\n' "$group" "$name" >&2
                 grc=1

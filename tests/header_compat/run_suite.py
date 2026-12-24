@@ -4,7 +4,7 @@
 For every case and both modes (--legacy-c and --default, always with
 --sanitize=none) this harness:
 
-  * invokes "c+ check" with a hard per-invocation timeout -- no linking,
+  * invokes "c+ -fsyntax-only" with a hard per-invocation timeout -- no linking,
     no execution, no sanitizer instrumentation;
   * requires rc == 0 (a negative rc is a fatal signal, never a pass) and zero
     "[CPLUS-" diagnostics on either stream;
@@ -162,7 +162,7 @@ def run_one(case, mode, workdir):
     lowered = os.path.join(workdir, "%s.%s.c" % (name, mode.lstrip("-")))
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    argv = [BIN, "check", mode, "--sanitize=none", "--emit-c", lowered,
+    argv = [BIN, "-fsyntax-only", mode, "--sanitize=none", "--emit-c", lowered,
             path] + includes
     rec = invoke(argv)
     diags = [line for line in (rec["stderr"] + b"\n" + rec["stdout"])

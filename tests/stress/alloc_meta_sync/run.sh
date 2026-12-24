@@ -30,7 +30,7 @@ run_bounded() {
 SRC=tests/stress/alloc_meta_sync.cp
 
 # 1. Plain build+run: the deterministic metadata invariants.
-if ! run_bounded 120 "$CPLUS" build "$SRC" --sanitize=none --no-werror -I. \
+if ! run_bounded 120 "$CPLUS" "$SRC" --sanitize=none --no-werror -I. \
       -o "$OUT/alloc_meta_sync" -pthread >"$OUT/alloc_meta_sync.build.log" 2>&1; then
     printf 'ALLOC_META_SYNC FAIL build (see %s/alloc_meta_sync.build.log)\n' "$OUT"
     exit 1
@@ -52,7 +52,7 @@ TSAN_LOG="$OUT/alloc_meta_sync_tsan.run.log"
 TSAN_BUILD_LOG="$OUT/alloc_meta_sync_tsan.build.log"
 if [ -x "$ALT" ]; then
     # Build first; a build failure is the only "not tested" case.
-    if run_bounded 180 env CPLUS_CLANG="$ALT" "$CPLUS" build "$SRC" \
+    if run_bounded 180 env CPLUS_CLANG="$ALT" "$CPLUS" "$SRC" \
           --sanitize=thread --no-werror -I. -o "$OUT/alloc_meta_sync_tsan" -pthread \
           >"$TSAN_BUILD_LOG" 2>&1; then
         # Run without short-circuiting on the exit code: a detected data race

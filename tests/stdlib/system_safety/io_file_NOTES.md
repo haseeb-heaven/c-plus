@@ -64,7 +64,7 @@ cd /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib
 
 # 1) STRICT, NO SANITIZER (run FIRST)
 for T in empty_large lines partial_modes lifecycle fd_exhaustion; do
-  timeout 30 "$CPLUS" build "tests/stdlib/system_safety/io_file_${T}.cp" \
+  timeout 30 "$CPLUS" "tests/stdlib/system_safety/io_file_${T}.cp" \
       --strict --sanitize=none -o "$OUT/${T}__strict_none"
 done
 cd "$OUT"
@@ -113,7 +113,7 @@ and `file.hp` code under test) and links the UBSan runtime:
 ```sh
 cd /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib
 for T in empty_large lines partial_modes lifecycle fd_exhaustion; do
-  timeout 30 "$CPLUS" build "tests/stdlib/system_safety/io_file_${T}.cp" \
+  timeout 30 "$CPLUS" "tests/stdlib/system_safety/io_file_${T}.cp" \
       --strict --sanitize=none -o "$OUT/${T}__ubsan" -- -fsanitize=undefined
 done
 cd "$OUT"

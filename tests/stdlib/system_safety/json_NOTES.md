@@ -54,17 +54,17 @@ lines and a final `JSON_* <checks> <failures>` line, exiting 0 only when
 ```sh
 TDIR=/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode
 
-./build/c+ build tests/stdlib/system_safety/json_parse_edges.cp \
+./build/c+ tests/stdlib/system_safety/json_parse_edges.cp \
   --strict --sanitize=none \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$TDIR/json_parse_edges_sn"
 timeout 30 "$TDIR/json_parse_edges_sn" > "$TDIR/jpe_sn.out" 2> "$TDIR/jpe_sn.err"
 
-./build/c+ build tests/stdlib/system_safety/json_numeric_edges.cp \
+./build/c+ tests/stdlib/system_safety/json_numeric_edges.cp \
   --strict --sanitize=none \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$TDIR/json_numeric_edges_sn"
 timeout 30 "$TDIR/json_numeric_edges_sn" > "$TDIR/jne_sn.out" 2> "$TDIR/jne_sn.err"
 
-./build/c+ build tests/stdlib/system_safety/json_lifecycle.cp \
+./build/c+ tests/stdlib/system_safety/json_lifecycle.cp \
   --strict --sanitize=none \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$TDIR/json_lifecycle_sn"
 timeout 30 "$TDIR/json_lifecycle_sn" > "$TDIR/jlc_sn.out" 2> "$TDIR/jlc_sn.err"
@@ -85,7 +85,7 @@ used, exporting the external header directory that already defines
 ```sh
 export CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include
 
-./build/c+ build tests/stdlib/system_safety/json_parse_edges.cp \
+./build/c+ tests/stdlib/system_safety/json_parse_edges.cp \
   --strict --sanitize=undefined \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$TDIR/json_parse_edges_ubsan"
 timeout 30 "$TDIR/json_parse_edges_ubsan" > "$TDIR/json_parse_edges_ubsan.out" 2> "$TDIR/json_parse_edges_ubsan.err"

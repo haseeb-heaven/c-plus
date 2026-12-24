@@ -11,8 +11,8 @@ C
 cat > "$OUT/loop.rs" <<'RS'
 fn main() { let mut s: i64 = 0; for i in 0..20_000_000 { s += i; } println!("{}", s); }
 RS
-"$ROOT/build/c+" build --release "$OUT/loop.c" -o "$OUT/cplus_safe" >/dev/null 2>&1
-"$ROOT/build/c+" build --release "$OUT/loop.c" --legacy-c -o "$OUT/cplus_legacy" >/dev/null 2>&1
+"$ROOT/build/c+" --release "$OUT/loop.c" -o "$OUT/cplus_safe" >/dev/null 2>&1
+"$ROOT/build/c+" --release "$OUT/loop.c" --legacy-c -o "$OUT/cplus_legacy" >/dev/null 2>&1
 clang -O2 "$OUT/loop.c" -o "$OUT/clang_o2" >/dev/null 2>&1
 rustc -O "$OUT/loop.rs" -o "$OUT/rust_o" >/dev/null 2>&1
 for b in clang_o2 cplus_legacy cplus_safe rust_o; do

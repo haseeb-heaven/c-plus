@@ -60,7 +60,7 @@ for src in "$HERE"/corpus/*; do
   name=$(basename "$src")
   count=$((count + 1))
   log="$TMP/$name.log"
-  run_bounded "$log" "$CPLUS" check "$src"
+  run_bounded "$log" "$CPLUS" -fsyntax-only "$src"
   rc=$?
   case $rc in
     0|1)

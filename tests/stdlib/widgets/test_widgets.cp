@@ -1,7 +1,7 @@
 /* Headless widget-toolkit core tests (deterministic C+ program).
  *
  * Build from the repository root with --default / no sanitizer:
- *   ./build/c+ build tests/stdlib/widgets/test_widgets.cp \
+ *   ./build/c+ tests/stdlib/widgets/test_widgets.cp \
  *       --default --sanitize=none -I. -- build/libc/libc/libcplus_hardened.a \
  *       -o /tmp/test_widgets
  *

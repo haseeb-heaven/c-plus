@@ -125,7 +125,7 @@ directory the repository root. Output binaries were written outside the repo
 
 1. **STRICT `--sanitize=none` (first)**
    ```
-   timeout 30 ./build/c+ build tests/stdlib/agent2/extra_thread_condvar.cp --strict --sanitize=none -o <tmp>/etcv_none
+   timeout 30 ./build/c+ tests/stdlib/agent2/extra_thread_condvar.cp --strict --sanitize=none -o <tmp>/etcv_none
    timeout 30 <tmp>/etcv_none
    ```
    Result: BUILD_RC=0, RUN_RC=0, stdout = block above, stderr 0 bytes.
@@ -133,7 +133,7 @@ directory the repository root. Output binaries were written outside the repo
 
 2. **default (`--default`)**
    ```
-   timeout 30 ./build/c+ build tests/stdlib/agent2/extra_thread_condvar.cp --default -o <tmp>/etcv_default
+   timeout 30 ./build/c+ tests/stdlib/agent2/extra_thread_condvar.cp --default -o <tmp>/etcv_default
    timeout 30 <tmp>/etcv_default
    ```
    Result: BUILD_RC=0, RUN_RC=0, stdout byte-identical to block above,
@@ -141,7 +141,7 @@ directory the repository root. Output binaries were written outside the repo
 
 3. **UBSan (`--sanitize=undefined`)**
    ```
-   timeout 30 ./build/c+ build tests/stdlib/agent2/extra_thread_condvar.cp --strict --sanitize=undefined -o <tmp>/etcv_ubsan
+   timeout 30 ./build/c+ tests/stdlib/agent2/extra_thread_condvar.cp --strict --sanitize=undefined -o <tmp>/etcv_ubsan
    timeout 30 <tmp>/etcv_ubsan
    ```
    Result: BUILD_RC=0, RUN_RC=0, stdout byte-identical to block above,
@@ -152,7 +152,7 @@ directory the repository root. Output binaries were written outside the repo
 
 Plain driver invocation with no mode/sanitizer flag:
 ```
-timeout 30 ./build/c+ build tests/stdlib/agent2/extra_thread_condvar.cp -o <tmp>/etcv_plain
+timeout 30 ./build/c+ tests/stdlib/agent2/extra_thread_condvar.cp -o <tmp>/etcv_plain
 timeout 30 <tmp>/etcv_plain
 ```
 Result: BUILD_RC=0, RUN_RC=0, stdout byte-identical, stderr 0 bytes. **PASS.**

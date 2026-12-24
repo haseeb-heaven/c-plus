@@ -24,7 +24,7 @@ fi
 
 mkdir -p "$OUT"
 exe="$OUT/retired_ledger_scale"
-if ! "$CPLUS_BIN" build --no-werror "$HERE/retired_ledger_scale.c" \
+if ! "$CPLUS_BIN" --no-werror "$HERE/retired_ledger_scale.c" \
       -o "$exe" >"$OUT/build.log" 2>&1; then
   echo "FAIL: build failed; see $OUT/build.log" >&2
   exit 1

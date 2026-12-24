@@ -75,7 +75,7 @@ packages).
 
 | Path | Purpose |
 | --- | --- |
-| `bin/c+` | compiler driver (`c+ build`, `c+ check`, `c+ run`) |
+| `bin/c+` | gcc-style compiler driver (`c+ file.cp -o app`, `c+ -c`, `c+ -fsyntax-only`) |
 | `lib/libcplus_runtime.a` | C+ runtime archive |
 | `include/cplus/cplus.h` | core C+ header (`cplus_new`, `managed`, `println`, ...) |
 | `lib/pkgconfig/cplus.pc` | pkg-config metadata |
@@ -121,7 +121,7 @@ cmake --build build
 
 ```text
 -- C+ 0.3.3 driver: /tmp/cplus-sdk/bin/c+
-[100%] c+ build hello
+[100%] c+ hello
 [100%] Built target hello
 Point: sizeof=8 (3, 4)
 hello cmake
@@ -172,12 +172,12 @@ containing spaces splits otherwise.
 
 ## 5. Checking without building
 
-`c+ check` parses and analyses without producing a binary, which is what a
+`c+ -fsyntax-only` parses and analyses without producing a binary, which is what a
 pre-commit or CI gate wants:
 
 ```sh
-"$CPLUS_PREFIX/bin/c+" check src/hello.cp   # check: src/hello.cp ok   (exit 0)
-"$CPLUS_PREFIX/bin/c+" check bad.cp         # diagnostic                (exit 1)
+"$CPLUS_PREFIX/bin/c+" -fsyntax-only src/hello.cp   # check: src/hello.cp ok   (exit 0)
+"$CPLUS_PREFIX/bin/c+" -fsyntax-only bad.cp         # diagnostic                (exit 1)
 ```
 
 ## Known gaps

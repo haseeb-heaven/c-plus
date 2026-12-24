@@ -19,7 +19,7 @@ def main():
  rows,fails=[],[]
  for name,src in CASES.items():
   p=os.path.join(HERE,name+'.cp'); open(p,'w').write(src)
-  c=run([BIN,'check','--strict','--sanitize=none',p])
+  c=run([BIN,'-fsyntax-only','--strict','--sanitize=none',p])
   ok=(c['rc'] not in (0,None) and 'may throw' in c['stderr']) if name.startswith('neg') else c['rc']==0
   rows.append({'case':name,'status':'PASS' if ok else 'FAIL','steps':[c]})
   if not ok: fails.append(name)

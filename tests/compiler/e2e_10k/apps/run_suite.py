@@ -2,9 +2,9 @@
 """Build and run the e2e_10k/apps end-to-end scenario suite.
 
 Reference:  /usr/bin/clang -std=c11 -O2
-Under test: $CPLUS_BIN build --legacy-c --sanitize=none   (primary)
-            $CPLUS_BIN build --default  --sanitize=none   (secondary)
-            $CPLUS_BIN build --strict   --sanitize=none   (secondary)
+Under test: $CPLUS_BIN --legacy-c --sanitize=none   (primary)
+            $CPLUS_BIN --default  --sanitize=none   (secondary)
+            $CPLUS_BIN --strict   --sanitize=none   (secondary)
 
 STDLIB_ROOT is taken from the environment.  The sibling checkout is used only
 as a local convenience default; no absolute user path appears in this runner
@@ -80,7 +80,7 @@ def compile_one(src, out, kind, mode):
         # The scenario harness intentionally exercises unsafe corner cases;
         # its oracle is differential runtime output, so C+ warnings are
         # informational here and must not abort compilation.
-        cmd = [CPLUS, "build", "--" + mode, "--sanitize=none", "--no-werror",
+        cmd = [CPLUS, "--" + mode, "--sanitize=none", "--no-werror",
                "-o", out, src, "--"]
         if mode != "strict":
             cmd += COMPAT

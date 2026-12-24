@@ -20,7 +20,7 @@ cases=$((cases + 1))
 TMP=${TMPDIR:-/tmp}/cplus-web-regressions-$$
 mkdir -p "$TMP" || exit 2
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-if timeout 120 "$ROOT/build/c+" build "$D/regressions.cp" --default --no-werror \
+if timeout 120 "$ROOT/build/c+" "$D/regressions.cp" --default --no-werror \
         --sanitize=none -I"$ROOT" -o "$TMP/regressions" -- \
         "$ROOT/build/libc/libcplus_hardened.a" >"$TMP/build.log" 2>&1 && \
    timeout 60 "$TMP/regressions" >"$TMP/out.txt" 2>"$TMP/err.txt" && \

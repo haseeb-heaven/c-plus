@@ -20,7 +20,7 @@ if [ ! -f build/ext/libnuklear.a ]; then
         build/ext/nuklear_core.c -o build/ext/nuklear_impl.o || exit 1
     /usr/bin/ar rcs build/ext/libnuklear.a build/ext/nuklear_impl.o || exit 1
 fi
-if ! timeout 300 ./build/c+ build "$D/test.cp" --legacy-c --sanitize=none \
+if ! timeout 300 ./build/c+ "$D/test.cp" --legacy-c --sanitize=none \
       -I. -Ithird_party/nuklear -o "$D/test" \
       -- build/ext/libnuklear.a build/libc/libcplus_hardened.a \
       >"$D/build.log" 2>&1; then

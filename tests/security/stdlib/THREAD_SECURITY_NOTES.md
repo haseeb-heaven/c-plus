@@ -77,7 +77,7 @@ worker totals; no variable division/modulo is used.
 ### A. Static check (strict)
 
 ```
-$ ./build/c+ check --strict tests/security/stdlib/thread_security.cp
+$ ./build/c+ -fsyntax-only --strict tests/security/stdlib/thread_security.cp
 check: tests/security/stdlib/thread_security.cp ok
 rc = 0
 ```
@@ -85,7 +85,7 @@ rc = 0
 ### B. Strict / no sanitizer — run FIRST
 
 ```
-$ ./build/c+ build tests/security/stdlib/thread_security.cp --strict --sanitize=none -o build/thread-security/thread_security_strict_none
+$ ./build/c+ tests/security/stdlib/thread_security.cp --strict --sanitize=none -o build/thread-security/thread_security_strict_none
 build rc = 0        (build log empty)
 
 $ timeout -k 5 30 ./build/thread-security/thread_security_strict_none
@@ -112,7 +112,7 @@ which references `CPLUS_EXIT_ARITHMETIC`, absent from this branch's runtime
 header). No compiler/runtime file was edited to work around it:
 
 ```
-$ ./build/c+ build tests/security/stdlib/thread_security.cp --strict --sanitize=undefined -o build/thread-security/thread_security_ubsan_default
+$ ./build/c+ tests/security/stdlib/thread_security.cp --strict --sanitize=undefined -o build/thread-security/thread_security_ubsan_default
 rc = 1
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/cplus_runtime.c:129:23: error: use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'
   129 |     cplus_print_fatal(CPLUS_EXIT_ARITHMETIC, "signed integer overflow", NULL, 0,
@@ -126,7 +126,7 @@ The driver's documented `CPLUS_ROOT` override selects this branch's own
 that way with **no file edits**:
 
 ```
-$ CPLUS_ROOT=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib ./build/c+ build tests/security/stdlib/thread_security.cp --strict --sanitize=undefined -o build/thread-security/thread_security_ubsan
+$ CPLUS_ROOT=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib ./build/c+ tests/security/stdlib/thread_security.cp --strict --sanitize=undefined -o build/thread-security/thread_security_ubsan
 build rc = 0        (build log empty)
 
 $ timeout -k 5 30 ./build/thread-security/thread_security_ubsan

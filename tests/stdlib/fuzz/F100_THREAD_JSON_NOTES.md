@@ -21,7 +21,7 @@ changed; no pass is claimed without an executed run.
 Drivers: `f100_thread_run.sh`, `f100_json_run.sh`. Each reads its manifest and
 builds/runs every config in two modes. JSON flags are stored as a JSON array
 (`"-Ithird_party/yyjson"`, `"-Lbuild/ext"`, `"-lyyjson"`) and forwarded as
-**separate argv operands** to `c+ build` — never as one shell string.
+**separate argv operands** to `c+` — never as one shell string.
 
 All harnesses use the 64-bit LCG
 `state = state*6364136223846793005 + 1442695040888963407 (mod 2^64)`, taking
@@ -43,9 +43,9 @@ Commands run from the repo root on Apple clang/arm64:
 
 Each script, for every config:
 
-1. `c+ build --strict --sanitize=none [json flags] <source> -o <exe>`
+1. `c+ --strict --sanitize=none [json flags] <source> -o <exe>`
 2. `timeout 30 <exe>` — checks exit 0, pinned final line, pinned digest
-3. `c+ build --strict --sanitize=undefined [json flags] <source> -o <exe>`
+3. `c+ --strict --sanitize=undefined [json flags] <source> -o <exe>`
 4. `timeout 30 <exe>` — same checks; digest must equal the strict/no-san digest
 
 Observed result:

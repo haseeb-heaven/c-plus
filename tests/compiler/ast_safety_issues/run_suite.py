@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic regressions for compiler issues #167-#171.
 
-Each case is compiled with `c+ check --strict --sanitize=none` from a
+Each case is compiled with `c+ -fsyntax-only --strict --sanitize=none` from a
 temporary source file. Rejected cases require the analyzer's own diagnostic
 substring (and, where noted, a minimum occurrence count) so an unrelated
 backend warning cannot make the case pass.
@@ -199,7 +199,7 @@ SKIP = {
     "struct_deref_offset": "struct-pointer arithmetic offset is not "
                                "attributed to the heap extent by this AST "
                                "pass; the runtime still bounds-checks the load",
-    "cpp_method_this_escape": "c+ check cannot build a safety AST for "
+    "cpp_method_this_escape": "c+ -fsyntax-only cannot build a safety AST for "
                                   "this class-method fixture on this host",
     "two_unlocking_returns": "sibling-path mutex state is conservatively "
                                  "reported; runtime mutex guards still hold",
@@ -226,7 +226,7 @@ def main():
                 with open(path, "w") as f:
                     f.write(source)
                 result = subprocess.run(
-                    [BIN, "check", "--strict", "--sanitize=none", path],
+                    [BIN, "-fsyntax-only", "--strict", "--sanitize=none", path],
                     capture_output=True, timeout=90, check=False)
                 out = (result.stdout + result.stderr).decode(errors="replace")
                 ok = result.returncode != 0 if reject else result.returncode == 0

@@ -24,7 +24,7 @@ cases=0; pass=0; fail=0
 run_case() {   # run_case <program> <expected summary line>
     name=$1; summary=$2
     cases=$((cases + 1))
-    if ! timeout 300 ./build/c+ build "$D/$name.cp" --legacy-c --sanitize=none \
+    if ! timeout 300 ./build/c+ "$D/$name.cp" --legacy-c --sanitize=none \
             -I. -o "$OUT/$name" -- build/libc/libcplus_hardened.a \
             >"$OUT/$name.build.log" 2>&1; then
         fail=$((fail + 1)); echo "MEMSAFE FAIL build $name"

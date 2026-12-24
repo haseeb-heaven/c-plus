@@ -41,15 +41,15 @@ SRC=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/agent2/extra
 export CPLUS_CLANG=/usr/bin/clang
 
 # 1. STRICT, no sanitizer
-timeout 30 $CPLUS build $SRC --strict --sanitize=none -o $OUT/extra_file_binary__strict_none
+timeout 30 $CPLUS $SRC --strict --sanitize=none -o $OUT/extra_file_binary__strict_none
 ( cd $OUT/run_strict_none && timeout 30 $OUT/extra_file_binary__strict_none < /dev/null )
 
 # 2. default build (no mode/sanitizer flags)
-timeout 30 $CPLUS build $SRC -o $OUT/extra_file_binary__default
+timeout 30 $CPLUS $SRC -o $OUT/extra_file_binary__default
 ( cd $OUT/run_default && timeout 30 $OUT/extra_file_binary__default < /dev/null )
 
 # 3. UBSan in strict mode
-timeout 30 $CPLUS build $SRC --strict --sanitize=undefined -o $OUT/extra_file_binary__ubsan
+timeout 30 $CPLUS $SRC --strict --sanitize=undefined -o $OUT/extra_file_binary__ubsan
 ( cd $OUT/run_ubsan && timeout 30 $OUT/extra_file_binary__ubsan < /dev/null )
 ```
 

@@ -149,7 +149,7 @@ All commands run from the repo root with
 ### 7.1 Strict / no sanitizer (run FIRST)
 
 ```sh
-timeout -k 5 30 build/c+ build tests/stdlib/upstream_reuse/filc_diag.cp \
+timeout -k 5 30 build/c+ tests/stdlib/upstream_reuse/filc_diag.cp \
   --strict --sanitize=none -o "$OUT/filc_diag_strict_none"
 timeout -k 5 30 "$OUT/filc_diag_strict_none" </dev/null
 ```
@@ -174,7 +174,7 @@ Env-only workaround (no file edits), as used by the sibling allocator DIAG task:
 
 ```sh
 CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include \
-  timeout -k 5 30 build/c+ build tests/stdlib/upstream_reuse/filc_diag.cp \
+  timeout -k 5 30 build/c+ tests/stdlib/upstream_reuse/filc_diag.cp \
   --strict --sanitize=undefined -o "$OUT/filc_diag_ubsan"
 timeout -k 5 30 "$OUT/filc_diag_ubsan" </dev/null
 ```

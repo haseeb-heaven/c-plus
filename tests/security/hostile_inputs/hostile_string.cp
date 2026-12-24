@@ -6,7 +6,7 @@
  * access; every probe is a documented API call with a recoverable result or a
  * metadata query. Pointer-parameter element reads use __builtin_memcpy.
  *
- * Build: ./build/c+ build <this file> --strict --sanitize=none -o <bin>
+ * Build: ./build/c+ <this file> --strict --sanitize=none -o <bin>
  * Run (from repo root): <bin> [fixture_dir]
  */
 #include <limits.h>

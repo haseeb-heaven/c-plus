@@ -36,7 +36,7 @@ needed to build the driver, not to run programs it produces.
 
 ## 2. Sanitizers: exact caveats
 
-`c+ build --sanitize=LIST` accepts `none`, `address` (ASan), `undefined`
+`c+ --sanitize=LIST` accepts `none`, `address` (ASan), `undefined`
 (UBSan), `memory` (MSan), `thread` (TSan), `leak` (LSan), `cfi`, `integer`.
 Incompatible combinations are rejected before any compilation
 (`address+thread`, `address+memory`, `thread+memory`, `leak` with
@@ -75,7 +75,7 @@ On this host (macOS arm64, selected backend `/usr/bin/clang`, Apple clang 16):
 
 Dynamic indices into fixed-size arrays are checked by C+ itself, not by a
 sanitizer: safe builds insert `__cplus_bounds_check` after static analysis.
-`c+ check` produces no executable and `--legacy-c` inserts no checks. A clean
+`c+ -fsyntax-only` produces no executable and `--legacy-c` inserts no checks. A clean
 UBSan run is not a memory-safety proof.
 
 ## 3. Windows PE: compile-only vs runtime

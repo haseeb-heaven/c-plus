@@ -24,7 +24,7 @@
  *      host are likewise reported NOT_COVERED.  See tests/stdlib/README.md.
  *
  * Build and run (from the repository root):
- *   ./build/c+ build --strict --sanitize=none tests/stdlib/coverage.cp \
+ *   ./build/c+ --strict --sanitize=none tests/stdlib/coverage.cp \
  *       -o build/stdlib-tests/coverage_native
  *   build/stdlib-tests/coverage_native
  *

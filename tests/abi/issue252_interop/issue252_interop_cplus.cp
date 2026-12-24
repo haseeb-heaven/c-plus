@@ -1,5 +1,5 @@
 /* The C+ side of the issue #252 interop lab.
- * Compiled ONLY with ./build/c+ build --strict --sanitize=none.
+ * Compiled ONLY with ./build/c+ --strict --sanitize=none.
  *
  * Strict-mode constraints honoured (mirrors tests/abi/c_to_cp):
  *   - no subscripting of a pointer parameter with unverifiable extent;

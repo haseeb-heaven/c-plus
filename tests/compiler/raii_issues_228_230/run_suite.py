@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regression suite for GitHub issues #228, #229 and #230 (RaiiLowering).
 
-Each case is compiled with `c+ build --default --sanitize=none`, executed, and
+Each case is compiled with `c+ --default --sanitize=none`, executed, and
 checked against exact stdout.  Cases with a `text` entry also assert that a
 specific rewrite survived in the lowered C; this catches edits that used to be
 silently dropped by an overlapping whole-span return replacement.
@@ -187,7 +187,7 @@ def main():
         lowered = os.path.join(OUT, name + ".c")
         steps = []
 
-        build_args = [BIN, "build", "--default", "--sanitize=none", path,
+        build_args = [BIN, "--default", "--sanitize=none", path,
                       "--emit-c", lowered, "-o", exe]
         if case.get("no_werror"):
             build_args.insert(2, "--no-werror")

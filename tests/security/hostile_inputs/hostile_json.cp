@@ -5,7 +5,7 @@
  * Every probe uses a recoverable API result or a metadata query; no check
  * dereferences an unproven pointer or performs out-of-bounds access.
  *
- * Build: ./build/c+ build <this file> --strict --sanitize=none \
+ * Build: ./build/c+ <this file> --strict --sanitize=none \
  *            -Ithird_party/yyjson -Lbuild/ext -lyyjson -o <bin>
  * Run (from repo root): <bin> [fixture_dir]
  */

@@ -2,7 +2,7 @@
 // A mutex is created, but no lock/guard is held when the shared state is
 // accessed by two threads (a "present but unused" synchronisation primitive).
 //
-// EXPECT: ACCEPT under `c+ check --strict` (capability gap: C+ does not verify
+// EXPECT: ACCEPT under `c+ -fsyntax-only --strict` (capability gap: C+ does not verify
 // that a created mutex is actually locked around each shared-state access).
 // This file is CHECK-ONLY. It is never built or run by this handoff: doing so
 // would execute a genuine data race on `counter`.

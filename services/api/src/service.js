@@ -326,7 +326,7 @@ export function createService(config) {
           result.artifact = artifacts.descriptor(entry, inline, entry.textual && bytes.length > INLINE_LIMIT);
         }
       } else if (outcome.status === "PASS" && !run.stdout.includes(" ok")) {
-        // `c+ check` reports success as "check: <file> ok" on stdout. Exit 0
+        // `c+ -fsyntax-only` reports success as "check: <file> ok" on stdout. Exit 0
         // without that line means the driver skipped the unit, so the verdict
         // is not claimed.
 

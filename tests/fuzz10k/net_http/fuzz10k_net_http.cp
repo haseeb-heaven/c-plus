@@ -9,7 +9,7 @@
  * No DNS, proxy, external host or listening socket is used.
  *
  * Build (http.hp needs --default; see NOTES.md for the exact strict error):
- *   ./build/c+ build tests/fuzz10k/net_http/fuzz10k_net_http.cp \
+ *   ./build/c+ tests/fuzz10k/net_http/fuzz10k_net_http.cp \
  *       --default --sanitize=none -lcurl -o <bin>
  * Run from the repository root with `timeout 600 <bin>`.
  *

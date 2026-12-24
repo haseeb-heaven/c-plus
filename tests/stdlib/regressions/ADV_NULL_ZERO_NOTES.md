@@ -36,26 +36,26 @@ commands exactly.
 ### adv_null_zero.cp
 
 ```sh
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_null_zero.cp --strict --sanitize=none -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/adv_null_zero_strict
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_null_zero.cp --strict --sanitize=none -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/adv_null_zero_strict
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/adv_null_zero_strict
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_null_zero.cp -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_default
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_null_zero.cp -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_default
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_default
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_null_zero.cp --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_ubsan
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_null_zero.cp --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_ubsan
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_ubsan
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_null_zero.cp --default -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_cli_default
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_null_zero.cp --default -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_cli_default
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_null_zero_cli_default
 ```
 
 ### adv_exact_fit.cp
 
 ```sh
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_exact_fit.cp --strict --sanitize=none -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/adv_exact_fit_strict
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_exact_fit.cp --strict --sanitize=none -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/adv_exact_fit_strict
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/adv_exact_fit_strict
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_exact_fit.cp -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_default
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_exact_fit.cp -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_default
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_default
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_exact_fit.cp --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_ubsan
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_exact_fit.cp --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_ubsan
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_ubsan
-timeout 30 ./build/c+ build tests/stdlib/regressions/adv_exact_fit.cp --default -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_cli_default
+timeout 30 ./build/c+ tests/stdlib/regressions/adv_exact_fit.cp --default -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_cli_default
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/advruns/adv_exact_fit_cli_default
 ```
 

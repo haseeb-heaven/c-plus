@@ -113,7 +113,7 @@ SUPPRESS="-Wno-unused-command-line-argument"
 
 if [ "$MODE" = static ] || [ "$MODE" = all ]; then
     if ! run app_static_build /dev/null \
-         "$CPLUS" build --sanitize=none \
+         "$CPLUS" --sanitize=none \
          "$ROOT/tests/abi/precompiled/precomp_app.cp" -o "$OUT/app_static" -- \
          "$OUT/libprecomp.a" "$INC_FLAG" "$NONCE_FLAG" "$SUPPRESS"; then
         printf 'FAIL app_static_build (see %s)\n' "$LOG" >&2
@@ -136,7 +136,7 @@ fi
 
 if [ "$MODE" = shared ] || [ "$MODE" = all ]; then
     if ! run app_shared_build /dev/null \
-         "$CPLUS" build --sanitize=none \
+         "$CPLUS" --sanitize=none \
          "$ROOT/tests/abi/precompiled/precomp_app.cp" -o "$OUT/app_shared" -- \
          "$OUT/$PRECOMP_SHARED_LIB" "$PRECOMP_RPATH_FLAG" \
          "$INC_FLAG" "$NONCE_FLAG" "$SUPPRESS"; then

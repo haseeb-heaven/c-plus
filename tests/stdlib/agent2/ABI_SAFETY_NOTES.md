@@ -80,7 +80,7 @@ mkdir -p "$T"
 
 for t in abi_safety_alloc_lifecycle abi_safety_meta_integrity \
          abi_safety_containers_borrow abi_safety_injection_mem; do
-  timeout 30 ./build/c+ build "tests/stdlib/agent2/$t.cp" \
+  timeout 30 ./build/c+ "tests/stdlib/agent2/$t.cp" \
       --strict --sanitize=none -o "$T/$t" >"$T/$t.build.log" 2>&1
   echo "build_rc=$?"
   timeout 30 "$T/$t" >"$T/$t.out" 2>"$T/$t.err"
@@ -89,14 +89,14 @@ for t in abi_safety_alloc_lifecycle abi_safety_meta_integrity \
 done
 
 # SafeCRT layer: extra include + link flags (conditional test)
-timeout 30 ./build/c+ build tests/stdlib/agent2/abi_safety_safecrt.cp \
+timeout 30 ./build/c+ tests/stdlib/agent2/abi_safety_safecrt.cp \
     --strict --sanitize=none -DABI_SAFETY_SAFECRT -Istdlib/safe \
     -o "$T/abi_safety_safecrt_on" -- \
     "$PWD/build/safe/libcplus_safecrt.a" >"$T/sc.build.log" 2>&1
 timeout 30 "$T/abi_safety_safecrt_on" >"$T/sc.out" 2>"$T/sc.err"
 
 # SafeCRT layer in the DEFAULT harness form (no macro / no extra flags):
-timeout 30 ./build/c+ build tests/stdlib/agent2/abi_safety_safecrt.cp \
+timeout 30 ./build/c+ tests/stdlib/agent2/abi_safety_safecrt.cp \
     --strict --sanitize=none -o "$T/abi_safety_safecrt_plain"
 timeout 30 "$T/abi_safety_safecrt_plain"
 ```
@@ -177,7 +177,7 @@ int main(void) {
 ```
 
 ```sh
-timeout 30 ./build/c+ build "$T/abi_repro_realloc.cp" \
+timeout 30 ./build/c+ "$T/abi_repro_realloc.cp" \
     --strict --sanitize=none -o "$T/abi_repro_realloc"
 "$T/abi_repro_realloc"
 # build_rc=0, run_rc=0

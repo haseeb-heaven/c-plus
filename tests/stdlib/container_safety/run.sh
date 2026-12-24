@@ -65,7 +65,7 @@ for _src in "$DIR"/cs_*.cp; do
     rm -f "$_bin" "$_so" "$_se"
 
     # shellcheck disable=SC2086
-    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$_src" $_fl -o "$_bin" >"$_blog" 2>&1
+    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$_src" $_fl -o "$_bin" >"$_blog" 2>&1
     _brc=$?
     if [ "$_brc" -ne 0 ]; then
       if [ "$_brc" -eq 124 ] || [ "$_brc" -ge 128 ]; then

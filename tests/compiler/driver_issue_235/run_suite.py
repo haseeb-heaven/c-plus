@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Behavioral regressions for GitHub issue #235 (STRICT gate bypasses).
 
-Each case runs `c+ check --strict --sanitize=none` on the same clean fixture;
+Each case runs `c+ -fsyntax-only --strict --sanitize=none` on the same clean fixture;
 only the pass-through flags after `--` differ. Exit status and diagnostic
 substrings are asserted exactly. Sanitizer probes are disabled so results do
 not depend on a host sanitizer runtime.
@@ -55,7 +55,7 @@ CASES = [
 
 
 def run_case(case):
-    cmd = [BIN, "check", "--strict", "--sanitize=none", FIXTURE]
+    cmd = [BIN, "-fsyntax-only", "--strict", "--sanitize=none", FIXTURE]
     if case["flags"]:
         cmd += ["--"] + case["flags"]
     started = time.time()

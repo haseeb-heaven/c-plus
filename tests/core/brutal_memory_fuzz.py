@@ -2,7 +2,7 @@
 """Brutal, deterministic memory-bug fuzzing for the C+ SAFE subset.
 
 Generates hundreds of memory-bug and memory-safe programs across eight
-categories, then checks every program with ``c+ check`` in BOTH modes:
+categories, then checks every program with ``c+ -fsyntax-only`` in BOTH modes:
 
   * ``--default``  - proven errors must be rejected; unverified ops may warn.
   * ``--strict``   - unverified operations must be rejected (no downgrade).
@@ -455,7 +455,7 @@ def check_case(case):
     results = {}
     for mode in ("--default", "--strict"):
         try:
-            p = subprocess.run([CC, "check", mode, str(path)],
+            p = subprocess.run([CC, "-fsyntax-only", mode, str(path)],
                                capture_output=True, text=True, timeout=TIMEOUT)
             first = p.stderr.strip().splitlines()[:1]
             results[mode] = (p.returncode != 0, first, p.returncode < 0)

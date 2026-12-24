@@ -16,7 +16,7 @@ printf 'int main(void){return 0;}\n' > "$WORK/probe.c"
 
 reject() {
   desc=$1; shift
-  if "$CPLUS" check --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
+  if "$CPLUS" -fsyntax-only --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
     cat "$WORK/log" >&2
     fail "STRICT accepted $desc"
   fi
@@ -25,7 +25,7 @@ reject() {
 
 accept() {
   desc=$1; shift
-  if ! "$CPLUS" check --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
+  if ! "$CPLUS" -fsyntax-only --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
     cat "$WORK/log" >&2
     fail "STRICT rejected safe $desc"
   fi

@@ -126,13 +126,13 @@ check_absent no_cxx_mangling "$OUT/nm_libc_to_cp.txt" ' T __Z'
 #    directly.  A benign compile-step "linker input unused" warning is expected
 #    and preserved verbatim in results.log; the link step consumes the archive.
 # ---------------------------------------------------------------------------
-step Cplus_probe_link - - 180 "$ROOT/build/c+" build --sanitize=none \
+step Cplus_probe_link - - 180 "$ROOT/build/c+" --sanitize=none \
     "$LAB/c_to_cp_caller.cp" -o "$OUT/caller_direct" -- "$OUT/libc_to_cp.a"
 
 # ---------------------------------------------------------------------------
 # 4. Production C+ build (suppress the compile-step-only warning) and run.
 # ---------------------------------------------------------------------------
-step Cplus_build - - 180 "$ROOT/build/c+" build --sanitize=none \
+step Cplus_build - - 180 "$ROOT/build/c+" --sanitize=none \
     "$LAB/c_to_cp_caller.cp" -o "$OUT/c_to_cp_caller" -- "$OUT/libc_to_cp.a" \
 
 step Cplus_run "$OUT/caller.stdout" "$OUT/caller.stderr" 60 "$OUT/c_to_cp_caller"

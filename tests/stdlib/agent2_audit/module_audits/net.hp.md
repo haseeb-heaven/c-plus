@@ -174,7 +174,7 @@ safety defects that were fixed earlier, each now covered by a deep regression:
 | Reused owning-local names (`peer`, `srv`, `zl`, `zc`, `l`) in `deep_net.cp`: C+ RAII tracks owned locals by name for the whole function, so later scopes lost zero-initialisation and destructors → false FATAL results and leaked fds. | `DEEP_NET_CONTRACT.md:125-131` | Every owning local now has a unique name; all 14 scenarios pass with `no_fd_leak` |
 | `STDLIB_EOF == 1` collided with a legitimate 1-byte read count; an early `net_partial_read` draft tested only `n > 0`, consumed EOF as data, and UBSan reported `index 16 out of bounds` in the accumulation buffer. | `DEEP_NET_TASK5_CONTRACT.md:78-82` | `deep_net_task5.cp:540-543` tests `n == STDLIB_EOF`/`FAIL` before `n > 0`; regression `net_partial_read` passes with clean `err.ok()` |
 | The EINTR `alarm(1)` was armed *after* `accept()` returned, so no signal interrupted it and the scenario self-reported SKIP. | `DEEP_NET_TASK5_CONTRACT.md:83-86` | `deep_net_task5.cp:441` arms the alarm before the blocking call; `net_accept_eintr_signal` now passes deterministically |
-| A transient unbalanced brace (missing `}` for scope N4a) made `c+ build` hang > 15 minutes (pathological RAII lowering). | `DEEP_NET_TASK5_CONTRACT.md:90-98` | Final file is brace-balanced; three strict builds completed in 0.36/0.34/0.34 s, five runs rc 0 with empty stderr |
+| A transient unbalanced brace (missing `}` for scope N4a) made `c+` hang > 15 minutes (pathological RAII lowering). | `DEEP_NET_TASK5_CONTRACT.md:90-98` | Final file is brace-balanced; three strict builds completed in 0.36/0.34/0.34 s, five runs rc 0 with empty stderr |
 
 ### 6.3 Documented non-defects
 

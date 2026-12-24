@@ -5,7 +5,7 @@
  * stdin-facing readers are fed through freopen() from small fixtures; file.hp
  * probes use RAII handles and metadata queries only.
  *
- * Build: ./build/c+ build <this file> --strict --sanitize=none -o <bin>
+ * Build: ./build/c+ <this file> --strict --sanitize=none -o <bin>
  * Run (from repo root): <bin> [fixture_dir]
  */
 #include <limits.h>

@@ -29,7 +29,7 @@ Exit status is `0` only when all 14 declared expectations match, `1` otherwise.
 
 | Language | Compile command | Why this is unsanitized |
 | --- | --- | --- |
-| C+ | `c+ check --strict --sanitize=none <SRC>` and `c+ build --strict --sanitize=none <SRC> -o <BIN>` | `--sanitize=none` explicitly disables the default UBSan instrumentation |
+| C+ | `c+ -fsyntax-only --strict --sanitize=none <SRC>` and `c+ --strict --sanitize=none <SRC> -o <BIN>` | `--sanitize=none` explicitly disables the default UBSan instrumentation |
 | Rust | `rustc --edition 2021 -C overflow-checks=on <SRC> -o <BIN>` | no `-Zsanitizer` flag; Rust debug overflow checks are language debug assertions, not a compiler sanitizer |
 
 Any sanitizer banner (`AddressSanitizer`, `UndefinedBehaviorSanitizer`,

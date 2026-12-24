@@ -67,7 +67,7 @@ def main():
     open(helper, "w").write(HELPER)
     open(caller, "w").write(CALLER)
     base = [CLANG, "-std=gnu89", "-O2"]
-    cplus = [CPLUS, "build", "--legacy-c", "--sanitize=none"]
+    cplus = [CPLUS, "--legacy-c", "--sanitize=none"]
     steps = {
         "helper.clang.o": base + ["-c", helper, "-o", os.path.join(d, "helper.clang.o")],
         "helper.cplus.o": cplus + ["-c", helper, "-o", os.path.join(d, "helper.cplus.o")],

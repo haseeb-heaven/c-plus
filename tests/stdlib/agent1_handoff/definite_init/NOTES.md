@@ -3,7 +3,7 @@ Agent 1 handoff, branch `agent/modern-stdlib`, macOS. All cases live in `tests/s
 ## Method
 Every case was run exactly as:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/<case>.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/<case>.cp
 ```
 from the repository root. `manifest.json` in this directory is generated from the same runs and stores stdout, stderr, exit code and classification verbatim. Each case declares `// EXPECT: REJECT` and expects a tagged `[CPLUS-LIFETIME] variable '...' is uninitialized (read before it is initialized)` diagnostic.
 ## Result summary
@@ -20,7 +20,7 @@ Where it stays silent: by-value class owners (`string`), borrowed `slice`, `stri
 - Note: Baseline positive control: the C+ checker already emits a tagged [CPLUS-LIFETIME] uninitialized diagnostic for a direct scalar read.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/01_direct_scalar_control.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/01_direct_scalar_control.cp
 ```
 stdout (verbatim):
 ```text
@@ -41,7 +41,7 @@ tests/stdlib/agent1_handoff/definite_init/01_direct_scalar_control.cp:9:12: erro
 - Note: Tagged diagnostic produced. Definite-init for a raw pointer local is enforced across the branch.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/02_error_ptr_one_branch.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/02_error_ptr_one_branch.cp
 ```
 stdout (verbatim):
 ```text
@@ -62,7 +62,7 @@ tests/stdlib/agent1_handoff/definite_init/02_error_ptr_one_branch.cp:14:12: erro
 - Note: Tagged diagnostic produced. The checker sees that the callee may not write *out.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/03_scalar_outparam.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/03_scalar_outparam.cp
 ```
 stdout (verbatim):
 ```text
@@ -83,7 +83,7 @@ tests/stdlib/agent1_handoff/definite_init/03_scalar_outparam.cp:17:12: error: [C
 - Note: SILENT: check rc=0, no [CPLUS- diagnostic. Definite-init is not enforced for by-value class-typed owners.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/04_byval_owner_one_branch.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/04_byval_owner_one_branch.cp
 ```
 stdout (verbatim):
 ```text
@@ -102,7 +102,7 @@ stderr (verbatim):
 - Note: SILENT: check rc=0, no [CPLUS- diagnostic. A strict unsanitized build also succeeds; its exit status depends on the uninitialized read (observed 20), confirming a genuine false negative.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/05_slice_one_branch.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/05_slice_one_branch.cp
 ```
 stdout (verbatim):
 ```text
@@ -121,7 +121,7 @@ stderr (verbatim):
 - Note: SILENT: check rc=0, no [CPLUS- diagnostic. Strict unsanitized build succeeds; observed runtime exit 1 from the uninitialized read.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/06_stringview_one_branch.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/06_stringview_one_branch.cp
 ```
 stdout (verbatim):
 ```text
@@ -140,7 +140,7 @@ stderr (verbatim):
 - Note: Tagged diagnostic produced. The checker is path-sensitive for the zero-iteration path.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/07_loop_zero_iterations.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/07_loop_zero_iterations.cp
 ```
 stdout (verbatim):
 ```text
@@ -161,7 +161,7 @@ tests/stdlib/agent1_handoff/definite_init/07_loop_zero_iterations.cp:11:12: erro
 - Note: Tagged diagnostics produced for BOTH the guard flag and the guarded resource pointer.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/08_early_return_guard_ptr.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/08_early_return_guard_ptr.cp
 ```
 stdout (verbatim):
 ```text
@@ -185,7 +185,7 @@ tests/stdlib/agent1_handoff/definite_init/08_early_return_guard_ptr.cp:19:16: er
 - Note: SILENT: check rc=0, no [CPLUS- diagnostic. Definite-init does not look through by-value aggregates; the strict unsanitized build succeeds with runtime exit 64.
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/09_struct_field_one_branch.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/09_struct_field_one_branch.cp
 ```
 stdout (verbatim):
 ```text
@@ -204,7 +204,7 @@ stderr (verbatim):
 - Note: SILENT: check rc=0, no [CPLUS- diagnostic. Strict unsanitized build succeeds; the false path dereferences an uninitialized pointer and segfaults (exit 139).
 Command:
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/definite_init/10_early_return_guard_struct.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/definite_init/10_early_return_guard_struct.cp
 ```
 stdout (verbatim):
 ```text

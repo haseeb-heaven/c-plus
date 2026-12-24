@@ -16,17 +16,17 @@ raw stdout/stderr/exit-code captures are checked in alongside the sources as
 - Commands (verbatim form, `<case>` = each `.cp` file in this directory):
 
   ```sh
-  ./build/c+ check --strict  <case>
-  ./build/c+ check --default <case>
+  ./build/c+ -fsyntax-only --strict  <case>
+  ./build/c+ -fsyntax-only --default <case>
   ```
 
-- `--default` is a supported flag (`c+ check --help`):
+- `--default` is a supported flag (`c+ -fsyntax-only --help`):
   `DEFAULT mode: report proven errors, warn if unverified`.
 
 ## Precise definition: "reject without proven safety" for Agent 1
 
 A strict-safe mode **rejects an operation at compile time** — non-zero exit from
-`c+ check --strict`, carrying a C+ diagnostic tagged `[CPLUS-…]` — whenever the compiler
+`c+ -fsyntax-only --strict`, carrying a C+ diagnostic tagged `[CPLUS-…]` — whenever the compiler
 **cannot construct a static proof of that operation's safety** from facts available in the
 translation unit. This is the documented contract:
 
@@ -65,7 +65,7 @@ modes reject, e.g. a literal OOB index) is a distinct category from "unverified 
 
 ## Measured matrix
 
-`rejected in strict` = `c+ check --strict` exit code != 0.
+`rejected in strict` = `c+ -fsyntax-only --strict` exit code != 0.
 
 | # | Operation exercised | strict rc | default rc | rejected in strict | `[CPLUS-` diag | strict-vs-default delta |
 |---|---|---:|---:|---|---|---|
@@ -129,7 +129,7 @@ check: tests/stdlib/agent1_handoff/strict_safe_mode/00_control_strict_delta.cp o
 cd <repo>
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH
 for f in tests/stdlib/agent1_handoff/strict_safe_mode/0*.cp; do
-  ./build/c+ check --strict  "$f"; echo "strict rc=$?"
-  ./build/c+ check --default "$f"; echo "default rc=$?"
+  ./build/c+ -fsyntax-only --strict  "$f"; echo "strict rc=$?"
+  ./build/c+ -fsyntax-only --default "$f"; echo "default rc=$?"
 done
 ```

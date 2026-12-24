@@ -106,7 +106,7 @@ def main():
         path = os.path.join(CASE_DIR, name + ".c")
         with open(path, "w") as f:
             f.write(PRE + src)
-        rc, out, err = run([BIN, "check", "--strict", "--sanitize=none", path])
+        rc, out, err = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path])
         combined = (out + err).strip()
         record(name, rc != 0 and want in combined,
                f"rc={rc} want={want!r} found={want in combined} "
@@ -116,12 +116,12 @@ def main():
         path = os.path.join(CASE_DIR, name + ".c")
         with open(path, "w") as f:
             f.write(src)
-        rc, out, err = run([BIN, "check", "--strict", "--sanitize=none", path])
+        rc, out, err = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path])
         combined = (out + err).strip()
         record(name, rc == 0, f"rc={rc} output={combined[:180]}")
         if rc == 0 and marker:
             exe = os.path.join(CASE_DIR, name + ".bin")
-            rc2, o2, e2 = run([BIN, "build", "--strict", "--sanitize=none",
+            rc2, o2, e2 = run([BIN, "--strict", "--sanitize=none",
                                path, "-o", exe])
             if rc2 != 0:
                 record(name + "_run", False, f"build rc={rc2} {e2.strip()[:120]}")
@@ -140,7 +140,7 @@ def main():
     upath = os.path.join(CASE_DIR, "flexible_array_unknown_extent.c")
     with open(upath, "w") as f:
         f.write(PRE + unknown_src)
-    rc, out, err = run([BIN, "check", "--strict", "--sanitize=none", upath])
+    rc, out, err = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", upath])
     combined = (out + err).strip()
     record(
         "flexible_array_unknown_extent_strict",

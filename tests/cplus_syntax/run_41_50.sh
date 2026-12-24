@@ -59,7 +59,7 @@ check_diag() {
     fail=$((fail + 1))
     return
   fi
-  "$COMPILER" check "$diag_mode" --sanitize=none "$diag_src" >"$diag_out" 2>&1
+  "$COMPILER" -fsyntax-only "$diag_mode" --sanitize=none "$diag_src" >"$diag_out" 2>&1
   diag_rc=$?
   if [ "$diag_rc" -eq 0 ]; then
     note "$diag_name was accepted; expected rejection rc!=0"
@@ -130,9 +130,9 @@ check_strict_modes() {
     fail=$((fail + 1))
     return
   fi
-  "$COMPILER" check --default --sanitize=none "$strict_src" >"$strict_default_out" 2>&1
+  "$COMPILER" -fsyntax-only --default --sanitize=none "$strict_src" >"$strict_default_out" 2>&1
   strict_default_rc=$?
-  "$COMPILER" check --strict --sanitize=none "$strict_src" >"$strict_error_out" 2>&1
+  "$COMPILER" -fsyntax-only --strict --sanitize=none "$strict_src" >"$strict_error_out" 2>&1
   strict_error_rc=$?
   strict_ok=1
   [ "$strict_default_rc" -ne 0 ] || strict_ok=0
@@ -166,9 +166,9 @@ check_legacy_modes() {
     fail=$((fail + 1))
     return
   fi
-  "$COMPILER" check --default --sanitize=none "$legacy_src" >"$legacy_default_out" 2>&1
+  "$COMPILER" -fsyntax-only --default --sanitize=none "$legacy_src" >"$legacy_default_out" 2>&1
   legacy_default_rc=$?
-  "$COMPILER" check --legacy-c --sanitize=none "$legacy_src" >"$legacy_accept_out" 2>&1
+  "$COMPILER" -fsyntax-only --legacy-c --sanitize=none "$legacy_src" >"$legacy_accept_out" 2>&1
   legacy_accept_rc=$?
   legacy_ok=1
   [ "$legacy_default_rc" -ne 0 ] || legacy_ok=0

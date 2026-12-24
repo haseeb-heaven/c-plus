@@ -553,10 +553,10 @@ def run_cmd(argv, timeout=TIMEOUT):
 
 
 def check_one(case: Case, mode: str, path: pathlib.Path):
-    res = run_cmd([BIN, "check", mode, str(path)])
+    res = run_cmd([BIN, "-fsyntax-only", mode, str(path)])
     diag = normalise(res["stdout"] + res["stderr"], path)
     (LOGS / ("%s.%s.txt" % (case.name, mode.lstrip("-")))).write_text(
-        "command: c+ check %s %s\nreturncode: %s\ntimed_out: %s\n\n%s\n"
+        "command: c+ -fsyntax-only %s %s\nreturncode: %s\ntimed_out: %s\n\n%s\n"
         % (mode, path, res["rc"], res["timed_out"], diag))
     rejected = res["rc"] is not None and res["rc"] != 0
     crashed = res["rc"] is not None and res["rc"] < 0
@@ -569,9 +569,9 @@ def runtime_one(case: Case, path: pathlib.Path):
     binary = CASES_DIR / (case.name + ".bin")
     if binary.exists():
         binary.unlink()
-    build = run_cmd([BIN, "build", str(path), "--sanitize=none",
+    build = run_cmd([BIN, str(path), "--sanitize=none",
                      "-o", str(binary)])
-    build_log = "command: c+ build %s --sanitize=none -o %s\nreturncode: %s\n" \
+    build_log = "command: c+ %s --sanitize=none -o %s\nreturncode: %s\n" \
                 "timed_out: %s\n\n%s\n" % (
                     path, binary, build["rc"], build["timed_out"],
                     normalise(build["stdout"] + build["stderr"], path))

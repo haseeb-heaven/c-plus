@@ -12,7 +12,7 @@
  * header and the human-readable matrix) are read with stdlib/file.hp.
  *
  * Build (from the repository root, operands kept separate):
- *   ./build/c+ build tests/libc/validate_contracts.cp --strict --sanitize=none \
+ *   ./build/c+ tests/libc/validate_contracts.cp --strict --sanitize=none \
  *     -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *     -o build/native-tools/validate_contracts
  */

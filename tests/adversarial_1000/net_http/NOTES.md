@@ -24,7 +24,7 @@ The exact reason was already recorded by the repository's own method test,
 > (the same mode the repository's own tests/stdlib/run_stdlib_tests.sh uses).
 
 Corroborated in `tests/stdlib/method_tests/net_http/RUN_NOTES.md:142-172`:
-`./build/c+ build tests/stdlib/http_test.cp --strict --sanitize=none` exits 1
+`./build/c+ tests/stdlib/http_test.cp --strict --sanitize=none` exits 1
 with `./stdlib/http.hp:106:30: error: [CPLUS-ARITH] division by zero cannot be
 excluded`; the same source builds in `--default` mode where the diagnostic is a
 warning. The offending line is `stdlib/http.hp:106`:
@@ -33,7 +33,7 @@ warning. The offending line is `stdlib/http.hp:106`:
 Reproduced here (command and result, repository root):
 
 ```
-$ timeout 120 ./build/c+ build tests/adversarial_1000/net_http/adv1000_net_http.cp --strict --sanitize=none -lcurl -o tests/adversarial_1000/net_http/results/_strict_probe
+$ timeout 120 ./build/c+ tests/adversarial_1000/net_http/adv1000_net_http.cp --strict --sanitize=none -lcurl -o tests/adversarial_1000/net_http/results/_strict_probe
 STRICT_BUILD_RC=1
 ./stdlib/http.hp:106:30: error: [CPLUS-ARITH] division by zero cannot be excluded
 ./stdlib/http.hp:230:9: error: [CPLUS-FFI] pointer parameter 'buf' has unverifiable extent; subscript cannot be proven safe
@@ -43,7 +43,7 @@ STRICT_BUILD_RC=1
 The required build is therefore (with `--sanitize=none` and `-lcurl`):
 
 ```
-./build/c+ build tests/adversarial_1000/net_http/adv1000_net_http.cp --default --sanitize=none -lcurl -o <bin>
+./build/c+ tests/adversarial_1000/net_http/adv1000_net_http.cp --default --sanitize=none -lcurl -o <bin>
 ```
 
 The `clang: warning: -lcurl: 'linker' input unused` message is benign: the
@@ -59,7 +59,7 @@ writes `results/{build,stdout,stderr,run2}.log`, `results/digest.sha256`).
 ### 2.1 Build
 
 ```
-$ timeout 120 ./build/c+ build tests/adversarial_1000/net_http/adv1000_net_http.cp --default --sanitize=none -lcurl -o tests/adversarial_1000/net_http/results/adv1000_net_http
+$ timeout 120 ./build/c+ tests/adversarial_1000/net_http/adv1000_net_http.cp --default --sanitize=none -lcurl -o tests/adversarial_1000/net_http/results/adv1000_net_http
 build rc=0
 ```
 
@@ -105,9 +105,9 @@ expected result.
 ### 2.4 Prerequisite probes (kept as `_probe*.cp`)
 
 ```
-$ ./build/c+ build tests/adversarial_1000/net_http/_probe.cp --default --sanitize=none -lcurl -o results/_probe
-$ ./build/c+ build tests/adversarial_1000/net_http/_probe2.cp --default --sanitize=none -lcurl -o results/_probe2
-$ ./build/c+ build tests/adversarial_1000/net_http/_probe3.cp --default --sanitize=none -lcurl -o results/_probe3
+$ ./build/c+ tests/adversarial_1000/net_http/_probe.cp --default --sanitize=none -lcurl -o results/_probe
+$ ./build/c+ tests/adversarial_1000/net_http/_probe2.cp --default --sanitize=none -lcurl -o results/_probe2
+$ ./build/c+ tests/adversarial_1000/net_http/_probe3.cp --default --sanitize=none -lcurl -o results/_probe3
 ```
 
 Evidence used to fix the expected results:

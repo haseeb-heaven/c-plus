@@ -50,27 +50,27 @@ TMP=/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/f100-fuzz
 mkdir -p "$TMP"
 
 # 1) strict, sanitizers off
-./build/c+ build tests/stdlib/fuzz/<file>.cp --strict --sanitize=none \
+./build/c+ tests/stdlib/fuzz/<file>.cp --strict --sanitize=none \
   -o "$TMP/<file>_strict_none"
 timeout 30s "$TMP/<file>_strict_none"
 
 # 2) strict + UBSan
-./build/c+ build tests/stdlib/fuzz/<file>.cp --strict --sanitize=undefined \
+./build/c+ tests/stdlib/fuzz/<file>.cp --strict --sanitize=undefined \
   -o "$TMP/<file>_ubsan"
 timeout 30s "$TMP/<file>_ubsan"
 
 # 3) default build (extra cross-mode digest check)
-./build/c+ build tests/stdlib/fuzz/<file>.cp -o "$TMP/<file>_default"
+./build/c+ tests/stdlib/fuzz/<file>.cp -o "$TMP/<file>_default"
 timeout 30s "$TMP/<file>_default"
 
 # 4) type check
-./build/c+ check tests/stdlib/fuzz/<file>.cp
+./build/c+ -fsyntax-only tests/stdlib/fuzz/<file>.cp
 ```
 
 Results (build rc = 0, run rc = 0 for every row; no build/run reached the
 30 s limit; no `INVARIANT` line was printed):
 
-| Config | strict-none digest / status | UBSan digest / status | default digest | stderr (strict / UBSan) | `c+ check` |
+| Config | strict-none digest / status | UBSan digest / status | default digest | stderr (strict / UBSan) | `c+ -fsyntax-only` |
 | --- | --- | --- | --- | --- | --- |
 | F-094 | `16ae28f1da12e2cb` / 500 cases ok | `16ae28f1da12e2cb` / 500 cases ok | `16ae28f1da12e2cb` | 0 B / 0 B | ok |
 | F-095 | `4f4cc918727917a7` / 600 cases ok | `4f4cc918727917a7` / 600 cases ok | `4f4cc918727917a7` | 0 B / 0 B | ok |

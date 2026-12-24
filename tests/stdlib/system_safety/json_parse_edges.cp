@@ -6,7 +6,7 @@
  * case must produce a controlled INVALID error and never crash.
  *
  * Build (separate argv operands, as required):
- *   c+ build this.cp --strict --sanitize=none \
+ *   c+ this.cp --strict --sanitize=none \
  *       -Ithird_party/yyjson -Lbuild/ext -lyyjson -o OUT
  * Self-checking: each check prints "<tag> <0|1>"; final line is
  * "JSON_PARSE_EDGES <checks> <failures>". Exit 0 only when failures == 0.

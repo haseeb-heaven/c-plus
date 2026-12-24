@@ -35,17 +35,17 @@
  *     #if defined(CPLUS_UNINIT_COMPILE_PROBE) || defined(CPLUS)
  *
  * The `-DCPLUS_UNINIT_COMPILE_PROBE` spelling activates it for the clang
- * backend that `c+ check` drives.  `CPLUS` is defined internally by the c+
+ * backend that `c+ -fsyntax-only` drives.  `CPLUS` is defined internally by the c+
  * compiler itself, so its SOURCE-LEVEL analyser also sees the block; that is
  * what makes `[CPLUS-...]` diagnostics observable.  A plain clang/C99 build
  * (tests/scenarios/run_scenarios.sh) defines neither macro and therefore sees
  * only the safe runtime part.  The runtime part uses the complementary guard,
  * so the probe build sees only the negative fixture (this also keeps the
- * SafeCRT headers, which c+ check does not add to its include path, out of the
+ * SafeCRT headers, which c+ -fsyntax-only does not add to its include path, out of the
  * probe translation unit).  These functions are NEVER built or run.
  *
  * MEASUREMENT COMMAND:
- *   ./build/c+ check -DCPLUS_UNINIT_COMPILE_PROBE \
+ *   ./build/c+ -fsyntax-only -DCPLUS_UNINIT_COMPILE_PROBE \
  *       tests/scenarios/scenario_09.c --default
  *
  * HONEST EXPECTATION / FINDING
@@ -57,7 +57,7 @@
  * field read itself.  The accompanying report states both counts separately.
  */
 
-/* The runtime part needs the SafeCRT headers (which c+ check's clang backend
+/* The runtime part needs the SafeCRT headers (which c+ -fsyntax-only's clang backend
  * does not add to its include path).  The compile-probe build therefore sees
  * ONLY the negative fixture below, and the runtime build sees ONLY this part. */
 #if !defined(CPLUS_UNINIT_COMPILE_PROBE) && !defined(CPLUS)

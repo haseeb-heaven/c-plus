@@ -1,5 +1,5 @@
 /* Exact reproducers for the two http_sink_write CORRUPT findings.
- * Build: ./build/c+ build tests/redteam/json_net/_sink_repro.cp \
+ * Build: ./build/c+ tests/redteam/json_net/_sink_repro.cp \
  *          --default --sanitize=none -lcurl -o <bin>
  */
 #include <stdio.h>

@@ -48,7 +48,7 @@ for mode in strict_none ubsan; do
         diffout="$OUT/${t}_${mode}.diff"
 
         printf 'BUILD %s %s\n' "$t" "$mode"
-        timeout -k 5 30 "$CPLUS" build $FLAGS "$DIR/$t.cp" -o "$exe" \
+        timeout -k 5 30 "$CPLUS" $FLAGS "$DIR/$t.cp" -o "$exe" \
             >"$blog" 2>&1
         brc=$?
         if [ "$brc" -ne 0 ]; then

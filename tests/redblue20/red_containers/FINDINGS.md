@@ -43,7 +43,7 @@ on a completed campaign: findings are data, not exit codes.
 Manual equivalent:
 
 ```sh
-./build/c+ build tests/redblue20/red_containers/harness.cp \
+./build/c+ tests/redblue20/red_containers/harness.cp \
   --default --sanitize=none -I. \
   -o tests/redblue20/red_containers/out/harness
 REDTEAM_SELFCHECK=1 tests/redblue20/red_containers/out/harness  # SELFCHECK 5 5

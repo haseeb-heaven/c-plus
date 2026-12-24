@@ -5,7 +5,7 @@ Seven violation families are represented by one equivalent C+ case and one
 equivalent Rust case each (14 cases).  Both toolchains are invoked with
 sanitizers disabled:
 
-  * C+   ``c+ check/build --strict --sanitize=none`` (C+ runtime checks only)
+  * C+   ``c+ -fsyntax-only/build --strict --sanitize=none`` (C+ runtime checks only)
   * Rust ``rustc --edition 2021 -C overflow-checks=on`` (no ``-Zsanitizer``;
           Rust's debug overflow checks are language debug assertions, not a
           compiler sanitizer)
@@ -445,8 +445,8 @@ def evaluate(case: Case):
         binary.unlink()
 
     if case.lang == "cplus":
-        # Step 1: c+ check (static front end), asserted like a build.
-        check_argv = [BIN, "check", *CPLUS_FLAGS, str(src)]
+        # Step 1: c+ -fsyntax-only (static front end), asserted like a build.
+        check_argv = [BIN, "-fsyntax-only", *CPLUS_FLAGS, str(src)]
         chk = run_cmd(check_argv, env)
         cdiag = normalise(chk["out"] + chk["err"], src)
         write_log(case.name, "check", check_argv, chk, cdiag)
@@ -466,8 +466,8 @@ def evaluate(case: Case):
         require(not sanitizer_markers(cdiag), reasons,
                 "check has sanitizer markers %r" % (sanitizer_markers(cdiag),))
 
-        # Step 2: c+ build with sanitizers disabled.
-        build_argv = [BIN, "build", *CPLUS_FLAGS, str(src), "-o", str(binary)]
+        # Step 2: c+ with sanitizers disabled.
+        build_argv = [BIN, *CPLUS_FLAGS, str(src), "-o", str(binary)]
     else:
         # Rust: rustc is both the check and the build.  A compile-time reject
         # is asserted by E-code + message; a runtime trap must compile first.
@@ -564,8 +564,8 @@ def write_summary(records, vers):
         "toolchains": {"cplus_bin": BIN, "cplus_versions": vers["cplus"],
                        "rustc": RUSTC, "rustc_versions": vers["rustc"]},
         "flags": {
-            "cplus_check": " ".join([BIN, "check", *CPLUS_FLAGS, "<SRC>"]),
-            "cplus_build": " ".join([BIN, "build", *CPLUS_FLAGS,
+            "cplus_check": " ".join([BIN, "-fsyntax-only", *CPLUS_FLAGS, "<SRC>"]),
+            "cplus_build": " ".join([BIN, *CPLUS_FLAGS,
                                      "<SRC>", "-o", "<BIN>"]),
             "rustc": " ".join([RUSTC, *RUST_FLAGS, "<SRC>", "-o", "<BIN>"]),
             "sanitizers": "DISABLED (c+ --sanitize=none; rustc without -Zsanitizer)",

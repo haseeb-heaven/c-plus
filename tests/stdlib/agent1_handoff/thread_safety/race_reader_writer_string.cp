@@ -1,7 +1,7 @@
 // CASE 2 / P1 "Thread-safety analysis — prevent data races".
 // One thread reads a stdlib string while another thread drop()s it.
 //
-// EXPECT: ACCEPT under `c+ check --strict` (capability gap: C+ does not model
+// EXPECT: ACCEPT under `c+ -fsyntax-only --strict` (capability gap: C+ does not model
 // cross-thread lifetime/ownership, so no [CPLUS- diagnostic is emitted).
 // This file is CHECK-ONLY. It is never built or run by this handoff: doing so
 // would execute a genuine use-after-free data race.

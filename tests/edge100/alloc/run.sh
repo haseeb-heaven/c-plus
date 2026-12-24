@@ -18,8 +18,8 @@ if [[ ! -f "$ARCHIVE" ]]; then
 fi
 
 # ---- build (exact required invocation; archive forwarded after --) -------
-echo "+ timeout 60 ./build/c+ build $SRC --default --no-werror --sanitize=none -I. -o $BIN -- build/libc/libcplus_hardened.a"
-timeout 60 "$ROOT/build/c+" build "$SRC" --default --no-werror --sanitize=none -I"$ROOT" \
+echo "+ timeout 60 ./build/c+ $SRC --default --no-werror --sanitize=none -I. -o $BIN -- build/libc/libcplus_hardened.a"
+timeout 60 "$ROOT/build/c+" "$SRC" --default --no-werror --sanitize=none -I"$ROOT" \
     -o "$BIN" -- "$ARCHIVE" > "$OUT/build.log" 2>&1
 if [[ $? -ne 0 ]]; then
     echo "[edge100 alloc] BUILD FAILED" >&2
@@ -107,7 +107,7 @@ echo "[edge100 alloc] $SUMMARY"
   echo "  signal is isolated to that child and classified as a failure."
   echo "- Each child sets a 32-byte global canary and an 8-byte stack canary"
   echo "  around the operation; a modified canary fails the case."
-  echo "- Build: \`./build/c+ build tests/edge100/alloc/harness.cp --default"
+  echo "- Build: \`./build/c+ tests/edge100/alloc/harness.cp --default"
   echo "  --sanitize=none -I. -o <bin> -- build/libc/libcplus_hardened.a\`."
   echo "- Run: \`timeout 60 <bin>\` (bounded wall clock)."
   echo "- Child verdicts: PASS (0) / FAIL -- reason codes in \`out/results.tsv\`:"

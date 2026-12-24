@@ -25,8 +25,8 @@ modes:
 
 | Mode | Command | Role |
 | --- | --- | --- |
-| primary | `c+ build --strict --sanitize=none` | authoritative; C+ runtime checks only |
-| supplementary | `c+ build --strict --sanitize=address` | independent ASan witness |
+| primary | `c+ --strict --sanitize=none` | authoritative; C+ runtime checks only |
+| supplementary | `c+ --strict --sanitize=address` | independent ASan witness |
 
 Sanitizer builds recompile the C+ runtime. Once per run the runner copies the
 live `runtime/` sources into `results/root/` and points `CPLUS_ROOT` there, so
@@ -49,7 +49,7 @@ declares exact expectations:
 * `static_reject` — compile exit code **1**, the exact named `[CPLUS-*]`
   diagnostic substring, and no binary produced.
 
-The primary mode additionally runs `c+ check --strict --sanitize=none` for
+The primary mode additionally runs `c+ -fsyntax-only --strict --sanitize=none` for
 every case and asserts acceptance (`check: <SRC> ok`) or the exact rejection
 diagnostic. Every subprocess has a hard timeout; timeouts and compiler
 crashes (negative return codes) are hard failures.

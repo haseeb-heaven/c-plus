@@ -20,7 +20,7 @@ rm -f "$obj"
 # and clang failed with "-l...: 'linker' input unused" (an error under
 # -Werror).  -c keeps this regression scoped to the runtime phase: the
 # missing library is intentionally never linked.
-if ! "$CPLUS" build "$src" -DCPLUS_IRLF_DEFINE_SEEN=1 \
+if ! "$CPLUS" "$src" -DCPLUS_IRLF_DEFINE_SEEN=1 \
         -ldefinitely_nonexistent -c -o "$obj" >"$log" 2>&1; then
   printf '  FAIL instrumented_runtime_linker_flags: %s\n' \
     "$(tail -3 "$log" | tr '\n' ' ')" >&2

@@ -23,21 +23,21 @@ they must enforce themselves.
 All builds/runs bounded with `timeout -k 5 30` (strict-first per instructions).
 
 1. Strict / no-sanitizer build:
-   `timeout -k 5 30 ./build/c+ build tests/security/stdlib/fs_security.cp --strict --sanitize=none -o /tmp/cplus_fs_security_strict`
+   `timeout -k 5 30 ./build/c+ tests/security/stdlib/fs_security.cp --strict --sanitize=none -o /tmp/cplus_fs_security_strict`
    → `STRICT_BUILD_RC=0`.
 2. Strict run:
    `timeout -k 5 30 /tmp/cplus_fs_security_strict </dev/null >…stdout 2>…stderr`
    → `STRICT_RUN_RC=0`; final line `FS_SECURITY 68 0`; `68` `FSQ_` lines, all `1`;
    stderr `0` bytes; no underflow/UB diagnostic.
 3. Root SKIP branch (deterministic test hook, default 0 so no behavior change):
-   `./build/c+ build … --strict --sanitize=none -o …_force_root -- -DFSQ_FORCE_ROOT=1`
+   `./build/c+ … --strict --sanitize=none -o …_force_root -- -DFSQ_FORCE_ROOT=1`
    → build rc 0; run rc 0; prints
    `SKIP_REASON FSQ_PERMISSIONS reason=euid=0-root-bypasses-DAC-nondeterministic`,
    `0` `FSQ_PERM` checks counted, final line `FS_SECURITY 64 0` (68 − 4 root-only
    permission checks), stderr `0` bytes. On this host (euid 501) the real,
    non-root permission branch executes and passes (4 `FSQ_PERM_*` checks = 1).
 4. UBSan build (attempted second):
-   `timeout -k 5 30 ./build/c+ build tests/security/stdlib/fs_security.cp --strict --sanitize=undefined -o /tmp/cplus_fs_security_ubsan`
+   `timeout -k 5 30 ./build/c+ tests/security/stdlib/fs_security.cp --strict --sanitize=undefined -o /tmp/cplus_fs_security_ubsan`
    → `UBSAN_BUILD_RC=1`, **BLOCKED** (not a test failure):
    `c-plus-core/runtime/cplus_runtime.c:129:23: error: use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'`
    followed by `error: failed to compile instrumented C+ runtime`. This is the

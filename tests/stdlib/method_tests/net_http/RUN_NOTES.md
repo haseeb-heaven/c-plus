@@ -47,7 +47,7 @@ $ echo $?
 ### 2.2 net.hp — `--strict --sanitize=none`
 
 ```
-$ ./build/c+ build tests/stdlib/method_tests/net_http/methods_net.cp --strict --sanitize=none -o /tmp/mt_net
+$ ./build/c+ tests/stdlib/method_tests/net_http/methods_net.cp --strict --sanitize=none -o /tmp/mt_net
 $ echo $?
 0
 $ timeout 30 /tmp/mt_net
@@ -78,7 +78,7 @@ No external host, DNS, proxy or fixture file is used.
 ### 2.3 gsl_adapt.hp — `--strict --sanitize=none`
 
 ```
-$ ./build/c+ build tests/stdlib/method_tests/net_http/methods_gsl_adapt.cp --strict --sanitize=none -o /tmp/mt_gsl
+$ ./build/c+ tests/stdlib/method_tests/net_http/methods_gsl_adapt.cp --strict --sanitize=none -o /tmp/mt_gsl
 $ echo $?
 0
 $ timeout 30 /tmp/mt_gsl
@@ -119,7 +119,7 @@ $ echo $?
 ### 2.4 lifetime_adapt.hp — `--strict --sanitize=none`
 
 ```
-$ ./build/c+ build tests/stdlib/method_tests/net_http/methods_lifetime_adapt.cp --strict --sanitize=none -o /tmp/mt_life
+$ ./build/c+ tests/stdlib/method_tests/net_http/methods_lifetime_adapt.cp --strict --sanitize=none -o /tmp/mt_life
 $ echo $?
 0
 $ timeout 30 /tmp/mt_life
@@ -144,7 +144,7 @@ results come from the metadata table (`stdlib_alloc_generation`).
 The exact requested command was run first:
 
 ```
-$ ./build/c+ build tests/stdlib/http_test.cp --strict --sanitize=none -o /tmp/strict_probe
+$ ./build/c+ tests/stdlib/http_test.cp --strict --sanitize=none -o /tmp/strict_probe
 ./stdlib/http.hp:106:30: error: [CPLUS-ARITH] division by zero cannot be excluded
       }
 $ echo $?
@@ -169,7 +169,7 @@ the same way — `tests/stdlib/run_stdlib_tests.sh:135-137` adds `pkg-config
 Therefore the http suite is built in the default checker mode with libcurl:
 
 ```
-$ ./build/c+ build tests/stdlib/method_tests/net_http/methods_http.cp --default --sanitize=none -lcurl -o /tmp/mt_http
+$ ./build/c+ tests/stdlib/method_tests/net_http/methods_http.cp --default --sanitize=none -lcurl -o /tmp/mt_http
 ./stdlib/http.hp:106:30: warning: [CPLUS-ARITH] division by zero cannot be excluded
       }
 clang: warning: -lcurl: 'linker' input unused [-Wunused-command-line-argument]

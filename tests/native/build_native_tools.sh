@@ -41,7 +41,7 @@ build() {
   need_libc=$4
   out=$OUT/$name
 
-  set -- "$CPLUS" build "$src" --strict --sanitize=none
+  set -- "$CPLUS" "$src" --strict --sanitize=none
   if [ "$need_json" -eq 1 ]; then
     set -- "$@" -Ithird_party/yyjson -Lbuild/ext -lyyjson
   fi

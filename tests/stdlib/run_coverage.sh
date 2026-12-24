@@ -15,7 +15,7 @@ CPLUS=${CPLUS_BIN:-c+}
 OUT=build/native-tools/coverage
 mkdir -p "$(dirname "$OUT")"
 
-if ! "$CPLUS" build tests/stdlib/coverage.cp --strict --sanitize=none \
+if ! "$CPLUS" tests/stdlib/coverage.cp --strict --sanitize=none \
         -o "$OUT" >"$OUT.build.log" 2>&1; then
     echo "error: native coverage tool build failed; see $OUT.build.log" >&2
     cat "$OUT.build.log" >&2
@@ -29,7 +29,7 @@ CLOSURE=build/native-tools/coverage_closure
 # The closure only calls json_close_stream(), so yyjson's header is needed but
 # its object library is not linked: keep this script runnable without a prior
 # tests/stdlib/run_stdlib_tests.sh build of build/ext.
-if ! "$CPLUS" build tests/stdlib/coverage_closure.cp --default --no-werror --sanitize=none \
+if ! "$CPLUS" tests/stdlib/coverage_closure.cp --default --no-werror --sanitize=none \
         -I. -Ithird_party/yyjson -o "$CLOSURE" \
         >"$CLOSURE.build.log" 2>&1; then
     echo "error: coverage-closure test build failed; see $CLOSURE.build.log" >&2

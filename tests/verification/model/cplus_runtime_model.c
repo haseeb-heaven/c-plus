@@ -1,4 +1,4 @@
-/* Verification model of the C+ runtime entry points that `c+ build --emit-c`
+/* Verification model of the C+ runtime entry points that `c+ --emit-c`
  * leaves as `extern` declarations in lowered programs.
  *
  * Contract of this file: for every modelled entry point, the model asserts

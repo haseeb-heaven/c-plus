@@ -2,7 +2,7 @@
 
 `c+ verify` is an opt-in orchestrator that hands a lowered C+ program to
 independent verification backends and reports one explicit status per backend.
-Nothing in the normal `c+ build` / `c+ run` / `c+ check` path links or runs a
+Nothing in the normal `c+` / `c+ -fsyntax-only` path links or runs a
 verification tool, and the external tools remain optional development
 dependencies.
 
@@ -23,7 +23,7 @@ c+ verify --report json program.cp
 2. The orchestrator discovers the requested backends (`esbmc`, `frama-c`) on
    `PATH` or through `ESBMC_BIN` / `FRAMAC_BIN`, and requires both the tool
    and its adapter script under `tools/verify/backends/`.
-3. The source is lowered with `c+ build -c --emit-c` (safe mode, or
+3. The source is lowered with `c+ -c --emit-c` (safe mode, or
    `--legacy-c` for plain C). `#line` directives keep diagnostics and
    counterexamples anchored to the original `.cp` source.
 4. Each available backend adapter runs over the lowered C plus

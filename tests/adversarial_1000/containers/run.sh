@@ -6,7 +6,7 @@ ROOT="$(cd "$DIR/../../.." && pwd)"
 cd "$ROOT"
 mkdir -p "$DIR/results"
 
-./build/c+ build "$DIR/adv1000_containers.cp" --strict --sanitize=none \
+./build/c+ "$DIR/adv1000_containers.cp" --strict --sanitize=none \
   -o "$DIR/adv1000_containers"
 
 set +e

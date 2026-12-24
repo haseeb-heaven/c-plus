@@ -18,7 +18,7 @@ rm -f "$BIN" "$BMP" "$PNG" "$OUT/sdl_build.log" "$OUT/sdl_run.log"
 
 if [ -x "$CPLUS_BIN_OVERRIDE" ]; then
     COMPILER=c+
-    "$CPLUS_BIN_OVERRIDE" build "$D/olive_sdl_demo.c" --legacy-c --sanitize=none \
+    "$CPLUS_BIN_OVERRIDE" "$D/olive_sdl_demo.c" --legacy-c --sanitize=none \
         -std=c11 -I"$D" -I/opt/homebrew/include -o "$BIN" \
         -- -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3 \
         >"$OUT/sdl_build.log" 2>&1 || {

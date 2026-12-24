@@ -12,7 +12,7 @@
  * parse completes, malformed over-deep input is refused or at worst contained,
  * and neither case hangs or crashes.  It does NOT claim a parser depth bound.
  *
- * Build: c+ build this.cp --strict --sanitize=none \
+ * Build: c+ this.cp --strict --sanitize=none \
  *          -Ithird_party/yyjson -Lbuild/ext -lyyjson -o OUT
  *
  * Self-checking: "<tag> <1|0>" per check, final

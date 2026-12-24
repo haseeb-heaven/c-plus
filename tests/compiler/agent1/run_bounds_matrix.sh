@@ -32,7 +32,7 @@ while IFS='|' read -r name want; do
   for mode in --strict --default; do
     gen="$OUT/generated/${name}${mode#--}.c"
     err="$OUT/logs/${name}${mode#--}.stderr"
-    timeout 90 "$CPLUS" check "$mode" --sanitize=none --emit-c "$gen" "$src" \
+    timeout 90 "$CPLUS" -fsyntax-only "$mode" --sanitize=none --emit-c "$gen" "$src" \
       >"$OUT/logs/${name}${mode#--}.stdout" 2>"$err"
     rc=$?
     # DEFAULT does not fail closed on an unverifiable extent; STRICT does.
@@ -54,7 +54,7 @@ done <<< "$REJECTS"
 for name in safe_alias safe_cast safe_factory; do
   src="$CASES/$name.c"
   err="$OUT/logs/${name}.stderr"
-  timeout 90 "$CPLUS" build --strict --sanitize=none "$src" -o "$OUT/bin/$name" \
+  timeout 90 "$CPLUS" --strict --sanitize=none "$src" -o "$OUT/bin/$name" \
     >"$OUT/logs/${name}.stdout" 2>"$err"
   rc=$?
   if [ "$rc" -eq 0 ] && ! grep -qE 'error:|warning:' "$err"; then

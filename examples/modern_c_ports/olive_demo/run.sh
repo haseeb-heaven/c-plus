@@ -16,7 +16,7 @@ rm -f "$BIN" "$OUT/frame.ppm" "$OUT/run.out" "$OUT/run.err"
 
 if [ -x "$CPLUS" ]; then
     COMPILER=c+
-    "$CPLUS" build "$D/triangle_demo.c" --legacy-c --sanitize=none -std=c11 \
+    "$CPLUS" "$D/triangle_demo.c" --legacy-c --sanitize=none -std=c11 \
         -I"$D" -o "$BIN" >"$OUT/build.log" 2>&1 || {
         echo "OLIVE_DEMO FAIL build (c+)"; cat "$OUT/build.log"; exit 1; }
 else

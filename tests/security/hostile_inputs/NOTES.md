@@ -82,7 +82,7 @@ Internal commands issued by `run.sh` for one harness (flags shown as separate
 operands; build/run bounded by `timeout -k 5 60` and `timeout -k 5 30`):
 
 ```
-./build/c+ build tests/security/hostile_inputs/hostile_string.cp --strict --sanitize=none -o "$OUT/hostile_string_strict_none"
+./build/c+ tests/security/hostile_inputs/hostile_string.cp --strict --sanitize=none -o "$OUT/hostile_string_strict_none"
 "$OUT/hostile_string_strict_none" tests/security/hostile_inputs/fixtures
 ```
 
@@ -92,13 +92,13 @@ summaries shown above.
 
 ### Mode 2 — UBSan
 
-The canonical `./build/c+ build <src> --strict --sanitize=undefined` form is
+The canonical `./build/c+ <src> --strict --sanitize=undefined` form is
 **BLOCKED on this host by a pre-existing toolchain defect** (see §4). To still
 obtain UBSan evidence for the parsers, `run.sh` keeps `--sanitize=none` (so the
 C+ runtime link succeeds) and appends Clang UBSan flags after `--`:
 
 ```
-./build/c+ build tests/security/hostile_inputs/<name>.cp --strict --sanitize=none \
+./build/c+ tests/security/hostile_inputs/<name>.cp --strict --sanitize=none \
     [JSON_FLAGS] -o "$OUT/<name>_ubsan" -- -fsanitize=undefined -fno-sanitize-recover=all
 timeout -k 5 30 "$OUT/<name>_ubsan" tests/security/hostile_inputs/fixtures
 ```
@@ -114,7 +114,7 @@ not hidden.
 A control build of an untouched existing test also fails the canonical form:
 
 ```
-./build/c+ build tests/stdlib/deep_io_1byte.cp --strict --sanitize=undefined -o /tmp/_ubsan_control
+./build/c+ tests/stdlib/deep_io_1byte.cp --strict --sanitize=undefined -o /tmp/_ubsan_control
 # rc=1: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/cplus_runtime.c:129:23:
 # error: use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'
 ```
@@ -149,7 +149,7 @@ Hostile class → representative checks (all recoverable observations):
 ## 4. Defects / findings
 
 1. **Toolchain defect (BLOCKED canonical UBSan), pre-existing, high impact on
-   verification.** `./build/c+ build <any>.cp --strict --sanitize=undefined`
+   verification.** `./build/c+ <any>.cp --strict --sanitize=undefined`
    fails while rebuilding the C+ runtime:
    `/Users/haseeb-mir/.../c-plus-core/runtime/cplus_runtime.c:129:23: error:
    use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'`. Reproduced with an

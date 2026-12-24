@@ -41,7 +41,7 @@ STDLIB_ROOT=/path/to/c-plus-stdlib python3 run_suite.py --bake
 ## Method
 
 - Reference: `/usr/bin/clang -std=c11 -O2`.
-- Under test: `c+ build --legacy-c --sanitize=none`.
+- Under test: `c+ --legacy-c --sanitize=none`.
 - Same generated C files, headers and archives; both get the same
   `-Drestrict=` because c+'s legacy-C lowering cannot parse the `restrict`
   qualifier used by `cplus_libc.h`. This is a preprocess-level workaround only.
@@ -57,7 +57,7 @@ STDLIB_ROOT=/path/to/c-plus-stdlib python3 run_suite.py --bake
   with identical arguments (the repeated-calls edge case).
 - Expected values were calibrated once against the reference and are now
   literal constants in `generated/*.c`; a differential failure is reported if
-  the c+ build emits different stdout or a different exit for any scenario.
+  the c+ emits different stdout or a different exit for any scenario.
 
 ## Measured result (last run, `STDLIB_ROOT` set to the sibling repo)
 

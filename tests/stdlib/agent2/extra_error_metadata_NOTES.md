@@ -69,7 +69,7 @@ Environment for every command:
 STRICT `--sanitize=none` (run FIRST, as required):
 
 ```sh
-timeout 30 $ROOT/build/c+ build $ROOT/tests/stdlib/agent2/extra_error_metadata.cp \
+timeout 30 $ROOT/build/c+ $ROOT/tests/stdlib/agent2/extra_error_metadata.cp \
   --strict --sanitize=none -o "$TMPD/eem_strict_none"
 timeout 30 "$TMPD/eem_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_none.err"
 ```
@@ -77,7 +77,7 @@ timeout 30 "$TMPD/eem_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_no
 Default:
 
 ```sh
-timeout 30 $ROOT/build/c+ build $ROOT/tests/stdlib/agent2/extra_error_metadata.cp \
+timeout 30 $ROOT/build/c+ $ROOT/tests/stdlib/agent2/extra_error_metadata.cp \
   -o "$TMPD/eem_default"
 timeout 30 "$TMPD/eem_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
 ```
@@ -85,7 +85,7 @@ timeout 30 "$TMPD/eem_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
 UBSan:
 
 ```sh
-timeout 30 $ROOT/build/c+ build $ROOT/tests/stdlib/agent2/extra_error_metadata.cp \
+timeout 30 $ROOT/build/c+ $ROOT/tests/stdlib/agent2/extra_error_metadata.cp \
   --strict --sanitize=undefined -o "$TMPD/eem_ubsan"
 timeout 30 "$TMPD/eem_ubsan" > "$TMPD/ubsan.out" 2> "$TMPD/ubsan.err"
 ```
