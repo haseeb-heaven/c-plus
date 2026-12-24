@@ -50,20 +50,24 @@ json_escape() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n' ' '
 }
 
+need_value() {
+    [ $# -ge 2 ] && [ -n "$2" ] || { echo "error: option $1 requires a value" >&2; usage >&2; exit 2; }
+}
+
 while [ $# -gt 0 ]; do
     case $1 in
-        --backend) BACKEND_SEL=${2:-}; shift 2 ;;
+        --backend) need_value "$@"; BACKEND_SEL=$2; shift 2 ;;
         --backend=*) BACKEND_SEL=${1#--backend=}; shift ;;
         --runtime) RUNTIME=1; shift ;;
-        --report) REPORT=${2:-}; shift 2 ;;
+        --report) need_value "$@"; REPORT=$2; shift 2 ;;
         --report=*) REPORT=${1#--report=}; shift ;;
-        --unwind) UNWIND=${2:-12}; shift 2 ;;
-        --timeout) LIMIT=${2:-120}; shift 2 ;;
+        --unwind) need_value "$@"; UNWIND=$2; shift 2 ;;
+        --timeout) need_value "$@"; LIMIT=$2; shift 2 ;;
         --legacy-c|--legacy) LEGACY=1; shift ;;
         --require) REQUIRE=1; shift ;;
         --list) LIST=1; shift ;;
         --list-backends) LIST=1; shift ;;
-        --cplus) CPLUS=${2:-}; shift 2 ;;
+        --cplus) need_value "$@"; CPLUS=$2; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         --) shift; break ;;
         -*) echo "error: unknown option $1" >&2; usage >&2; exit 2 ;;
@@ -226,7 +230,11 @@ else
             sed -E 's/^.*: (error|warning): /\1: /' | cut -c1-160)
     log "c+ rejected $SOURCE: $_diag"
     for b in $REQUESTED; do
-        JSON_BACKENDS="$JSON_BACKENDS{\"backend\":\"$b\",\"available\":true,\"version\":\"\",\"status\":\"REJECTED\",\"properties\":\"-\",\"detail\":\"$(json_escape "$_diag")\"},"
+        case " $AVAIL_LIST " in
+            *" $b "*) _avail=true; _status=REJECTED; _detail=$_diag ;;
+            *) _avail=false; _status=UNAVAILABLE; _detail="$b unavailable: tool not on PATH" ;;
+        esac
+        JSON_BACKENDS="$JSON_BACKENDS{\"backend\":\"$b\",\"available\":$_avail,\"version\":\"\",\"status\":\"$_status\",\"properties\":\"-\",\"detail\":\"$(json_escape "$_detail")\"},"
     done
     JSON_BACKENDS=${JSON_BACKENDS%,}
     finish 2
