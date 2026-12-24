@@ -2048,7 +2048,8 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   }
   // Recompiling the C+ runtime with sanitizer flags is part of building an
   // instrumented executable. `check` never produces an executable, so skip it.
-  if (san != Sanitizer::None && !isCheckCommand(opts)) {
+  if (san != Sanitizer::None && !isCheckCommand(opts) && !opts.compileOnly &&
+      !opts.preprocessOnly && !opts.assemblyOnly) {
     std::string runtimeSrc = runtimeSourcePath();
     if (runtimeSrc.empty()) {
       errs << "warning: C+ runtime source not found; runtime library will "
