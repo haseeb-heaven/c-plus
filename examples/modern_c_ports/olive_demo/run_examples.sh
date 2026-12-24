@@ -25,7 +25,7 @@ for n in lines text squish; do
   rm -f "$BIN" "$PPM" "$LOG"
   built=no
   if [ -x "$C" ]; then
-    "$C" build "$D/examples/${n}_demo.c" --legacy-c --sanitize=none -std=c11 -I"$D" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=c+
+    "$C" "$D/examples/${n}_demo.c" --legacy-c --sanitize=none -std=c11 -I"$D" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=c+
   fi
   if [ "$built" = no ]; then
     /usr/bin/clang -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$D/examples/${n}_demo.c" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=clang

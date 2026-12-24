@@ -70,7 +70,7 @@ build/abi/compat/pointers                                               # rc=0
 build/abi/compat/layouts                                                # rc=0
 
 # Tests 3a/4a — C+ object/archive, then ordinary C driver
-./build/c+ build --sanitize=none tests/abi/abi_compat_cplus_lib.cp \
+./build/c+ --sanitize=none tests/abi/abi_compat_cplus_lib.cp \
   -c -o build/abi/compat/abi_compat_cplus_lib.o \
   -- -I$ROOT/libc/install-include                                      # rc=0
 /usr/bin/ar rcs build/abi/compat/libabi_compat_cplus.a \
@@ -88,11 +88,11 @@ build/abi/compat/c_driver                                               # rc=0
 /usr/bin/ar rcs build/abi/compat/libabi_compat_cpart.a \
   build/abi/compat/abi_compat_c_part.o                                 # rc=0
 # direct link probe (no suppression flag): rc=0, one benign warning, quoted below
-./build/c+ build --sanitize=none tests/abi/abi_compat_cplus_caller.cp \
+./build/c+ --sanitize=none tests/abi/abi_compat_cplus_caller.cp \
   -o build/abi/compat/cplus_caller_direct \
   -- build/abi/compat/libabi_compat_cpart.a                            # rc=0
 # production build (suppresses the compile-step-only warning)
-./build/c+ build --sanitize=none tests/abi/abi_compat_cplus_caller.cp \
+./build/c+ --sanitize=none tests/abi/abi_compat_cplus_caller.cp \
   -o build/abi/compat/cplus_caller \
   -- build/abi/compat/libabi_compat_cpart.a \
   -Wno-unused-command-line-argument                                    # rc=0

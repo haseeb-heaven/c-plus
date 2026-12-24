@@ -66,7 +66,7 @@ For each spelling `s` the exact commands were:
 /usr/bin/clang -std=<s> -pedantic-errors tests/c_standards/c17/source.c -o tests/c_standards/c17/artifacts/clang_<s>
 timeout 30 tests/c_standards/c17/artifacts/clang_<s>
 
-./build/c+ build tests/c_standards/c17/source.c -std=<s> --sanitize=none -o tests/c_standards/c17/artifacts/cplus_<s>
+./build/c+ tests/c_standards/c17/source.c -std=<s> --sanitize=none -o tests/c_standards/c17/artifacts/cplus_<s>
 timeout 30 tests/c_standards/c17/artifacts/cplus_<s>
 ```
 
@@ -95,7 +95,7 @@ gnu17            -std=gnu17 -std=gnu17           0          0                  0
 
 ### 4.1 Evidence that `-std=` is genuinely forwarded to clang
 
-`./build/c+ build ... --verbose` shows the backend clang argument list contains
+`./build/c+ ... --verbose` shows the backend clang argument list contains
 both the driver's own default and the user's spelling, with the user's spelling
 last (clang uses last-wins for `-std`):
 
@@ -110,7 +110,7 @@ Captured in `artifacts/cplus_<s>.effective_std`.
 An invalid spelling is not silently ignored — it is rejected by clang:
 
 ```
-$ ./build/c+ build tests/c_standards/c17/source.c -std=bogus --sanitize=none -o ...
+$ ./build/c+ tests/c_standards/c17/source.c -std=bogus --sanitize=none -o ...
 error: invalid value 'bogus' in '-std=bogus'
 note: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard
 note: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard
@@ -139,7 +139,7 @@ outputs; those recorded outputs are the comparison baseline.
 All builds used:
 
 ```
-./build/c+ build --legacy-c tests/c_standards/c17/artifacts/<copy>.c -std=c17 --sanitize=none -o <binary>
+./build/c+ --legacy-c tests/c_standards/c17/artifacts/<copy>.c -std=c17 --sanitize=none -o <binary>
 ```
 
 `--legacy-c` is the driver's plain-C compatibility mode. It is needed here only
@@ -198,8 +198,8 @@ is nondeterministic even in the recorded original. Deterministic modes
 | Control | Expected | Actual exit | First diagnostic |
 |---|---|---|---|
 | `/usr/bin/clang -std=c89 -pedantic-errors source.c` | fail | 1 | `error: '_Static_assert' is a C11 extension [-Werror,-Wc11-extensions]` |
-| `./build/c+ build source.c -std=c89 --sanitize=none` | fail | 1 | `error: implicit declaration of function 'alignof' [-Werror,-Wimplicit-function-declaration]` |
-| `./build/c+ build source.c -std=bogus --sanitize=none` | fail | 1 | `error: invalid value 'bogus' in '-std=bogus'` |
+| `./build/c+ source.c -std=c89 --sanitize=none` | fail | 1 | `error: implicit declaration of function 'alignof' [-Werror,-Wimplicit-function-declaration]` |
+| `./build/c+ source.c -std=bogus --sanitize=none` | fail | 1 | `error: invalid value 'bogus' in '-std=bogus'` |
 
 Full logs: `artifacts/neg_c89_plain.stderr` (3415 bytes),
 `artifacts/neg_c89_cplus.stderr` (1614 bytes),

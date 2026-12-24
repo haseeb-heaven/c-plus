@@ -3,7 +3,7 @@
  * Build and link (see run_abi_compat.sh):
  *   /usr/bin/clang -c abi_compat_c_part.c -o abi_compat_c_part.o
  *   /usr/bin/ar rcs libabi_compat_cpart.a abi_compat_c_part.o
- *   ./build/c+ build --sanitize=none abi_compat_cplus_caller.cp \
+ *   ./build/c+ --sanitize=none abi_compat_cplus_caller.cp \
  *      -o build/abi/compat/cplus_caller -- libabi_compat_cpart.a
  *
  * The .a is a genuine object archive produced by the system C compiler; the

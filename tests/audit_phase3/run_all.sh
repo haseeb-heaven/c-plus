@@ -108,7 +108,7 @@ one() { # one <group> <src>
   extra=$(libs_for "$src")
   rm -f "$bin" "$stdout" "$stderr" "$buildlog"
   # shellcheck disable=SC2086
-  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$src" \
+  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$src" \
       --strict --sanitize=none -I. $extra -o "$bin" >"$buildlog" 2>&1
   brc=$?
 

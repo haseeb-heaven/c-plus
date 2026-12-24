@@ -272,7 +272,7 @@ step C_compile - - 120 "$CC" -std=c11 -Wall -Wextra -pedantic \
     $INC -c "$LAB/issue252_interop_c.c" -o "$OUT/i252_c.o"
 step CXX_compile - - 120 "$CXX" -std=c++17 -Wall -Wextra -pedantic -x c++ \
     $INC -c "$LAB/issue252_interop_cpp.cpp" -o "$OUT/i252_cpp.o"
-step CPLUS_compile - - 180 "$CPLUS" build --strict --sanitize=none \
+step CPLUS_compile - - 180 "$CPLUS" --strict --sanitize=none \
     "$LAB/issue252_interop_cplus.cp" -c -o "$OUT/i252_cp.o" -- $INC
 step DRIVER_compile - - 120 "$CC" -std=c11 -Wall -Wextra -pedantic \
     $INC -c "$LAB/issue252_interop_driver.c" -o "$OUT/i252_driver.o"
@@ -333,12 +333,12 @@ check_absent_re no_mangled_boundary "$OUT/nm_i252_cpp.txt" ' T _?_Z.*i252_cpp_(l
 section ffi_rejection
 reject_step ffi_neg_pointer_subscript \
     '[CPLUS-FFI] pointer parameter' \
-    "$CPLUS" check --strict --sanitize=none "$CASES/cases/neg_pointer_subscript.cp"
+    "$CPLUS" -fsyntax-only --strict --sanitize=none "$CASES/cases/neg_pointer_subscript.cp"
 reject_step ffi_neg_format_string \
     '[CPLUS-FFI] format string is not a string literal' \
-    "$CPLUS" check --strict --sanitize=none "$CASES/cases/neg_format_string.cp"
+    "$CPLUS" -fsyntax-only --strict --sanitize=none "$CASES/cases/neg_format_string.cp"
 accept_step ffi_pos_safe_boundary \
-    "$CPLUS" check --strict --sanitize=none "$CASES/cases/pos_safe_boundary.cp"
+    "$CPLUS" -fsyntax-only --strict --sanitize=none "$CASES/cases/pos_safe_boundary.cp"
 
 # ---------------------------------------------------------------------------
 printf 'issue252_interop: %d passed, %d failed\n' "$PASS" "$FAIL"

@@ -11,7 +11,7 @@ HERE="$ROOT/tests/adversarial_1000/thread_async"
 LOGDIR="$HERE/results"
 mkdir -p "$LOGDIR"
 
-BUILD_CMD="./build/c+ build tests/adversarial_1000/thread_async/adv1000_thread_async.cp --strict --sanitize=none -I/opt/homebrew/include -L/opt/homebrew/lib -luv -o tests/adversarial_1000/thread_async/adv1000_thread_async.bin"
+BUILD_CMD="./build/c+ tests/adversarial_1000/thread_async/adv1000_thread_async.cp --strict --sanitize=none -I/opt/homebrew/include -L/opt/homebrew/lib -luv -o tests/adversarial_1000/thread_async/adv1000_thread_async.bin"
 RUN_CMD="timeout 120 ./tests/adversarial_1000/thread_async/adv1000_thread_async.bin"
 
 echo "+ $BUILD_CMD" > "$LOGDIR/commands.txt"

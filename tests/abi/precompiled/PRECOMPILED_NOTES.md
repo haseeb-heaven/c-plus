@@ -71,7 +71,7 @@ export CPLUS_CLANG=/usr/bin/clang
   -o $ROOT/build/abi-precompiled/libprecomp.dylib                    # rc=0, stdout/stderr empty
 
 # ---- stage 2: build + link + run the C+ app against the SAVED binaries ----
-$ROOT/build/c+ build --sanitize=none \
+$ROOT/build/c+ --sanitize=none \
   $ROOT/tests/abi/precompiled/precomp_app.cp \
   -o $ROOT/build/abi-precompiled/app_static -- \
   $ROOT/build/abi-precompiled/libprecomp.a \
@@ -79,7 +79,7 @@ $ROOT/build/c+ build --sanitize=none \
   -DPRECOMP_REBUILD_NONCE=0 -Wno-unused-command-line-argument         # rc=0, stdout/stderr empty
 $ROOT/build/abi-precompiled/app_static                                # rc=0, stdout captured, stderr empty
 
-$ROOT/build/c+ build --sanitize=none \
+$ROOT/build/c+ --sanitize=none \
   $ROOT/tests/abi/precompiled/precomp_app.cp \
   -o $ROOT/build/abi-precompiled/app_shared -- \
   $ROOT/build/abi-precompiled/libprecomp.dylib \

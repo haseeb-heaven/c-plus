@@ -135,7 +135,7 @@ check_line T2_layouts_summary "$OUT/layouts.out" "layouts match"
 # ---------------------------------------------------------------------------
 # Tests 3a + 4a: ordinary C calls functions emitted by the C+ driver.
 # ---------------------------------------------------------------------------
-step T3a_cplus_lib_compile - 180 ./build/c+ build --sanitize=none \
+step T3a_cplus_lib_compile - 180 ./build/c+ --sanitize=none \
     tests/abi/abi_compat_cplus_lib.cp -c -o "$OUT/abi_compat_cplus_lib.o" \
     -- "-I$ROOT/libc/install-include"
 step T3a_cplus_lib_archive - 60 /usr/bin/ar rcs \
@@ -172,10 +172,10 @@ step T3b_c_part_archive - 60 /usr/bin/ar rcs \
 # workaround).  Without the suppression flag the backend compile step prints a
 # benign "linker input unused" warning; the link step still consumes the .a.
 # The exact warning is preserved in results.log for the record.
-step T3b_direct_link_probe - 180 ./build/c+ build --sanitize=none \
+step T3b_direct_link_probe - 180 ./build/c+ --sanitize=none \
     tests/abi/abi_compat_cplus_caller.cp -o "$OUT/cplus_caller_direct" \
     -- "$OUT/libabi_compat_cpart.a" -Wno-unused-command-line-argument
-step T3b_cplus_caller_build - 180 ./build/c+ build --sanitize=none \
+step T3b_cplus_caller_build - 180 ./build/c+ --sanitize=none \
     tests/abi/abi_compat_cplus_caller.cp -o "$OUT/cplus_caller" \
     -- "$OUT/libabi_compat_cpart.a" -Wno-unused-command-line-argument
 step T3b_cplus_caller_run "$OUT/cplus_caller.out" 60 "$OUT/cplus_caller"

@@ -46,7 +46,7 @@ Execution model:
 * `src_c` → `/usr/bin/clang -O1 -std=gnu11 -Wall -Wextra` with the repo's
   `libc`/`safe`/`safeclib` include paths and the two prebuilt static archives,
   then a bounded run of the produced binary.
-* `src_cp` → `./build/c+ build --sanitize=none`, then a bounded run.  Missing
+* `src_cp` → `./build/c+ --sanitize=none`, then a bounded run.  Missing
   `build/c+` yields `BLOCKED`, never a silent pass.
 * `src_cpp` → `clang++ -std=c++17`; `script_sh` → `sh <runner>`, `script_py` →
   `python3 <runner>`, `script_exec` → direct exec, `make` → `make -C <dir>`.

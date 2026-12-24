@@ -50,7 +50,7 @@ Run from the repo root. `ROOT` expands to
 ```
 $ sh tests/abi/cp_to_c/run_cp_to_c.sh
 
-CMD[T1_cplus_lower_compile] timeout=180s: ./build/c+ build --strict --sanitize=none tests/abi/cp_to_c/cp_to_c_lib.cp --emit-c tests/abi/cp_to_c/artifacts/cp_to_c_lib.lowered.c -c -o tests/abi/cp_to_c/artifacts/cp_to_c_lib.o -- -I$ROOT/libc/install-include -I$ROOT/tests/abi/cp_to_c
+CMD[T1_cplus_lower_compile] timeout=180s: ./build/c+ --strict --sanitize=none tests/abi/cp_to_c/cp_to_c_lib.cp --emit-c tests/abi/cp_to_c/artifacts/cp_to_c_lib.lowered.c -c -o tests/abi/cp_to_c/artifacts/cp_to_c_lib.o -- -I$ROOT/libc/install-include -I$ROOT/tests/abi/cp_to_c
 RC[T1_cplus_lower_compile]=0
 CMD[T1_ar_archive] timeout=60s: /usr/bin/ar rcs tests/abi/cp_to_c/artifacts/libcp_to_c.a tests/abi/cp_to_c/artifacts/cp_to_c_lib.o
 RC[T1_ar_archive]=0
@@ -64,7 +64,7 @@ CMD[T6_file_object] timeout=60s: /usr/bin/file tests/abi/cp_to_c/artifacts/cp_to
 RC[T6_file_object]=0
 ```
 
-`./build/c+ build` also emits the lowered C to `artifacts/cp_to_c_lib.lowered.c`;
+`./build/c+` also emits the lowered C to `artifacts/cp_to_c_lib.lowered.c`;
 e.g. `CpAdder` lowers to `struct CpAdder` + `int32_t CpAdder_apply(CpAdder *self,
 int32_t x)`, and every method call is rewritten to `CpAdder_apply(&add_eng, b)`.
 The runner greps the lowered source for all five class/struct/method pairs.
@@ -132,7 +132,7 @@ Coverage of the 63 checks (all `OK`, none `MISMATCH`):
 
 ## Strict-mode constraints observed and applied
 
-The `./build/c+ build --strict --sanitize=none` build rejects unverifiable
+The `./build/c+ --strict --sanitize=none` build rejects unverifiable
 operations; the lab is written to satisfy all of them. Development-time probes
 (scratch files removed) reproduced these exact compiler diagnostics:
 

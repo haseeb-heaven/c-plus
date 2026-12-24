@@ -49,16 +49,16 @@ C=build/c+
 OUT=$(mktemp -d)
 
 # 1) compile the vendored C implementation once:
-$C build --legacy-c --sanitize=none -std=c11 -I. -Ithird_party/nuklear -I/opt/homebrew/include -c \
+$C --legacy-c --sanitize=none -std=c11 -I. -Ithird_party/nuklear -I/opt/homebrew/include -c \
   -DNK_INCLUDE_STANDARD_VARARGS third_party/nuklear/nuklear_impl.c \
   -o "$OUT/nuklear_impl.o"
 
 # 2) compile the stdlib ABI backend once:
-$C build --legacy-c --sanitize=none -std=c11 -I. -Ithird_party/nuklear -I/opt/homebrew/include -c \
+$C --legacy-c --sanitize=none -std=c11 -I. -Ithird_party/nuklear -I/opt/homebrew/include -c \
   stdlib/nuklear/nuklear_gui_backend.c -o "$OUT/backend.o"
 
 # 3) build the modern C+ app (stdlib/gfx_nuklear.hp):
-$C build examples/nuklear_gui/nuklear_gui.cp --default --sanitize=none \
+$C examples/nuklear_gui/nuklear_gui.cp --default --sanitize=none \
   -I. -Istdlib/nuklear -o "$OUT/app" -- "$OUT/nuklear_impl.o" "$OUT/backend.o" \
   -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3 \
   -framework Cocoa -framework OpenGL -framework GLUT \

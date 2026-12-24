@@ -13,8 +13,8 @@ mkdir -p "$HERE/results"
 : > "$BUILD_LOG"
 
 echo "== build =="
-echo "./build/c+ build $HERE/adv1000_json_log.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o $BIN"
-./build/c+ build "$HERE/adv1000_json_log.cp" --strict --sanitize=none \
+echo "./build/c+ $HERE/adv1000_json_log.cp --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson -o $BIN"
+./build/c+ "$HERE/adv1000_json_log.cp" --strict --sanitize=none \
   -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$BIN" >>"$BUILD_LOG" 2>&1
 build_rc=$?
 echo "build_exit=$build_rc (compiler diagnostics in results/build.log)"

@@ -80,8 +80,8 @@ run ref-c99-negative "$CLANG" -std=c99 -pedantic-errors "$SRC" -o "$OUT/ref_c99_
 log ""
 log "SECTION 2 -- C+ driver, each -std spelling, minimal C11 program"
 for s in c11 c1x gnu11; do
-  log "CMD: ./build/c+ build tests/c_standards/c11/source.c -std=$s --sanitize=none -o artifacts/src_$s --verbose"
-  ./build/c+ build "$SRC" -std=$s --sanitize=none -o "$OUT/src_$s" --verbose >"$OUT/src_$s.verbose.log" 2>&1
+  log "CMD: ./build/c+ tests/c_standards/c11/source.c -std=$s --sanitize=none -o artifacts/src_$s --verbose"
+  ./build/c+ "$SRC" -std=$s --sanitize=none -o "$OUT/src_$s" --verbose >"$OUT/src_$s.verbose.log" 2>&1
   rc=$?
   log "  [cplus-build-$s] exit=$rc"
   # Show the effective -std token actually handed to clang's cc1.
@@ -92,15 +92,15 @@ for s in c11 c1x gnu11; do
     run "cplus-run-$s" "$OUT/src_$s"
   fi
   # Rebuild without --verbose to get clean build diagnostics.
-  ./build/c+ build "$SRC" -std=$s --sanitize=none -o "$OUT/src_$s.clean" >"$OUT/src_$s.build.log" 2>&1
+  ./build/c+ "$SRC" -std=$s --sanitize=none -o "$OUT/src_$s.clean" >"$OUT/src_$s.build.log" 2>&1
   log "  [cplus-clean-build-$s] exit=$? ; diagnostics bytes=$(wc -c < "$OUT/src_$s.build.log")"
 done
 
 # Strictness caveat: the C+ driver does not add -pedantic-errors, so a
 # C11-only source also builds under its -std=c99 spelling (clang accepts the
 # C11 constructs as extensions). This is documented, not a C11 failure.
-log "CMD: ./build/c+ build source.c -std=c99 --sanitize=none -o artifacts/src_c99  (strictness caveat)"
-./build/c+ build "$SRC" -std=c99 --sanitize=none -o "$OUT/src_c99" >"$OUT/src_c99.build.log" 2>&1
+log "CMD: ./build/c+ source.c -std=c99 --sanitize=none -o artifacts/src_c99  (strictness caveat)"
+./build/c+ "$SRC" -std=c99 --sanitize=none -o "$OUT/src_c99" >"$OUT/src_c99.build.log" 2>&1
 log "  [cplus-build-c99-of-C11-source] exit=$? ; diagnostics bytes=$(wc -c < "$OUT/src_c99.build.log")"
 
 # ----------------------------------------------------------------------
@@ -120,18 +120,18 @@ declare -A PROJ_SRC=(
 )
 for name in game_a game_b cli_app; do
   # Document SAFE-mode failure first.
-  ./build/c+ build "${PROJ_SRC[$name]}" -std=c11 --sanitize=none -o "$OUT/${name}_safe" >"$OUT/${name}_safe.build.log" 2>&1
+  ./build/c+ "${PROJ_SRC[$name]}" -std=c11 --sanitize=none -o "$OUT/${name}_safe" >"$OUT/${name}_safe.build.log" 2>&1
   log "  [SAFE-mode $name] exit=$? (diagnostics in artifacts/${name}_safe.build.log)"
   # Actual build in legacy-C compatibility mode.
-  log "CMD: ./build/c+ build ${PROJ_SRC[$name]} -std=c11 --sanitize=none --legacy-c -o artifacts/${name}_c11"
-  ./build/c+ build "${PROJ_SRC[$name]}" -std=c11 --sanitize=none --legacy-c -o "$OUT/${name}_c11" >"$OUT/${name}_c11.build.log" 2>&1
+  log "CMD: ./build/c+ ${PROJ_SRC[$name]} -std=c11 --sanitize=none --legacy-c -o artifacts/${name}_c11"
+  ./build/c+ "${PROJ_SRC[$name]}" -std=c11 --sanitize=none --legacy-c -o "$OUT/${name}_c11" >"$OUT/${name}_c11.build.log" 2>&1
   rc=$?
   log "  [legacy-c $name build] exit=$rc ; diagnostics bytes=$(wc -c < "$OUT/${name}_c11.build.log")"
 done
 
 # Verify -std=c11 is still the effective cc1 standard under --legacy-c.
-log "CMD: ./build/c+ build snake.c -std=c11 --sanitize=none --legacy-c --verbose  (std-token check)"
-./build/c+ build "${PROJ_SRC[game_a]}" -std=c11 --sanitize=none --legacy-c -o "$OUT/stdcheck" --verbose >"$OUT/stdcheck.verbose.log" 2>&1
+log "CMD: ./build/c+ snake.c -std=c11 --sanitize=none --legacy-c --verbose  (std-token check)"
+./build/c+ "${PROJ_SRC[game_a]}" -std=c11 --sanitize=none --legacy-c -o "$OUT/stdcheck" --verbose >"$OUT/stdcheck.verbose.log" 2>&1
 log "  [legacy-c std tokens in verbose log] $(grep -o -- '-std=[a-z0-9]*' "$OUT/stdcheck.verbose.log" | sort | uniq -c | tr '\n' ' ')"
 
 # --- game_a: deterministic 'q' quit -----------------------------------

@@ -83,7 +83,7 @@ All commands were run from the repository root
 ### Build (exit 0)
 
 ```
-./build/c+ build tests/adversarial_1000/thread_async/adv1000_thread_async.cp --strict --sanitize=none -I/opt/homebrew/include -L/opt/homebrew/lib -luv -o tests/adversarial_1000/thread_async/adv1000_thread_async.bin
+./build/c+ tests/adversarial_1000/thread_async/adv1000_thread_async.cp --strict --sanitize=none -I/opt/homebrew/include -L/opt/homebrew/lib -luv -o tests/adversarial_1000/thread_async/adv1000_thread_async.bin
 ```
 
 `build_rc=0`. stderr contained only two benign clang driver warnings

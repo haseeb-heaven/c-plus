@@ -9,7 +9,7 @@
  * malloc/cplus_alloc/stdlib_alloc can hide in this source.  The C++-style
  * append/push_back/size/clear/empty/c_str APIs all stay intact.
  *
- * Build: build-alpha/c+ build examples/cplus_stl/string_arena.cp --default
+ * Build: build-alpha/c+ examples/cplus_stl/string_arena.cp --default
  *        --no-werror --sanitize=none -DCPLUS_NO_HEAP -I. -o <bin>
  *        -- build/libc/libcplus_hardened.a
  * Expected stdout (exact):

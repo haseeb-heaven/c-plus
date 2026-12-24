@@ -65,7 +65,7 @@ empty diagnostics, and print `int counter=7`.
 For each spelling the exact command was:
 
 ```
-./build/c+ build tests/c_standards/c11/source.c -std=<SPELLING> --sanitize=none -o artifacts/src_<SPELLING>
+./build/c+ tests/c_standards/c11/source.c -std=<SPELLING> --sanitize=none -o artifacts/src_<SPELLING>
 ```
 
 | spelling | build exit | build diagnostics | run exit | stdout |
@@ -97,7 +97,7 @@ The driver does not add `-pedantic-errors`. Consequently this C11-only source al
 builds under its `-std=c99` spelling:
 
 ```
-./build/c+ build source.c -std=c99 --sanitize=none -o artifacts/src_c99
+./build/c+ source.c -std=c99 --sanitize=none -o artifacts/src_c99
 ```
 - exit **0**, diagnostics **0 bytes**
 
@@ -134,9 +134,9 @@ is still passed verbatim. Verbose check under `--legacy-c` shows the tokens
 ### Builds
 
 ```
-./build/c+ build external_projects/game_a/original/snake.c -std=c11 --sanitize=none --legacy-c -o artifacts/game_a_c11
-./build/c+ build external_projects/game_b/original/2048.c  -std=c11 --sanitize=none --legacy-c -o artifacts/game_b_c11
-./build/c+ build external_projects/cli_app/original/xdump.c -std=c11 --sanitize=none --legacy-c -o artifacts/cli_app_c11
+./build/c+ external_projects/game_a/original/snake.c -std=c11 --sanitize=none --legacy-c -o artifacts/game_a_c11
+./build/c+ external_projects/game_b/original/2048.c  -std=c11 --sanitize=none --legacy-c -o artifacts/game_b_c11
+./build/c+ external_projects/cli_app/original/xdump.c -std=c11 --sanitize=none --legacy-c -o artifacts/cli_app_c11
 ```
 
 | project | exit | diagnostics |

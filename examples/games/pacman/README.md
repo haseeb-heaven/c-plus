@@ -7,7 +7,7 @@ file, readable from top to bottom.
 
 The port is a drop-in translation unit: no new keywords, no changes to C
 struct layouts, and no generated runtime C. It compiles with zero C+
-diagnostics under `c+ build pacman.cp --default --sanitize=none -std=c99`.
+diagnostics under `c+ pacman.cp --default --sanitize=none -std=c99`.
 
 ## Compatibility fixes applied to the C source
 

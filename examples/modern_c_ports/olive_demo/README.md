@@ -62,7 +62,7 @@ Build and run interactively:
 ```sh
 # From examples/modern_c_ports/olive_demo:
 C=../../../build/c+
-$C build olive_sdl_demo.c --legacy-c --sanitize=none -std=c11 -Wall -Wextra -Werror -I. -I/opt/homebrew/include \
+$C olive_sdl_demo.c --legacy-c --sanitize=none -std=c11 -Wall -Wextra -Werror -I. -I/opt/homebrew/include \
   -o /tmp/olive_sdl -- -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3 \
   -framework Cocoa -framework OpenGL -framework GLUT -framework CoreVideo \
   -framework IOKit -framework QuartzCore
@@ -128,13 +128,13 @@ unset SDKROOT
 C=build/c+
 
 # Still-frame demo (plain C renderer, built through c+ --legacy-c):
-$C build examples/modern_c_ports/olive_demo/triangle_demo.c \
+$C examples/modern_c_ports/olive_demo/triangle_demo.c \
   --legacy-c --sanitize=none -std=c11 \
   -Iexamples/modern_c_ports/olive_demo -o /tmp/olive_still
 /tmp/olive_still   # writes out/frame.ppm when run from the demo dir
 
 # Interactive SDL3 demo:
-$C build examples/modern_c_ports/olive_demo/olive_sdl_demo.c \
+$C examples/modern_c_ports/olive_demo/olive_sdl_demo.c \
   --legacy-c --sanitize=none -std=c11 \
   -Iexamples/modern_c_ports/olive_demo -I/opt/homebrew/include \
   -o /tmp/olive_sdl -- -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib \

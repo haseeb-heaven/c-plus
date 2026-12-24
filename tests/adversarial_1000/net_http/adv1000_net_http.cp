@@ -6,7 +6,7 @@
  * no external host and no 127.0.0.1 listener is contacted by this binary.
  *
  * Build (http.hp needs --default; see NOTES.md for the exact reason):
- *   ./build/c+ build tests/adversarial_1000/net_http/adv1000_net_http.cp \
+ *   ./build/c+ tests/adversarial_1000/net_http/adv1000_net_http.cp \
  *       --default --sanitize=none -lcurl -o <bin>
  * Run from the repository root with `timeout 120 <bin>`.
  *

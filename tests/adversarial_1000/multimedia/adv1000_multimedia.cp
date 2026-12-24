@@ -22,7 +22,7 @@
  * results/scenarios.log).  Exit status is nonzero on any failure.
  *
  * Build (repo root, same link flags as method_tests/multimedia/run_all.sh):
- *   ./build/c+ build tests/adversarial_1000/multimedia/adv1000_multimedia.cp \
+ *   ./build/c+ tests/adversarial_1000/multimedia/adv1000_multimedia.cp \
  *     --strict --sanitize=none <sdl3> <stb> <miniaudio> <nuklear> <ffmpeg> \
  *     -o tests/adversarial_1000/multimedia/results/adv1000_multimedia
  * Run:  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 120 <bin> <log>

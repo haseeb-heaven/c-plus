@@ -19,7 +19,7 @@
  * <log-path> (default results/scenarios.log), supplied on the command line.
  *
  * Build (from repo root):
- *   ./build/c+ build tests/adversarial_1000/json_log/adv1000_json_log.cp \
+ *   ./build/c+ tests/adversarial_1000/json_log/adv1000_json_log.cp \
  *     --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *     -o tests/adversarial_1000/json_log/results/adv1000_json_log
  * Run:  timeout 120 <bin> <log-path>

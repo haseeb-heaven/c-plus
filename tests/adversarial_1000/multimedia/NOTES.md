@@ -43,7 +43,7 @@ SDL="$(pkg-config --cflags --libs sdl3)"
 FF="$(pkg-config --cflags --libs libavformat libavcodec libavutil)"
 ROOT=$PWD
 D=tests/adversarial_1000/multimedia
-./build/c+ build $D/adv1000_multimedia.cp --strict --sanitize=none \
+./build/c+ $D/adv1000_multimedia.cp --strict --sanitize=none \
   $SDL \
   -I$ROOT/third_party/stb -L$ROOT/build/ext -lstb \
   -I$ROOT/third_party/miniaudio -L$ROOT/build/ext -lminiaudio \

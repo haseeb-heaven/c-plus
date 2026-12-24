@@ -36,7 +36,7 @@ buffer byte outside the intended write range is unchanged.
 Run from the repository root (`/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`):
 
 ```sh
-./build/c+ build tests/adversarial_1000/containers/adv1000_containers.cp --strict --sanitize=none -o tests/adversarial_1000/containers/adv1000_containers
+./build/c+ tests/adversarial_1000/containers/adv1000_containers.cp --strict --sanitize=none -o tests/adversarial_1000/containers/adv1000_containers
 ```
 
 - Result: no compiler output, exit 0. Strict mode initially rejected one

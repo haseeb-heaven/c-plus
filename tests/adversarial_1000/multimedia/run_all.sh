@@ -34,7 +34,7 @@ BUILDLOG="$OUT/build.log"
 CPLUS_CLANG=${CPLUS_CLANG:-/usr/bin/clang}
 export CPLUS_CLANG
 
-if ! timeout 120 "$C" build "$HERE/adv1000_multimedia.cp" --strict \
+if ! timeout 120 "$C" "$HERE/adv1000_multimedia.cp" --strict \
         --sanitize=none $SDL $STB $MINIAUDIO $NUKLEAR $FF -o "$BIN" \
         >"$BUILDLOG" 2>&1; then
     echo "ADV1000 multimedia build failed (see $BUILDLOG)" >&2

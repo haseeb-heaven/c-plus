@@ -16,7 +16,7 @@
  *     build/libc/libcplus_hardened.a build/safe/libcplus_safecrt.a
  *
  * on Apple clang 16 / arm64-apple-darwin.  The SAME source is then built with
- * `./build/c+ build` (the project compiler, C backend, C mode via .c suffix)
+ * `./build/c+` (the project compiler, C backend, C mode via .c suffix)
  * and the two outputs are diffed.  Both outputs must be byte-identical and the
  * final line must be `abi_layouts: N/N layouts match`.
  *

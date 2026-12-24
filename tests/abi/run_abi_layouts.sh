@@ -13,7 +13,7 @@ sh scripts/build_safecrt.sh >/dev/null
   tests/abi/abi_layouts.c \
   build/libc/libcplus_hardened.a build/safe/libcplus_safecrt.a \
   -o build/abi/abi_layouts
-./build/c+ build --sanitize=none tests/abi/abi_layouts.c \
+./build/c+ --sanitize=none tests/abi/abi_layouts.c \
   -Ilibc -Ilibc/install-include -Istdlib/safe \
   -Ithird_party/safeclib/include -Ithird_party/intel-safestringlib/include \
   -o build/abi/abi_layouts.cplus -- \

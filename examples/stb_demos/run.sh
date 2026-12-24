@@ -35,7 +35,7 @@ build_stb() {
 build_demo() { # name source
     build_stb
     echo "  c+     $1"
-    "$CPLUS" build "$HERE/$2" --default --sanitize=none \
+    "$CPLUS" "$HERE/$2" --default --sanitize=none \
         -I"$ROOT" -I"$ROOT/third_party/stb" -o "$OUT/$1" \
         -- "$OUT/stb_impl.o"
 }

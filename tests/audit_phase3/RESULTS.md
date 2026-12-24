@@ -7,7 +7,7 @@ inferred from prior reports or cached logs. No source/header files were edited.
 ## Protocol actually used
 
 - Compiler: `./build/c+` (on-disk binary timestamp 2026-11-23 08:07:07).
-- Build: `timeout -k 5 30 ./build/c+ build <src> --strict --sanitize=none -I. [extra libs] -o <bin>`
+- Build: `timeout -k 5 30 ./build/c+ <src> --strict --sanitize=none -I. [extra libs] -o <bin>`
   (extra libs derived from includes, mirroring `tests/stdlib/run_stdlib_tests.sh`:
   yyjson for `stdlib/json.hp`, SDL3/libcurl/libuv/FFmpeg as needed by include).
 - Run: `timeout -k 5 30 <bin>` with the sibling `.stdin` fixture when present,
@@ -196,7 +196,7 @@ my runner correctly classifies as FAIL (rc=134, bounds error). Also, the build
 branch uses the same `>=128` rule for compiler signals.
 
 **D2 — Default-mode builds are broken across the whole repository (cross-repo header mismatch).**
-`./build/c+ build <any>.cp` (no `--strict`) fails while compiling the
+`./build/c+ <any>.cp` (no `--strict`) fails while compiling the
 instrumented runtime:
 
 ```

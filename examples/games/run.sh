@@ -36,7 +36,7 @@ case "$NAME" in
         raylib_flags || exit 1
         echo "c+      $SRC -> $OUT/$BIN"
         # shellcheck disable=SC2086
-        "$C" build "$SRC" --default --sanitize=none -std=c99 \
+        "$C" "$SRC" --default --sanitize=none -std=c99 \
             $RL_CFLAGS -o "$OUT/$BIN" -- $RL_LIBS || exit 1
         cd "$DIR/retro_maze_3d" || exit 2
         exec "$OUT/$BIN" "$@"
@@ -52,7 +52,7 @@ case "$NAME" in
             | python3 "$DIR/pacman/gen_objc_stubs.py" > "$OUT/objc_stubs.s" || exit 1
         clang -c "$OUT/objc_stubs.s" -o "$OUT/objc_stubs.o" || exit 1
         echo "c+      $SRC -> $OUT/$BIN"
-        "$C" build "$SRC" --default --sanitize=none -std=c99 -I"$DIR/pacman" \
+        "$C" "$SRC" --default --sanitize=none -std=c99 -I"$DIR/pacman" \
             -o "$OUT/$BIN" -- "$OUT/sokol.o" "$OUT/objc_stubs.o" \
             -framework QuartzCore -framework Cocoa -framework Metal \
             -framework OpenGL -framework AudioToolbox -framework Foundation \

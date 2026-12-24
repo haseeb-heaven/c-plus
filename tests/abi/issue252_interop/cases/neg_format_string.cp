@@ -1,7 +1,7 @@
 /* MUST BE REJECTED in STRICT mode.
  *
  * A non-literal format string at the printf FFI boundary is an injection
- * surface.  build/c+ check --strict must fail with
+ * surface.  build/c+ -fsyntax-only --strict must fail with
  * "[CPLUS-FFI] format string is not a string literal". */
 #include <stdio.h>
 
