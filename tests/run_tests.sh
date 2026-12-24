@@ -350,6 +350,18 @@ if matches "nonnull"; then
   fi
 fi
 
+# --- investigation fixtures (CPLU-59) --------------------------------------
+
+if matches "investigation"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh       "$ROOT/tests/investigation/run_tests.sh" \
+      >"$OUT/investigation.suite.log" 2>&1; then
+    pass "investigation"
+  else
+    cat "$OUT/investigation.suite.log" >&2
+    fail "investigation" "see tests/out/investigation.suite.log"
+  fi
+fi
+
 # --- linker inputs must not be lowered as C+ source ------------------------
 
 if matches "link_input_filter"; then
