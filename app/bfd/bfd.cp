@@ -485,8 +485,17 @@ class BfdFinder {
         char full[PATH_MAX];
         const char *shown = display;
         if (this->opts->absolute) {
-            if (realpath(display, full) != (char *)0)
+            if (realpath(display, full) != (char *)0) {
                 shown = full;
+            } else if (display[0] != '/') {
+                const char *rel = display;
+                char cwd[PATH_MAX];
+                if (strncmp(rel, "./", 2) == 0)
+                    rel += 2;
+                if (getcwd(cwd, sizeof(cwd)) != (char *)0 &&
+                    cli_join_path(cwd, rel, full, sizeof(full)) == 0)
+                    shown = full;
+            }
         }
         if (strncmp(shown, "./", 2) == 0)
             shown += 2;

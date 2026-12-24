@@ -49,6 +49,10 @@ check_text "explicit file exclude" 0 "" "$BF" -E a.txt a.txt "$F/a.txt"
 # -L follows a symlinked root directory.
 check_text "follow root symlink dir" 0 "$F/dirlink/inside.txt" "$BF" -L inside "$F/dirlink"
 
+# Absolute path still resolves when realpath fails on a dangling symlink.
+ln -s /nonexistent/target "$F/broken"
+check_text "absolute broken symlink" 0 "$F/broken" sh -c 'cd "$1" && "$2" -a broken .' _ "$F" "$BF"
+
 # Malformed size and time specs are rejected with exit 2.
 check_text "reject malformed size" 2 "" "$BF" -S 5x a "$F"
 check_text "reject negative when" 2 "" "$BF" --changed-within -1d a "$F"
