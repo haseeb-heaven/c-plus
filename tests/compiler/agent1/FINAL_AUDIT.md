@@ -81,7 +81,7 @@ also has an AI-training-use addendum.
    substrings only, so normalization is documentation-bound, not
    fixture-bound (`docs/compiler/safety-diagnostics.md`).
 5. 71 dormant fixtures remain BLOCKED pending expectations.
-6. Pre-existing robustness defect: in Safe mode, `c+ check` hangs on a source
+6. Pre-existing robustness defect: in Safe mode, `c+ -fsyntax-only` hangs on a source
    with an unbalanced brace (reproduced with the older baseline compiler too;
    legacy mode rejects it normally).
 7. macOS CI now targets `macos-15` with a concurrency group, but no green run

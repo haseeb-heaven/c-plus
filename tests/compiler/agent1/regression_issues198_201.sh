@@ -57,7 +57,7 @@ cat > "$WORK/backdoor.c" <<'EOF'
 extern void cplus_unverified_sink(void *p);
 void test(int *x) { cplus_unverified_sink(x); }
 EOF
-if "$CPLUS" check --strict "$WORK/backdoor.c" >"$WORK/backdoor.log" 2>&1; then
+if "$CPLUS" -fsyntax-only --strict "$WORK/backdoor.c" >"$WORK/backdoor.log" 2>&1; then
   fail "STRICT accepted an unverified cplus_ extern"
 fi
 grep -qF "[CPLUS-FFI] function 'cplus_unverified_sink'" "$WORK/backdoor.log" ||
@@ -76,9 +76,9 @@ int main(void) {
   return add_wrapped(2, 3) == 5 && mul_wrapped(4, 5) == 20 ? 0 : 1;
 }
 EOF
-"$CPLUS" check --strict "$WORK/generated.c" >"$WORK/generated-check.log" 2>&1 ||
+"$CPLUS" -fsyntax-only --strict "$WORK/generated.c" >"$WORK/generated-check.log" 2>&1 ||
   { cat "$WORK/generated-check.log" >&2; fail "STRICT check rejected a compiler-helper source"; }
-"$CPLUS" build --strict --sanitize=none --emit-c "$WORK/generated-lowered.c" \
+"$CPLUS" --strict --sanitize=none --emit-c "$WORK/generated-lowered.c" \
   "$WORK/generated.c" -o "$WORK/generated.bin" >"$WORK/generated-build.log" 2>&1 ||
   { cat "$WORK/generated-build.log" >&2; fail "STRICT build rejected compiler-generated helper use"; }
 grep -qF '__cplus_inline_add_i64((int64_t)(' "$WORK/generated-lowered.c" ||
@@ -101,7 +101,7 @@ int f(int *p) {
   return (int)__cplus_checked_add_i64(1, 2, 32, 1);
 }
 EOF
-if "$CPLUS" check --strict "$WORK/reserved.c" >"$WORK/reserved.log" 2>&1; then
+if "$CPLUS" -fsyntax-only --strict "$WORK/reserved.c" >"$WORK/reserved.log" 2>&1; then
   fail "STRICT accepted user declarations of reserved helpers"
 fi
 for sym in cplus_scan_value_at __cplus_checked_add_i64; do
@@ -126,7 +126,7 @@ void use(char *d, const char *s, void *f) {
   (void)fread_s(d, 16, 1, 4, f);
 }
 EOF
-"$CPLUS" check --strict "$WORK/safecrt.c" >"$WORK/safecrt.log" 2>&1 ||
+"$CPLUS" -fsyntax-only --strict "$WORK/safecrt.c" >"$WORK/safecrt.log" 2>&1 ||
   { cat "$WORK/safecrt.log" >&2; fail "STRICT rejected builtin SafeCRT externs"; }
 grep -qF 'unverifiedPointerExterns' "$WORK/safecrt.log" 2>/dev/null && :
 

@@ -38,7 +38,7 @@ printf '#!/bin/sh\necho EVIL_CLANG_USED >&2\nexit 1\n' > "$WORK/evil/clang"
 chmod +x "$WORK/evil/clang"
 
 # --- CPLUS_INCLUDE ---------------------------------------------------------
-if $ENV CPLUS_INCLUDE="$WORK/evil/include" "$CPLUS" check --strict \
+if $ENV CPLUS_INCLUDE="$WORK/evil/include" "$CPLUS" -fsyntax-only --strict \
     "$WORK/with_header.c" >"$WORK/log" 2>&1 &&
    ! grep -q EVIL_INCLUDE_USED "$WORK/log"; then
   ok "STRICT ignores CPLUS_INCLUDE"
@@ -46,7 +46,7 @@ else
   cat "$WORK/log" >&2
   fail "STRICT honoured CPLUS_INCLUDE"
 fi
-if ! $ENV CPLUS_INCLUDE="$WORK/evil/include" "$CPLUS" check --default \
+if ! $ENV CPLUS_INCLUDE="$WORK/evil/include" "$CPLUS" -fsyntax-only --default \
     "$WORK/with_header.c" >"$WORK/log" 2>&1 &&
    grep -q EVIL_INCLUDE_USED "$WORK/log"; then
   ok "DEFAULT still honours CPLUS_INCLUDE (fixture is effective)"
@@ -56,7 +56,7 @@ else
 fi
 
 # --- CPLUS_CLANG -----------------------------------------------------------
-if $ENV CPLUS_CLANG="$WORK/evil/clang" "$CPLUS" build --strict \
+if $ENV CPLUS_CLANG="$WORK/evil/clang" "$CPLUS" --strict \
     --sanitize=none "$WORK/probe.c" -o "$WORK/probe.bin" \
     >"$WORK/log" 2>&1 &&
    ! grep -q EVIL_CLANG_USED "$WORK/log"; then
@@ -65,7 +65,7 @@ else
   cat "$WORK/log" >&2
   fail "STRICT honoured CPLUS_CLANG"
 fi
-if ! $ENV CPLUS_CLANG="$WORK/evil/clang" "$CPLUS" build --default \
+if ! $ENV CPLUS_CLANG="$WORK/evil/clang" "$CPLUS" --default \
     --sanitize=none "$WORK/probe.c" -o "$WORK/probe.bin" \
     >"$WORK/log" 2>&1 &&
    grep -q EVIL_CLANG_USED "$WORK/log"; then
@@ -78,7 +78,7 @@ fi
 # --- CPLUS_ROOT ------------------------------------------------------------
 # In STRICT, a .hp reachable only through the fake source root must NOT be
 # resolved; the driver should report the missing header instead.
-if ! $ENV CPLUS_ROOT="$WORK/evil/root" "$CPLUS" check --strict \
+if ! $ENV CPLUS_ROOT="$WORK/evil/root" "$CPLUS" -fsyntax-only --strict \
     "$WORK/with_root.c" >"$WORK/log" 2>&1 &&
    grep -qF "cannot find C+ header 'rootprobe.hp'" "$WORK/log"; then
   ok "STRICT ignores CPLUS_ROOT during .hp resolution"
@@ -86,7 +86,7 @@ else
   cat "$WORK/log" >&2
   fail "STRICT resolved a .hp through CPLUS_ROOT"
 fi
-if $ENV CPLUS_ROOT="$WORK/evil/root" "$CPLUS" build --default \
+if $ENV CPLUS_ROOT="$WORK/evil/root" "$CPLUS" --default \
     --sanitize=none "$WORK/with_root_main.c" -o "$WORK/root.bin" \
     >"$WORK/log" 2>&1 && "$WORK/root.bin"; then
   ok "DEFAULT still honours CPLUS_ROOT (fixture is effective)"

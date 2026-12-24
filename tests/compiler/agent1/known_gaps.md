@@ -58,7 +58,7 @@ tests/known_gaps/README.md, and docs/RUST_COMPARISON.md.
 - **Cross-TU ownership**: unsupported by construction — one
   `buildASTFromCodeWithArgs` buffer per TU, per-TU diagnostics discarded. A
   manifest design exists but is not implemented.
-- **Pre-existing robustness defect**: Safe-mode `c+ check` hangs on an
+- **Pre-existing robustness defect**: Safe-mode `c+ -fsyntax-only` hangs on an
   unbalanced brace (reproduced with the older baseline compiler). Legacy mode
   rejects it. Root cause is in the token checker's bracket matching, not the
   new arithmetic instrumentation.

@@ -25,7 +25,7 @@ printf 'int main(void){return 0;}\n' > "$WORK/probe.c"
 # backend error) and a non-zero exit status.
 reject_gate() {
   desc=$1; want=$2; shift 2
-  if $ENV "$CPLUS" check --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
+  if $ENV "$CPLUS" -fsyntax-only --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
     cat "$WORK/log" >&2
     fail "STRICT accepted $desc"
   fi
@@ -44,7 +44,7 @@ reject_gate() {
 
 accept() {
   desc=$1; shift
-  if ! $ENV "$CPLUS" check --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
+  if ! $ENV "$CPLUS" -fsyntax-only --strict "$WORK/probe.c" "$@" >"$WORK/log" 2>&1; then
     cat "$WORK/log" >&2
     fail "STRICT rejected safe $desc"
   fi
@@ -77,7 +77,7 @@ accept "-pthread" -pthread
 # Explicitly whitelisted long-form spelling: SDK selection, not parse state.
 accept "--sysroot=/ (explicit long-form pass-through)" --sysroot=/
 
-if ! $ENV "$CPLUS" build --strict --sanitize=none "$WORK/probe.c" -lm \
+if ! $ENV "$CPLUS" --strict --sanitize=none "$WORK/probe.c" -lm \
     -o "$WORK/probe.bin" >"$WORK/log" 2>&1; then
   cat "$WORK/log" >&2
   fail "STRICT build with an ordinary -lm flag failed"

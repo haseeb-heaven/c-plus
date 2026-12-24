@@ -28,7 +28,7 @@ ENV="env -u SDKROOT -u CPLUS_CLANG PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homeb
 # Lowered C: the inner `while` must drop only its own owner; owners in the
 # enclosing `if` / `do` bodies must not be dropped by that `break`.  A compound
 # literal in a `while` condition must not steal the frame either.
-$ENV "$CPLUS" build "$POS" --no-werror --sanitize=none \
+$ENV "$CPLUS" "$POS" --no-werror --sanitize=none \
     --emit-c "$WORK/lowered.c" -o "$WORK/probe.bin" >"$WORK/build.log" 2>&1 ||
     { cat "$WORK/build.log" >&2; fail "positive fixture did not build"; }
 grep -Fq '{ Box_drop(&innerWhileR); break; }' "$WORK/lowered.c" ||
@@ -46,7 +46,7 @@ want=$(cat "$ROOT/tests/cases/issue228_nested_do_while.expected")
     fail "runtime drop order: got $(printf '%s' "$got" | tr '\n' ' ')"
 
 # The same shape with an invalid ownership operation must keep its diagnostic.
-if $ENV "$CPLUS" check "$NEG" >"$WORK/neg.log" 2>&1; then
+if $ENV "$CPLUS" -fsyntax-only "$NEG" >"$WORK/neg.log" 2>&1; then
   cat "$WORK/neg.log" >&2
   fail "compile-fail fixture was accepted"
 fi

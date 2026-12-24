@@ -3,9 +3,9 @@
 #
 # Measures five representative programs (array indexing, pointer access,
 # arithmetic, nested loops, allocation/cleanup) in three configurations:
-#   safe_release     : c+ build <src> --release --sanitize=none
-#   safe_debug       : c+ build <src> --debug   --sanitize=none
-#   legacy_c_release : c+ build <src> --legacy-c --release
+#   safe_release     : c+ <src> --release --sanitize=none
+#   safe_debug       : c+ <src> --debug   --sanitize=none
+#   legacy_c_release : c+ <src> --legacy-c --release
 #
 # Each binary is run once as a warm-up, then RUNS times under /usr/bin/time -l.
 # The best (minimum real time) of the timed runs is reported together with the
@@ -138,9 +138,9 @@ fail() { echo "FAIL: $*" >&2; HARD_FAIL=1; }
 build_one() {
     _f=$1; _t=$2; _src="$SRC/$_f.c"; _out="$WORK/$_f.$_t.bin"
     case "$_t" in
-        sr) "$CPLUS" build "$_src" --release --sanitize=none -o "$_out" ;;
-        sd) "$CPLUS" build "$_src" --debug   --sanitize=none -o "$_out" ;;
-        lr) "$CPLUS" build "$_src" --legacy-c --release      -o "$_out" ;;
+        sr) "$CPLUS" "$_src" --release --sanitize=none -o "$_out" ;;
+        sd) "$CPLUS" "$_src" --debug   --sanitize=none -o "$_out" ;;
+        lr) "$CPLUS" "$_src" --legacy-c --release      -o "$_out" ;;
         *)  echo "unknown config tag: $_t" >&2; return 1 ;;
     esac 2>"$WORK/$_f.$_t.build.err" || {
         echo "build failed ($_f/$_t): $(cat "$WORK/$_f.$_t.build.err")" >&2
@@ -319,9 +319,9 @@ doc = {
         "regression_threshold": threshold,
         "regression_baseline": "legacy_c_release",
         "configs": {
-            "safe_release": "c+ build <src> --release --sanitize=none",
-            "safe_debug": "c+ build <src> --debug --sanitize=none",
-            "legacy_c_release": "c+ build <src> --legacy-c --release",
+            "safe_release": "c+ <src> --release --sanitize=none",
+            "safe_debug": "c+ <src> --debug --sanitize=none",
+            "legacy_c_release": "c+ <src> --legacy-c --release",
         },
         "assertions": {
             "all_runs_exit_zero": True,
@@ -344,9 +344,9 @@ lines = [
     "date:     %s" % date_utc,
     "host:     %s" % host,
     "method:   /usr/bin/time -l; best (min real) of %d timed runs after 1 warm-up" % n_runs,
-    "configs:  safe_release     = c+ build <src> --release --sanitize=none",
-    "          safe_debug       = c+ build <src> --debug --sanitize=none",
-    "          legacy_c_release = c+ build <src> --legacy-c --release",
+    "configs:  safe_release     = c+ <src> --release --sanitize=none",
+    "          safe_debug       = c+ <src> --debug --sanitize=none",
+    "          legacy_c_release = c+ <src> --legacy-c --release",
     "regression = safe_release real > %.1fx legacy_c_release real" % threshold,
     "",
     "%-11s %-17s %-8s %-8s %-8s %-11s %-5s" % ("PROGRAM", "CONFIG", "REAL_S", "USER_S", "SYS_S", "RSS_BYTES", "RC"),

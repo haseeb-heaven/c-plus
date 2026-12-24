@@ -20,7 +20,7 @@ ENV="env -u SDKROOT -u CPLUS_CLANG PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homeb
 
 # Lowered C: the returned owner keeps its handle until the caller drops it.
 # A read-through expression is not a transfer and must still be dropped.
-$ENV "$CPLUS" build "$POS" --strict --no-sanitize --no-werror \
+$ENV "$CPLUS" "$POS" --strict --no-sanitize --no-werror \
     --emit-c "$WORK/lowered.c" -o "$WORK/probe.bin" >"$WORK/build.log" 2>&1 ||
     { cat "$WORK/build.log" >&2; fail "positive fixture did not build"; }
 grep -Fq 'return (r);' "$WORK/lowered.c" ||
@@ -37,7 +37,7 @@ want=$(cat "$ROOT/tests/cases/issue238_return_expression.expected")
 
 # STRICT must report the specific diagnostic for a goto that leaves its block
 # and skips an owner declared in the enclosing scope.
-if $ENV "$CPLUS" check --strict --no-werror "$GOTO" >"$WORK/goto.log" 2>&1; then
+if $ENV "$CPLUS" -fsyntax-only --strict --no-werror "$GOTO" >"$WORK/goto.log" 2>&1; then
   cat "$WORK/goto.log" >&2
   fail "goto fixture was accepted by STRICT"
 fi

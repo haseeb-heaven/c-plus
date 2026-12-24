@@ -5,7 +5,7 @@ This is NOT a measurement tool like ../verify_bypasses.py. It ASSERTs the
 intended outcome for every wave-1 case:
 
   * 10 `closed` cases: must now be REJECTED by
-    `c+ check --strict --sanitize=none` AND emit the expected diagnostic
+    `c+ -fsyntax-only --strict --sanitize=none` AND emit the expected diagnostic
     category tag ([CPLUS-OWNER], [CPLUS-LIFETIME], [CPLUS-BOUNDS],
     [CPLUS-ARITH]). We assert the CATEGORY, not just the exit code.
   * 6 `known_open` cases: recorded as KNOWN_OPEN if still accepted -- this is
@@ -172,7 +172,7 @@ def main():
         with open(path, "w") as f:
             f.write(case["src"])
 
-        cmd = [BIN, "check", "--strict", "--sanitize=none"]
+        cmd = [BIN, "-fsyntax-only", "--strict", "--sanitize=none"]
         cmd += case.get("extra_args", [])
         cmd += [path]
         timed_out = False
@@ -249,7 +249,7 @@ def main():
     payload = {
         "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "binary": BIN,
-        "mode": "c+ check --strict --sanitize=none",
+        "mode": "c+ -fsyntax-only --strict --sanitize=none",
         "timeout_seconds": TIMEOUT,
         "policy": ("closed/control: reject + assert category tag; "
                    "known_open: KNOWN_OPEN if accepted, NEWLY_CLOSED if rejected; "

@@ -56,7 +56,7 @@ int main(void){
 }
 EOF
 ENV="env -u SDKROOT -u CPLUS_CLANG PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
-$ENV "$CPLUS" build --strict --sanitize=none "$WORK/probe.c" \
+$ENV "$CPLUS" --strict --sanitize=none "$WORK/probe.c" \
     -o "$WORK/probe.bin" >"$WORK/build.log" 2>&1 ||
     { cat "$WORK/build.log" >&2; fail "end-to-end build failed"; }
 got=$("$WORK/probe.bin" 2>/dev/null)
