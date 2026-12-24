@@ -104,7 +104,21 @@ a frame-local stored through an out-parameter's member (`out->f = &local`,
 `arr[i].f = &local`) is rejected like `*out = &local`, and `--strict` rejects a
 `cplus_release` of a pointer whose provenance is unknown (plain C `free` keeps
 the advisory note for C-interop buffers). A stale cross-TU handle after
-allocator address reuse remains undetected in DEFAULT mode; STRICT fails closed. The safe/unsafe boundary
+allocator address reuse remains undetected in DEFAULT mode; STRICT fails closed.
+
+The round-2 audit (`tests/compiler/ownership_lifetime/`, 62 cases) extends
+those rules: out-parameter escapes through a local alias of the out-parameter,
+a cast, a conditional arm, a decayed local array, `&local.field`, a local
+pointer copy, or a copied local struct are rejected in both modes. Using or
+releasing the pre-`realloc` pointer is rejected outside the branch where the
+realloc result was proven NULL (the documented checked-realloc failure path
+remains accepted). STRICT also fails closed when a pointer of unknown
+provenance reaches `cplus_release` through a local function-pointer variable
+or a same-TU helper that releases its argument. Still not detected: an address
+laundered through a local array element (`slot[0] = &local; *out = slot[0]`),
+a static loop-carried double release (the runtime double-free guard traps it
+at exit 104), and general read/write borrow overlap (`fill(p, p)`), which is
+accepted because rejecting it would reject valid C. The safe/unsafe boundary
 is the C ABI itself: calling an ordinary C function is allowed without a trust
 annotation (FFI-1) and `--legacy-c` disables every C+ analysis, so it is
 documented as **NOT safe** (FFI-5).

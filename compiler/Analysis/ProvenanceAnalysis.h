@@ -5,6 +5,8 @@
 
 #include <clang/AST/ASTContext.h>
 
+#include <map>
+#include <set>
 #include <string>
 
 namespace cplus {
@@ -18,8 +20,13 @@ namespace cplus {
 /// and local-address escapes. Unknown provenance is reported as a Note so it
 /// is never mistaken for "known safe". It only reads the AST: no C pointer
 /// representation or ABI is changed.
-void runProvenanceAnalysis(clang::ASTContext &ctx, const std::string &filename,
-                           DiagnosticEngine &diags, bool strict);
+/// `userFrees` carries the same-TU effect summary (function -> parameter slots
+/// that the function releases), so STRICT can fail closed when an unknown
+/// pointer is passed to a helper that transfers its ownership.
+void runProvenanceAnalysis(
+    clang::ASTContext &ctx, const std::string &filename,
+    DiagnosticEngine &diags, bool strict,
+    const std::map<std::string, std::set<int>> &userFrees);
 
 } // namespace cplus
 

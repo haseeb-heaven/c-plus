@@ -33,6 +33,8 @@ struct Root {
   std::string origin;
   bool freed = false;
   bool retired = false;
+  // For a realloc result, the root of the block it superseded.
+  int reallocFrom = 0;
   SourceLocation freedAt;
   std::string freedBy;
 };
@@ -46,9 +48,9 @@ struct Snapshot {
 class Walker {
 public:
   Walker(ASTContext &ctx, const std::string &filename, DiagnosticEngine &diags,
-         bool strict)
+         bool strict, const std::map<std::string, std::set<int>> *userFrees)
       : ctx_(ctx), sm_(ctx.getSourceManager()), filename_(filename),
-        diags_(diags), strict_(strict) {}
+        diags_(diags), strict_(strict), userFrees_(userFrees) {}
 
   void run(FunctionDecl *fd) {
     roots_.clear();
@@ -58,6 +60,9 @@ public:
     unknownNoted_.clear();
     staleNoted_.clear();
     nullVars_.clear();
+    validRetired_.clear();
+    fnPtrs_.clear();
+    unknownVars_.clear();
     nextRoot_ = 1;
     if (!fd || !fd->getBody())
       return;
@@ -85,6 +90,16 @@ private:
   std::set<std::string> unknownNoted_;
   std::set<std::pair<int, unsigned>> staleNoted_;
   std::set<std::string> nullVars_;
+  // Superseded roots that the current branch proves are still the live block
+  // (the `if (!grown) free(buf);` failure path of a checked realloc).
+  std::set<int> validRetired_;
+  // Local function-pointer variables resolved to a known callee name.
+  std::map<std::string, std::string> fnPtrs_;
+  // Local pointer variables whose value comes from an untracked external
+  // source (extern global, bodiless callee, integer cast). STRICT helper
+  // release checks fail closed only on these, not on every untracked value.
+  std::set<std::string> unknownVars_;
+  const std::map<std::string, std::set<int>> *userFrees_ = nullptr;
   int nextRoot_ = 1;
 
   /// Pointer variables explicitly set to NULL (a nulled handle). Releasing a
@@ -93,12 +108,92 @@ private:
     if (!e)
       return false;
     const Expr *x = e->IgnoreParenCasts();
+    if (const auto *ce = dyn_cast<CastExpr>(x))
+      if (ce->getCastKind() == CK_NullToPointer)
+        return true;
     Expr::EvalResult er;
     if (x->EvaluateAsInt(er, ctx_) && er.Val.isInt() && er.Val.getInt() == 0)
       return true;
     if (const auto *il = dyn_cast<IntegerLiteral>(x))
       return il->getValue().isZero();
     return false;
+  }
+
+  /// True when the pointer value has no established origin in this TU: an
+  /// extern/global pointer, a bodiless callee result, an integer cast, or a
+  /// local variable already marked unknown.
+  bool exprIsUntrackedExternal(const Expr *e) const {
+    if (!e)
+      return false;
+    const Expr *x = e->IgnoreParenCasts();
+    if (const auto *ref = dyn_cast<DeclRefExpr>(x)) {
+      const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+      if (!vd)
+        return false;
+      if (unknownVars_.count(vd->getNameAsString()))
+        return true;
+      return vd->getType()->isPointerType() && !vd->hasLocalStorage();
+    }
+    if (const auto *co = dyn_cast<ConditionalOperator>(x))
+      return exprIsUntrackedExternal(co->getTrueExpr()) ||
+             exprIsUntrackedExternal(co->getFalseExpr());
+    if (const auto *ce = dyn_cast<CastExpr>(x)) {
+      const Expr *sub = ce->getSubExpr()->IgnoreParenCasts();
+      if (ce->getType()->isPointerType() && sub->getType()->isIntegerType())
+        return true;
+      return exprIsUntrackedExternal(sub);
+    }
+    if (const auto *call = dyn_cast<CallExpr>(x))
+      if (const FunctionDecl *fd = call->getDirectCallee())
+        if (!fd->getBody() && !isAllocatorName(fd->getNameAsString()))
+          return true;
+    return false;
+  }
+
+  int rootOfExpr(const Expr *e) const {
+    if (!e)
+      return 0;
+    e = e->IgnoreParenCasts();
+    const auto *ref = dyn_cast<DeclRefExpr>(e);
+    const auto *vd = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
+    if (!vd || !vd->getType()->isPointerType())
+      return 0;
+    auto it = varRoot_.find(vd->getNameAsString());
+    return it == varRoot_.end() ? 0 : it->second;
+  }
+
+  /// Root tested for nullness by `cond`; `isNullTrue` is true when the
+  /// condition holds precisely when the pointer is null.
+  int nullTestedRoot(const Expr *cond, bool &isNullTrue) const {
+    isNullTrue = false;
+    if (!cond)
+      return 0;
+    const Expr *c = cond->IgnoreParenCasts();
+    if (const auto *uo = dyn_cast<UnaryOperator>(c))
+      if (uo->getOpcode() == UO_LNot) {
+        bool inner = false;
+        int r = nullTestedRoot(uo->getSubExpr(), inner);
+        if (r) {
+          isNullTrue = !inner;
+          return r;
+        }
+      }
+    if (const auto *bo = dyn_cast<BinaryOperator>(c))
+      if (bo->getOpcode() == BO_EQ || bo->getOpcode() == BO_NE) {
+        const Expr *v = nullptr;
+        if (isNullPointerExpr(bo->getRHS()))
+          v = bo->getLHS();
+        else if (isNullPointerExpr(bo->getLHS()))
+          v = bo->getRHS();
+        if (v) {
+          int r = rootOfExpr(v);
+          if (r) {
+            isNullTrue = bo->getOpcode() == BO_EQ;
+            return r;
+          }
+        }
+      }
+    return rootOfExpr(c);
   }
 
   int newRoot(const Root &r) {
@@ -195,14 +290,26 @@ private:
     if (rootId == 0)
       return;
     auto it = roots_.find(rootId);
-    if (it == roots_.end() || !it->second.freed)
+    if (it == roots_.end())
+      return;
+    const bool staleFreed = it->second.freed;
+    const bool staleRetired =
+        it->second.retired && !validRetired_.count(rootId);
+    if (!staleFreed && !staleRetired)
       return;
     if (!staleNoted_.insert({rootId, loc.getRawEncoding()}).second)
       return;
-    emit(loc, DiagLevel::Error,
-         "stale pointer: use of pointer whose provenance '" +
-             it->second.origin + "' was released by '" + it->second.freedBy +
-             "'; the alias is invalidated by that release");
+    if (staleFreed)
+      emit(loc, DiagLevel::Error,
+           "stale pointer: use of pointer whose provenance '" +
+               it->second.origin + "' was released by '" + it->second.freedBy +
+               "'; the alias is invalidated by that release");
+    else
+      emit(loc, DiagLevel::Error,
+           "stale pointer: use of pointer whose provenance '" +
+               it->second.origin +
+               "' was superseded by realloc; only the realloc result may be "
+               "used or released");
   }
 
   int addrRootFor(const VarDecl *vd) {
@@ -270,12 +377,48 @@ private:
 
   int evalCall(const CallExpr *call, bool check) {
     const FunctionDecl *fd = call->getDirectCallee();
-    const std::string name = fd ? fd->getNameAsString() : std::string();
+    std::string name = fd ? fd->getNameAsString() : std::string();
+    if (name.empty()) {
+      const Expr *callee = call->getCallee();
+      const auto *ref = callee ? dyn_cast<DeclRefExpr>(callee->IgnoreParenCasts())
+                               : nullptr;
+      if (ref)
+        if (const auto *rvd = dyn_cast<VarDecl>(ref->getDecl())) {
+          auto fit = fnPtrs_.find(rvd->getNameAsString());
+          if (fit != fnPtrs_.end())
+            name = fit->second;
+        }
+    }
     // cplus_check_live deliberately queries a retired handle: passing a
     // released pointer to it is the supported runtime liveness probe.
     const bool checkArgs = check && name != "cplus_check_live";
     for (const Expr *arg : call->arguments())
       evalExpr(arg, checkArgs);
+    // STRICT fail-closed: passing a pointer of unknown provenance to a
+    // same-TU helper that releases its argument makes the ownership
+    // unverifiable. The helper's own body is permitted (a destructor-style
+    // release of a parameter is a valid contract); the call site must prove it.
+    if (strict_ && userFrees_ && !name.empty()) {
+      auto eit = userFrees_->find(name);
+      if (eit != userFrees_->end()) {
+        for (int slot : eit->second) {
+          if (slot < 0 || (unsigned)slot >= call->getNumArgs())
+            continue;
+          const Expr *arg = call->getArg((unsigned)slot);
+          int r = evalExpr(arg, false);
+          std::string an = varNameOf(arg);
+          if (an.empty())
+            an = "<expression>";
+          if (r == 0 && !nullVars_.count(an) && !isNullPointerExpr(arg) &&
+              (unknownVars_.count(an) || exprIsUntrackedExternal(arg)))
+            noteUnknown("helperrelease:" + name + ":" + an,
+                        "release of pointer '" + an + "' through '" + name +
+                            "' whose ownership cannot be proven in this "
+                            "translation unit",
+                        call->getBeginLoc(), true);
+        }
+      }
+    }
     if (isReleaseName(name) && call->getNumArgs() >= 1) {
       int r = evalExpr(call->getArg(0), false);
       std::string an = varNameOf(call->getArg(0));
@@ -319,6 +462,7 @@ private:
       Root r;
       r.kind = Root::Heap;
       r.origin = "heap allocation from '" + name + "'";
+      r.reallocFrom = oldRoot;
       return newRoot(r);
     }
     if (isAllocatorName(name)) {
@@ -459,13 +603,27 @@ private:
               if (nr != 0) {
                 varRoot_[ln] = nr;
                 nullVars_.erase(ln);
+                unknownVars_.erase(ln);
               } else {
                 varRoot_.erase(ln);
                 if (nullRhs)
                   nullVars_.insert(ln);
                 else
                   nullVars_.erase(ln);
+                if (!nullRhs && exprIsUntrackedExternal(bo->getRHS()))
+                  unknownVars_.insert(ln);
+                else
+                  unknownVars_.erase(ln);
               }
+              const Expr *frhs = bo->getRHS()->IgnoreParenCasts();
+              if (const auto *fref = dyn_cast<DeclRefExpr>(frhs))
+                if (const auto *fdecl = dyn_cast<FunctionDecl>(fref->getDecl())) {
+                  fnPtrs_[ln] = fdecl->getNameAsString();
+                } else {
+                  fnPtrs_.erase(ln);
+                }
+              else
+                fnPtrs_.erase(ln);
             } else if (vd->getType()->isIntegerType()) {
               if (nr != 0)
                 intRoot_[ln] = nr;
@@ -529,12 +687,18 @@ private:
     if (vd->getType()->isPointerType()) {
       if (!vd->getInit()) {
         varRoot_.erase(name);
+        unknownVars_.erase(name);
         return;
       }
+      const Expr *finit = vd->getInit()->IgnoreParenCasts();
+      if (const auto *fref = dyn_cast<DeclRefExpr>(finit))
+        if (const auto *fdecl = dyn_cast<FunctionDecl>(fref->getDecl()))
+          fnPtrs_[name] = fdecl->getNameAsString();
       int r = evalExpr(vd->getInit(), false);
       if (r != 0) {
         varRoot_[name] = r;
         nullVars_.erase(name);
+        unknownVars_.erase(name);
         return;
       }
       varRoot_.erase(name);
@@ -542,6 +706,11 @@ private:
         nullVars_.insert(name);
       else
         nullVars_.erase(name);
+      if (!isNullPointerExpr(vd->getInit()) &&
+          exprIsUntrackedExternal(vd->getInit()))
+        unknownVars_.insert(name);
+      else
+        unknownVars_.erase(name);
       // Look through a pointer cast to the value's origin: `int *p =
       // (int *)ext();` is still an external function result, while integer
       // casts are already reported by evalExpr.
@@ -611,13 +780,34 @@ private:
     if (const auto *ifs = dyn_cast<IfStmt>(s)) {
       evalExpr(ifs->getCond(), true);
       Snapshot before = snapshot();
+      bool nullTrue = false;
+      int tested = nullTestedRoot(ifs->getCond(), nullTrue);
+      int superseded = 0;
+      if (tested) {
+        auto rit = roots_.find(tested);
+        if (rit != roots_.end())
+          superseded = rit->second.reallocFrom;
+      }
+      std::set<int> savedValid = validRetired_;
+      auto setForBranch = [&](bool branchIsNull) {
+        validRetired_ = savedValid;
+        if (!superseded)
+          return;
+        if (branchIsNull)
+          validRetired_.insert(superseded);
+        else
+          validRetired_.erase(superseded);
+      };
+      setForBranch(nullTrue);
       if (ifs->getThen())
         walkStmt(ifs->getThen());
       Snapshot thenSt = snapshot();
       restore(before);
+      setForBranch(!nullTrue);
       if (ifs->getElse())
         walkStmt(ifs->getElse());
       Snapshot elseSt = snapshot();
+      validRetired_ = savedValid;
       merge(thenSt, elseSt);
       return;
     }
@@ -667,8 +857,10 @@ private:
 class FunctionCollector : public RecursiveASTVisitor<FunctionCollector> {
 public:
   FunctionCollector(ASTContext &ctx, const std::string &filename,
-                    DiagnosticEngine &diags, bool strict)
-      : ctx_(ctx), filename_(filename), diags_(diags), strict_(strict) {}
+                    DiagnosticEngine &diags, bool strict,
+                    const std::map<std::string, std::set<int>> *userFrees)
+      : ctx_(ctx), filename_(filename), diags_(diags), strict_(strict),
+        userFrees_(userFrees) {}
 
   bool VisitFunctionDecl(FunctionDecl *fd) {
     if (!fd || fd->isImplicit() || !fd->getBody())
@@ -676,7 +868,7 @@ public:
     SourceLocation loc = fd->getLocation();
     if (loc.isValid() && ctx_.getSourceManager().isInSystemHeader(loc))
       return true;
-    Walker w(ctx_, filename_, diags_, strict_);
+    Walker w(ctx_, filename_, diags_, strict_, userFrees_);
     w.run(fd);
     return true;
   }
@@ -686,13 +878,15 @@ private:
   const std::string &filename_;
   DiagnosticEngine &diags_;
   bool strict_ = false;
+  const std::map<std::string, std::set<int>> *userFrees_ = nullptr;
 };
 
 } // namespace
 
-void runProvenanceAnalysis(ASTContext &ctx, const std::string &filename,
-                           DiagnosticEngine &diags, bool strict) {
-  FunctionCollector collector(ctx, filename, diags, strict);
+void runProvenanceAnalysis(
+    ASTContext &ctx, const std::string &filename, DiagnosticEngine &diags,
+    bool strict, const std::map<std::string, std::set<int>> &userFrees) {
+  FunctionCollector collector(ctx, filename, diags, strict, &userFrees);
   collector.TraverseDecl(ctx.getTranslationUnitDecl());
 }
 

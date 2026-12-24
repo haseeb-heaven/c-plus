@@ -115,12 +115,45 @@ def main():
     check_case("escape_out_field_legacy",
                ["--legacy-c", "-fsyntax-only"] + c("escape_out_field.cp"), 0,
                classification="UNSUPPORTED")
+    for case in ("escape_out_alias", "escape_out_cast", "escape_out_cond",
+                 "escape_out_array_decay", "escape_out_field_addr",
+                 "escape_out_local_copy"):
+        check_case(case + "_default", ["check"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
+        check_case(case + "_strict",
+                   ["check", "--strict"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
+    check_case("escape_out_struct_copy_default",
+               ["check"] + c("escape_out_struct_copy.cp"), 1,
+               ["struct holding the address of a local escapes"])
+    check_case("escape_out_struct_copy_strict",
+               ["check", "--strict"] + c("escape_out_struct_copy.cp"), 1,
+               ["struct holding the address of a local escapes"])
+    check_case("escape_out_indirect_array_accepted",
+               ["check", "--strict"] + c("escape_out_indirect_array.cp"), 0,
+               classification="UNSUPPORTED")
     check_case("escape_out_ok_strict", ["check", "--strict"] + c("escape_out_ok.cp"), 0)
     build_and_run("escape_out_ok_run", c("escape_out_ok.cp"), "7\n")
     check_case("escape_global_strict", ["check", "--strict"] + c("escape_global.cp"),
                1, ["may still be stored in global"])
     check_case("managed_release_ok_strict",
                ["check", "--strict"] + c("managed_release_ok.cp"), 0)
+
+    # --- Realloc supersession: old handle must not be used or released --------
+    check_case("realloc_stale_default", ["check"] + c("realloc_stale.cp"), 1,
+               ["superseded by realloc"])
+    check_case("realloc_stale_strict",
+               ["check", "--strict"] + c("realloc_stale.cp"), 1,
+               ["superseded by realloc"])
+    check_case("realloc_old_release_default", ["check"] + c("realloc_old_release.cp"),
+               1, ["superseded by realloc"])
+    check_case("realloc_old_release_strict",
+               ["check", "--strict"] + c("realloc_old_release.cp"), 1,
+               ["superseded by realloc"])
+    check_case("realloc_checked_ok_strict",
+               ["check", "--strict"] + c("realloc_checked_ok.cp"), 0)
+    check_case("realloc_null_branch_ok_strict",
+               ["check", "--strict"] + c("realloc_null_branch_ok.cp"), 0)
 
     # --- Gap 3: general temporal safety / use-after-free ---------------------
     check_case("uaf_same_tu_default", ["check"] + c("uaf_same_tu.cp"), 1,
@@ -136,6 +169,29 @@ def main():
                ["use-after-free"])
     check_case("uaf_union_strict", ["check", "--strict"] + c("uaf_union.cp"), 1,
                ["use-after-free"])
+
+    # Loop-carried double release: the static pass checks one iteration and
+    # the runtime guard traps the second release deterministically.
+    loop_exe = os.path.join(OUT, "loop_double_free.bin")
+    rc, out, err = run(["--no-werror"] + c("loop_double_free.cp") +
+                       ["-o", loop_exe])
+    if rc != 0:
+        records.append({"name": "loop_double_free_runtime",
+                        "passed": False, "classification": "RUNTIME-CHECKED",
+                        "detail": "build rc=%d: %s" % (rc, (out + err)[:300])})
+        print("FAIL loop_double_free_runtime [RUNTIME-CHECKED]: build rc=%d" % rc)
+    else:
+        p = subprocess.run([loop_exe], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True, timeout=30)
+        combined = (p.stdout or "") + (p.stderr or "")
+        ok = p.returncode == 104 and "double free" in combined
+        detail = "run rc=%d want=104 stderr=%r" % (p.returncode,
+                                                   combined[:120])
+        records.append({"name": "loop_double_free_runtime", "passed": ok,
+                        "classification": "RUNTIME-CHECKED",
+                        "detail": detail})
+        print(("PASS " if ok else "FAIL ") +
+              "loop_double_free_runtime [RUNTIME-CHECKED]: " + detail)
 
     # --- Gap 4: cross-TU ownership effects and unresolved external calls -----
     check_case("xtu_free_default", ["check"] + c("xtu_free_main.cp", "xtu_free_helper.cp"),
@@ -157,6 +213,22 @@ def main():
                ["check", "--strict"] + c("unknown_release.cp"), 1,
                ["provenance UNKNOWN", "release of pointer 'saved'"],
                classification="FAIL-CLOSED")
+    check_case("unknown_release_fnptr_default",
+               ["check"] + c("unknown_release_fnptr.cp"), 0,
+               ["release of pointer 'saved'"], classification="UNSUPPORTED")
+    check_case("unknown_release_fnptr_strict_fail_closed",
+               ["check", "--strict"] + c("unknown_release_fnptr.cp"), 1,
+               ["provenance UNKNOWN", "release of pointer 'saved'"],
+               classification="FAIL-CLOSED")
+    check_case("unknown_release_helper_default",
+               ["check"] + c("unknown_release_helper.cp"), 0,
+               classification="UNSUPPORTED")
+    check_case("unknown_release_helper_strict_fail_closed",
+               ["check", "--strict"] + c("unknown_release_helper.cp"), 1,
+               ["provenance UNKNOWN", "through 'rel'"],
+               classification="FAIL-CLOSED")
+    check_case("known_release_helper_strict_ok",
+               ["check", "--strict"] + c("helper_release_ok.cp"), 0)
     check_case("resource_strict_fail_closed",
                ["check", "--strict", "-I", CASES] +
                c("resource_main.cp", "resource_impl.cp"), 1,

@@ -192,9 +192,14 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | Single-call exclusivity (`both(&x,&x)`, `both(p,p)` with both slots written) | rejected | rejected | FIXED |
 | Read/write alias of one object (`fill(p,p)`) | accepted | accepted | UNSUPPORTED-BY-DESIGN (see borrow model) |
 | Local address escaping through an out-parameter member (`out->f = &local`, `arr[i].f = &local`) | rejected | rejected | FIXED |
+| Out-parameter escape through an alias of the out-parameter, a cast, a conditional arm, a decayed local array, `&local.field`, a local pointer copy, or a copied local struct | rejected | rejected | FIXED (round 2) |
+| Out-parameter escape laundered through a local array element (`slot[0] = &local; *out = slot[0]`) | accepted | accepted | UNSUPPORTED-BY-DESIGN (no memory dataflow) |
 | Same-TU UAF through alias, integer round-trip, union, or out-parameter | rejected | rejected | FIXED |
+| Use or release of the pre-`realloc` pointer outside the checked realloc-NULL failure branch | rejected | rejected | FIXED (round 2; the checked failure branch is accepted) |
 | Cross-TU free of a sibling input | rejected | rejected (per-TU FFI gate) | FIXED |
 | `cplus_release` of a pointer with unknown provenance (`extern void *saved; cplus_release(saved);`) | accepted (note) | rejected | FAIL-CLOSED in STRICT (plain C `free` stays a note for C-interop buffers) |
+| Unknown-provenance `cplus_release` through a local function-pointer variable or a same-TU helper that releases its argument | accepted (note / no diagnostic) | rejected | FAIL-CLOSED in STRICT (round 2) |
+| Loop-carried double release (`for (...) free(p)` with `p` not rebound) | static check accepts; runtime traps `CPLUS_EXIT_DOUBLE_FREE` (104) | same | RUNTIME-CHECKED (static pass is not a loop fixpoint) |
 | Unresolved external function with pointer effects | accepted (no diagnostic) | rejected by `c+ check --strict`; `--strict` build discloses with `[CPLUS-MULTITU]` | PARTIAL |
 | Resource destructor across translation units | runs once in the defining TU | `check` fails closed on the unresolved callee | FIXED (STRICT per-TU) |
 
@@ -204,6 +209,24 @@ soundly rejected in DEFAULT mode; `docs/NULLABILITY_AND_OWNERSHIP.md` §2 and
 [known gaps](../tests/known_gaps/README.md) record the limitation. C+ still does
 not provide a complete borrow checker, typed lifetimes, or general memory
 safety.
+
+**Round 2 audit (2026-12-25, issue #407):** the same suite now pins 62 cases.
+Confirmed gaps fixed: (a) the out-parameter escape check now follows local
+aliases of the out-parameter and local variables holding `&local`, and looks
+through casts, conditional arms, member/array address steps, decayed local
+arrays and copies of a local struct whose field points at a frame-local;
+(b) using or releasing the pre-`realloc` pointer is rejected (`stale pointer
+… superseded by realloc`) except inside a branch where the realloc result was
+proven NULL (`if (!grown) free(buf);`), so the documented checked-realloc
+pattern still compiles; (c) STRICT rejects `cplus_release` of unknown
+provenance through a local function-pointer variable or a same-TU helper whose
+free-effect summary releases that parameter. Confirmed remaining limits:
+dataflow through memory (a local array element caching `&local`) is accepted
+in both modes; a loop-carried double release is caught by the runtime
+double-free guard rather than the static pass; the borrow model still rejects
+only single-call write/write aliasing (see
+[spec/models/borrow-exclusivity.md](spec/models/borrow-exclusivity.md) §6 for
+the soundness/compatibility analysis).
 
 **Mode honesty for 0.3.3-alpha:** Safe mode is the default and warnings are
 errors by default in Safe mode. `--strict` is the fail-closed mode: it rejects
