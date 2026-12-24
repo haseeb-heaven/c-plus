@@ -247,16 +247,24 @@ std::string defaultOutputName(const std::string &input) {
 }
 
 std::string findCPlusSdkRoot() {
-  std::string probe = findByLayout("stdlib/vector.hp", !g_strictSafePaths);
-  if (probe.empty())
-    return std::string();
-  llvm::SmallString<256> resolved(probe);
-  if (!llvm::sys::fs::real_path(probe, resolved)) {
-    llvm::StringRef dir = llvm::sys::path::parent_path(resolved); // .../stdlib
+  // Distribution packages install the SDK data trees under
+  // <prefix>/share/cplus; a release tarball and the source tree keep them at
+  // the prefix root. Probe the packaged layout first so a package that also
+  // kept a legacy directory still resolves its own data.
+  for (const char *probeRel :
+       {"share/cplus/stdlib/vector.hp", "stdlib/vector.hp"}) {
+    std::string probe = findByLayout(probeRel, !g_strictSafePaths);
+    if (probe.empty())
+      continue;
+    llvm::SmallString<256> resolved(probe);
+    if (!llvm::sys::fs::real_path(probe, resolved)) {
+      llvm::StringRef dir = llvm::sys::path::parent_path(resolved); // .../stdlib
+      return llvm::sys::path::parent_path(dir).str();
+    }
+    llvm::StringRef dir = llvm::sys::path::parent_path(probe);
     return llvm::sys::path::parent_path(dir).str();
   }
-  llvm::StringRef dir = llvm::sys::path::parent_path(probe);
-  return llvm::sys::path::parent_path(dir).str();
+  return std::string();
 }
 
 std::vector<std::string> cplusIncludeArgs() {

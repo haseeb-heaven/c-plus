@@ -54,7 +54,7 @@ An external project consumes this tree without hardcoding paths:
 ./bin/c+ build ctl_demo.cp -o ctl_demo && ./ctl_demo
 ```
 
-Because `bin/c+` automatically resolves sibling `include/`, `stdlib/`, `third_party/ctl/`, `lib/libcplus_runtime.a`, and `share/cplus/libc_contracts.json` relative to the executable, you can compile programs in any directory without extra `-I` flags for the C+ SDK.
+Because `bin/c+` automatically resolves sibling `include/`, `stdlib/`, `third_party/ctl/`, `lib/libcplus_runtime.a`, and `share/cplus/libc_contracts.json` relative to the executable, you can compile programs in any directory without extra `-I` flags for the C+ SDK. In the `.deb` and Arch packages the SDK data trees live under `share/cplus/` (`/usr/share/cplus/stdlib`, `/usr/share/cplus/third_party`); the driver resolves that layout too, and `cplus_stdlibdir` reports it.
 
 ## Print and scan spelling
 

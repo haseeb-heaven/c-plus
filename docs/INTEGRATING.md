@@ -66,7 +66,10 @@ cmake --install build --prefix "$CPLUS_PREFIX"
 
 The driver resolves `include/`, `stdlib/`, `third_party/` and `lib/` relative to
 its own `bin/c+`, so the extracted tree can be moved or copied and keeps
-working, and no `-I`/`-L` flags are needed when you invoke `c+` itself.
+working, and no `-I`/`-L` flags are needed when you invoke `c+` itself. It finds
+the SDK data trees both at the prefix root (`stdlib/`, as in the release
+tarball) and under `share/cplus/` (as installed by the `.deb` and Arch
+packages).
 
 ## 2. What the install ships for integrators
 
@@ -77,7 +80,7 @@ working, and no `-I`/`-L` flags are needed when you invoke `c+` itself.
 | `include/cplus/cplus.h` | core C+ header (`cplus_new`, `managed`, `println`, ...) |
 | `lib/pkgconfig/cplus.pc` | pkg-config metadata |
 | `lib/cmake/cplus/cplus-config.cmake` | CMake package metadata |
-| `stdlib/`, `third_party/ctl/` | optional C+ stdlib sources, resolved by the driver |
+| `stdlib/`, `third_party/ctl/` | optional C+ stdlib sources, resolved by the driver (under `share/cplus/` in Linux packages) |
 
 Both metadata files derive their paths from their own location, so they are
 correct for a tarball extracted at any prefix and for a package that installs
@@ -186,9 +189,6 @@ Observed on this machine; the package metadata does not fix them:
   Homebrew packages exist. A previously installed build aborted with
   `dyld: Library not loaded: /opt/homebrew/opt/z3/lib/libz3.5.4.dylib` after
   Homebrew moved z3 to 5.5.0.
-- **`stdlib/` and `third_party/` install at the prefix root**, so a `.deb`
-  places `/usr/stdlib` and `/usr/third_party`. The driver's sibling lookup
-  depends on that layout; moving those directories requires a driver change.
 - **The published `v0.3.3-alpha` artifacts predate this metadata.** `cplus.pc`
   and the CMake package files are produced by the install rules, so they are in
   a from-source install and will be in the next packaged release.
