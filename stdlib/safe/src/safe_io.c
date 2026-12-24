@@ -164,6 +164,20 @@ int cplus_safe_stream_was_closed(const FILE *stream) {
     return cplus_io_stream_is_closed(stream);
 }
 
+/* Register a stream created outside cplus_fopen_s (tmpfile) so a recycled
+ * FILE* address is a fresh live stream: any stale close marker for the address
+ * is cleared first, so a genuine closed handle that was not reused still stays
+ * marked closed and keeps its use-after-close / double-close protection. */
+int cplus_io_stream_register(FILE *stream) {
+    int ok;
+    if (!stream) return 0;
+    pthread_mutex_lock(&g_io_lock);
+    stream_remove(&g_closed_streams, stream);
+    ok = stream_add(&g_live_streams, stream);
+    pthread_mutex_unlock(&g_io_lock);
+    return ok;
+}
+
 size_t cplus_safe_open_stream_count(void) {
     size_t live;
     pthread_mutex_lock(&g_io_lock);
@@ -300,6 +314,26 @@ FILE *cplus_fopen_s(const char *name, const char *mode) {
     pthread_mutex_unlock(&g_io_lock);
     cplus_safe_log(CPLUS_SAFE_LOG_DEBUG, "fopen_s", "ok");
     cplus_safe_stat_record("fopen_s", 1);
+    return f;
+}
+
+FILE *cplus_tmpfile_s(void) {
+    FILE *f;
+    f = tmpfile();
+    if (!f) {
+        cplus_safe_log(CPLUS_SAFE_LOG_WARN, "tmpfile_s", "open failed");
+        cplus_safe_stat_record("tmpfile_s", 0);
+        return NULL;
+    }
+    if (!cplus_io_stream_register(f)) {
+        fclose(f);
+        errno = EMFILE;
+        cplus_safe_log(CPLUS_SAFE_LOG_ERROR, "tmpfile_s", "live table growth failed");
+        cplus_safe_stat_record("tmpfile_s", 0);
+        return NULL;
+    }
+    cplus_safe_log(CPLUS_SAFE_LOG_DEBUG, "tmpfile_s", "ok");
+    cplus_safe_stat_record("tmpfile_s", 1);
     return f;
 }
 
