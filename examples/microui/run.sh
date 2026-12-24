@@ -31,5 +31,10 @@ UI_PROOF=1 bounded 30 "$OUT/microui_app" >"$OUT/run.log" 2>&1 && check ok run ||
 grep -qF "MICROUI frames=" "$OUT/run.log" && check ok marker || check no marker
 [ -s "$OUT/microui.bmp" ] && [ "$(head -c 2 "$OUT/microui.bmp")" = "BM" ] && check ok framebuffer || check no framebuffer
 
+if [ -s "$OUT/microui.bmp" ] && command -v sips >/dev/null 2>&1; then
+    mkdir -p "$D/screenshots"
+    sips -s format png "$OUT/microui.bmp" --out "$D/screenshots/microui.png" >/dev/null 2>&1 || true
+fi
+
 echo "MICROUI_TEST $cases $pass $fail"
 [ "$fail" -eq 0 ]

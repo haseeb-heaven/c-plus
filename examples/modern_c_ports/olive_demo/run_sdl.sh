@@ -72,5 +72,10 @@ else
     check no sha256
 fi
 
+if [ -s "$PNG" ]; then
+    mkdir -p "$D/screenshots"
+    cp "$PNG" "$D/screenshots/olive_sdl_view.png"
+fi
+
 echo "OLIVE_SDL_TEST $cases $pass $fail"
 [ "$fail" -eq 0 ]
