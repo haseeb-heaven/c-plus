@@ -32,6 +32,7 @@ struct Root {
   enum Kind { Heap, Param, Stack, Global } kind = Heap;
   std::string origin;
   bool freed = false;
+  bool retired = false;
   SourceLocation freedAt;
   std::string freedBy;
 };
@@ -206,10 +207,13 @@ private:
   }
 
   int evalCall(const CallExpr *call, bool check) {
-    for (const Expr *arg : call->arguments())
-      evalExpr(arg, check);
     const FunctionDecl *fd = call->getDirectCallee();
     const std::string name = fd ? fd->getNameAsString() : std::string();
+    // cplus_check_live deliberately queries a retired handle: passing a
+    // released pointer to it is the supported runtime liveness probe.
+    const bool checkArgs = check && name != "cplus_check_live";
+    for (const Expr *arg : call->arguments())
+      evalExpr(arg, checkArgs);
     if (isReleaseName(name) && call->getNumArgs() >= 1) {
       int r = evalExpr(call->getArg(0), false);
       std::string an = varNameOf(call->getArg(0));
@@ -242,10 +246,12 @@ private:
       int oldRoot = call->getNumArgs() >= 1
                         ? evalExpr(call->getArg(0), false)
                         : 0;
-      if (oldRoot != 0) {
-        roots_[oldRoot].freed = false;
-        return oldRoot;
-      }
+      // The original handle is superseded by the realloc result: it is no
+      // longer tracked as an owned live allocation, so a later release of the
+      // old name is left to the runtime quarantine/release machinery and the
+      // new result gets its own provenance.
+      if (oldRoot != 0)
+        roots_[oldRoot].retired = true;
       Root r;
       r.kind = Root::Heap;
       r.origin = "heap allocation from '" + name + "'";
@@ -386,7 +392,7 @@ private:
                 }
                 Root &old = roots_[oit->second];
                 if (!nullRhs && old.kind == Root::Heap && !old.freed &&
-                    oit->second != nr) {
+                    !old.retired && oit->second != nr) {
                   emit(lhs->getExprLoc(), DiagLevel::Error,
                        "invalid reassignment: pointer '" + ln +
                            "' is overwritten while it still owns an "
