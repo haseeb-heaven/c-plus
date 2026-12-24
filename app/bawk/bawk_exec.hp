@@ -572,7 +572,7 @@ static int bw_process_stream(BwRun *rt, FILE *fp, const char *filename) {
             break;
         rt->flow = 0;
     }
-    if (ferror(fp)) {
+    if (ferror(fp) && fp != stdin) {
         bw_fail(rt, "I/O read error");
         return -1;
     }

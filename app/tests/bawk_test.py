@@ -549,6 +549,16 @@ def main():
         os.mkdir(in_dir)
         run_case("directory_input", ["{ print }", in_dir], rc=2,
                  err_contains="I/O read error")
+        r = subprocess.run(
+            ["sh", "-c", f"'{BIN}' '{{ print NR }}' 0<&-"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode == 0 and r.stdout == b"":
+            passed += 1
+        else:
+            failed += 1
+            print("FAIL closed_stdin")
+            print(f"  rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
+
         print(f"bawk tests: {passed} passed, {failed} failed")
         return 0 if failed == 0 else 1
     finally:
