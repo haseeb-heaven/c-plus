@@ -44,10 +44,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install tools (macOS)
         if: matrix.os == 'macos' && matrix.verified
-        run: brew install llvm cmake ninja && (brew install zstd || echo "zstd unavailable; Arch package will be skipped")
+        # Prefer the Homebrew LLVM that ships with the runner image: no bottle
+        # exists for llvm on macos-15-intel and a source build exhausted the
+        # job timeout.
+        run: |
+          set -eu
+          prefix=""
+          for formula in llvm llvm@22 llvm@21 llvm@20 llvm@19 llvm@18; do
+            candidate="$(brew --prefix "$formula" 2>/dev/null || true)"
+            if [ -n "$candidate" ] \
+               && [ -f "$candidate/lib/cmake/llvm/LLVMConfig.cmake" ] \
+               && [ -f "$candidate/lib/cmake/clang/ClangConfig.cmake" ]; then
+              prefix="$candidate"
+              break
+            fi
+          done
+          if [ -z "$prefix" ]; then
+            brew install llvm cmake ninja
+            prefix="$(brew --prefix llvm)"
+          fi
+          echo "Using Homebrew LLVM at $prefix"
+          echo "CPLUS_LLVM_PREFIX=$prefix" >> "$GITHUB_ENV"
       - name: Install tools (Linux)
         if: matrix.os == 'linux' && matrix.verified
         run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
+      - name: Cache LLVM archive (Windows x86_64)
+        id: llvm-cache
+        if: matrix.os == 'windows' && matrix.verified && matrix.target == 'windows-x86_64'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/llvm-archive
+          key: llvm-20.1.8-x86_64-pc-windows-msvc.tar.xz
       - name: Install LLVM toolchain (Windows)
         if: matrix.os == 'windows' && matrix.verified
         shell: bash
@@ -55,28 +82,64 @@ jobs:
           LLVM_VERSION: 20.1.8
         run: |
           set -eu
-          # Official clang+llvm archive: it ships LLVMConfig.cmake,
-          # ClangConfig.cmake and the import libraries the compiler links.
+          # Use the LLVM already present on the runner when it ships CMake
+          # package configs (windows-11-arm); otherwise fetch the official
+          # clang+llvm archive (windows-2022).  Provision the DIA SDK import
+          # library referenced by the exported LLVM targets when the path it
+          # names is not present on this image.
           case "${{ matrix.target }}" in
-            windows-x86_64) LLVM_ARCH=x86_64 ;;
-            windows-arm64)  LLVM_ARCH=aarch64 ;;
+            windows-x86_64) LLVM_ARCH=x86_64; DIA_ARCH=amd64 ;;
+            windows-arm64)  LLVM_ARCH=aarch64; DIA_ARCH=arm64 ;;
             *) echo "unknown Windows target: ${{ matrix.target }}" >&2; exit 1 ;;
           esac
           work=$(cygpath -u "$RUNNER_TEMP")
-          dist="$work/llvm-dist"
-          rm -rf "$dist"
-          mkdir -p "$dist"
-          archive="$work/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
-          curl -fsSL --retry 3 -o "$archive" \
-            "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
-          tar_exe=/c/Windows/System32/tar.exe
-          [ -x "$tar_exe" ] || tar_exe=tar
-          "$tar_exe" -xf "$archive" -C "$dist"
-          rm -f "$archive"
-          llvm_root="$dist/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc"
+          preinstalled="/c/Program Files/LLVM"
+          if [ -f "$preinstalled/lib/cmake/llvm/LLVMConfig.cmake" ] \
+             && [ -f "$preinstalled/lib/cmake/clang/ClangConfig.cmake" ]; then
+            llvm_root="$preinstalled"
+            echo "Using preinstalled LLVM at $llvm_root"
+          else
+            mkdir -p "$work/llvm-archive"
+            archive="$work/llvm-archive/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+            expected=939541912
+            if [ -f "$archive" ] && [ "$(stat -c %s "$archive")" = "$expected" ]; then
+              echo "LLVM archive restored from cache ($expected bytes)"
+            else
+              url="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+              rm -f "$archive"
+              for attempt in 1 2 3 4 5 6 7 8; do
+                if curl -fL -C - --connect-timeout 30 --speed-limit 262144 \
+                     --speed-time 60 --max-time 1500 -o "$archive" "$url"; then
+                  break
+                fi
+                echo "LLVM download attempt $attempt was interrupted; resuming"
+                sleep 5
+              done
+              size=$(stat -c %s "$archive" 2>/dev/null || echo 0)
+              [ "$size" = "$expected" ] ||
+                { echo "LLVM archive incomplete: $size != $expected" >&2; exit 1; }
+            fi
+            dist="$work/llvm-dist"
+            rm -rf "$dist"
+            mkdir -p "$dist"
+            /c/Windows/System32/tar.exe -xf "$archive" -C "$dist"
+            llvm_root="$dist/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc"
+          fi
           test -f "$llvm_root/lib/cmake/llvm/LLVMConfig.cmake"
           test -f "$llvm_root/lib/cmake/clang/ClangConfig.cmake"
           test -x "$llvm_root/bin/clang-cl.exe"
+          dia_found=$(find "/c/Program Files/Microsoft Visual Studio" \
+            -path "*DIA SDK/lib/${DIA_ARCH}/diaguids.lib" 2>/dev/null | head -1 || true)
+          for p in $(grep -rhoE '[A-Za-z]:[^";]*diaguids\.lib' \
+                       "$llvm_root/lib/cmake/llvm/" | sort -u || true); do
+            if [ ! -f "$p" ]; then
+              [ -n "$dia_found" ] ||
+                { echo "no DIA SDK diaguids.lib for ${DIA_ARCH}" >&2; exit 1; }
+              mkdir -p "$(dirname "$p")"
+              cp "$dia_found" "$p"
+              echo "Provisioned $p from $dia_found"
+            fi
+          done
           echo "CPLUS_LLVM_ROOT=$(cygpath -w "$llvm_root")" >> "$GITHUB_ENV"
           cygpath -w "$llvm_root/bin" >> "$GITHUB_PATH"
           "$llvm_root/bin/clang-cl.exe" --version
@@ -87,7 +150,7 @@ jobs:
         run: |
           set -eu
           if [ "${{ matrix.os }}" = macos ]; then
-            PREFIX="$(brew --prefix llvm)"
+            PREFIX="$CPLUS_LLVM_PREFIX"
             cmake -S . -B build -G Ninja \
               -DLLVM_DIR="$PREFIX/lib/cmake/llvm" \
               -DClang_DIR="$PREFIX/lib/cmake/clang"
