@@ -198,7 +198,7 @@ printf 'package-macos: %s (%s, %s members)\n' "$TARBALL" \
 # expect on extraction.  package-windows.sh already owns the zip layout and the
 # PLATFORM_STATUS.txt honesty note, so call it rather than duplicating it.
 if [ -f "$(dirname "$0")/package-windows.sh" ]; then
-  sh "$(dirname "$0")/package-windows.sh" "$STAGE" "$OUT" "$TARGET"
+  sh "$(dirname "$0")/package-windows.sh" "$STAGE" "$OUT" "$TARGET" "$RELEASE_TAG"
 fi
 
 printf 'package-macos: bundled dylibs: %s\n' "$(printf '%s' "$BUNDLED" | sed 's/^bundled: //' | tr '\n' ' ')"
