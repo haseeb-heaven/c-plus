@@ -16,6 +16,7 @@
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/AST/ParentMapContext.h>
 #include <clang/AST/PrettyPrinter.h>
+#include <clang/AST/RecordLayout.h>
 #include <clang/Basic/SourceManager.h>
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Frontend/PCHContainerOperations.h>
@@ -4718,6 +4719,7 @@ public:
       strlenSized_.clear();
       reallocResultVars_.clear();
       summaryOwnedVars_.clear();
+      negativeSignedVars_.clear();
 
     }
     // Parameter extents inferred at call sites apply in both passes so
@@ -5665,6 +5667,13 @@ public:
   bool VisitVarDecl(VarDecl *vd) {
     if (vd && !vd->getNameAsString().empty())
       namedVars_[vd->getNameAsString()] = vd->getCanonicalDecl();
+    if (report_ && vd && vd->getInit() &&
+        vd->getType()->isSignedIntegerType() && vd->hasLocalStorage()) {
+      Expr::EvalResult r;
+      if (vd->getInit()->EvaluateAsInt(r, ctx_) && r.Val.isInt() &&
+          r.Val.getInt().isSigned() && r.Val.getInt().isNegative())
+        negativeSignedVars_.insert(vd->getNameAsString());
+    }
     if (!report_ && vd->getInit()) {
       // `int (*fn)(const char*, ...) = printf;` — calling through fn must
       // still enforce the literal-format rule.
@@ -6273,7 +6282,21 @@ public:
 
   bool VisitBinaryOperator(BinaryOperator *op) {
     noteAssignedValueSource(op);
+    if (report_)
+      checkSignedUnsignedComparison(op);
     if (report_ && op->isAssignmentOp()) {
+      // Copying a struct with a flexible array member only copies the fixed
+      // part: dynamically allocated trailing storage is lost.
+      QualType lhsTy = op->getLHS()->getType();
+      if (!lhsTy->isPointerType() && lhsTy->isRecordType()) {
+        if (const FieldDecl *ff = flexibleArrayField(lhsTy->getAsRecordDecl()))
+          warnAt(op->getBeginLoc(),
+                 "struct copy of '" +
+                     lhsTy.getAsString() + "' with flexible-array member '" +
+                     ff->getNameAsString() +
+                     "' copies only the fixed part; trailing storage is not "
+                     "copied");
+      }
       // Issue #37: `s.p = &x;` and `T *p = &s;` (assignment form) record the
       // same field/alias facts as their initializer forms above.
       if (const VarDecl *o = automaticLocalOfAddress(op->getRHS())) {
@@ -6929,6 +6952,8 @@ public:
                              varNameOf(rhsExpr) == reallocRebindTemp_;
       if (!derivedFromReleasedPointer(rhsExpr) && !isReallocRebind) {
         std::string lhsVarName = varNameOf(lhsExpr);
+        if (!lhsVarName.empty())
+          negativeSignedVars_.erase(lhsVarName);
         clearReleased(lhsVarName);
         // A fresh value makes a moved-from pointer usable again.
         movedVars_.erase(lhsVarName);
@@ -7258,6 +7283,154 @@ public:
   /// For memcpy/memmove with a direct array destination, reject a constant
   /// byte count that exceeds the destination extent.  Unknown extents are not
   /// guessed.
+  /// A struct with a flexible array member: the last field has incomplete
+  /// array type. Its declared sizeof does not include trailing storage.
+  static const FieldDecl *flexibleArrayField(const RecordDecl *rd) {
+    if (!rd)
+      return nullptr;
+    const RecordDecl *def = rd->getDefinition();
+    if (!def)
+      return nullptr;
+    for (const FieldDecl *f : def->fields())
+      if (f->getType()->isIncompleteArrayType())
+        return f;
+    return nullptr;
+  }
+
+  void checkFlexibleArrayCopy(const CallExpr *call) {
+    if (call->getNumArgs() < 3)
+      return;
+    const Expr *dst = call->getArg(0)->IgnoreParenImpCasts();
+    const auto *me = dyn_cast<MemberExpr>(dst);
+    if (!me)
+      return;
+    const auto *fld = dyn_cast<FieldDecl>(me->getMemberDecl());
+    if (!fld || !fld->getType()->isIncompleteArrayType())
+      return;
+    const RecordDecl *rd = fld->getParent();
+    if (!rd)
+      return;
+    Expr::EvalResult nr;
+    if (!call->getArg(2)->EvaluateAsInt(nr, ctx_) || !nr.Val.isInt()) {
+      if (strict_)
+        warnAt(call->getBeginLoc(),
+               "copy size into flexible-array member '" +
+                   fld->getNameAsString() +
+                   "' is not a compile-time constant; STRICT cannot prove it "
+                   "fits the dynamically allocated extent");
+      return;
+    }
+    long long bytes = nr.Val.getInt().getSExtValue();
+    if (bytes <= 0)
+      return;
+    const ASTRecordLayout &layout = ctx_.getASTRecordLayout(rd);
+    unsigned long long offset =
+        layout.getFieldOffset(fld->getFieldIndex()) / 8u;
+    const HeapAllocState *hs = heapStateOf(me->getBase());
+    if (!hs || hs->bytes <= 0) {
+      if (strict_)
+        warnAt(call->getBeginLoc(),
+               "dest extent of flexible-array member '" +
+                   fld->getNameAsString() +
+                   "' is UNKNOWN; STRICT cannot prove the copy fits (declared "
+                   "struct size is not the allocated size)");
+      return;
+    }
+    unsigned long long tail =
+        static_cast<unsigned long long>(hs->bytes) > offset
+            ? static_cast<unsigned long long>(hs->bytes) - offset
+            : 0;
+    if (static_cast<unsigned long long>(bytes) > tail)
+      report(call->getBeginLoc(),
+             "copy of " + std::to_string(bytes) +
+                 " bytes exceeds flexible-array member '" +
+                 fld->getNameAsString() + "' trailing storage of " +
+                 std::to_string(tail) +
+                 " bytes (declared struct size is not the allocated extent)");
+  }
+
+  void checkStrncpyTermination(const CallExpr *call) {
+    if (call->getNumArgs() < 3)
+      return;
+    const Expr *dst = call->getArg(0)->IgnoreParenImpCasts();
+    const Expr *src = call->getArg(1)->IgnoreParenImpCasts();
+    Expr::EvalResult nr;
+    if (!call->getArg(2)->EvaluateAsInt(nr, ctx_) || !nr.Val.isInt())
+      return;
+    long long n = nr.Val.getInt().getSExtValue();
+    if (n <= 0)
+      return;
+    unsigned long long cap = 0;
+    std::string dname;
+    if (const auto *ref = dyn_cast<DeclRefExpr>(dst))
+      if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
+        dname = vd->getNameAsString();
+        if (const auto *at = ctx_.getAsConstantArrayType(vd->getType()))
+          cap = at->getSize().getZExtValue();
+      }
+    if (!cap)
+      if (const HeapAllocState *hs = heapStateOf(dst)) {
+        cap = static_cast<unsigned long long>(hs->bytes);
+        dname = castedVarName(dst);
+      }
+    if (!cap)
+      return;
+    const StringLiteral *lit = dyn_cast<StringLiteral>(src);
+    if (!lit)
+      if (const auto *sref = dyn_cast<DeclRefExpr>(src))
+        if (const auto *svd = dyn_cast<VarDecl>(sref->getDecl()))
+          if (svd->getInit())
+            lit = dyn_cast<StringLiteral>(svd->getInit()->IgnoreParenCasts());
+    // strncpy writes exactly n bytes, padding with NUL only when n exceeds
+    // the literal length. If n fills the whole known destination (and does not
+    // pad), no NUL is written within its extent.
+    bool padded = lit && static_cast<unsigned long long>(n) > lit->getLength();
+    if (!padded && static_cast<unsigned long long>(n) >= cap)
+      report(call->getBeginLoc(),
+             "strncpy does not NUL-terminate '" + dname + "': count " +
+                 std::to_string(n) + " fills the whole destination of " +
+                 std::to_string(cap) + " bytes");
+  }
+
+  void checkSignedUnsignedComparison(const BinaryOperator *op) {
+    if (!report_ || !op)
+      return;
+    auto opc = op->getOpcode();
+    if (!(opc == BO_LT || opc == BO_LE || opc == BO_GT || opc == BO_GE))
+      return;
+    const Expr *lhs = op->getLHS()->IgnoreParenImpCasts();
+    const Expr *rhs = op->getRHS()->IgnoreParenImpCasts();
+    QualType lt = lhs->getType(), rt = rhs->getType();
+    if (!lt->isIntegerType() || !rt->isIntegerType())
+      return;
+    if (lt->isSignedIntegerType() == rt->isSignedIntegerType())
+      return;
+    const Expr *signedE = lt->isSignedIntegerType() ? lhs : rhs;
+    const Expr *other = lt->isSignedIntegerType() ? rhs : lhs;
+    unsigned sw = ctx_.getIntWidth(signedE->getType());
+    unsigned uw = ctx_.getIntWidth(other->getType());
+    if (sw == 0 || uw == 0 || sw > uw)
+      return; // signed type can represent every unsigned value: no conversion
+    std::string neg;
+    if (const auto *ref = dyn_cast<DeclRefExpr>(signedE))
+      if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl()))
+        if (negativeSignedVars_.count(vd->getNameAsString()))
+          neg = "'" + vd->getNameAsString() + "'";
+    if (neg.empty()) {
+      Expr::EvalResult r;
+      if (signedE->EvaluateAsInt(r, ctx_) && r.Val.isInt() &&
+          r.Val.getInt().isSigned() && r.Val.getInt().isNegative())
+        neg = "the negative constant";
+    }
+    if (neg.empty())
+      return;
+    warnAt(op->getBeginLoc(),
+           "signed/unsigned comparison: " + neg + " is converted to unsigned " +
+               other->getType().getAsString() +
+               " in the comparison; a negative value compares as a large "
+               "positive value");
+  }
+
   void checkBoundedWrite(const CallExpr *call, unsigned dstIdx,
                          unsigned sizeIdx, const std::string &op) {
     if (call->getNumArgs() <= std::max(dstIdx, sizeIdx))
@@ -8955,6 +9128,7 @@ public:
       }
       if ((baseName == "memcpy" || baseName == "memmove") && call->getNumArgs() >= 3) {
         checkBoundedCopy(call);
+        checkFlexibleArrayCopy(call);
         checkSourceExtent(call, 1, 2);
         checkLibcNullSource(call, baseName);
         propagatePointerBytes(call);
@@ -8978,6 +9152,7 @@ public:
       }
       if (baseName == "strncpy" && call->getNumArgs() >= 3) {
         checkBoundedWrite(call, 0, 2, "string copy");
+        checkStrncpyTermination(call);
         checkLibcNullSource(call, baseName);
       }
       if (baseName == "strcat" && call->getNumArgs() >= 2) {
@@ -9422,7 +9597,8 @@ private:
     std::string category = "CPLUS-FFI";
     if (message.find("overflow") != std::string::npos ||
         message.find("division by zero") != std::string::npos ||
-        message.find("remainder by zero") != std::string::npos)
+        message.find("remainder by zero") != std::string::npos ||
+        message.find("signed/unsigned comparison") != std::string::npos)
       category = "CPLUS-ARITH";
     else if (message.find("double free") != std::string::npos ||
         message.find("invalid free") != std::string::npos)
@@ -9731,6 +9907,7 @@ public:
   // Report pass only: locals holding an allocation returned by a summarized
   // allocator, checked for a leak at the end of the owning function.
   std::set<std::string> summaryOwnedVars_;
+  std::set<std::string> negativeSignedVars_;
   // Function -> parameter slots its body moves out of with `cplus_move`.
   std::map<std::string, std::set<int>> movedParams_;
   // Function -> function names it returns as a function pointer
