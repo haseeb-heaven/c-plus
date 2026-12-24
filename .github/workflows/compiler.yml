@@ -111,6 +111,11 @@ jobs:
           path: ${{ runner.temp }}/esbmc-report.md
           if-no-files-found: ignore
           retention-days: 14
+      - name: "c+ verify orchestrator contract (issue #285)"
+        # Stub backends only: needs no external verifier, so a missing tool can
+        # never fail the job. Exercises status mapping, JSON report and exit
+        # codes of the orchestrator, not C+ safety.
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/verification/verify_cli_test.sh
       - name: CLI JSON diagnostics contract
         run: CPLUS_BIN="$PWD/build/c+" sh tests/cli/diagnostics_json_test.sh
       - name: C-ABI non-regression gate (issues #186/#187/#190)
