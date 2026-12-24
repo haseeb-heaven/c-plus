@@ -7,7 +7,7 @@ import { problems } from "./problem.js";
 import { classify, compilerArgs, readSanitizers, readToolchainVersion, toolchainInfo } from "./pipeline.js";
 import { parseDiagnostics } from "./diagnostics.js";
 import { runToolchain } from "./toolchain.js";
-import { ENFORCED_LIMITS, ISOLATION, UNENFORCED_LIMITS, executeProgram, sandboxReport } from "./executor.js";
+import { ENFORCED_LIMITS, UNENFORCED_LIMITS, executeProgram, isolationFor, sandboxReport } from "./executor.js";
 import { LIMITS } from "./config.js";
 import { assertRequest } from "./validate.js";
 
@@ -121,8 +121,8 @@ export function createService(config) {
       execution: config.executionEnabled
         ? {
             runnable_targets: ["native_host"],
-            native: "sandboxed",
-            isolation: ISOLATION,
+            native: config.executionSandboxed ? "sandboxed" : "bounded_child_process",
+            isolation: isolationFor(config.executionSandboxed),
             enforced_limits: ENFORCED_LIMITS,
             unenforced_limits: UNENFORCED_LIMITS,
           }
@@ -183,20 +183,29 @@ export function createService(config) {
       status: artifacts.writable() ? "ok" : "unavailable",
     });
     checks.push(
-      config.executionEnabled
+      !config.executionEnabled
         ? {
+            name: "execution_sandbox",
+            status: "unavailable",
+            detail: "execution disabled in this deployment: /v1/run compiles but never executes submitted code",
+          }
+        : config.executionSandboxed
+        ? {
+            name: "execution_sandbox",
+            status: "ok",
+            detail:
+              "Linux user/mount/net/pid/ipc/uts namespaces, seccomp syscall denylist, non-root identity, " +
+              "private workspace, read-only runtime libraries, rlimits and sampled memory/process/output/wall limits",
+          }
+        : {
             name: "execution_sandbox",
             status: "degraded",
             detail:
               "child process, own process group, cpu/memory/process-count/file-size/output/wall limits; " +
               "filesystem and network are not denied",
-          }
-        : {
-            name: "execution_sandbox",
-            status: "unavailable",
-            detail: "execution disabled in this deployment: /v1/run compiles but never executes submitted code",
           },
     );
+
 
     const blocking = checks.some((check) => check.status === "unavailable" && check.name !== "execution_sandbox");
     return {
@@ -398,7 +407,7 @@ export function createService(config) {
       wall_time_ms: 0,
       peak_memory_kb: null,
       isolation: "none_compile_only",
-      sandbox: sandboxReport(),
+      sandbox: sandboxReport({ sandboxed: config.executionSandboxed }),
     };
   }
 
@@ -423,6 +432,8 @@ export function createService(config) {
         outputBytes: request.limits.output_bytes,
         sampleIntervalMs: config.sampleIntervalMs,
         signal,
+        sandboxed: config.executionSandboxed,
+        sandboxHelper: config.sandbox?.helperPath ?? null,
       });
       return {
         executionMs: outcome.durationMs,
@@ -440,8 +451,8 @@ export function createService(config) {
           cpu_time_ms: null,
           wall_time_ms: outcome.durationMs,
           peak_memory_kb: outcome.peakMemoryKb,
-          isolation: ISOLATION,
-          sandbox: sandboxReport({ addressSpace: !sanitized }),
+          isolation: isolationFor(config.executionSandboxed),
+          sandbox: sandboxReport({ addressSpace: !sanitized, sandboxed: config.executionSandboxed }),
         },
       };
     } finally {

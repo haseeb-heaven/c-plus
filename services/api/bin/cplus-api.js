@@ -17,7 +17,9 @@ for (let index = 0; index < args.length; index += 1) {
         "  CPLUS_API_KEYS   comma-separated bearer keys; unset means dev mode (loopback only)\n" +
         "  CPLUS_API_HOST   bind address (default 127.0.0.1)\n" +
         "  CPLUS_API_PORT   bind port (default 8080)\n" +
-        "  CPLUS_API_TOOLCHAIN  path to the c+ binary (default <repo>/build/c+)\n",
+        "  CPLUS_API_TOOLCHAIN  path to the c+ binary (default <repo>/build/c+)\n" +
+        "  CPLUS_API_EXECUTION  sandboxed | local | disabled (default: sandboxed when available, else loopback local)\n" +
+        "  CPLUS_API_SANDBOX    path to the Linux sandbox helper (default <service>/bin/cplus-sandbox)\n",
     );
     process.exit(0);
   }

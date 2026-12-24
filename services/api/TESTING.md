@@ -37,9 +37,17 @@ files on purpose: `engines` allows Node >= 20, and on Node 20 and 22 a bare
 directory argument is resolved as a module (`Cannot find module …/test`) instead
 of being scanned. CI runs on Node 22, which is how that was found.
 
-Eight files run. HTTP end to end: `e2e.test.mjs` (every endpoint, both library
-surfaces, cancellation) and `resource-exhaustion.test.mjs` (the executed
-program's CPU, memory, process-count and output limits). In process:
+Ten files run. HTTP end to end: `e2e.test.mjs` (every endpoint, both library
+surfaces, cancellation), `resource-exhaustion.test.mjs` (the executed program's
+CPU, memory, process-count and output limits), and
+`sandbox-attacks.test.mjs` (the Linux sandbox's adversarial suite, skipped as
+UNSUPPORTED where the sandbox helper probe fails). In process:
+`sandbox.test.mjs` (probe-based availability, mode policy, fail-closed helper
+behaviour), `branches.test.mjs` (module decisions), `limits.test.mjs` (limit
+probe, sampler, classification), `service.test.mjs` (service and server),
+`unit.test.mjs`, `diagnostics.test.mjs`, and `contract.test.mjs` (which also
+writes `test/.out/manifest.json` for the two validators below). The older text
+below predates the sandbox files and lists eight:
 `branches.test.mjs` (module decisions), `limits.test.mjs` (limit probe, sampler,
 classification), `service.test.mjs` (service and server), `unit.test.mjs`,
 `diagnostics.test.mjs`, and `contract.test.mjs` (which also writes
@@ -72,6 +80,43 @@ Last full run on the reference host (`C+ 0.3.3-alpha`, macOS arm64, Node 26.15):
 | `npm run coverage` | 0 | same tests, coverage table below |
 | `python3 test/check_responses.py test/.out` | 0 | 10/10 captured responses conform |
 | `python3 ../../docs/api/validate_contract.py` | 0 | invariants hold, 10/10 examples conform |
+
+## The Linux OS sandbox
+
+On Linux the API executes a submitted program through
+`services/api/native/cplus-sandbox.c`. Build it beside the service before the
+suite:
+
+```sh
+cc -O2 -Wall -Wextra -Werror -std=c11 \
+  native/cplus-sandbox.c -o bin/cplus-sandbox
+bin/cplus-sandbox --probe
+```
+
+The CI job `linux-x86-64-api` does this and lifts Ubuntu 24.04's AppArmor
+unprivileged-user-namespace restriction for the runner before the probe. Where
+the probe fails (macOS, or a locked-down Linux host), sandboxed mode refuses to
+start and the adversarial suite reports `UNSUPPORTED` with the probe reason.
+
+| Attack / limit | Fixture | Test (in `sandbox-attacks.test.mjs`) | Observable |
+| --- | --- | --- | --- |
+| Host file read/write | `fs_escape.c` | filesystem reads and writes outside the workspace are denied | `/etc/passwd`, `/etc/hosts`, a host marker read and write all fail; workspace write succeeds; marker unchanged |
+| Sockets / loopback | `socket_escape.c` | socket creation is denied and no loopback connection is made | `inet_socket=denied`, `unix_socket=denied`, zero accepted connections |
+| Symlink / traversal | `symlink_escape.c` | symlinks and path traversal cannot escape the workspace | `symlink_etc`, `traversal`, `proc_root`, `symlink_host` all denied |
+| Environment injection | `env_probe.c` | environment injection in the server process does not reach the program | every injected `CPLUS_*`/`LD_PRELOAD`/custom variable is `unset`; request `env` is `422` |
+| Escape syscalls | `escape_syscalls.c` | escape syscalls and signalling a host process are denied | `unshare`, `mount`, `chroot`, `ptrace`, `kill_host` all denied; server still alive |
+| Processes / threads | `forkbomb.c`, `thread_bomb.c` | process and thread creation are bounded by the process-count limit | both end `RESOURCE_EXCEEDED`/`process_count` |
+| Wall/CPU/memory/output | `spin_check.cp`, `burn.cp`, `hog.c`, `flood.cp` | wall time, CPU time, memory and output limits each stop the program under the sandbox | `TIMEOUT`, `cpu_time`, `memory` with measured peak, `output_bytes` with truncation |
+| Cancellation | `spin_check.cp` | cancelling a running sandboxed program frees the worker before its wall budget | worker returns to `0/2 busy` well before 5000 ms |
+| Fail closed | fake helper | a helper that passes probe but fails setup produces NOT_RUN, not an unsandboxed run | `execution.status: NOT_RUN`, `reason: sandbox_setup_failed`, empty stdout |
+
+Every response in those tests also asserts the capability report: `isolation:
+linux_userns_mountns_netns_seccomp_rlimits`, `sandbox.network: denied`,
+`sandbox.filesystem: private_workspace`, `sandbox.identity:
+unprivileged_uid_65534`, `sandbox.seccomp: deny_list` and the six namespaces.
+The unsandboxed local mode is covered by `sandbox.test.mjs` and reports
+`bounded_child_process` / `process_group_rlimits` / `not_isolated` / `enabled`;
+it is never labelled sandboxed.
 
 ## The limits on an executed program
 
@@ -217,12 +262,14 @@ by spawning without a shell.
 
 ## What coverage does not prove
 
-- **That the boundary is a sandbox.** `process_group_rlimits` bounds CPU time,
-  resident memory, process count, file size and output, and kills the process
-  group on time or on disconnect. It does not deny the filesystem or the network,
-  and the program runs on the same host as the service. The suite asserts that
-  the response *says* this; it cannot assert isolation that does not exist, so
-  test 9 reports UNSUPPORTED rather than pass.
+- **That the boundary is a sandbox on every host.** On Linux with the helper
+  probe green, `sandbox-attacks.test.mjs` proves the denied filesystem, network,
+  syscalls, process namespaces and fail-closed setup. On macOS (or a host whose
+  probe fails) only the unsandboxed local mode exists; there the suite reports
+  the filesystem test as UNSUPPORTED and the response says
+  `bounded_child_process`, `filesystem: not_isolated`, `network: enabled`.
+- **That the kernel itself is free of escape bugs.** The sandbox shares the
+  host kernel; the proof is the denied capability tests, not a hypervisor claim.
 - **That a limit is a hard ceiling on darwin.** Memory is sampled there, not set
   by the kernel (see [the miss window](#the-limits-on-an-executed-program)): the
   suite proves the program is stopped and attributed, not that it never touched a

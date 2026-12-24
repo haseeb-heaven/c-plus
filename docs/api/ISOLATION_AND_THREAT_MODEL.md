@@ -1,14 +1,19 @@
 # C+ Compiler API — isolation and threat model
 
-Status: **stage 1 and local native execution are implemented.** The service in
-[`services/api/`](../../services/api/README.md) implements `version`, `health`,
-`check`, `compile`, artifact download, and `/v1/run`, which executes the
-compiled binary as a child process when the deployment enables execution. §5.3
-states exactly what that boundary enforces today, including what it does *not*
-contain; §5.4 keeps the capability-sandbox design that public, untrusted
-execution would require. This document exists so the contract in
-[openapi.yaml](openapi.yaml) is reviewed against an explicit boundary, and so no
-stage can quietly overstate what has been demonstrated.
+Status: **stage 1, the Linux OS sandbox, and local unsandboxed execution are
+implemented.** The service in [`services/api/`](../../services/api/README.md)
+implements `version`, `health`, `check`, `compile`, artifact download, and
+`/v1/run`. On Linux, when the sandbox helper's probe passes, `/v1/run` executes
+the compiled binary inside an OS-enforced sandbox (namespaces, workspace-only
+root, seccomp, non-root identity, rlimits) and reports
+`isolation: linux_userns_mountns_netns_seccomp_rlimits`. Elsewhere the service
+may run its bounded child-process mode only on loopback, reports
+`native: bounded_child_process` and `filesystem: not_isolated` /
+`network: enabled`, and never calls it sandboxed. §5.3 states exactly what each
+mechanism enforces and does not contain; §5.4 keeps the WebAssembly capability
+design used by the hosted serverless API. This document exists so the contract
+in [openapi.yaml](openapi.yaml) is reviewed against an explicit boundary, and so
+no stage can quietly overstate what has been demonstrated.
 
 Scope: the service that answers `/v1/*`. The `c+` CLI, the compiler semantics
 and the C+ runtime are unchanged by this workstream; where they matter they are
@@ -42,14 +47,16 @@ Three separate mechanisms are required for that rule to be more than a comment:
 3. **Policy in the response, not in prose.** `/v1/version` advertises
    `capabilities.execution.{native, isolation, enforced_limits,
    unenforced_limits}`, and every run response carries
-   `execution.sandbox.{network, filesystem, ambient_env, rlimits,
-   process_group}`. A deployment with execution off reports
+   `execution.isolation` and `execution.sandbox.{network, filesystem,
+   ambient_env, rlimits, process_group, namespaces, seccomp, identity,
+   runtime_libraries}`. A deployment with execution off reports
    `execution.status: NOT_RUN, reason: native_execution_disabled`, and the
-   marker-file test asserts that no submitted program runs. A deployment with
-   execution on reports `filesystem: not_isolated` and `network: enabled`,
-   because that is the truth on this host. An upgrade or config change that
-   widens or narrows the boundary is therefore visible as a contract field
-   changing, not as a documentation claim.
+   marker-file test asserts that no submitted program runs. A sandboxed
+   deployment reports `network: denied` and `filesystem: private_workspace`; an
+   unsandboxed local deployment reports `filesystem: not_isolated` and
+   `network: enabled` and `native: bounded_child_process`. An upgrade or config
+   change that widens or narrows the boundary is therefore visible as a contract
+   field changing, not as a documentation claim.
 
 The rule is not "the sandbox is good enough". It is "there is no path from a
 request body to an executed native process", which is a property that can be
@@ -111,9 +118,28 @@ cost is ~50 ms of process startup per request, which is small next to a clang
 invocation. The library facade is still built in stage 2, but only for tests and
 for the worker — never inside the HTTP server.
 
-## 4. Platform reality on the reference host (macOS arm64)
+## 4. Platform reality: Linux sandbox and the macOS development host
 
-This is the part most likely to be overstated elsewhere, so it is stated plainly:
+This is the part most likely to be overstated elsewhere, so it is stated plainly.
+
+**Linux (the supported sandbox target).** `services/api/native/cplus-sandbox.c`
+is a small launcher built beside the service. It uses only primitives available
+to an unprivileged user on a normal Linux kernel, and its `--probe` is the
+availability gate: a host that cannot enter a user namespace, build and pivot
+the private root, or install the seccomp filter reports the reason and
+`sandboxed` mode refuses to start.
+
+| Control | Mechanism | Why this mechanism |
+| --- | --- | --- |
+| Identity | Unprivileged user namespace mapping the service uid to 65534 (`nobody`) | Inside the namespace the program owns only what the mapped uid owns (its workspace); it has no host capabilities, and `no_new_privs` plus an explicit `capset` drop prevents regaining any. This keeps the service runnable without root. |
+| Host filesystem | Mount namespace + tmpfs root + `pivot_root`; bind-mount only the request workspace at `/work`, read-only loader paths (`/lib`, `/lib64`, `/usr/lib`, `/usr/lib64`) and `/dev` nodes | Deny-by-default: `/etc`, `/home`, other checkouts and the artifact store do not exist in the program's root, so `/etc/passwd` and absolute host paths fail; symlinks and `..` resolve inside the same root and cannot leave it. |
+| Network | New network namespace (no interfaces) plus seccomp denying every socket syscall | Defense in depth: even a namespace misconfiguration cannot create a socket; the empty net namespace means no route or listener exists. |
+| Process isolation | New PID namespace; program is PID 1; IPC and UTS namespaces | The program cannot see or signal host processes through `kill`/`/proc`; its own process tree is reaped by the namespace. Process creation itself stays allowed so `process_count` can be enforced and attributed. |
+| Syscall surface | seccomp-bpf denylist returning `EPERM` for network, mount/chroot/pivot_root/unshare/setns, ptrace, bpf, perf_event_open, userfaultfd, io_uring, module/reboot/keyctl/open_by_handle_at and `clone` with namespace flags; `clone3` returns `ENOSYS` so glibc falls back to filterable `clone` | A denylist is used because an allowlist would have to track every libc/runtime syscall a C+ program can issue; the mount, network and identity namespaces remain the primary boundary if a syscall slips past. |
+| Environment | Service builds a fresh minimal environment (`PATH`, `TMPDIR`, `HOME`, `LANG`, `LC_ALL` with sandbox paths); loader-dangerous variables are never inherited | Removes the `CPLUS_*` toolchain-substitution surface and `LD_PRELOAD` injection. |
+| Resources | `RLIMIT_CPU`, `RLIMIT_AS` (4× budget, min 256 MiB, skipped for sanitizers), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, `RLIMIT_NPROC`; service-side wall timer, combined output cap and resident-memory/process-count sampler | The kernel enforces hard ceilings; the sampler attributes `limit_kind: memory|process_count` and has a miss window of one sampling interval. cgroup v2 is not required: a delegated writable cgroup is absent on the unprivileged CI runner and most service deployments, and the rlimits plus the PID namespace already bound memory, processes and lifetime. A deployment with a delegated cgroup can add it later without changing the response contract. |
+
+**macOS arm64 (development host).** The Linux sandbox does not exist here.
 
 | Control | Availability on macOS arm64 | Verdict |
 | --- | --- | --- |
@@ -122,23 +148,19 @@ This is the part most likely to be overstated elsewhere, so it is stated plainly
 | `setrlimit` (`RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_CORE`, `RLIMIT_NOFILE`) | Works | Usable |
 | `RLIMIT_AS` (address space) | Not settable at all: `setrlimit(RLIMIT_AS, …)` returns `EINVAL`, and `sh -c 'ulimit -v 65536'` exits 0 and changes nothing | Unavailable; the resident sampler is what enforces `memory_mb` here |
 | `RLIMIT_NPROC` (process count) | Per **user**, not per process tree, and already at ~1300 on this host | Usable only as a value relative to the user's live count; the per-run bound is the sampler's own group count |
-| APFS quotas / `noexec` mounts for a workspace | Not generally available without creating and mounting a disk image | Not used in v1 |
-| Docker Desktop (Linux VM) | Available; a real VM boundary for Linux guests | The only credible *native-execution* boundary on this host, and it requires a Linux target |
-| wasmtime capability sandbox | Available (to be installed as a stage-4 dependency) | The v1 execution boundary |
-| W^X / hardened runtime / code signing | Relevant to shipping a signed service, not to sandboxing a child | Out of scope for v1 |
+| APFS quotas / `noexec` mounts for a workspace | Not generally available without creating and mounting a disk image | Not used |
+| wasmtime capability sandbox | Available for the serverless WASM bundle | Used by the hosted `/api` Vercel functions, not by the native service |
 
-Two conclusions follow, and they drive the plan:
+Two conclusions follow:
 
-- **Native execution on this host has no reviewable boundary.** Docker gives a
-  VM boundary but only for a Linux guest, i.e. it requires cross-compiling C+ to
-  a Linux target — a toolchain capability that does not exist today (the driver
-  always targets the host). So native execution is disabled, not "pending
-  hardening".
-- **WebAssembly is the one boundary that is both available and honest.**
-  wasmtime gives no ambient filesystem, no network, no process spawn, and
-  deterministic metering (fuel for CPU, epoch interruption for wall clock,
-  memory cap per store). It is a capability sandbox, i.e. a real security
-  boundary, unlike `sandbox-exec`.
+- **Native execution on macOS has no reviewable boundary.** The local mode is
+  bounded child-process execution with rlimits and sampling only. It is allowed
+  only on a loopback dev bind, is reported as `bounded_child_process`, and is
+  refused on a non-loopback bind. It is never described as sandboxed.
+- **Linux is the supported target for untrusted native execution.** The
+  sandboxed mode is reported per run; a host whose probe fails keeps public
+  native execution disabled rather than falling back to unsandboxed child
+  processes.
 
 ### The cost of choosing WASM for execution
 
@@ -184,35 +206,62 @@ in the response is the difference between an honest API and a misleading one.
 
 ### 5.3 Execution worker: what a run enforces today
 
-Execution is a deployment policy: on by default for a loopback bind in dev mode,
-off by default when API keys are configured, and refused at startup on a
-non-loopback bind unless `CPLUS_API_EXECUTION=local|disabled` is explicit.
+Execution is a deployment policy with three modes:
+
+- `sandboxed` — Linux only, enabled when `cplus-sandbox --probe` passes. This is
+  the default on a loopback dev bind and the only mode allowed on a non-loopback
+  bind.
+- `local` — the bounded child process without filesystem or network isolation.
+  Allowed only on a loopback bind; reported as `native: bounded_child_process`.
+  It is never labelled sandboxed.
+- `disabled` — `/v1/run` compiles and returns `NOT_RUN`,
+  `reason: native_execution_disabled`.
+
+A deployment that asks for `sandboxed` on a host that fails the probe refuses
+to start; a runner whose probe passes but whose setup fails at run time returns
+`NOT_RUN` with `reason: sandbox_setup_failed` and `stdout: ""` (fail-closed via
+the helper's fd 3 status pipe). It never falls back to the unsandboxed child.
+
+#### Sandboxed Linux run (`isolation: linux_userns_mountns_netns_seccomp_rlimits`)
 
 | Threat | Control | Enforced? |
 | --- | --- | --- |
-| Wall-clock exhaustion | Request deadline: the child is signalled SIGTERM then SIGKILL 250 ms later; the whole process group is signalled so its children die with it. Reported as `TIMEOUT` with `timed_out_at_ms`. | yes |
-| CPU exhaustion | `ulimit -t` (`RLIMIT_CPU`, one-second granularity) inside a `/bin/sh` wrapper that `exec`s the program. Exhaustion reports `RESOURCE_EXCEEDED`/`cpu_time` with the signal. | yes |
-| Unbounded writes | `ulimit -f` (`RLIMIT_FSIZE`, 4 MiB) and `ulimit -c 0`. | yes |
-| Output flooding | One budget shared by stdout and stderr; the program is stopped when it is exceeded and reports `RESOURCE_EXCEEDED`/`output_bytes` with the truncation flags set and no more than `output_bytes` retained. | yes |
-| Process/thread bombs | The supervisor counts the program's process group every `CPLUS_API_SAMPLE_INTERVAL_MS` and kills the group past `limits.process_count` (default 32); `ulimit -u` (`RLIMIT_NPROC`) is set relative to the service user's live process count as a kernel backstop that bounds the growth between samples. Reported as `RESOURCE_EXCEEDED`/`process_count`, never as a timeout. | yes (sampled) |
-| Memory exhaustion | The same sampler watches the group's resident memory and kills it past `limits.memory_mb` (default 256 MiB), reporting `RESOURCE_EXCEEDED`/`memory` with the measured `peak_memory_kb`. On linux an `RLIMIT_AS` ceiling at `max(4 × memory_mb, 256 MiB)` bounds an allocation burst that outruns a sample; on macOS `RLIMIT_AS` does not exist (`setrlimit` returns `EINVAL`) and `ps` reports a freshly `exec`'d process with a lag of a few hundred milliseconds, so the ceiling there is the budget plus that window. | yes (sampled); no hard VA cap on macOS |
-| Filesystem access | The program runs in a private 0700 workspace and reads the system like any process owned by the service user. `open("/etc/hosts")` succeeds. The response says `filesystem: not_isolated`. | **no** |
-| Network access | Nothing denies sockets. The response says `network: enabled`. | **no** |
-| Argument injection | `args[]` are passed as distinct argv entries to `exec "$@"`, never interpolated into a shell string; each entry is length-capped and count-limited. | yes |
-| Environment substitution | The child environment is built from scratch (`PATH`, `TMPDIR`, `HOME`, `LANG`, `LC_ALL` only), exactly as the compile worker's is. | yes |
-| Cancellation | A client disconnect closes the response unfinished, aborts the request controller, and the worker group is killed. A request cancelled while queued leaves the queue without ever running. | yes |
-| Artifact retention | The executed copy lives for the life of the run and is deleted with the workspace. Compile artifacts live in a 0700 directory with a fixed TTL (default 600 s) and a sweeper; `410`/`404` on expiry. | yes |
+| Host filesystem reads | New mount namespace with a tmpfs root and `pivot_root`; only `/work` (the request workspace), read-only runtime libraries and `/dev` nodes exist. `/etc/passwd`, `/etc/hosts`, the home directory and the artifact store are absent. | yes (adversarial `fs_escape.c`, `symlink_escape.c`) |
+| Host filesystem writes | The only writable mount is the private `/work` workspace; host absolute paths outside it do not exist in the root. | yes (`fs_escape.c` leaves the host marker unchanged) |
+| Symlink and path traversal | Symlinks and `..` are resolved inside the sandbox root; a link to `/etc/passwd` or `../../../../etc/passwd` fails. | yes (`symlink_escape.c`) |
+| Network | New empty network namespace plus seccomp `EPERM` on `socket`/`socketpair`/`connect`/`bind`/`listen`/`accept*`/`send*`/`recv*`/`setsockopt`/`getsockopt` and related calls. | yes (`socket_escape.c`; no loopback connection observed) |
+| Escape syscalls | seccomp `EPERM` on `mount`, `umount*`, `pivot_root`, `chroot`, `unshare`, `setns`, `ptrace`, `process_vm_*`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, module/reboot/keyctl/quotactl/acct/syslog calls and `clone` with namespace flags; `clone3` returns `ENOSYS` to reach the filtered `clone`. | yes (`escape_syscalls.c`) |
+| Host process visibility/signalling | New PID namespace (program is PID 1), IPC and UTS namespaces; host PIDs are not addressable. | yes (`escape_syscalls.c` `kill_host=denied`) |
+| Identity and privilege gain | User namespace maps the service uid to 65534, `no_new_privs` is set, capabilities are explicitly cleared with `capset`; there is no host capability. | yes (`sandbox.identity: unprivileged_uid_65534`) |
+| Environment injection | Helper is spawned with a freshly built environment (`PATH`, `TMPDIR=/work`, `HOME=/work`, `LANG`, `LC_ALL`); server environment and request fields cannot set variables. | yes (`env_probe.c`; requests with `env` are `422`) |
+| Wall-clock exhaustion | Service timer sends SIGTERM to the process group, SIGKILL 250 ms later; helper propagates signals from its PID 1 child. | yes (`TIMEOUT`, `timed_out_at_ms`) |
+| CPU exhaustion | `RLIMIT_CPU` in the sandbox plus the request's CPU budget; `SIGXCPU` is reported as `RESOURCE_EXCEEDED`/`cpu_time`. | yes |
+| Memory exhaustion | `RLIMIT_AS` at `max(4 × memory_mb, 256 MiB)` (skipped for sanitizers) and the group resident-memory sampler, which attributes `limit_kind: memory` and reports measured `peak_memory_kb`. | yes (sampled, kernel backstop) |
+| Process/thread bombs | New PID namespace; `RLIMIT_NPROC`; sampler counts the group including the helper wrapper and stops past the budget with `limit_kind: process_count` for both `fork` and `pthread_create`. | yes (sampled, kernel backstop) |
+| Output flooding | One stdout+stderr budget in the service, truncation flags set, no more than `output_bytes` retained. | yes (`RESOURCE_EXCEEDED`/`output_bytes`) |
+| File size and core dumps | `RLIMIT_FSIZE` 4 MiB and `RLIMIT_CORE=0` set by the helper. | yes |
+| Cancellation | A client disconnect aborts the request and kills the process group; a queued request never starts. | yes |
+| Argument injection | `args[]` are passed as distinct argv entries to `execv`, never through a shell. | yes |
+| Workspace cleanup | The workspace is a per-request `mkdtemp` 0700 directory removed in `finally`; the mounted root tmpfs is private to the run. | yes |
 
-`sandbox-exec` exists on macOS, but a deny-default profile killed a hello-world
-with SIGABRT in testing, so it is not used: a program that cannot start is not a
-contained program, and claiming isolation that crashes the workload would be
-worse than the honest `not_isolated`. Test 9 in the E2E suite therefore asserts
-the honest reporting and marks the isolation assertion UNSUPPORTED.
+#### Unsandboxed local run (`isolation: process_group_rlimits`)
 
-### 5.4 Execution worker: design for public, untrusted execution
+Everything in the table below is resource bounding and process separation; it
+is honestly reported as `filesystem: not_isolated` and `network: enabled`.
 
-The capability sandbox below is still the target for any deployment that
-executes submitted code from the internet; none of it is implemented.
+| Threat | Control | Enforced? |
+| --- | --- | --- |
+| Wall clock, output, file size, core | Service timer + stream readers; `ulimit -f`/`-c`; `ulimit -t` CPU where the host applies it. | yes |
+| Memory and process count | Sampler over the process group, with `RLIMIT_AS`/`RLIMIT_NPROC` as host-specific backstops and `limit_kind` attribution. | yes (sampled) |
+| Filesystem and network | None; the program has the service user's access. Reported per response and refused on non-loopback binds. | **no** |
+| Cancellation, args, environment, workspace | Process-group kill, direct argv, scrubbed environment, private 0700 workspace. | yes |
+
+### 5.4 Hosted WebAssembly path (the Vercel `/api` deployment)
+
+The serverless deployment in [`api/`](../../api/README.md) executes the
+`wasm32-wasi` lowering under a WASI shim and reports its own isolation; the
+table below is the capability design for that path. The native Linux service
+uses the OS sandbox in §5.3 instead.
 
 | Threat | Control |
 | --- | --- |
@@ -259,20 +308,22 @@ Required, and asserted by a test in stage 3:
 
 Explicit non-claims:
 
-1. **Execution is bounded, not isolated.** `/v1/run` executes the compiled
-   binary as a child process with CPU-time, resident-memory, process-count,
-   file-size, output and wall-clock limits, its own process group and a
-   scrubbed environment. It does **not** deny the filesystem or the network and
-   it runs on the service's own host; §5.3 names each of those. Every response
-   says so in `execution.sandbox`.
-   The two limits a portable rlimit cannot express — resident memory and process
-   count — are enforced by sampling the process group, so they are ceilings
-   with a miss window of one sampling interval rather than a per-process
-   hard cap; the response reports the peak it measured rather than claiming the
-   budget was never crossed.
-2. **Native execution is not sandboxed, and will not be by `sandbox-exec`.** Any
-   document or UI that implies "C+ API runs your program safely" before the
-   stage-4 boundary plus an independent review is wrong.
+1. **Unsandboxed local mode is bounded, not isolated.** Where the Linux sandbox
+   is unavailable, `/v1/run` may run only on loopback as a child process with
+   CPU-time, resident-memory, process-count, file-size, output and wall-clock
+   limits, its own process group and a scrubbed environment. It can reach the
+   filesystem and network, reports `isolated: false` values
+   (`filesystem: not_isolated`, `network: enabled`) and
+   `native: bounded_child_process`, and is refused on a non-loopback bind.
+   It is never called sandboxed, and `sandbox-exec` is not used because a
+   deny-default profile aborted a hello-world with SIGABRT in testing.
+2. **The sandbox is a kernel boundary, not a hypervisor.** The Linux sandbox
+   shares the host kernel; a kernel bug reachable through the allowed syscall
+   surface is a residual risk. The seccomp filter is a denylist, not a
+   provably minimal allowlist. Read-only system libraries are still readable
+   inside the root. There is no per-tenant cgroup CPU quota, so fairness comes
+   from the concurrency gate and wall/CPU limits. No independent external
+   review has happened yet (see §9).
 3. **The compile worker is contained by process boundaries and rlimits, not by
    a kernel sandbox.** A memory-safety bug in the C++ front end is a real
    residual risk; the mitigations reduce blast radius (crash, per-request temp
@@ -281,13 +332,16 @@ Explicit non-claims:
    saturate the machine's cores for the duration of a request; fairness comes
    from concurrency caps and the wall-clock kill, not from a scheduler.
 5. **Memory caps are best-effort in the compile worker** (`RLIMIT_AS` cannot be
-   set at all on macOS, so there is no address-space ceiling there) and exact
-   only in the wasm sandbox.
-6. **`RLIMIT_NPROC` is per-user.** The executed program's kernel limit is
-   therefore expressed relative to the service user's live process count, and
-   the per-run bound is the sampler's count of the program's own group. Hosted
-   deployments still need a dedicated unprivileged service user per worker
-   pool, so that one tenant's fork bomb cannot consume another's allowance.
+   set at all on macOS, so there is no address-space ceiling there); in the
+   Linux sandbox `RLIMIT_AS` is a kernel backstop at four times the budget and
+   the resident sampler is what attributes the stop.
+6. **Memory and process count are sampled, with a miss window.** In the sandbox
+   `RLIMIT_AS`, `RLIMIT_NPROC` and the PID namespace bound bursts, but the
+   reported limit and peak still come from a `CPLUS_API_SAMPLE_INTERVAL_MS`
+   sample of the process group, so overshoot up to one tick is possible. The
+   helper wrapper is counted by the sampler and one slot is reserved for it.
+   The sandbox uses no cgroup because an unprivileged deployment cannot
+   generally create one; a host with a delegated cgroup may add it later.
 7. **Artifacts are plaintext on disk for their TTL.** No per-tenant encryption,
    no guarantee of deletion from an SSD's spare blocks.
 8. **Program output is passed through verbatim.** Clients must not render
@@ -303,6 +357,12 @@ Explicit non-claims:
 ## 8. Abuse and escape test plan (acceptance for stages 3 and 4)
 
 Each test names the observable that decides it. "It seemed fine" is not a result.
+The Linux adversarial suite is `services/api/test/sandbox-attacks.test.mjs`
+(plus the fail-closed cases in `services/api/test/sandbox.test.mjs`), run in
+the `linux-x86-64-api` CI job only where the helper probe passes; it reports
+`UNSUPPORTED` where no Linux sandbox exists (macOS). The table below predates
+the Linux sandbox and keeps the original host-neutral plan; the per-capability
+evidence is in the PR and `TESTING.md`.
 
 | Id | Attempt | Expected observable |
 | --- | --- | --- |

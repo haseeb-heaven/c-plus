@@ -522,6 +522,23 @@ jobs:
         # Only the driver: the API suite compiles fixtures itself, so the
         # runtime libraries and every other target are not needed here.
         run: cmake --build build --target c+ --parallel
+      - name: Build Linux sandbox helper and enable user namespaces
+        # The OS-enforced sandbox (issue #408) is a small C launcher beside the
+        # service. Ubuntu 24.04 restricts unprivileged user namespaces through
+        # AppArmor by default; this runner is the deployment host for the
+        # sandbox tests, so the restriction is lifted for the job and the
+        # helper's own probe is the acceptance check (it fails closed).
+        run: |
+          set -eu
+          cc -O2 -Wall -Wextra -Werror -std=c11 \
+            services/api/native/cplus-sandbox.c -o services/api/bin/cplus-sandbox
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then
+            sudo sysctl -w kernel.unprivileged_userns_clone=1
+          fi
+          services/api/bin/cplus-sandbox --probe
       - name: API suite
         # Any non-zero exit fails the job; the suite prints its own
         # tests/pass/fail counts, and the one UNSUPPORTED skip is a documented
