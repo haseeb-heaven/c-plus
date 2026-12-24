@@ -545,8 +545,8 @@ cmake --build build --target c+ -- -j4
 
 ## 🧰 Blood CLI ports (C+ vs Blood)
 
-C+ ports of the Blood CLI tools (`bawk`, `bjq`, `blood-tools`, and pending
-`bgrep`/`bfd`/`bdu` in PR #375) live under [`cli/`](cli/README.md). Measured on
+C+ ports of the Blood CLI tools (`bawk`, `bjq`, `blood-tools`, `bgrep`,
+`bfd`, and `bdu`) live under [`app/`](app/README.md). Measured on
 macOS arm64 (Apple M2, 8 GiB) with `benchmarks/cli/measure.py --repeats 11`,
 2026-12-24:
 
@@ -555,13 +555,13 @@ macOS arm64 (Apple M2, 8 GiB) with `benchmarks/cli/measure.py --repeats 11`,
 | bawk | 291,256 | 1,332,672 | 54.32 | 14.40 | 3.77× slower |
 | bjq | 291,064 | 3,020,928 | 40.06 | 23.50 | 1.70× slower |
 | blood-tools | 273,424 | 369,648 | 3.30 | 42.26 | 0.08× (12.8× faster) |
-| bgrep | pending | 4,004,480 | — | 8.26 | — |
-| bfd | pending | 1,599,088 | — | 4.04 | — |
-| bdu | pending | 1,351,088 | — | 3.73 | — |
+| bgrep | see [app/README.md](app/README.md) | 4,004,480 | — | 8.26 | — |
+| bfd | see [app/README.md](app/README.md) | 1,599,088 | — | 4.04 | — |
+| bdu | see [app/README.md](app/README.md) | 1,351,088 | — | 3.73 | — |
 
 **Caveat:** the workloads run in milliseconds, so process startup and dynamic
 loading dominate each timing. The C+ binaries are 1.4–10.4× smaller than the
-Blood releases. See [`cli/README.md`](cli/README.md) for build commands, exact
+Blood releases. See [`app/README.md`](app/README.md) for build commands, exact
 measurement commands and the committed Blood baseline.
 
 ## 📊 Development status

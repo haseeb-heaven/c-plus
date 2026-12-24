@@ -184,8 +184,6 @@ tests/stdlib/scoped_mem/test_align
 !/docs/spec/
 !/docs/spec/**
 /apps/*
-# C+ CLI ports (bgrep, bfd, bdu) and their e2e tests.
-!/apps/cli/
 /tools/*
 # CI-required toolchain verifier.
 !/tools/verify_toolchain.sh

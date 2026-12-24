@@ -4,9 +4,9 @@
 # clang coverage instrumentation, run the end-to-end test suite, and map
 # llvm-cov line counts back to the original .cp/.hp source lines.
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
-COV_DIR=${CLI_COV_DIR:-"$ROOT/build/cli/cov"}
+COV_DIR=${CLI_COV_DIR:-"$ROOT/build/app/cov"}
 CC=${CLI_COV_CC:-clang}
 ROCK=/opt/homebrew/opt/llvm/bin
 COV="$ROCK/llvm-cov"
@@ -22,7 +22,7 @@ fi
 mkdir -p "$COV_DIR/bin"
 for tool in bgrep bfd bdu; do
     rm -f "$COV_DIR/$tool.profraw" "$COV_DIR/$tool".*.profraw "$COV_DIR/$tool.profdata"
-    nice -n 10 "$CPLUS" build "$ROOT/apps/cli/$tool/$tool.cp" -E -o "$COV_DIR/$tool.i"
+    nice -n 10 "$CPLUS" build "$ROOT/app/$tool/$tool.cp" -E -o "$COV_DIR/$tool.i"
     nice -n 10 "$CC" -O0 -g -fprofile-instr-generate -fcoverage-mapping \
         -c "$COV_DIR/$tool.i" -o "$COV_DIR/$tool.o"
     "$CC" -fprofile-instr-generate "$COV_DIR/$tool.o" \
@@ -33,11 +33,11 @@ LLVM_PROFILE_FILE="$COV_DIR/$tool.%p.profraw" exec "$COV_DIR/$tool.cov" "\$@"
 WRAP
     chmod +x "$COV_DIR/bin/$tool"
 done
-if ! CLI_BIN_DIR="$COV_DIR/bin" sh "$ROOT/apps/cli/tests/run_cli_tests.sh"; then
+if ! CLI_BIN_DIR="$COV_DIR/bin" sh "$ROOT/app/tests/run_cli_tests.sh"; then
     echo "coverage.sh: test suite failed; coverage is incomplete" >&2
     exit 1
 fi
 for tool in bgrep bfd bdu; do
     "$PROFDATA" merge -sparse "$COV_DIR/$tool".*.profraw -o "$COV_DIR/$tool.profdata"
 done
-python3 "$ROOT/apps/cli/tests/coverage_report.py" "$ROOT" "$COV_DIR" "$COV"
+python3 "$ROOT/app/tests/coverage_report.py" "$ROOT" "$COV_DIR" "$COV"
