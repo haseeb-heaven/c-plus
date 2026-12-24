@@ -123,6 +123,12 @@ def main():
         check_case(case + "_strict",
                    ["check", "--strict"] + c(case + ".cp"), 1,
                    ["address of local escapes through out-parameter"])
+    check_case("escape_out_struct_copy_default",
+               ["check"] + c("escape_out_struct_copy.cp"), 1,
+               ["struct holding the address of a local escapes"])
+    check_case("escape_out_struct_copy_strict",
+               ["check", "--strict"] + c("escape_out_struct_copy.cp"), 1,
+               ["struct holding the address of a local escapes"])
     check_case("escape_out_indirect_array_accepted",
                ["check", "--strict"] + c("escape_out_indirect_array.cp"), 0,
                classification="UNSUPPORTED")

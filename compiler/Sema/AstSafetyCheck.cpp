@@ -869,6 +869,21 @@ public:
     return vd;
   }
 
+  /// A local struct variable that carries the address of a frame-local in one
+  /// of its fields (assignment or aggregate initializer form).
+  bool exprIsLocalStructWithLocalAddr(const Expr *e) const {
+    if (!e)
+      return false;
+    e = e->IgnoreParenCasts();
+    if (const auto *co = dyn_cast<ConditionalOperator>(e))
+      return exprIsLocalStructWithLocalAddr(co->getTrueExpr()) ||
+             exprIsLocalStructWithLocalAddr(co->getFalseExpr());
+    const auto *ref = dyn_cast<DeclRefExpr>(e);
+    const auto *vd = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
+    return vd && vd->hasLocalStorage() &&
+           structLocalAddrVars_.count(vd->getNameAsString()) != 0;
+  }
+
   /// True when an aggregate initializer contains an `&local` element (also
   /// looks into nested init lists such as `struct S s = { { &x } };`).
   bool exprContainsLocalAddress(const Expr *e, unsigned depth = 0) const {
@@ -6604,6 +6619,15 @@ public:
                         "frame-local through an out-parameter; heap-allocate "
                         "the object or return it by value",
                         true);
+      if (throughOutParam && !local &&
+          exprIsLocalStructWithLocalAddr(op->getRHS()))
+        reportNamed(op->getBeginLoc(), "CPLUS-LIFETIME",
+                    "struct holding the address of a local escapes through "
+                    "out-parameter",
+                    "suggested correction: do not copy a struct whose field "
+                    "points at a frame-local through an out-parameter; "
+                    "heap-allocate the object or return it by value",
+                    true);
       // Writing a non-pointer-derived integer constant into a union integer
       // member forges the provenance of every pointer view of those bytes.
       const std::string uv = unionNonPointerMemberVar(op->getLHS());
