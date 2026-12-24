@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 root, cov_dir, llvm_cov = sys.argv[1], sys.argv[2], sys.argv[3]
-tools = ["bgrep", "bfd", "bdu"]
+tools = ["cgrep", "cfd", "cdu"]
 nonnull = re.compile(
     r'\(\{ __typeof__\(1 \? \(([A-Za-z_][A-Za-z0-9_]*)\) : \(\1\)\) '
     r'__cplus_nn_p = .*?__cplus_nn_p; \}\)')
@@ -93,20 +93,20 @@ MAPPING = 'C+ lowering line-attribution artifact; branch is covered behaviorally
 SYSTEM = 'requires system-specific mount/kernfs layout unavailable in the test fixture'
 
 EXCLUSIONS = {
-    'app/bdu/bdu.cp': {
+    'app/cdu/cdu.cp': {
         52: DEFENSIVE, 67: OOM, 141: OOM, 162: OOM, 380: PATH_LONG,
         408: PATH_LONG, 410: RACE, 411: RACE, 429: SYSTEM, 431: SYSTEM,
         457: OOM, 458: OOM, 518: OOM, 519: OOM, 537: OOM, 538: OOM,
         667: MAPPING, 715: OOM, 810: IO_FAIL, 1304: OOM, 1331: OOM,
         1335: OOM, 1336: OOM,
     },
-    'app/bfd/bfd.cp': {
+    'app/cfd/cfd.cp': {
         495: IO_FAIL, 506: DEFENSIVE, 508: DEFENSIVE, 552: DEFENSIVE,
         561: PATH_LONG, 585: PATH_LONG, 589: PATH_LONG, 591: RACE,
         592: RACE, 593: RACE, 612: DEFENSIVE, 692: OOM, 840: OOM,
         863: OOM, 892: OOM, 898: OOM,
     },
-    'app/bgrep/bgrep.cp': {
+    'app/cgrep/cgrep.cp': {
         114: DEFENSIVE, 292: OOM, 335: DEFENSIVE, 351: MAPPING,
         356: DEFENSIVE, 380: DEFENSIVE, 382: DEFENSIVE, 401: DEFENSIVE,
         403: DEFENSIVE, 450: OOM, 498: OOM, 512: OOM, 613: OOM,

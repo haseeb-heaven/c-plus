@@ -3,7 +3,7 @@
 
 Every case runs the real binary and compares stdout bytes and exit code.
 Expected outputs were checked against Blood bawk 0.1.3 for the supported
-subset with app/tests/bawk_differential.py. Set BAWK_BIN to override the
+subset with app/tests/cawk_differential.py. Set CAWK_BIN to override the
 binary under test.
 """
 import os
@@ -13,9 +13,9 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = os.environ.get("BAWK_BIN") or os.path.join(ROOT, "build", "app", "bawk-rel")
+BIN = os.environ.get("CAWK_BIN") or os.path.join(ROOT, "build", "app", "cawk-rel")
 if not os.path.isfile(BIN):
-    BIN = os.path.join(ROOT, "build", "app", "bawk")
+    BIN = os.path.join(ROOT, "build", "app", "cawk")
 
 HELP = (
     "usage: bawk [-F fs] [-v var=value] [-f progfile | 'prog'] [file ...]\n"

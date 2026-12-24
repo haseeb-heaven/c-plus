@@ -14,8 +14,8 @@
 #       blood-tools=~/blood-bin/blood-tools-0.2.1/blood-tools \
 #       casket=~/blood-bin/casket-0.1.0/casket
 #
-#   # C+ ports: same script, C+ binary paths
-#   benchmarks/cli/run_suite.sh --repeats 11 bgrep=build/cplus-bgrep bfd=build/cplus-bfd
+#   # C+ ports: same script, C+ binary paths and C+ port names
+#   benchmarks/cli/run_suite.sh --repeats 11 cgrep=build/app/cgrep cfd=build/app/cfd
 #
 # The corpus is generated on first use and is deterministic; results are
 # verified against expected.json so a binary that skips work fails.

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Independent functional audit suite for the C+ bfd port.
-# Usage: BIN_DIR=build/app sh app/tests/audit/bfd_audit.sh
+# Independent functional audit suite for the C+ cfd port.
+# Usage: BIN_DIR=build/app sh app/tests/audit/cfd_audit.sh
 set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 BIN=${BIN_DIR:-"$ROOT/build/app"}
-BF="$BIN/bfd"
+BF="$BIN/cfd"
 WORK=${AUDIT_WORK:-"$ROOT/build/app/audit"}
 pass=0
 fail=0
@@ -27,7 +27,7 @@ check_text() {
 }
 
 if [ ! -x "$BF" ]; then
-    echo "bfd_audit: $BF missing" >&2
+    echo "cfd_audit: $BF missing" >&2
     exit 2
 fi
 rm -rf "$WORK"

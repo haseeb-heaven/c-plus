@@ -1,8 +1,8 @@
 /* bjq evaluator and JSON writer. */
-#ifndef CPLUS_CLI_BJQ_RUN_HP
-#define CPLUS_CLI_BJQ_RUN_HP
+#ifndef CPLUS_CLI_CJQ_RUN_HP
+#define CPLUS_CLI_CJQ_RUN_HP
 
-#include "bjq_query.hp"
+#include "cjq_query.hp"
 #include "stdlib/string.hp"
 
 typedef struct {

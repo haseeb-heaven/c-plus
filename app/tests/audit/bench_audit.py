@@ -189,7 +189,7 @@ def main():
         "bgrep": {
             "verify": lambda p, n: verify_bgrep(p, grep_hits, n),
             "variants": [
-                ("c+", os.path.join(BIN, "bgrep")),
+                ("c+", os.path.join(BIN, "cgrep")),
                 ("blood", os.path.join(BLOOD, "bgrep-0.1.9", "bgrep")),
                 ("rg", shutil.which("rg")),
                 ("grep", shutil.which("grep")),
@@ -204,7 +204,7 @@ def main():
         "bfd": {
             "verify": lambda p, n: verify_bfd(p, log_names, n),
             "variants": [
-                ("c+", os.path.join(BIN, "bfd")),
+                ("c+", os.path.join(BIN, "cfd")),
                 ("blood", os.path.join(BLOOD, "bfd-0.1.5", "bfd")),
                 ("find", shutil.which("find")),
             ],
@@ -218,7 +218,7 @@ def main():
         "bdu": {
             "verify": lambda p, n: verify_bdu(p, tree, apparent_bytes, n),
             "variants": [
-                ("c+", os.path.join(BIN, "bdu")),
+                ("c+", os.path.join(BIN, "cdu")),
                 ("blood", os.path.join(BLOOD, "bdu-0.1.3", "bdu")),
                 ("du", shutil.which("du")),
             ],

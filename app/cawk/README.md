@@ -1,6 +1,6 @@
-# bawk — AWK core in C+
+# cawk — AWK core in C+
 
-`bawk` is a from-scratch C+ reimplementation of Blood's `bawk 0.1.3` CLI.
+`cawk` is a from-scratch C+ reimplementation of Blood's `bawk 0.1.3` CLI.
 It aims to reproduce Blood's observable behavior (stdout bytes, exit codes
 and error wording) for the supported subset and to exercise C+'s ownership
 and cleanup model instead of wrapping C code.
@@ -8,27 +8,27 @@ and cleanup model instead of wrapping C code.
 ## Build
 
 ```sh
-./build/c+ app/bawk/bawk.cp --release --default --no-werror \
-    --sanitize=none -I. -o build/app/bawk-rel
+./build/c+ app/cawk/cawk.cp --release --default --no-werror \
+    --sanitize=none -I. -o build/app/cawk-rel
 ```
 
 ## Test and measure
 
 ```sh
-python3 app/tests/bawk_test.py
-BAWK_BIN=$PWD/build/app/bawk-rel \
-BAWK_BLOOD=~/.capy/work/blood-bin/bawk-0.1.3/bawk \
-    python3 app/tests/bawk_differential.py
-python3 app/tests/coverage.py --source app/bawk/bawk.cp \
-    --test-script app/tests/bawk_test.py --env-var BAWK_BIN --scope app/bawk
+python3 app/tests/cawk_test.py
+CAWK_BIN=$PWD/build/app/cawk-rel \
+CAWK_BLOOD=~/.capy/work/blood-bin/bawk-0.1.3/bawk \
+    python3 app/tests/cawk_differential.py
+python3 app/tests/coverage.py --source app/cawk/cawk.cp \
+    --test-script app/tests/cawk_test.py --env-var CAWK_BIN --scope app/cawk
 ```
 
 Benchmark against the CLI baseline harness (`benchmarks/cli/measure.py`):
 
 ```sh
 cd benchmarks/cli
-python3 measure.py --binary /abs/path/to/build/app/bawk-rel --tool bawk \
-    --repeats 11 --corpus out/corpus --expect expected.json --label "c+ bawk"
+python3 measure.py --binary /abs/path/to/build/app/cawk-rel --tool cawk \
+    --repeats 11 --corpus out/corpus --expect expected.json --label "c+ cawk"
 ```
 
 ## Supported surface

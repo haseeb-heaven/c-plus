@@ -1,4 +1,4 @@
-/* Shared helpers for the C+ CLI ports (bgrep, bfd, bdu).
+/* Shared helpers for the C+ CLI ports (cgrep, cfd, cdu).
  *
  * Owned resources live in classes with deterministic drop(); every allocation
  * uses the checked stdlib heap so failures stay observable instead of

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Independent functional audit suite for the C+ bdu port.
-# Usage: BIN_DIR=build/app sh app/tests/audit/bdu_audit.sh
+# Independent functional audit suite for the C+ cdu port.
+# Usage: BIN_DIR=build/app sh app/tests/audit/cdu_audit.sh
 set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 BIN=${BIN_DIR:-"$ROOT/build/app"}
-BD="$BIN/bdu"
+BD="$BIN/cdu"
 WORK=${AUDIT_WORK:-"$ROOT/build/app/audit"}
 pass=0
 fail=0
@@ -64,7 +64,7 @@ check_contains() {
 }
 
 if [ ! -x "$BD" ]; then
-    echo "bdu_audit: $BD missing" >&2
+    echo "cdu_audit: $BD missing" >&2
     exit 2
 fi
 rm -rf "$WORK"

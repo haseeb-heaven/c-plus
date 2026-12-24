@@ -5,7 +5,9 @@ Usage:
   measure.py --binary /path/to/bgrep [--tool bgrep] [--repeats 11]
              [--corpus DIR] [--expect FILE] [--record FILE] [--tsv FILE]
 
-The tool is inferred from --binary's basename when --tool is omitted. Every
+The workload is inferred from --tool, or from --binary's basename when --tool
+is omitted. A C+ port name (cawk, cjq, ctools, cgrep, cfd, cdu) selects the
+workload of the Blood tool it ports. Every
 repeat is a real end-to-end process run on the fixed corpus from
 gen_corpus.py, and its output is hashed and compared with expected.json so a
 binary that skips work fails verification instead of timing fast.
@@ -50,7 +52,7 @@ WORKLOADS = {
         "args": ["-F", "\t", "$3 >= 900 { sum += $3; n++ } END { printf \"%d %.2f\\n\", n, sum / n }", "records.tsv"],
         "verify": "stdout",
     },
-    "blood-tools": {
+    "ctools": {
         "args": ["shim", "--all", "--dir", "<scratch>"],
         "verify": "shims",
         "shims": ["awk", "du", "fd", "jq", "rg"],
@@ -60,6 +62,15 @@ WORKLOADS = {
         "verify": "file",
         "file": "out/o.txt",
     },
+}
+
+ALIASES = {
+    "cawk": "bawk",
+    "cjq": "bjq",
+    "ctools": "blood-tools",
+    "cgrep": "bgrep",
+    "cfd": "bfd",
+    "cdu": "bdu",
 }
 
 
@@ -113,7 +124,7 @@ def run_once(binary: str, tool: str, spec: dict, corpus: str, scratch: str) -> t
     args = list(spec["args"])
     stdout_path = None
     dest = None
-    if tool == "blood-tools":
+    if tool == "ctools":
         shim_dir = os.path.join(scratch, "shims")
         shutil.rmtree(shim_dir, ignore_errors=True)
         args = [a.replace("<scratch>", shim_dir) for a in args]
@@ -165,8 +176,10 @@ def main() -> int:
     args = ap.parse_args()
 
     tool = args.tool or os.path.basename(args.binary)
-    if tool not in WORKLOADS:
-        print(f"unknown tool {tool!r}; known: {', '.join(sorted(WORKLOADS))}", file=sys.stderr)
+    workload = ALIASES.get(tool, tool)
+    if workload not in WORKLOADS:
+        known = sorted(WORKLOADS) + sorted(ALIASES)
+        print(f"unknown tool {tool!r}; known: {', '.join(known)}", file=sys.stderr)
         return 2
     if args.repeats < 1:
         print("--repeats must be >= 1", file=sys.stderr)
@@ -175,14 +188,14 @@ def main() -> int:
         print(f"corpus not found at {args.corpus}; run gen_corpus.py first", file=sys.stderr)
         return 2
 
-    spec = WORKLOADS[tool]
+    spec = WORKLOADS[workload]
     expected = {}
 
     expected_sha = None
     if not args.record and os.path.isfile(args.expect):
         with open(args.expect, encoding="utf-8") as fh:
             expected = json.load(fh)
-        expected_sha = expected.get(tool, {}).get("sha256")
+        expected_sha = expected.get(workload, {}).get("sha256")
 
     times, digests, errors = [], [], []
     with tempfile.TemporaryDirectory(prefix=f"cli-bench-{tool}-") as scratch:
@@ -213,7 +226,7 @@ def main() -> int:
         if os.path.isfile(args.record):
             with open(args.record, encoding="utf-8") as fh:
                 record = json.load(fh)
-        record[tool] = {"sha256": digest}
+        record[workload] = {"sha256": digest}
         with open(args.record, "w", encoding="utf-8") as fh:
             json.dump(record, fh, indent=2, sort_keys=True)
             fh.write("\n")

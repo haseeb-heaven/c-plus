@@ -1,8 +1,8 @@
 /* bawk interpreter: statements, printf, rules and input traversal. */
-#ifndef CPLUS_CLI_BAWK_EXEC_HP
-#define CPLUS_CLI_BAWK_EXEC_HP
+#ifndef CPLUS_CLI_CAWK_EXEC_HP
+#define CPLUS_CLI_CAWK_EXEC_HP
 
-#include "bawk_run.hp"
+#include "cawk_run.hp"
 
 static void bw_out_write(BwRun *rt, const char *p, size_t n) {
     BwOut *out = rt->out;

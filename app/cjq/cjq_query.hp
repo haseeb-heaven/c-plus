@@ -7,10 +7,10 @@
  *   postfix:= primary ('.' name | '[' ']' | '[' int ']' | '[' string ']'
  *                      | '?')*
  * Values, field names and indices are literals; builtins take fixed arity. */
-#ifndef CPLUS_CLI_BJQ_QUERY_HP
-#define CPLUS_CLI_BJQ_QUERY_HP
+#ifndef CPLUS_CLI_CJQ_QUERY_HP
+#define CPLUS_CLI_CJQ_QUERY_HP
 
-#include "bjq_json.hp"
+#include "cjq_json.hp"
 
 enum BjQKind {
     BQ_IDENTITY = 0,

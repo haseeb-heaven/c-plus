@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Differential checks for the C+ bawk port against Blood bawk.
 
-Usage: BAWK_BIN=build/app/bawk-rel BAWK_BLOOD=/path/to/blood/bawk \\
-           python3 app/tests/bawk_differential.py
+Usage: CAWK_BIN=build/app/cawk-rel CAWK_BLOOD=/path/to/blood/bawk \\
+           python3 app/tests/cawk_differential.py
 
 Compares stdout bytes and exit codes for the supported subset. Stderr is
 also compared for errors whose wording intentionally matches Blood; regex
@@ -15,8 +15,8 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OURS = os.environ.get("BAWK_BIN") or os.path.join(ROOT, "build", "app", "bawk-rel")
-BLOOD = os.environ.get("BAWK_BLOOD") or os.path.expanduser(
+OURS = os.environ.get("CAWK_BIN") or os.path.join(ROOT, "build", "app", "cawk-rel")
+BLOOD = os.environ.get("CAWK_BLOOD") or os.path.expanduser(
     "~/.capy/work/blood-bin/bawk-0.1.3/bawk"
 )
 
@@ -94,7 +94,7 @@ def main():
         print(f"missing C+ binary: {OURS}")
         return 2
     if not os.path.isfile(BLOOD):
-        print(f"missing Blood binary: {BLOOD} (set BAWK_BLOOD)")
+        print(f"missing Blood binary: {BLOOD} (set CAWK_BLOOD)")
         return 2
     tmp = tempfile.mkdtemp(prefix="bawk-diff-")
     passed = 0

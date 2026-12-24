@@ -559,53 +559,29 @@ order.
 
 ## 🧰 Blood CLI ports (C+ vs Blood)
 
-All six Blood CLI tools — `bawk`, `bjq`, `blood-tools`, `bgrep`, `bfd`, and
-`bdu` — are ported and working under [`app/`](app/README.md), each with its own
-tests and differential checks against the Blood binaries. Build all six with
-`sh app/build.sh` and the three per-tool commands in [`app/README.md`](app/README.md).
-
-Terminal capture of the built C+ ports running on this host (`build/app/`):
-
-```text
-$ build/app/bawk-rel 'BEGIN { print "hello from bawk" }'
-hello from bawk
-$ printf '{"name":"c+","items":[1,2,3]}\n' | build/app/bjq-rel '.name'
-"c+"
-$ build/app/blood-tools-rel status
-TOOL  BLOOD  TIER     INSTALLED  SHIMMED  FALLBACKS
-rg    bgrep  ready    no         no               0
-fd    bfd    ready    no         no               0
-du    bdu    ready    no         no               0
-jq    bjq    preview  no         no               0
-awk   bawk   preview  no         no               0
-$ printf 'alpha\nbeta needle\ngamma\n' | build/app/bgrep -n needle
-2:beta needle
-$ build/app/bfd --type f -p app | head -3
-libc/src/stdlib/atomic_wrappers.c
-app/bfd/bfd.cp
-app/bdu/bdu.cp
-$ build/app/bdu --apparent -s app
-612	app
-```
+All six Blood CLI tools are ported to C+ under [`app/`](app/README.md) under C+
+names — `cawk` (bawk), `cjq` (bjq), `ctools` (blood-tools), `cgrep` (bgrep),
+`cfd` (bfd), and `cdu` (bdu) — each with its own tests and differential checks
+against the Blood binaries. Build all six with `sh app/build.sh` and run the
+suites with `sh app/tests/run_all.sh`; details are in
+[`app/README.md`](app/README.md).
 
 Measured on macOS arm64 (Apple M2, 8 GiB) with
 `benchmarks/cli/measure.py --repeats 11`, 2026-12-24:
 
-| Tool | C+ binary bytes | Blood binary bytes | C+ median ms | Blood median ms | Time ratio (C+/Blood) |
-|---|---:|---:|---:|---:|---:|
-| bawk | 291,256 | 1,332,672 | 54.32 | 14.40 | 3.77× slower |
-| bjq | 291,064 | 3,020,928 | 40.06 | 23.50 | 1.70× slower |
-| blood-tools | 273,424 | 369,648 | 3.30 | 42.26 | 0.08× (12.8× faster) |
-| bgrep | 111,256 | 4,004,480 | 83.93 | 8.46 | 9.92× slower |
-| bfd | 109,936 | 1,599,088 | 4.14 | 3.72 | 1.11× slower |
-| bdu | 126,192 | 1,351,088 | 3.99 | 4.71 | 0.85× (1.18× faster) |
+| Port | Blood reference | C+ binary bytes | Blood binary bytes | C+ median ms | Blood median ms | Time ratio (C+/Blood) |
+|---|---|---:|---:|---:|---:|---:|
+| cawk | bawk 0.1.3 | 291,256 | 1,332,672 | 54.32 | 14.40 | 3.77× slower |
+| cjq | bjq 0.1.2 | 291,064 | 3,020,928 | 40.06 | 23.50 | 1.70× slower |
+| ctools | blood-tools 0.2.1 | 273,424 | 369,648 | 3.30 | 42.26 | 0.08× (12.8× faster) |
+| cgrep | bgrep 0.1.9 | 111,256 | 4,004,480 | 83.93 | 8.46 | 9.92× slower |
+| cfd | bfd 0.1.5 | 109,936 | 1,599,088 | 4.14 | 3.72 | 1.11× slower |
+| cdu | bdu 0.1.3 | 126,192 | 1,351,088 | 3.99 | 4.71 | 0.85× (1.18× faster) |
 
-The bgrep/bfd/bdu differential is a digest match on the benchmark workload
-(1/1, exit 0) rather than a case-by-case script. **Caveat:** the workloads run
-in milliseconds, so process startup and dynamic loading dominate each timing.
-The C+ binaries are 1.4–36× smaller than the Blood releases. See
-[`app/README.md`](app/README.md) for build commands, exact measurement commands
-and the committed Blood baseline.
+The cgrep/cfd/cdu differential is a digest match on the benchmark workload
+(1/1, exit 0) rather than a case-by-case script. The C+ binaries are 1.4–36×
+smaller than the Blood releases. See [`app/README.md`](app/README.md) for build
+commands, exact measurement commands and the committed Blood baseline.
 
 ## 📊 Development status
 

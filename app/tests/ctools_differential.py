@@ -7,8 +7,8 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OURS = os.environ.get("BLOOD_TOOLS_BIN") or os.path.join(ROOT, "build", "app", "blood-tools-rel")
-BLOOD = os.environ.get("BLOOD_TOOLS_BLOOD") or os.path.expanduser(
+OURS = os.environ.get("CTOOLS_BIN") or os.path.join(ROOT, "build", "app", "ctools-rel")
+BLOOD = os.environ.get("CTOOLS_BLOOD") or os.path.expanduser(
     "~/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools"
 )
 

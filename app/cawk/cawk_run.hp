@@ -1,8 +1,8 @@
 /* bawk evaluator: variables, lvalues, operators and builtin functions. */
-#ifndef CPLUS_CLI_BAWK_RUN_HP
-#define CPLUS_CLI_BAWK_RUN_HP
+#ifndef CPLUS_CLI_CAWK_RUN_HP
+#define CPLUS_CLI_CAWK_RUN_HP
 
-#include "bawk_parse.hp"
+#include "cawk_parse.hp"
 
 typedef struct BwVar {
     const char *name;

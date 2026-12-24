@@ -11,14 +11,14 @@ fi
 mkdir -p "$OUT"
 FLAGS="--release --default --no-werror --sanitize=none"
 # shellcheck disable=SC2086
-nice -n 10 "$CPLUS" "$ROOT/app/bawk/bawk.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/bawk-rel"
+nice -n 10 "$CPLUS" "$ROOT/app/cawk/cawk.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/cawk-rel"
 # shellcheck disable=SC2086
-nice -n 10 "$CPLUS" "$ROOT/app/bjq/bjq.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/bjq-rel"
+nice -n 10 "$CPLUS" "$ROOT/app/cjq/cjq.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/cjq-rel"
 # shellcheck disable=SC2086
-nice -n 10 "$CPLUS" "$ROOT/app/blood-tools/blood_tools.cp" $FLAGS \
-    -I"$ROOT" -I"$ROOT/app/blood-tools" -o "$OUT/blood-tools-rel"
-for tool in bgrep bfd bdu; do
+nice -n 10 "$CPLUS" "$ROOT/app/ctools/ctools.cp" $FLAGS \
+    -I"$ROOT" -I"$ROOT/app/ctools" -o "$OUT/ctools-rel"
+for tool in cgrep cfd cdu; do
     # shellcheck disable=SC2086
     nice -n 10 "$CPLUS" "$ROOT/app/$tool/$tool.cp" $FLAGS -I"$ROOT" -o "$OUT/$tool"
 done
-echo "CLI_TOOLS built $OUT/{bawk-rel,bjq-rel,blood-tools-rel,bgrep,bfd,bdu}"
+echo "CLI_TOOLS built $OUT/{cawk-rel,cjq-rel,ctools-rel,cgrep,cfd,cdu}"

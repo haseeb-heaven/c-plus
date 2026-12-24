@@ -1,6 +1,6 @@
-# bjq — streaming JSON query tool in C+
+# cjq — streaming JSON query tool in C+
 
-`bjq` is a C+ reimplementation of the Blood `bjq 0.1.2` CLI. It preserves
+`cjq` is a C+ reimplementation of the Blood `bjq 0.1.2` CLI. It preserves
 Blood's observable behavior for the documented query subset and the full
 option surface, with strict RFC 8259 JSON parsing and no leaks on malformed
 input.
@@ -8,27 +8,27 @@ input.
 ## Build
 
 ```sh
-./build/c+ app/bjq/bjq.cp --release --default --no-werror \
-    --sanitize=none -I. -o build/app/bjq-rel
+./build/c+ app/cjq/cjq.cp --release --default --no-werror \
+    --sanitize=none -I. -o build/app/cjq-rel
 ```
 
 ## Test and measure
 
 ```sh
-python3 app/tests/bjq_test.py
-BJQ_BIN=$PWD/build/app/bjq-rel \
-BJQ_BLOOD=~/.capy/work/blood-bin/bjq-0.1.2/bjq \
-    python3 app/tests/bjq_differential.py
-python3 app/tests/coverage.py --source app/bjq/bjq.cp \
-    --test-script app/tests/bjq_test.py --env-var BJQ_BIN --scope app/bjq
+python3 app/tests/cjq_test.py
+CJQ_BIN=$PWD/build/app/cjq-rel \
+CJQ_BLOOD=~/.capy/work/blood-bin/bjq-0.1.2/bjq \
+    python3 app/tests/cjq_differential.py
+python3 app/tests/coverage.py --source app/cjq/cjq.cp \
+    --test-script app/tests/cjq_test.py --env-var CJQ_BIN --scope app/cjq
 ```
 
 Benchmark with the CLI baseline harness:
 
 ```sh
 cd benchmarks/cli
-python3 measure.py --binary /abs/path/to/build/app/bjq-rel --tool bjq \
-    --repeats 11 --corpus out/corpus --expect expected.json --label "c+ bjq"
+python3 measure.py --binary /abs/path/to/build/app/cjq-rel --tool cjq \
+    --repeats 11 --corpus out/corpus --expect expected.json --label "c+ cjq"
 ```
 
 ## Supported options
@@ -90,8 +90,8 @@ text, but exit codes and stdout behavior match Blood.
 
 ## C+ features exercised
 
-- Multiple `.hp` modules with include guards (`bjq_json.hp`,
-  `bjq_query.hp`, `bjq_run.hp`) and a single `.cp` CLI entry point.
+- Multiple `.hp` modules with include guards (`cjq_json.hp`,
+  `cjq_query.hp`, `cjq_run.hp`) and a single `.cp` CLI entry point.
 - Arena-allocated JSON DOM with a depth cap (`BjArena`) and borrowed string
   slices for escape-free input.
 - RAII classes (`BjArena`, `BjVars`, `BjBuf`, `BjStrVec`) whose `drop()`

@@ -4,53 +4,53 @@ C+ ports of the [Blood](https://github.com/anomalyco/blood) CLI suite. Each port
 is its own self-contained `.cp` program with a README, binary and differential
 test suite in its own folder:
 
-| Tool | Source | Binary | Blood version |
+| C+ port | Source | Binary | Blood reference |
 |---|---|---|---|
-| bawk | `app/bawk/bawk.cp` | `build/app/bawk-rel` | bawk 0.1.3 |
-| bjq | `app/bjq/bjq.cp` | `build/app/bjq-rel` | bjq 0.1.2 |
-| blood-tools | `app/blood-tools/blood_tools.cp` | `build/app/blood-tools-rel` | blood-tools 0.2.1 |
-| bgrep | `app/bgrep/bgrep.cp` | `build/app/bgrep` | bgrep 0.1.9 |
-| bfd | `app/bfd/bfd.cp` | `build/app/bfd` | bfd 0.1.5 |
-| bdu | `app/bdu/bdu.cp` | `build/app/bdu` | bdu 0.1.3 |
+| cawk | `app/cawk/cawk.cp` | `build/app/cawk-rel` | bawk 0.1.3 |
+| cjq | `app/cjq/cjq.cp` | `build/app/cjq-rel` | bjq 0.1.2 |
+| ctools | `app/ctools/ctools.cp` | `build/app/ctools-rel` | blood-tools 0.2.1 |
+| cgrep | `app/cgrep/cgrep.cp` | `build/app/cgrep` | bgrep 0.1.9 |
+| cfd | `app/cfd/cfd.cp` | `build/app/cfd` | bfd 0.1.5 |
+| cdu | `app/cdu/cdu.cp` | `build/app/cdu` | bdu 0.1.3 |
 
 ## Build, test, run
 
 ```sh
 app/build.sh                      # build all six ports into build/app
 sh app/tests/run_all.sh           # build all six + run the four e2e suites
-sh app/tests/run_cli_tests.sh     # end-to-end tests for bgrep/bfd/bdu
-sh app/coverage.sh                # LLVM line coverage over the bgrep/bfd/bdu e2e suite
+sh app/tests/run_cli_tests.sh     # end-to-end tests for cgrep/cfd/cdu
+sh app/coverage.sh                # LLVM line coverage over the cgrep/cfd/cdu e2e suite
 ```
 
 `app/build.sh` builds every port with `build/c+` (or `CPLUS_BIN`) and the same
 flags: `--release --default --no-werror --sanitize=none -I.`
-(`blood-tools` also gets `-Iapp/blood-tools`, and bawk/bjq link libm with
+(`ctools` also gets `-Iapp/ctools`, and cawk/cjq link libm with
 `-l m` for Linux). Outputs are
-`build/app/{bawk-rel,bjq-rel,blood-tools-rel,bgrep,bfd,bdu}`.
+`build/app/{cawk-rel,cjq-rel,ctools-rel,cgrep,cfd,cdu}`.
 `app/tests/run_all.sh` exits non-zero if any suite fails.
 
 The per-tool suites and shared coverage script live in `app/tests/`:
 
 ```sh
-python3 app/tests/bawk_test.py
-python3 app/tests/bjq_test.py
-python3 app/tests/blood_tools_test.py
-python3 app/tests/coverage.py --source app/bawk/bawk.cp \
-    --test-script app/tests/bawk_test.py --env-var BAWK_BIN --scope app/bawk
+python3 app/tests/cawk_test.py
+python3 app/tests/cjq_test.py
+python3 app/tests/ctools_test.py
+python3 app/tests/coverage.py --source app/cawk/cawk.cp \
+    --test-script app/tests/cawk_test.py --env-var CAWK_BIN --scope app/cawk
 ```
 
 The tools are emitted as standalone binaries linked against the C+ runtime.
 
-## bgrep, bfd, bdu
+## cgrep, cfd, cdu
 
 C+ implementations of Blood's `bgrep` (0.1.9), `bfd` (0.1.5), and `bdu`
-(0.1.3). They cover the non-interactive feature set of each tool, match the
+(0.1.3), exposed under the C+ names `cgrep`, `cfd`, and `cdu`. They cover the non-interactive feature set of each tool, match the
 Blood binaries on overlapping workloads, and fail with exit code 2 on flags
 that are not implemented instead of silently ignoring them.
 
 ### Supported flags
 
-#### bgrep (`bgrep 0.1.9`)
+#### cgrep (port of Blood `bgrep 0.1.9`)
 
 - Patterns: positional pattern, `-e/--regexp` (repeatable), `-f/--file`
   (repeatable), `-F/--fixed-strings`, `-i/--ignore-case`,
@@ -67,7 +67,7 @@ that are not implemented instead of silently ignoring them.
 - Unsupported and rejected with exit 2: `--json`, `--replace`, `--zip`, `-U`,
   `-P`, heading/color/TUI controls, and any other flag not listed above.
 
-#### bfd (`bfd 0.1.5`)
+#### cfd (port of Blood `bfd 0.1.5`)
 
 - Matching: regex by default with a literal fast path, `--exact`,
   `--regex`, `--literal`, `-F/--fixed-strings`, `-i/--case-insensitive`,
@@ -87,7 +87,7 @@ that are not implemented instead of silently ignoring them.
   `-V/--version`.
 - Unsupported flags exit 2 with a message.
 
-#### bdu (`bdu 0.1.3`)
+#### cdu (port of Blood `bdu 0.1.3`)
 
 - Sizes and totals: `-a/--apparent`, `-b` (apparent bytes, block size 1),
   `-k`, `-m`, `-B/--block-size`, `-s/--summarize`, `-c/--total`,
@@ -108,9 +108,9 @@ that are not implemented instead of silently ignoring them.
 
 - All three tools are written as C+ classes with constructors and member
   methods, built with the workspace `c+` driver: `GrepMatcher`, `GrepRunner`,
-  `GrepOutput`, `GrepOptions`, `GrepSlot` (bgrep); `BfdOptions`, `BfdMatcher`,
-  `BfdFinder` (bfd); `BduOptions`, `BduScanner`, `EntryTable`, `InodeSet`
-  (bdu).
+  `GrepOutput`, `GrepOptions`, `GrepSlot` (cgrep); `BfdOptions`, `BfdMatcher`,
+  `BfdFinder` (cfd); `BduOptions`, `BduScanner`, `EntryTable`, `InodeSet`
+  (cdu).
 - Shared helpers live in [cli_common.hp](cli_common.hp): `StrVec`, `SizeVec`,
   `ByteBuf`, and `IgnoreRules` are C+ classes with constructors that
   initialize their fields explicitly; `cli_parse_size`, `cli_parse_ulong`,
@@ -139,9 +139,9 @@ lines back to the original source and unions coverage across all three tools.
 Measured line coverage:
 
 ```
-app/bdu/bdu.cp                     868/891   97.42%
-app/bfd/bfd.cp                     600/616   97.40%
-app/bgrep/bgrep.cp                 840/877   95.78%
+app/cdu/cdu.cp                     868/891   97.42%
+app/cfd/cfd.cp                     600/616   97.40%
+app/cgrep/cgrep.cp                 840/877   95.78%
 app/cli_common.hp                  314/350   89.71%
 TOTAL raw measured                2622/2734  95.90%
 REACHABLE (after exclusions)      2622/2622 100.00%
@@ -161,25 +161,25 @@ All six ports are compared against the prebuilt Blood reference binaries
 commands and the benchmark tables are in
 [app/tests/bench_results.md](tests/bench_results.md).
 
-| Tool | Blood reference | Differential check | Matched |
+| C+ port | Blood reference | Differential check | Matched |
 |---|---|---|---:|
-| bawk | bawk 0.1.3 | `bawk_differential.py`: 48 cases (stdout bytes + exit code; stderr too on 11 error cases with exact-wording contract) | 48/48 |
-| bjq | bjq 0.1.2 | `bjq_differential.py`: 94 cases (stdout bytes + exit code) | 94/94 |
-| blood-tools | blood-tools 0.2.1 | `blood_tools_differential.py`: 26 cases (stdout + stderr bytes + exit code) | 26/26 |
-| bgrep | bgrep 0.1.9 | benchmark workload digest (no case-by-case differential script) | 1/1 |
-| bfd | bfd 0.1.5 | benchmark workload digest (no case-by-case differential script) | 1/1 |
-| bdu | bdu 0.1.3 | benchmark workload digest (no case-by-case differential script) | 1/1 |
+| cawk | bawk 0.1.3 | `cawk_differential.py`: 48 cases (stdout bytes + exit code; stderr too on 11 error cases with exact-wording contract) | 48/48 |
+| cjq | bjq 0.1.2 | `cjq_differential.py`: 94 cases (stdout bytes + exit code) | 94/94 |
+| ctools | blood-tools 0.2.1 | `ctools_differential.py`: 26 cases (stdout + stderr bytes + exit code) | 26/26 |
+| cgrep | bgrep 0.1.9 | benchmark workload digest (no case-by-case differential script) | 1/1 |
+| cfd | bfd 0.1.5 | benchmark workload digest (no case-by-case differential script) | 1/1 |
+| cdu | bdu 0.1.3 | benchmark workload digest (no case-by-case differential script) | 1/1 |
 
 ```sh
-BAWK_BIN="$PWD/build/app/bawk-rel" \
-BAWK_BLOOD="$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" \
-    python3 app/tests/bawk_differential.py
-BJQ_BIN="$PWD/build/app/bjq-rel" \
-BJQ_BLOOD="$HOME/.capy/work/blood-bin/bjq-0.1.2/bjq" \
-    python3 app/tests/bjq_differential.py
-BLOOD_TOOLS_BIN="$PWD/build/app/blood-tools-rel" \
-BLOOD_TOOLS_BLOOD="$HOME/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools" \
-    python3 app/tests/blood_tools_differential.py
+CAWK_BIN="$PWD/build/app/cawk-rel" \
+CAWK_BLOOD="$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" \
+    python3 app/tests/cawk_differential.py
+CJQ_BIN="$PWD/build/app/cjq-rel" \
+CJQ_BLOOD="$HOME/.capy/work/blood-bin/bjq-0.1.2/bjq" \
+    python3 app/tests/cjq_differential.py
+CTOOLS_BIN="$PWD/build/app/ctools-rel" \
+CTOOLS_BLOOD="$HOME/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools" \
+    python3 app/tests/ctools_differential.py
 ```
 
 ### C+ vs Blood benchmark
@@ -193,14 +193,14 @@ every tool. C+ binaries are `--release` builds (`-O2`, runtime safety checks
 still on) from `app/build.sh`; Blood binaries are the prebuilt `macos-arm64`
 releases.
 
-| Tool | C+ median ms | Blood median ms | C+ / Blood time | C+ bytes | Blood bytes | C+ / Blood size | Digest |
+| C+ port | C+ median ms | Blood median ms | C+ / Blood time | C+ bytes | Blood bytes | C+ / Blood size | Digest |
 |---|---:|---:|---:|---:|---:|---:|---|
-| bawk | 55.53 | 14.20 | 3.91x slower | 291,320 | 1,332,672 | 0.22x | PASS |
-| bjq | 42.46 | 23.53 | 1.80x slower | 291,112 | 3,020,928 | 0.10x | PASS |
-| blood-tools | 3.51 | 45.89 | 13.1x faster | 273,488 | 369,648 | 0.74x | PASS |
-| bgrep | 83.93 | 8.46 | 9.92x slower | 111,256 | 4,004,480 | 0.03x | PASS |
-| bfd | 4.14 | 3.72 | 1.11x slower | 109,936 | 1,599,088 | 0.07x | PASS |
-| bdu | 3.99 | 4.71 | 1.18x faster | 126,192 | 1,351,088 | 0.09x | PASS |
+| cawk | 55.53 | 14.20 | 3.91x slower | 291,320 | 1,332,672 | 0.22x | PASS |
+| cjq | 42.46 | 23.53 | 1.80x slower | 291,112 | 3,020,928 | 0.10x | PASS |
+| ctools | 3.51 | 45.89 | 13.1x faster | 273,488 | 369,648 | 0.74x | PASS |
+| cgrep | 83.93 | 8.46 | 9.92x slower | 111,256 | 4,004,480 | 0.03x | PASS |
+| cfd | 4.14 | 3.72 | 1.11x slower | 109,936 | 1,599,088 | 0.07x | PASS |
+| cdu | 3.99 | 4.71 | 1.18x faster | 126,192 | 1,351,088 | 0.09x | PASS |
 
 Caveats: bfd, bdu and blood-tools run in 3-46 ms, so process start-up and
 dynamic loading are a large share of those medians, and the 3-5 ms workloads
@@ -212,20 +212,20 @@ while the Blood binary is a larger runtime. Reproduction commands:
 ```sh
 python3 benchmarks/cli/gen_corpus.py "$HOME/.capy/work/cli-corpus"
 # warm-up (unrecorded), then measurement, for each tool
-python3 benchmarks/cli/measure.py --binary "$PWD/build/app/bawk-rel" \
-    --tool bawk --repeats 1 --corpus "$HOME/.capy/work/cli-corpus" \
-    --expect benchmarks/cli/expected.json --label "c+ bawk warmup"
-python3 benchmarks/cli/measure.py --binary "$PWD/build/app/bawk-rel" \
-    --tool bawk --repeats 11 --corpus "$HOME/.capy/work/cli-corpus" \
-    --expect benchmarks/cli/expected.json --label "c+ bawk release"
+python3 benchmarks/cli/measure.py --binary "$PWD/build/app/cawk-rel" \
+    --tool cawk --repeats 1 --corpus "$HOME/.capy/work/cli-corpus" \
+    --expect benchmarks/cli/expected.json --label "c+ cawk warmup"
+python3 benchmarks/cli/measure.py --binary "$PWD/build/app/cawk-rel" \
+    --tool cawk --repeats 11 --corpus "$HOME/.capy/work/cli-corpus" \
+    --expect benchmarks/cli/expected.json --label "c+ cawk release"
 python3 benchmarks/cli/measure.py \
     --binary "$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" --tool bawk \
     --repeats 11 --corpus "$HOME/.capy/work/cli-corpus" \
     --expect benchmarks/cli/expected.json --label "blood bawk"
 ```
 
-Use the path of each tool's binary (`bawk-rel`, `bjq-rel`, `blood-tools-rel`,
-`bgrep`, `bfd`, `bdu` under `build/app/`) for the other rows; the corpus is
+Use the path of each tool's binary (`cawk-rel`, `cjq-rel`, `ctools-rel`,
+`cgrep`, `cfd`, `cdu` under `build/app/`) for the other rows; the corpus is
 generated outside the repository so Blood and C+ do not see the repository's
 `benchmarks/**/*.log` ignore rule differently.
 

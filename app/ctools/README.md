@@ -1,36 +1,36 @@
-# blood-tools — drop-in PATH shims and aliases in C+
+# ctools — drop-in PATH shims and aliases in C+
 
-`blood-tools` is a C+ reimplementation of Blood `blood-tools 0.2.1`. It
+`ctools` is a C+ reimplementation of Blood `blood-tools 0.2.1`. It
 generates shell shim scripts and interactive-shell aliases for the Blood
 CLI suite and keeps the same fallback contract as the original.
 
 ## Build
 
 ```sh
-./build/c+ app/blood-tools/blood_tools.cp --release --default \
-    --no-werror --sanitize=none -I. -Iapp/blood-tools \
-    -o build/app/blood-tools-rel
+./build/c+ app/ctools/ctools.cp --release --default \
+    --no-werror --sanitize=none -I. -Iapp/ctools \
+    -o build/app/ctools-rel
 ```
 
 ## Test and measure
 
 ```sh
-python3 app/tests/blood_tools_test.py
-BLOOD_TOOLS_BIN=$PWD/build/app/blood-tools-rel \
-BLOOD_TOOLS_BLOOD=~/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools \
-    python3 app/tests/blood_tools_differential.py
-python3 app/tests/coverage.py --source app/blood-tools/blood_tools.cp \
-    --test-script app/tests/blood_tools_test.py \
-    --env-var BLOOD_TOOLS_BIN --scope app/blood-tools
+python3 app/tests/ctools_test.py
+CTOOLS_BIN=$PWD/build/app/ctools-rel \
+CTOOLS_BLOOD=~/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools \
+    python3 app/tests/ctools_differential.py
+python3 app/tests/coverage.py --source app/ctools/ctools.cp \
+    --test-script app/tests/ctools_test.py \
+    --env-var CTOOLS_BIN --scope app/ctools
 ```
 
 Benchmark with the CLI baseline harness:
 
 ```sh
 cd benchmarks/cli
-python3 measure.py --binary /abs/path/to/build/app/blood-tools-rel \
-    --tool blood-tools --repeats 11 --corpus out/corpus \
-    --expect expected.json --label "c+ blood-tools"
+python3 measure.py --binary /abs/path/to/build/app/ctools-rel \
+    --tool ctools --repeats 11 --corpus out/corpus \
+    --expect expected.json --label "c+ ctools"
 ```
 
 ## Commands
@@ -77,7 +77,7 @@ Generated shims match Blood 0.2.1:
 
 ## C+ features exercised
 
-- Multi-file layout: `blood_tools.cp` plus an embedded template header
+- Multi-file layout: `ctools.cp` plus an embedded template header
   (`shim_template.hp`) generated from the upstream shell scripts.
 - Managed `string` used to assemble generated scripts with placeholder
   substitution.

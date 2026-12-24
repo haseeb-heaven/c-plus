@@ -14,17 +14,17 @@ Reference binaries: `~/.capy/work/blood-bin/<tool>-<version>/<tool>` (Blood
 ```sh
 sh app/tests/run_all.sh   # builds all six ports, then runs the four suites
 
-BAWK_BIN="$PWD/build/app/bawk-rel" \
-BAWK_BLOOD="$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" \
-    python3 app/tests/bawk_differential.py
+CAWK_BIN="$PWD/build/app/cawk-rel" \
+CAWK_BLOOD="$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" \
+    python3 app/tests/cawk_differential.py
 
-BJQ_BIN="$PWD/build/app/bjq-rel" \
-BJQ_BLOOD="$HOME/.capy/work/blood-bin/bjq-0.1.2/bjq" \
-    python3 app/tests/bjq_differential.py
+CJQ_BIN="$PWD/build/app/cjq-rel" \
+CJQ_BLOOD="$HOME/.capy/work/blood-bin/bjq-0.1.2/bjq" \
+    python3 app/tests/cjq_differential.py
 
-BLOOD_TOOLS_BIN="$PWD/build/app/blood-tools-rel" \
-BLOOD_TOOLS_BLOOD="$HOME/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools" \
-    python3 app/tests/blood_tools_differential.py
+CTOOLS_BIN="$PWD/build/app/ctools-rel" \
+CTOOLS_BLOOD="$HOME/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools" \
+    python3 app/tests/ctools_differential.py
 ```
 
 | Tool | Differential cases | Stdout bytes + exit code matched | Output |
@@ -38,7 +38,7 @@ BLOOD_TOOLS_BLOOD="$HOME/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools" \
 
 Notes:
 
-- `bawk_differential.py` also compares stderr on the error cases whose wording
+- `cawk_differential.py` also compares stderr on the error cases whose wording
   intentionally matches Blood; regex/grammar diagnostics are allowed to differ
   (their `stderr_must_match` flag is false).
 - `bgrep`, `bfd` and `bdu` have no case-by-case differential script. Their

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Independent functional audit suite for the C+ bgrep port.
-# Usage: BIN_DIR=build/app sh app/tests/audit/bgrep_audit.sh
+# Independent functional audit suite for the C+ cgrep port.
+# Usage: BIN_DIR=build/app sh app/tests/audit/cgrep_audit.sh
 set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 BIN=${BIN_DIR:-"$ROOT/build/app"}
-BG="$BIN/bgrep"
+BG="$BIN/cgrep"
 WORK=${AUDIT_WORK:-"$ROOT/build/app/audit"}
 pass=0
 fail=0
@@ -27,7 +27,7 @@ check_text() {
 }
 
 if [ ! -x "$BG" ]; then
-    echo "bgrep_audit: $BG missing" >&2
+    echo "cgrep_audit: $BG missing" >&2
     exit 2
 fi
 rm -rf "$WORK"

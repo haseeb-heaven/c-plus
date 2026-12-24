@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded, seeded CLI-argument fuzz for bgrep/bfd/bdu.
+"""Bounded, seeded CLI-argument fuzz for cgrep/cfd/cdu.
 
 Runs each tool over pseudo-random argument vectors against a small fixture
 tree and fails on a crash, timeout, unexpected exit status, or sanitizer
@@ -42,7 +42,7 @@ def main():
     checked = 0
     with tempfile.TemporaryDirectory(prefix="cplu80-fuzz-") as tmp:
         make_fixture(tmp)
-        for tool in ("bgrep", "bfd", "bdu"):
+        for tool in ("cgrep", "cfd", "cdu"):
             binary = os.path.join(BIN, tool)
             if not os.path.isfile(binary):
                 print(f"fuzz_cli: missing {binary}", file=sys.stderr)
