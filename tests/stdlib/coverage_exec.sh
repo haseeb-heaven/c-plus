@@ -81,7 +81,7 @@ PY
 
 build_one() { # test
   name="$1"
-  "$CPLUS" build "tests/stdlib/$name.cp" -E -o "$OUT/$name.i" >"$OUT/$name.i.log" 2>&1 || return 1
+  "$CPLUS" "tests/stdlib/$name.cp" -E -o "$OUT/$name.i" >"$OUT/$name.i.log" 2>&1 || return 1
   "$CC" -O0 -g -fprofile-instr-generate -fcoverage-mapping -c "$OUT/$name.i" \
     -o "$OUT/$name.o" >>"$OUT/$name.i.log" 2>&1 || return 1
   "$CC" -fprofile-instr-generate "$OUT/$name.o" "$RUNTIME" -o "$OUT/$name" \

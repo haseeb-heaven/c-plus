@@ -10,7 +10,7 @@
  * Exit status is non-zero iff at least one real case failed.
  *
  * Build/run:
- *   ./build/c+ build tests/stdlib/method_tests/collections/collections_methods.cp \
+ *   ./build/c+ tests/stdlib/method_tests/collections/collections_methods.cp \
  *       --strict --sanitize=none -o <bin>
  *   timeout 30 <bin>
  */

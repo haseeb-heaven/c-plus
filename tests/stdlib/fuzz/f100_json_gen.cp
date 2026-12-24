@@ -4,8 +4,8 @@
  * Seed:    0xC0FFEE89 (fixed)
  * Ops:     1024 parse/free cycles (512 seeded fixed templates + 512 generated
  *          valid documents), each with validity/type/size assertions.
- * Build:   c+ build --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson
- *          c+ build --strict --sanitize=undefined <same json link flags>
+ * Build:   c+ --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson
+ *          c+ --strict --sanitize=undefined <same json link flags>
  * Run:     timeout 30 <out>.  Watchdog alarm(8) -> _Exit(99) bounds a parser hang.
  *
  * The fixed template table was calibrated against this exact yyjson wrapper:

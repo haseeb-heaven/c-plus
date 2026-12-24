@@ -4,8 +4,8 @@
  * Seed:    0xC0FFEE86 (fixed)
  * Ops:     4 workers x 256 + 256 main-thread ops = 1280 locked mutations,
  *          plus 64 create/lock/unlock/drop lifecycle cycles.
- * Build:   c+ build --strict --sanitize=none f100_thread_mutex.cp -o <out>
- *          c+ build --strict --sanitize=undefined f100_thread_mutex.cp -o <out>
+ * Build:   c+ --strict --sanitize=none f100_thread_mutex.cp -o <out>
+ *          c+ --strict --sanitize=undefined f100_thread_mutex.cp -o <out>
  * Run:     timeout 30 <out>
  * Watchdog: alarm(8) -> _Exit(99) if a lock is never released; `timeout 30`
  *          is the second, external bound.  All shared state is touched only

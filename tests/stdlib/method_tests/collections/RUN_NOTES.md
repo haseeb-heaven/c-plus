@@ -29,7 +29,7 @@ From the repository root
 (`/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`):
 
 ```sh
-./build/c+ build tests/stdlib/method_tests/collections/collections_methods.cp \
+./build/c+ tests/stdlib/method_tests/collections/collections_methods.cp \
     --strict --sanitize=none \
     -o tests/stdlib/method_tests/collections/collections_methods
 ```

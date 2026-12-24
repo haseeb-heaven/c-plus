@@ -47,10 +47,10 @@ rm -f "$BIN" "$BLOG" "$SO1" "$SE1" "$SO2" "$SE2"
 
 cd "$ROOT" || exit 2
 if [ -n "$LIB" ]; then
-  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$DIR/test_issue217.cp" \
+  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$DIR/test_issue217.cp" \
     --default --no-werror --sanitize=none -I. -o "$BIN" -- "$LIB" >"$BLOG" 2>&1
 else
-  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$DIR/test_issue217.cp" \
+  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$DIR/test_issue217.cp" \
     --default --no-werror --sanitize=none -I. -o "$BIN" >"$BLOG" 2>&1
 fi
 brc=$?
@@ -59,7 +59,7 @@ if [ "$brc" -ne 0 ]; then
   tail -n 12 "$BLOG" | sed 's/^/           /'
   exit 1
 fi
-echo "BUILD ok: $CPLUS build test_issue217.cp --default --no-werror --sanitize=none -I."
+echo "BUILD ok: $CPLUS test_issue217.cp --default --no-werror --sanitize=none -I."
 
 run_one() {
   timeout -k "$KILL_AFTER" "$RUN_TIMEOUT" "$BIN" </dev/null >"$1" 2>"$2"

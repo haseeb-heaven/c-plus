@@ -13,7 +13,7 @@ fail=0
 compile_run() {
     name=$1
     shift
-    if ! "$CPLUS" build "$@" -o "$OUT/$name" >"$OUT/$name.build.log" 2>&1; then
+    if ! "$CPLUS" "$@" -o "$OUT/$name" >"$OUT/$name.build.log" 2>&1; then
         echo "FAIL $name: build error (see results/$name.build.log)"
         fail=$((fail + 1))
         return
@@ -39,7 +39,7 @@ compile_run net_sigpipe "$DIR/net_sigpipe.cp"
 # malloc convenience wrappers blocks the default policy (the repo's own web
 # app also builds this header in a relaxed mode), so this C-style test uses
 # --legacy-c, which still exercises the real web.hp functions.
-if ! "$CPLUS" build "$DIR/web_sigpipe.cp" --legacy-c --no-werror \
+if ! "$CPLUS" "$DIR/web_sigpipe.cp" --legacy-c --no-werror \
      --sanitize=none -o "$OUT/web_sigpipe" >"$OUT/web_sigpipe.build.log" 2>&1; then
     echo "FAIL web_sigpipe: build error (see results/web_sigpipe.build.log)"
     fail=$((fail + 1))

@@ -18,7 +18,7 @@
  *   other/signal -> CRASH (parent side)
  *
  * Build:
- *   ./build/c+ build tests/stdlib/focus_strings/harness.cp --strict \
+ *   ./build/c+ tests/stdlib/focus_strings/harness.cp --strict \
  *       --sanitize=none -I. -o <bin>
  * Run:
  *   timeout 60 <bin> [num_cases]      (default 1500)

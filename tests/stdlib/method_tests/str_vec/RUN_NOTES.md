@@ -48,11 +48,11 @@ Run from the repository root (`/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdli
 branch `agent/modern-stdlib`:
 
 ```sh
-./build/c+ build tests/stdlib/method_tests/str_vec/string_methods.cp \
+./build/c+ tests/stdlib/method_tests/str_vec/string_methods.cp \
     --strict --sanitize=none -o tests/stdlib/method_tests/str_vec/string_methods
 # exit 0, no diagnostics
 
-./build/c+ build tests/stdlib/method_tests/str_vec/vector_methods.cp \
+./build/c+ tests/stdlib/method_tests/str_vec/vector_methods.cp \
     --strict --sanitize=none -o tests/stdlib/method_tests/str_vec/vector_methods
 # exit 0, no diagnostics
 

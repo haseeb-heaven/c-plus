@@ -21,7 +21,7 @@ declaration, or unrelated call: every manifest entry is invoked and checked.
 Primary build and run (the required driver and flags, every run under `timeout 30`):
 
 ```sh
-timeout 30 ./build/c+ build tests/stdlib/method_tests/alloc_mem/all_methods.cp \
+timeout 30 ./build/c+ tests/stdlib/method_tests/alloc_mem/all_methods.cp \
     --strict --sanitize=none \
     -o tests/stdlib/method_tests/alloc_mem/bin/all_methods \
     > tests/stdlib/method_tests/alloc_mem/bin/build.log 2>&1
@@ -39,13 +39,13 @@ the UBSan variant was run as additional evidence (not as the primary gate):
 
 ```sh
 # Blocked variant:
-timeout 30 ./build/c+ build tests/stdlib/method_tests/alloc_mem/all_methods.cp \
+timeout 30 ./build/c+ tests/stdlib/method_tests/alloc_mem/all_methods.cp \
     --strict --sanitize=undefined -o .../bin/all_methods_ubsan
 # BUILD_RC=1
 
 # Working variant (documented in tests/stdlib/allocator/DIAG_NOTES.md):
 CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include \
-timeout 30 ./build/c+ build tests/stdlib/method_tests/alloc_mem/all_methods.cp \
+timeout 30 ./build/c+ tests/stdlib/method_tests/alloc_mem/all_methods.cp \
     --strict --sanitize=undefined \
     -o tests/stdlib/method_tests/alloc_mem/bin/all_methods_ubsan
 # BUILD_RC=0, ubsan_workaround_build.log empty

@@ -36,10 +36,10 @@ build() { # name
     *) libs="" ;;
   esac
   if [ "$MODE" = "libfuzzer" ]; then
-    "$CPLUS" build "tests/stdlib/fuzz/$target.cp" $FUZZER_FLAGS $libs \
+    "$CPLUS" "tests/stdlib/fuzz/$target.cp" $FUZZER_FLAGS $libs \
       -o "$OUT/$target" >"$OUT/$target.build.log" 2>&1 || return 1
   else
-    "$CPLUS" build "tests/stdlib/fuzz/$target.cp" $libs -L"$OUT" -lfuzzmain \
+    "$CPLUS" "tests/stdlib/fuzz/$target.cp" $libs -L"$OUT" -lfuzzmain \
       -o "$OUT/$target" >"$OUT/$target.build.log" 2>&1 || return 1
   fi
   return 0

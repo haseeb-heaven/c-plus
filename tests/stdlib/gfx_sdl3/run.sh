@@ -13,7 +13,7 @@ fi
 # The test deliberately passes NULL handles/items to prove the guards fail
 # closed; those arguments trigger C+ lifetime warnings, so do not promote
 # warnings to errors for this adversarial fixture.
-if ! timeout 300 "$CPLUS" build "$D/test.cp" --no-werror -I. -I"$D/stub" -o "$D/test" \
+if ! timeout 300 "$CPLUS" "$D/test.cp" --no-werror -I. -I"$D/stub" -o "$D/test" \
       >"$D/build.log" 2>&1; then
     echo "GFX_SDL3_TEST FAIL build"; tail -6 "$D/build.log"; exit 1
 fi

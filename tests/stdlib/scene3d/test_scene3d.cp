@@ -6,7 +6,7 @@
  * print their exact observed values so run.sh can compare stdout byte-for-byte.
  *
  * Build (from the repository root):
- *   ./build/c+ build tests/stdlib/scene3d/test_scene3d.cp \
+ *   ./build/c+ tests/stdlib/scene3d/test_scene3d.cp \
  *     --default --sanitize=none -I. -o tests/stdlib/scene3d/.run/test_scene3d \
  *     -- build/libc/libcplus_hardened.a
  */

@@ -24,7 +24,7 @@ sh tests/stdlib/scene3d/run.sh             # rc=0
 Build line used by the runner (exactly the requested mode/flags):
 
 ```
-./build/c+ build tests/stdlib/scene3d/test_scene3d.cp \
+./build/c+ tests/stdlib/scene3d/test_scene3d.cp \
   --default --sanitize=none -I. \
   -o tests/stdlib/scene3d/.run/test_scene3d \
   -- build/libc/libcplus_hardened.a
@@ -33,7 +33,7 @@ Build line used by the runner (exactly the requested mode/flags):
 Runner stdout (exact):
 
 ```
-build: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build tests/stdlib/scene3d/test_scene3d.cp --default --sanitize=none -I. -- build/libc/libcplus_hardened.a
+build: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ tests/stdlib/scene3d/test_scene3d.cp --default --sanitize=none -I. -- build/libc/libcplus_hardened.a
 build: ok
 scene3d: ok (79 checks, exact transcript matched, stderr empty)
 ```

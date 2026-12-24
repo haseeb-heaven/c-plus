@@ -37,7 +37,7 @@ cd "$ROOT" || exit 2
 rm -f "$OUT/test_issue215" "$OUT/build.log" "$OUT/stdout" "$OUT/stderr" \
       "$OUT/diff"
 
-timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$DIR/test_issue215.cp" \
+timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$DIR/test_issue215.cp" \
   --default --no-werror --sanitize=none -I. $(pkg-config --cflags --libs libcurl) \
   -o "$OUT/test_issue215" >"$OUT/build.log" 2>&1
 brc=$?

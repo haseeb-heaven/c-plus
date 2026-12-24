@@ -73,34 +73,34 @@ OUT=/private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/adv-final
 mkdir -p "$OUT"
 
 # --- strict / no sanitizer (verified FIRST) -------------------------------
-timeout 30 build/c+ build --strict --sanitize=none \
+timeout 30 build/c+ --strict --sanitize=none \
   tests/stdlib/regressions/adv_lifecycle.cp -o "$OUT/adv_lifecycle_strict_none"
 timeout 30 "$OUT/adv_lifecycle_strict_none" \
   >"$OUT/adv_lifecycle_strict_none.out" 2>"$OUT/adv_lifecycle_strict_none.err"
 
-timeout 30 build/c+ build --strict --sanitize=none \
+timeout 30 build/c+ --strict --sanitize=none \
   tests/stdlib/regressions/adv_alloc_failure.cp -o "$OUT/adv_alloc_failure_strict_none"
 timeout 30 "$OUT/adv_alloc_failure_strict_none" \
   >"$OUT/adv_alloc_failure_strict_none.out" 2>"$OUT/adv_alloc_failure_strict_none.err"
 
 # --- default ---------------------------------------------------------------
-timeout 30 build/c+ build tests/stdlib/regressions/adv_lifecycle.cp \
+timeout 30 build/c+ tests/stdlib/regressions/adv_lifecycle.cp \
   -o "$OUT/adv_lifecycle_default"
 timeout 30 "$OUT/adv_lifecycle_default" \
   >"$OUT/adv_lifecycle_default.out" 2>"$OUT/adv_lifecycle_default.err"
 
-timeout 30 build/c+ build tests/stdlib/regressions/adv_alloc_failure.cp \
+timeout 30 build/c+ tests/stdlib/regressions/adv_alloc_failure.cp \
   -o "$OUT/adv_alloc_failure_default"
 timeout 30 "$OUT/adv_alloc_failure_default" \
   >"$OUT/adv_alloc_failure_default.out" 2>"$OUT/adv_alloc_failure_default.err"
 
 # --- strict / UBSan --------------------------------------------------------
-timeout 30 build/c+ build --strict --sanitize=undefined \
+timeout 30 build/c+ --strict --sanitize=undefined \
   tests/stdlib/regressions/adv_lifecycle.cp -o "$OUT/adv_lifecycle_ubsan"
 timeout 30 "$OUT/adv_lifecycle_ubsan" \
   >"$OUT/adv_lifecycle_ubsan.out" 2>"$OUT/adv_lifecycle_ubsan.err"
 
-timeout 30 build/c+ build --strict --sanitize=undefined \
+timeout 30 build/c+ --strict --sanitize=undefined \
   tests/stdlib/regressions/adv_alloc_failure.cp -o "$OUT/adv_alloc_failure_ubsan"
 timeout 30 "$OUT/adv_alloc_failure_ubsan" \
   >"$OUT/adv_alloc_failure_ubsan.out" 2>"$OUT/adv_alloc_failure_ubsan.err"

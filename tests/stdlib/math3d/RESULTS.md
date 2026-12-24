@@ -38,7 +38,7 @@ runtime edits.
 ## Build & run command
 
 ```sh
-./build/c+ build tests/stdlib/math3d/test_math3d.cp \
+./build/c+ tests/stdlib/math3d/test_math3d.cp \
   --default --sanitize=none -I. -o <bin>      # under timeout 30
 timeout 30 <bin>
 sh tests/stdlib/math3d/run.sh                 # full bounded verification

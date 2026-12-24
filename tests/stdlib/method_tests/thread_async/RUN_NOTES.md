@@ -17,7 +17,7 @@ All commands were run from the repository root
 ### thread.hp
 
 ```
-./build/c+ build tests/stdlib/method_tests/thread_async/test_thread_methods.cp \
+./build/c+ tests/stdlib/method_tests/thread_async/test_thread_methods.cp \
   --strict --sanitize=none -o build/thread_method_test
 # build_rc=0  (no diagnostics)
 
@@ -57,7 +57,7 @@ driver collects each operand independently; a single combined string would be
 reported unused).
 
 ```
-./build/c+ build tests/stdlib/method_tests/thread_async/test_async_methods.cp \
+./build/c+ tests/stdlib/method_tests/thread_async/test_async_methods.cp \
   --strict --sanitize=none -I/opt/homebrew/include -L/opt/homebrew/lib -luv \
   -o build/async_method_test
 # build_rc=0

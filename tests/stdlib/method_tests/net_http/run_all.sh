@@ -18,7 +18,7 @@ RC=0
 run_suite() {
     _name=$1; _source=$2; _mode=$3; _extra=$4
     _bin="$OUT/$_name"
-    if ! "$CPLUS" build "$_source" $_mode --sanitize=none $_extra -o "$_bin" \
+    if ! "$CPLUS" "$_source" $_mode --sanitize=none $_extra -o "$_bin" \
             >"$OUT/$_name.build.log" 2>&1; then
         printf '%s BUILD FAIL\n' "$_name"
         cat "$OUT/$_name.build.log"

@@ -83,13 +83,13 @@ MEMORY_OWNERSHIP SUITE PASS
 Expanded commands the runner executed, in this exact order:
 
 ```
-timeout -k 5 30 ./build/c+ build --strict --sanitize=none tests/stdlib/memory_ownership/mo_alloc_edges.cp -o tests/stdlib/memory_ownership/results/mo_alloc_edges_strict_none
+timeout -k 5 30 ./build/c+ --strict --sanitize=none tests/stdlib/memory_ownership/mo_alloc_edges.cp -o tests/stdlib/memory_ownership/results/mo_alloc_edges_strict_none
 timeout -k 5 30 tests/stdlib/memory_ownership/results/mo_alloc_edges_strict_none
-timeout -k 5 30 ./build/c+ build --strict --sanitize=none tests/stdlib/memory_ownership/mo_ownership_lifetime.cp -o tests/stdlib/memory_ownership/results/mo_ownership_lifetime_strict_none
+timeout -k 5 30 ./build/c+ --strict --sanitize=none tests/stdlib/memory_ownership/mo_ownership_lifetime.cp -o tests/stdlib/memory_ownership/results/mo_ownership_lifetime_strict_none
 timeout -k 5 30 tests/stdlib/memory_ownership/results/mo_ownership_lifetime_strict_none
-timeout -k 5 30 ./build/c+ build --strict --sanitize=undefined tests/stdlib/memory_ownership/mo_alloc_edges.cp -o tests/stdlib/memory_ownership/results/mo_alloc_edges_ubsan
+timeout -k 5 30 ./build/c+ --strict --sanitize=undefined tests/stdlib/memory_ownership/mo_alloc_edges.cp -o tests/stdlib/memory_ownership/results/mo_alloc_edges_ubsan
 timeout -k 5 30 tests/stdlib/memory_ownership/results/mo_alloc_edges_ubsan
-timeout -k 5 30 ./build/c+ build --strict --sanitize=undefined tests/stdlib/memory_ownership/mo_ownership_lifetime.cp -o tests/stdlib/memory_ownership/results/mo_ownership_lifetime_ubsan
+timeout -k 5 30 ./build/c+ --strict --sanitize=undefined tests/stdlib/memory_ownership/mo_ownership_lifetime.cp -o tests/stdlib/memory_ownership/results/mo_ownership_lifetime_ubsan
 timeout -k 5 30 tests/stdlib/memory_ownership/results/mo_ownership_lifetime_ubsan
 ```
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build and run every multimedia/window method test.
 # Exact build form (per task):
-#   ./build/c+ build <test>.cp --strict --sanitize=none <link flags> -o <bin>
+#   ./build/c+ <test>.cp --strict --sanitize=none <link flags> -o <bin>
 # Each binary is executed under `timeout 30` with SDL's dummy video driver.
 set -u
 
@@ -35,7 +35,7 @@ run_one() { # $1=name  $2=extra flags...
     # uninitialised out-params in __builtin_add_overflow) that the C+ checker
     # rejects inside third-party headers.  These sources are plain C-style
     # API tests, so use --legacy-c (the real C backend) for this suite.
-    if "$C" build "$src" --legacy-c --sanitize=none "$@" -o "$bin" \
+    if "$C" "$src" --legacy-c --sanitize=none "$@" -o "$bin" \
         >"$OUT/$name.build.log" 2>&1; then
         SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 30 "$bin" \
             >"$OUT/$name.out" 2>"$OUT/$name.err"

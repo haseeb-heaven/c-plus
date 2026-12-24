@@ -16,7 +16,7 @@
  * compiled by build/c+ and linked against libcplus_hardened.a.
  *
  * Build (from the repository root):
- *   ./build/c+ build tests/stdlib/run_adversarial.cp --strict --sanitize=none \
+ *   ./build/c+ tests/stdlib/run_adversarial.cp --strict --sanitize=none \
  *       -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *       -o /tmp/native_adversarial -- build/libc/libcplus_hardened.a
  * Run:

@@ -33,7 +33,7 @@ cd "$ROOT" || exit 2
 rm -f "$OUT/test_issue214" "$OUT/build.log" "$OUT/stdout" "$OUT/stderr" \
       "$OUT/diff" "$OUT/rows.txt"
 
-timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$DIR/test_issue214.cp" \
+timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$DIR/test_issue214.cp" \
   --default --no-werror -I. -o "$OUT/test_issue214" >"$OUT/build.log" 2>&1
 brc=$?
 if [ "$brc" -ne 0 ]; then

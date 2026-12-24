@@ -19,10 +19,10 @@ T_FILE=3.0
 T_ALLOC=6.0
 
 $CC $SAFE tests/stdlib/bench_plain.c -o "$OUT/plain" || exit 1
-"$CPLUS" build tests/stdlib/bench_compare.cp -o "$OUT/cplus" >/dev/null || exit 1
+"$CPLUS" tests/stdlib/bench_compare.cp -o "$OUT/cplus" >/dev/null || exit 1
 $CC $SAFE tests/stdlib/bench_extra.c -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o "$OUT/extra_plain" >/dev/null 2>&1 || exit 1
-"$CPLUS" build tests/stdlib/bench_extra.cp -Ithird_party/yyjson -Lbuild/ext -lyyjson \
+"$CPLUS" tests/stdlib/bench_extra.cp -Ithird_party/yyjson -Lbuild/ext -lyyjson \
   -o "$OUT/extra_cplus" >/dev/null || exit 1
 
 ratio() { # a b -> a/b rounded

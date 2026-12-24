@@ -18,7 +18,7 @@ if [ ! -x "$CPLUS" ]; then
 fi
 
 cd "$OUT" || exit 1
-if ! "$CPLUS" build "$HERE/issue218_arena.cp" --no-werror -o "$OUT/issue218" \
+if ! "$CPLUS" "$HERE/issue218_arena.cp" --no-werror -o "$OUT/issue218" \
      >"$OUT/build.log" 2>&1; then
   printf 'issue218: compilation failed\n' >&2
   cat "$OUT/build.log" >&2

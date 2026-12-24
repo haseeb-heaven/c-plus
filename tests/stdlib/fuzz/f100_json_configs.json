@@ -7,7 +7,7 @@
   "run_timeout_seconds": 30,
   "notes": "F100_THREAD_JSON_NOTES.md",
   "json_build_flags_argv": ["-Ithird_party/yyjson", "-Lbuild/ext", "-lyyjson"],
-  "json_flags_note": "Each element is a separate argv operand passed to c+ build; never a single shell string.",
+  "json_flags_note": "Each element is a separate argv operand passed to c+; never a single shell string.",
   "configs": [
     {
       "id": "F-089",

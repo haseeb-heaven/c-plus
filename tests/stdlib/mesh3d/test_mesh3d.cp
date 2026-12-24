@@ -1,7 +1,7 @@
 /* mesh3d.hp verification: cube construction, geometry, transforms and the
  * full refusal matrix.  Build with:
  *
- *   ./build/c+ build tests/stdlib/mesh3d/test_mesh3d.cp \
+ *   ./build/c+ tests/stdlib/mesh3d/test_mesh3d.cp \
  *       --default --sanitize=none -I. \
  *       -- build/libc/libcplus_hardened.a
  *

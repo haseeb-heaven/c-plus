@@ -45,9 +45,9 @@ prefers its original 13/6/8 classification, the equivalent headline is
 Build (each exit code 0, empty build log):
 
 ```sh
-timeout 30 ./build/c+ build tests/stdlib/method_tests/file_io/test_file.cp --strict --sanitize=none -o tests/stdlib/method_tests/file_io/bin/file > tests/stdlib/method_tests/file_io/bin/file.build.log 2>&1
-timeout 30 ./build/c+ build tests/stdlib/method_tests/file_io/test_io.cp   --strict --sanitize=none -o tests/stdlib/method_tests/file_io/bin/io   > tests/stdlib/method_tests/file_io/bin/io.build.log 2>&1
-timeout 30 ./build/c+ build tests/stdlib/method_tests/file_io/test_fs.cp   --strict --sanitize=none -o tests/stdlib/method_tests/file_io/bin/fs   > tests/stdlib/method_tests/file_io/bin/fs.build.log 2>&1
+timeout 30 ./build/c+ tests/stdlib/method_tests/file_io/test_file.cp --strict --sanitize=none -o tests/stdlib/method_tests/file_io/bin/file > tests/stdlib/method_tests/file_io/bin/file.build.log 2>&1
+timeout 30 ./build/c+ tests/stdlib/method_tests/file_io/test_io.cp   --strict --sanitize=none -o tests/stdlib/method_tests/file_io/bin/io   > tests/stdlib/method_tests/file_io/bin/io.build.log 2>&1
+timeout 30 ./build/c+ tests/stdlib/method_tests/file_io/test_fs.cp   --strict --sanitize=none -o tests/stdlib/method_tests/file_io/bin/fs   > tests/stdlib/method_tests/file_io/bin/fs.build.log 2>&1
 ```
 
 Build results: `BUILD file rc=0`, `BUILD io rc=0`, `BUILD fs rc=0`.

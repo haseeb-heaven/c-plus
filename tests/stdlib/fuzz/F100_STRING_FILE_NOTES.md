@@ -37,11 +37,11 @@ for c in f100_strview_append f100_strview_reserve_copy \
          f100_strview_accessors f100_strview_utf8 f100_strview_stale \
          f100_file_write_read f100_file_lines f100_file_lifecycle \
          f100_mem_guarded f100_mem_tokens; do
-  ./build/c+ build tests/stdlib/fuzz/$c.cp --strict --sanitize=none \
+  ./build/c+ tests/stdlib/fuzz/$c.cp --strict --sanitize=none \
       -o build/f100-fuzz/${c}_strict_none
   timeout 30s ./build/f100-fuzz/${c}_strict_none
 
-  ./build/c+ build tests/stdlib/fuzz/$c.cp --strict --sanitize=undefined \
+  ./build/c+ tests/stdlib/fuzz/$c.cp --strict --sanitize=undefined \
       -o build/f100-fuzz/${c}_ubsan
   timeout 30s ./build/f100-fuzz/${c}_ubsan
 done

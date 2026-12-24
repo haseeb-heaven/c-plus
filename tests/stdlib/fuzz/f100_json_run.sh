@@ -3,7 +3,7 @@
 #   1. --strict --sanitize=none
 #   2. --strict --sanitize=undefined
 # JSON link flags (-Ithird_party/yyjson, -Lbuild/ext, -lyyjson) are read from
-# the manifest and passed as SEPARATE argv operands to c+ build (never as one
+# the manifest and passed as SEPARATE argv operands to c+ (never as one
 # shell string).  Every run is bounded by `timeout 30`; digests must match
 # across both modes and the manifest.
 set -u

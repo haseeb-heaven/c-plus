@@ -162,7 +162,7 @@ one() { # one <name> <mode-key> <src>
   # ---- build: always bounded. Capture $? directly; `if ! cmd` would erase it.
   rm -f "$_bin"
   # shellcheck disable=SC2086
-  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$_src" \
+  timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$_src" \
       $_flags $_extra -o "$_bin" >"$_build_log" 2>&1
   _brc=$?
 
