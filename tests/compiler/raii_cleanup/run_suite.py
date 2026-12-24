@@ -57,6 +57,52 @@ NEG = [
      "int main(void){ if(setjmp(jb)==0){ R x={1}; escape(); } "
      "printf(\"A\\n\"); return 0; }\n",
      "longjmp' bypasses C+ deterministic cleanup"),
+    # Issue #380: move / borrow / return after an explicit destroy is still a
+    # use of a destroyed object until the binding is validly reinitialised.
+    ("neg_move_after_drop",
+     PRE + "int main(void){ R a={1}; R_drop(&a); R b=cplus_move(a); "
+     "(void)b; return 0; }\n",
+     "move of destroyed resource 'a'"),
+    ("neg_borrow_after_drop",
+     PRE + "int main(void){ R a={1}; R_drop(&a); R *p = &a; (void)p; "
+     "return 0; }\n",
+     "borrow of destroyed resource 'a'"),
+    ("neg_return_after_drop",
+     PRE + "static R make(void){ R a={1}; R_drop(&a); return a; }\n"
+     "int main(void){ R r=make(); (void)r; return 0; }\n",
+     "return of destroyed resource 'a'"),
+    # A conditional explicit destroy still leaves the object dead on the
+    # branch that ran it; the field read is diagnosed.
+    ("neg_field_after_cond_drop",
+     PRE + "static int go(int c){ R a={1}; if(c) R_drop(&a); return a.id; }\n"
+     "int main(void){ return go(1); }\n",
+     "use of destroyed resource 'a'"),
+    # A throw or potentially-throwing call that can bypass a live owner's
+    # cleanup must fail closed.  Each spelling is diagnosed at its call site.
+    ("neg_throw_live_owner",
+     PRE + "int main(void){ try { R a={1}; throw \"x\"; } "
+     "catch (Exception e) { printf(\"C\\n\"); } return 0; }\n",
+     "'throw' bypasses C+ cleanup"),
+    ("neg_direct_throw_helper",
+     PRE + "static void g(void){ throw \"x\"; }\n"
+     "int main(void){ try { R a={1}; g(); } catch (Exception e) { "
+     "printf(\"C\\n\"); } return 0; }\n",
+     "call through 'g' may throw and bypass C+ cleanup"),
+    ("neg_fnptr_throw_helper",
+     PRE + "static void g(void){ throw \"x\"; }\n"
+     "int main(void){ void (*fp)(void)=g; try { R a={1}; fp(); } "
+     "catch (Exception e) { printf(\"C\\n\"); } return 0; }\n",
+     "function pointer 'fp' may throw and bypass C+ cleanup"),
+    ("neg_cross_tu_throw_call",
+     PRE + "extern void ext(void);\n"
+     "int main(void){ try { R a={1}; ext(); } catch (Exception e) { "
+     "printf(\"C\\n\"); } return 0; }\n",
+     "external function 'ext' may throw and bypass C+ cleanup"),
+    ("neg_opaque_fnptr_throw_call",
+     PRE + "int main(void){ void (*fp)(void) = 0; "
+     "try { R a={1}; fp(); } catch (Exception e) { "
+     "printf(\"C\\n\"); } return 0; }\n",
+     "indirect call through 'fp' may throw and bypass C+ cleanup"),
 ]
 
 POS = [
@@ -104,6 +150,64 @@ POS = [
     ("pos_explicit_drop_loop_body",
      PRE + "int main(void){ for(int i=1;i<=2;i++){ R a={i}; R_drop(&a); } "
      "printf(\"END\\n\"); return 0; }\n", "D1 D2 END\n"),
+    # Issue #380: destroys in mutually exclusive branches are not a second
+    # destroy of the same object; each path still destroys exactly once.
+    ("pos_explicit_drop_both_branches",
+     PRE + "static void go(int c){ R a={5}; if(c) R_drop(&a); else R_drop(&a); }\n"
+     "int main(void){ go(0); go(1); printf(\"END\\n\"); return 0; }\n",
+     "D5 D5 END\n"),
+    ("pos_explicit_drop_switch_cases",
+     PRE + "static void go(int c){ R a={5}; switch(c){ "
+     "case 1: R_drop(&a); break; default: R_drop(&a); break; } }\n"
+     "int main(void){ go(1); go(0); printf(\"END\\n\"); return 0; }\n",
+     "D5 D5 END\n"),
+    # A branch that returns after destroying the owner cannot reach the destroy
+    # on the fall-through path either.
+    ("pos_explicit_drop_arm_returns",
+     PRE + "static int go(int c){ R a={5}; "
+     "if(c) { R_drop(&a); return 1; } R_drop(&a); return 0; }\n"
+     "int main(void){ go(1); go(0); printf(\"END\\n\"); return 0; }\n",
+     "D5 D5 END\n"),
+    # A valid re-initialisation re-arms the automatic destroy.
+    ("pos_explicit_drop_reinit_again",
+     PRE + "static void R_reinit(R *r, int v){ r->id=v; }\n"
+     "static void go(void){ R a={1}; R_drop(&a); R_reinit(&a, 2); }\n"
+     "int main(void){ go(); printf(\"END\\n\"); return 0; }\n",
+     "D1 D2 END\n"),
+]
+
+# Exception-path cleanup regressions.  These are built in the default safe
+# mode: STRICT additionally rejects every lowered try/catch program today
+# because the generated runtime-helper declarations trip the reserved-helper
+# FFI rule (pre-existing, tracked separately from issue #380).
+EXC = [
+    # The catch handler's own owner is destroyed before an early return.
+    ("exc_catch_return_cleanup",
+     PRE + "static int f(int k){ try { R a={1}; R_drop(&a); if(k==0) throw \"x\"; "
+     "printf(\"t \"); } catch (Exception e) { R b={2}; if(k==0) return 7; "
+     "printf(\"c \"); } printf(\"after \"); return 0; }\n"
+     "int main(void){ printf(\"[%d] \", f(0)); printf(\"[%d] \", f(1)); "
+     "printf(\"END\\n\"); return 0; }\n",
+     "D1 D2 [7] D1 t after [0] END\n"),
+    # break/continue out of a catch handler destroy its local owner.
+    ("exc_catch_break_cleanup",
+     PRE + "int main(void){ for(int i=0;i<2;i++){ "
+     "try { R a={1}; R_drop(&a); throw \"x\"; } catch (Exception e) { "
+     "R b={2}; if(i==0) break; printf(\"i%d \", i); } printf(\"tail \"); } "
+     "printf(\"END\\n\"); return 0; }\n",
+     "D1 D2 END\n"),
+    ("exc_catch_continue_cleanup",
+     PRE + "int main(void){ for(int i=0;i<2;i++){ "
+     "try { R a={1}; R_drop(&a); throw \"x\"; } catch (Exception e) { "
+     "R b={2}; if(i==0) continue; printf(\"i%d \", i); } printf(\"tail \"); } "
+     "printf(\"END\\n\"); return 0; }\n",
+     "D1 D2 D1 i1 D2 tail END\n"),
+    # Nested catch/rethrow with explicitly released owners on both paths.
+    ("exc_nested_rethrow_cleanup",
+     PRE + "int main(void){ try { try { R a={1}; R_drop(&a); throw \"x\"; } "
+     "catch (Exception e) { R b={2}; R_drop(&b); throw; } } "
+     "catch (Exception e) { printf(\"O \"); } printf(\"END\\n\"); return 0; }\n",
+     "D1 D2 O END\n"),
 ]
 
 # Issue #288 generated-C evidence: the emitted C must call the destructor
@@ -122,6 +226,18 @@ CODE = [
      PRE + "static void go(int c){ R a={c}; if(c) R_drop(&a); }\n"
      "int main(void){ go(1); return 0; }\n",
      {"calls": 3, "guarded": 1, "zeroing": 0}),
+    # Destroys on both arms stay guarded by the runtime drop-state flag, so
+    # exactly one destructor invocation runs on either path.
+    ("code_drop_both_branches_guarded",
+     PRE + "static void go(int c){ R a={c}; if(c) R_drop(&a); else R_drop(&a); }\n"
+     "int main(void){ go(1); return 0; }\n",
+     {"calls": 4, "guarded": 1, "zeroing": 0}),
+    # A valid re-initialisation emits the scope-exit destructor again.
+    ("code_reinit_after_drop",
+     PRE + "static void R_reinit(R *r, int v){ r->id=v; }\n"
+     "static void go(void){ R a={1}; R_drop(&a); R_reinit(&a, 2); }\n"
+     "int main(void){ go(); return 0; }\n",
+     {"calls": 3, "guarded": 0, "zeroing": 0}),
 ]
 
 # Control-flow fuzz: varying loop bound, branch shape and nesting depth.
@@ -174,6 +290,24 @@ def main():
             f.write(src)
         exe = os.path.join(OUT, name + ".bin")
         b = run([BIN, "build", "--strict", "--sanitize=none", path, "-o", exe])
+        steps = [b]
+        ok = b["rc"] == 0 and os.path.exists(exe)
+        if ok:
+            r = run([exe])
+            steps.append(r)
+            ok = r["rc"] == 0 and r["stdout"] == expected
+        rows.append({"case": name, "status": "PASS" if ok else "FAIL",
+                     "expected": expected, "steps": steps})
+        if not ok:
+            fails.append(name)
+        print("%-30s %s" % (name, "PASS" if ok else "FAIL"))
+    for name, src, expected in EXC:
+        path = os.path.join(CASE_DIR, name + ".cp")
+        with open(path, "w") as f:
+            f.write(src)
+        exe = os.path.join(OUT, name + ".bin")
+        b = run([BIN, "build", "--default", "--sanitize=none", path,
+                 "-o", exe])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(exe)
         if ok:
