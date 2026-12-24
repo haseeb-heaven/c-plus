@@ -166,6 +166,16 @@ class ByteBuf {
     size_t size(void) { return this->len; }
     char *mutable_data(void) { return this->bytes; }
 
+    /* Hand the buffer to the caller; drop() becomes a no-op. */
+    char *take(size_t *out_len) {
+        char *p = this->bytes;
+        *out_len = this->len;
+        this->bytes = (char *)0;
+        this->len = 0;
+        this->cap = 0;
+        return p;
+    }
+
     int reserve(size_t want) {
         size_t next;
         void *grown;
