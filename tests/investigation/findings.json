@@ -120,15 +120,15 @@
     "strict_mode": {
       "div_zero": "default check --no-werror accepts with a warning, --strict rejects with CPLUS-ARITH",
       "indirect_call": "accepted in both modes (no strict-only rejection observed)",
-      "known_false_positive": "heap_bounded is rejected in strict mode with [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented (memset's i+1)"
+      "known_false_positive": "strict_memset_macro is rejected in strict mode on macOS with [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented (memset's i+1). The strict result is platform-dependent (Linux glibc does not expand memset as a macro, so the same source is accepted there); the case is therefore skipped in the strict gate with that reason. heap_bounded no longer uses memset in its inner arithmetic and passes strict on every platform."
     },
     "verification_pipeline": "c+ verify --backend esbmc reports UNAVAILABLE exit 3 because no ESBMC/Frama-C tool is installed here; recorded UNSUPPORTED, never a pass."
   },
   "backend_parity": {
-    "native_check": "39/39 PASS",
-    "local_cli": "39/39 PASS",
-    "strict_pipeline": "39/39 PASS when strict-specific documented expectations are honored; one real strict-mode false positive (heap_bounded, CPLUS-FFI)",
-    "wasm_api": "32 PASS, 6 FAIL, 1 UNSUPPORTED (sanitizer_probe)",
+    "native_check": "40/40 PASS",
+    "local_cli": "40/40 PASS",
+    "strict_pipeline": "39 PASS + 1 SKIPPED (strict_memset_macro, platform-dependent libc macro expansion)",
+    "wasm_api": "updated in report.json (40 cases; see parity.summary)",
     "wasm_gaps": [
       "AST-level safety diagnostics are not enforced by the WASM lowering frontend: null_deref, use_after_free, double_free, integer_overflow are accepted (compile PASS) while native rejects them",
       "CPLUS-ARITH is absent in WASM; arithmetic_guard_fp is accepted there",

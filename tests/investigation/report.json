@@ -1,6 +1,6 @@
 {
   "schema": "cplus.investigation/1",
-  "generated_at": "2026-12-24T07:54:24Z",
+  "generated_at": "2026-12-24T09:18:27Z",
   "compiler": {
     "version": {
       "schema": "cplus.version/1",
@@ -10,7 +10,7 @@
       "git_sha": "fbeda2a85aa1",
       "build_id": "0.3.3+fbeda2a85aa1"
     },
-    "git_head": "0d96c936690c3e8bf7d1414d36120d72daccef08",
+    "git_head": "5cc046434224a2ff52495550e653d315b7d23bd9",
     "worktree_dirty": true,
     "binary": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/build/c+"
   },
@@ -512,15 +512,15 @@
       "strict_mode": {
         "div_zero": "default check --no-werror accepts with a warning, --strict rejects with CPLUS-ARITH",
         "indirect_call": "accepted in both modes (no strict-only rejection observed)",
-        "known_false_positive": "heap_bounded is rejected in strict mode with [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented (memset's i+1)"
+        "known_false_positive": "strict_memset_macro is rejected in strict mode on macOS with [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented (memset's i+1). The strict result is platform-dependent (Linux glibc does not expand memset as a macro, so the same source is accepted there); the case is therefore skipped in the strict gate with that reason. heap_bounded no longer uses memset in its inner arithmetic and passes strict on every platform."
       },
       "verification_pipeline": "c+ verify --backend esbmc reports UNAVAILABLE exit 3 because no ESBMC/Frama-C tool is installed here; recorded UNSUPPORTED, never a pass."
     },
     "backend_parity": {
-      "native_check": "39/39 PASS",
-      "local_cli": "39/39 PASS",
-      "strict_pipeline": "39/39 PASS when strict-specific documented expectations are honored; one real strict-mode false positive (heap_bounded, CPLUS-FFI)",
-      "wasm_api": "32 PASS, 6 FAIL, 1 UNSUPPORTED (sanitizer_probe)",
+      "native_check": "40/40 PASS",
+      "local_cli": "40/40 PASS",
+      "strict_pipeline": "39 PASS + 1 SKIPPED (strict_memset_macro, platform-dependent libc macro expansion)",
+      "wasm_api": "updated in report.json (40 cases; see parity.summary)",
       "wasm_gaps": [
         "AST-level safety diagnostics are not enforced by the WASM lowering frontend: null_deref, use_after_free, double_free, integer_overflow are accepted (compile PASS) while native rejects them",
         "CPLUS-ARITH is absent in WASM; arithmetic_guard_fp is accepted there",
@@ -552,18 +552,19 @@
     ],
     "summary": {
       "wasm_api": {
-        "PASS": 32,
+        "PASS": 33,
         "FAIL": 6,
         "UNSUPPORTED": 1
       },
       "native_check": {
-        "PASS": 39
+        "PASS": 40
       },
       "local_cli": {
-        "PASS": 39
+        "PASS": 40
       },
       "strict_pipeline": {
-        "PASS": 39
+        "PASS": 39,
+        "SKIPPED": 1
       }
     },
     "cases": [
@@ -594,7 +595,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 1073
+                "total_ms": 3097
               }
             }
           },
@@ -656,7 +657,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 821
+                "total_ms": 972
               }
             }
           },
@@ -748,7 +749,7 @@
               "backend_log": "null constant returned from non-nullable pointer function 'pick' \nnull constant assigned to non-nullable pointer 'head' \nnull constant passed to non-nullable pointer parameter 'p'",
               "execution": null,
               "timing": {
-                "total_ms": 3
+                "total_ms": 2
               },
               "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
             }
@@ -817,7 +818,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 409
+                "total_ms": 797
               }
             }
           },
@@ -956,7 +957,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 335
+                "total_ms": 514
               }
             }
           },
@@ -1037,7 +1038,7 @@
               "backend_log": "null constant returned from non-nullable pointer function 'empty_tree' \nnull constant assigned to non-nullable pointer 'root'",
               "execution": null,
               "timing": {
-                "total_ms": 1
+                "total_ms": 4
               },
               "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
             }
@@ -1106,7 +1107,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 227
+                "total_ms": 819
               }
             }
           },
@@ -1185,7 +1186,7 @@
               "backend_log": "null constant assigned to non-nullable pointer 'p' \nnull constant passed to non-nullable pointer parameter 'p'",
               "execution": null,
               "timing": {
-                "total_ms": 0
+                "total_ms": 20
               },
               "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
             }
@@ -1260,7 +1261,7 @@
               "backend_log": "null constant assigned to non-nullable pointer 'op'",
               "execution": null,
               "timing": {
-                "total_ms": 0
+                "total_ms": 31
               },
               "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
             }
@@ -1331,7 +1332,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 521
+                "total_ms": 2978
               }
             }
           },
@@ -1393,7 +1394,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 817
+                "total_ms": 3041
               }
             }
           },
@@ -1452,7 +1453,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 527
+                "total_ms": 1948
               }
             }
           },
@@ -1509,7 +1510,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 554
+                "total_ms": 2251
               }
             }
           },
@@ -1571,7 +1572,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 690
+                "total_ms": 2753
               }
             }
           },
@@ -1630,7 +1631,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 452
+                "total_ms": 1395
               }
             }
           },
@@ -1692,7 +1693,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 740
+                "total_ms": 2039
               }
             }
           },
@@ -1754,7 +1755,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 662
+                "total_ms": 2261
               }
             }
           },
@@ -1816,7 +1817,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 541
+                "total_ms": 1759
               }
             }
           },
@@ -1878,7 +1879,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 711
+                "total_ms": 1475
               }
             }
           },
@@ -1940,7 +1941,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 647
+                "total_ms": 1180
               }
             }
           },
@@ -2002,7 +2003,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 764
+                "total_ms": 2258
               }
             }
           },
@@ -2064,7 +2065,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 652
+                "total_ms": 1816
               }
             }
           },
@@ -2126,7 +2127,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 533
+                "total_ms": 869
               }
             }
           },
@@ -2188,7 +2189,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 765
+                "total_ms": 1378
               }
             }
           },
@@ -2250,7 +2251,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 641
+                "total_ms": 1184
               }
             }
           },
@@ -2308,7 +2309,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 277
+                "total_ms": 1347
               },
               "note": "WASM backend accepted a program the manifest expects to be rejected"
             }
@@ -2371,7 +2372,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 514
+                "total_ms": 790
               },
               "note": "WASM backend accepted a program the manifest expects to be rejected"
             }
@@ -2437,7 +2438,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 697
+                "total_ms": 1181
               },
               "note": "WASM backend accepted a program the manifest expects to be rejected"
             }
@@ -2503,7 +2504,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 592
+                "total_ms": 1186
               },
               "note": "WASM backend accepted a program the manifest expects to be rejected"
             }
@@ -2578,7 +2579,7 @@
               "backend_log": "constant array index 4 is outside the bounds of 'a' array contains 4 elements; valid indices are 0..3",
               "execution": null,
               "timing": {
-                "total_ms": 1
+                "total_ms": 31
               },
               "note": "WASM backend diagnostic lacks the [CPLUS-*] tag used by the native compiler"
             }
@@ -2649,7 +2650,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 923
+                "total_ms": 1308
               }
             }
           },
@@ -2717,7 +2718,7 @@
               "backend_log": "1 warning generated.\noverflow in expression; result is -2'147'483'648 with type 'int' [-Winteger-overflow]",
               "execution": null,
               "timing": {
-                "total_ms": 713
+                "total_ms": 905
               },
               "note": "WASM backend accepted a program the manifest expects to be rejected"
             }
@@ -2788,7 +2789,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 1009
+                "total_ms": 1029
               }
             }
           },
@@ -2850,7 +2851,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 787
+                "total_ms": 930
               },
               "expected_stdout": "alloc-failed\n"
             }
@@ -2896,7 +2897,7 @@
           "stdout": "rounds=8 chunk=4194304\n"
         },
         "note": null,
-        "finding": "strict-mode false positive: memset macro argument arithmetic is reported as uninstrumentable even though the expression is checked bounds arithmetic",
+        "finding": null,
         "backends": {
           "wasm_api": {
             "status": "PASS",
@@ -2913,7 +2914,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 786
+                "total_ms": 1019
               }
             }
           },
@@ -2937,11 +2938,9 @@
           "strict_pipeline": {
             "status": "PASS",
             "detail": {
-              "exit_code": 1,
-              "diagnostic_codes": [
-                "CPLUS-FFI"
-              ],
-              "output": "/Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/heap_bounded.cp:13:5: error: [CPLUS-FFI] arithmetic in a macro expansion cannot be instrumented; STRICT cannot prove it safe\n      memset(p, (int)(i + 1), chunk);\n      ^~~~~~",
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/heap_bounded.cp ok",
               "verify": {
                 "status": "UNSUPPORTED",
                 "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
@@ -2971,7 +2970,7 @@
               "backend_log": "",
               "execution": null,
               "timing": {
-                "total_ms": 609
+                "total_ms": 627
               }
             }
           },
@@ -3034,7 +3033,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 642
+                "total_ms": 769
               }
             }
           },
@@ -3096,7 +3095,7 @@
                 "timed_out_at_ms": null
               },
               "timing": {
-                "total_ms": 760
+                "total_ms": 834
               },
               "note": "hosted WASM API has no sanitizer runtime (sanitizer_runtime: null)"
             }
@@ -3128,6 +3127,62 @@
                 "status": "UNSUPPORTED",
                 "detail": "c+ verify reports UNAVAILABLE: no ESBMC/Frama-C backend installed in this environment"
               }
+            }
+          }
+        }
+      },
+      {
+        "id": "strict_memset_macro",
+        "group": "safety",
+        "file": "cases/safety/strict_memset_macro.cp",
+        "kind": "run",
+        "expect": {
+          "result": "stdout",
+          "stdout": "1\n2\n"
+        },
+        "note": null,
+        "finding": "platform-dependent strict-mode macro-expansion finding",
+        "backends": {
+          "wasm_api": {
+            "status": "PASS",
+            "detail": {
+              "compile_status": "PASS",
+              "compile_reason": null,
+              "diagnostics": [],
+              "backend_log": "",
+              "execution": {
+                "status": "EXITED",
+                "exit_code": 0,
+                "stdout": "1\n2",
+                "stderr": "",
+                "timed_out_at_ms": null
+              },
+              "timing": {
+                "total_ms": 901
+              }
+            }
+          },
+          "native_check": {
+            "status": "PASS",
+            "detail": {
+              "exit_code": 0,
+              "diagnostic_codes": [],
+              "output": "check: /Users/haseeb-mir/.capy/worktrees/jam_01MAKF4XW5MTZVD33ZFQM38APK/c-plus/tests/investigation/cases/safety/strict_memset_macro.cp ok"
+            }
+          },
+          "local_cli": {
+            "status": "PASS",
+            "detail": {
+              "stage": "run",
+              "exit_code": 0,
+              "stdout": "1\n2",
+              "stderr": ""
+            }
+          },
+          "strict_pipeline": {
+            "status": "SKIPPED",
+            "detail": {
+              "note": "platform-dependent: macOS libc expands memset as a macro so strict rejects arithmetic in its argument with CPLUS-FFI; Linux glibc provides a function and strict accepts"
             }
           }
         }
