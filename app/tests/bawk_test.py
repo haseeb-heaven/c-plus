@@ -288,7 +288,7 @@ def main():
         run_case("field_truth_regex", ["{ if (/a/) print \"r\" }"], stdin=b"abc\nxyz\n",
                  out="r\n")
         run_case("nf_negative", ["{ NF = -1; print NF, \"[\" $0 \"]\" }", in_a],
-                 out="0 []\n0 []\n")
+                 rc=2, err_contains="NF set to negative or out of range value")
         run_case("double_set_record", ["{ $0 = \"x y\"; $0 = \"p q\"; print $1, $2 }", in_a],
                  out="p q\np q\n")
         run_case("printf_negative", ["BEGIN { printf \"%d|%05d|%.3d|%+d% d|%u|%x\\n\", -7, -7, -7, -3, -3, 5, -1 }"],
@@ -522,6 +522,15 @@ def main():
             failed += 1
             print("FAIL closed_stdout")
             print(f"  rc={write_probe.returncode} err={write_probe.stderr!r}")
+        run_case("nf_out_of_range",
+                 ["BEGIN { NF = 1e300; print NF }"], rc=2,
+                 err_contains="NF set to negative or out of range value")
+        run_case("nf_too_large",
+                 ["BEGIN { NF = 1048577; print NF }"], rc=2,
+                 err_contains="NF set to negative or out of range value")
+        run_case("field_out_of_range",
+                 ["{ print $1e300 }"], stdin=b"a\n", rc=2,
+                 err_contains="trying to access out of range field")
         print(f"bawk tests: {passed} passed, {failed} failed")
         return 0 if failed == 0 else 1
     finally:
