@@ -195,7 +195,7 @@ fi
 if want_category native; then
   for harness in cplus_safety_tests strict40_runner; do
     bin="$OUT/$harness"
-    if $CPLUS build --legacy-c "$ROOT/tests/native/$harness.c" -o "$bin" >"$RES/logs/$harness.build.stdout" 2>"$RES/logs/$harness.build.stderr"; then
+    if $CPLUS --legacy-c "$ROOT/tests/native/$harness.c" -o "$bin" >"$RES/logs/$harness.build.stdout" 2>"$RES/logs/$harness.build.stderr"; then
       if [ "$harness" = strict40_runner ]; then
         args="$ROOT/tests/fixtures/strict40"
       else
@@ -210,7 +210,7 @@ if want_category native; then
         record "$harness" FAIL "$bin $args" "$(tail -3 "$RES/logs/$harness.stdout")" "$(tail -2 "$RES/logs/$harness.stderr")" "$code"
       fi
     else
-      record "$harness" BUILD_FAILURE "$CPLUS build --legacy-c $harness.c" "" "$(cat "$RES/logs/$harness.build.stderr")" 1
+      record "$harness" BUILD_FAILURE "$CPLUS --legacy-c $harness.c" "" "$(cat "$RES/logs/$harness.build.stderr")" 1
     fi
   done
 fi

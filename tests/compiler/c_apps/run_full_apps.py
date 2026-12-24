@@ -51,7 +51,7 @@ def main():
         rr = run([ref], stdin)
         gen = os.path.join(RES, name + ".full.legacy.c")
         exe = os.path.join(RES, name + ".full.legacy")
-        p = run([BIN, "build", "--legacy-c", "--sanitize=none", "--emit-c",
+        p = run([BIN, "--legacy-c", "--sanitize=none", "--emit-c",
                  gen, src, "-o", exe])
         if p.returncode:
             fails.append(name + ": c+ legacy build failed: " + p.stderr.decode()[:120])
@@ -65,7 +65,7 @@ def main():
         modes = {}
         for mode in ("--default", "--strict"):
             sx = os.path.join(RES, name + mode[2:] + ".full.bin")
-            cmd = [BIN, "build", mode, "--sanitize=none"]
+            cmd = [BIN, mode, "--sanitize=none"]
             if name in WERROR_OPT_OUT:
                 cmd.append("--no-werror")  # diagnostic-only; safety checks stay on
             cmd += [src, "-o", sx]

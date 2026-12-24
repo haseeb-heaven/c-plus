@@ -47,7 +47,7 @@ def main():
         # LEGACY c+ with generated C
         gen = os.path.join(RES, name + ".legacy.c")
         exe = os.path.join(RES, name + ".legacy")
-        p = run([BIN, "build", "--legacy-c", "--sanitize=none", "--emit-c", gen,
+        p = run([BIN, "--legacy-c", "--sanitize=none", "--emit-c", gen,
                  src, "-o", exe])
         if p.returncode:
             fails.append(name + ": legacy build failed: " + p.stderr.decode()[:150])
@@ -62,7 +62,7 @@ def main():
         safe = {}
         for mode in ("--default", "--strict"):
             sx = os.path.join(RES, name + mode[2:] + ".bin")
-            b = run([BIN, "build", mode, "--sanitize=none", src, "-o", sx])
+            b = run([BIN, mode, "--sanitize=none", src, "-o", sx])
             r = run([sx]) if b.returncode == 0 else None
             safe[mode] = {"build_rc": b.returncode, "run_rc": r.returncode if r else None,
                           "stdout": r.stdout.decode(errors="replace") if r else "",
@@ -83,7 +83,7 @@ def main():
                safe["--strict"]["match"], ref_run.stdout.decode().strip()))
     for name, (diag, trap) in UNSAFE.items():
         src = os.path.join(OUT, "unsafe", name + ".c")
-        chk = run([BIN, "check", "--strict", "--sanitize=none", src])
+        chk = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", src])
         err = (chk.stdout + chk.stderr).decode(errors="replace")
         rec = {"kind": "unsafe", "name": name, "check_rc": chk.returncode,
                "diagnostic": err[:400], "expected_diag": diag, "expected_trap": trap}
@@ -91,7 +91,7 @@ def main():
             ok = chk.returncode != 0 and diag in err
         else:
             exe = os.path.join(RES, name + ".bin")
-            b = run([BIN, "build", "--strict", "--sanitize=none", src, "-o", exe])
+            b = run([BIN, "--strict", "--sanitize=none", src, "-o", exe])
             r = run([exe]) if b.returncode == 0 else None
             out = (r.stderr + r.stdout).decode(errors="replace") if r else ""
             rec["build_rc"] = b.returncode

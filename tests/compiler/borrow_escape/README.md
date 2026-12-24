@@ -7,7 +7,7 @@ CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/borrow_escape/run_suite.py
 ```
 
 Negative fixtures assert a compile-time rejection and diagnostic substring from
-both `c+ check` and `c+ build`; positive fixtures assert a successful build and
+both `c+ -fsyntax-only` and `c+`; positive fixtures assert a successful build and
 byte-exact stdout. Modes include DEFAULT, STRICT implicitly via the default
 mode setting, RELEASE, DEBUG, `--sanitize=undefined`, and a LEGACY compatibility
 control. Hard timeouts; no `|| true`, skips or suppressed failures.

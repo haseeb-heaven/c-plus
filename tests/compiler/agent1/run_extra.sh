@@ -11,7 +11,7 @@
 #   - <name>.err                 expected compile diagnostic substring
 #   - <name>.exit / <name>.stderr expected runtime exit code / stderr substring
 # STRICT is the authoritative mode for embedded EXPECT/DIAG markers (the
-# generators state "checked in isolation with c+ check --strict"); DEFAULT is
+# generators state "checked in isolation with c+ -fsyntax-only --strict"); DEFAULT is
 # still executed and recorded as evidence. A fixture with NO pinned
 # expectation is never silently passed: it is recorded as BLOCKED with the
 # exact reason and remains visible in both summaries.
@@ -94,8 +94,8 @@ record() {
 
 cat > "$RES/mode_matrix.txt" <<EOF
 MODE MATRIX (extra orphaned-fixture runner)
-- embedded // EXPECT: accept -> c+ check --strict must exit 0.
-- embedded // EXPECT: reject -> c+ check --strict must exit non-zero and the
+- embedded // EXPECT: accept -> c+ -fsyntax-only --strict must exit 0.
+- embedded // EXPECT: reject -> c+ -fsyntax-only --strict must exit non-zero and the
   // DIAG: substring must appear (if present). DEFAULT is run for evidence
   only: p0new_realloc_old_after_grow is a warning (rc=0) in DEFAULT but an
   error (rc=1) in STRICT, so STRICT is authoritative for these generators.
@@ -178,13 +178,13 @@ assert_fixture() {
 
   # Compile-check case. Embedded markers use STRICT as authoritative; a bare
   # .err file is checked in both modes (DEFAULT reported as evidence).
-  run_timed "$TIMEOUT" "$CPLUS" check --strict "$src" \
+  run_timed "$TIMEOUT" "$CPLUS" -fsyntax-only --strict "$src" \
     >"$LOGDIR/$name.strict.stdout" 2>"$LOGDIR/$name.strict.stderr"
   src_rc=$?
-  run_timed "$TIMEOUT" "$CPLUS" check --default "$src" \
+  run_timed "$TIMEOUT" "$CPLUS" -fsyntax-only --default "$src" \
     >"$LOGDIR/$name.default.stdout" 2>"$LOGDIR/$name.default.stderr"
   def_rc=$?
-  cmd="$CPLUS check --strict $src (default: $CPLUS check --default $src)"
+  cmd="$CPLUS -fsyntax-only --strict $src (default: $CPLUS -fsyntax-only --default $src)"
 
   needle="$diag"
   if [ -z "$needle" ] && [ -n "$err_file" ]; then
