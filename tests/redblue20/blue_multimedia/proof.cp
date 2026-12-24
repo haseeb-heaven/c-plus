@@ -29,7 +29,7 @@
  *   BLUE20 multimedia <cases> <passed> <failed>
  *
  * Build (repo root):
- *   ./build/c+ build tests/redblue20/blue_multimedia/proof.cp --legacy-c \
+ *   ./build/c+ tests/redblue20/blue_multimedia/proof.cp --legacy-c \
  *     --sanitize=none $SDL $STB $MINIAUDIO $NUKLEAR $FF \
  *     -o tests/redblue20/blue_multimedia/out/proof
  * Run:

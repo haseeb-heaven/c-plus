@@ -17,7 +17,7 @@ mkdir -p "$OUT"
 DIR=tests/runtime/feature_shadow_metadata
 
 # The driver must recognize the flag and must not forward it to the C backend.
-"$CBIN" build -fcplus-disjoint-bounds "$DIR/driver_flag_ok.c" \
+"$CBIN" -fcplus-disjoint-bounds "$DIR/driver_flag_ok.c" \
   -o "$OUT/disjoint_ok" >"$OUT/disjoint_ok.build.log" 2>&1
 set +e
 "$OUT/disjoint_ok" >/dev/null 2>&1
@@ -29,7 +29,7 @@ set -e
 }
 
 set +e
-"$CBIN" build -fcplus-disjoint-bounds "$DIR/driver_flag_oob.c" \
+"$CBIN" -fcplus-disjoint-bounds "$DIR/driver_flag_oob.c" \
   -o "$OUT/disjoint_oob" >"$OUT/disjoint_oob.build.log" 2>&1
 build_rc=$?
 set -e
@@ -49,12 +49,12 @@ set -e
 }
 
 # Default (flag absent) keeps the historical behaviour: no injected checks.
-"$CBIN" build "$DIR/driver_flag_ok.c" -o "$OUT/disjoint_default" \
+"$CBIN" "$DIR/driver_flag_ok.c" -o "$OUT/disjoint_default" \
   >"$OUT/disjoint_default.build.log" 2>&1
 
 # Issue #184: the opt-in safe-GC flag must be consumed by the driver (never
 # forwarded to Clang) and must turn on epoch reclamation at startup.
-"$CBIN" build -fcplus-safe-gc "$DIR/driver_flag_gc.c" \
+"$CBIN" -fcplus-safe-gc "$DIR/driver_flag_gc.c" \
   -o "$OUT/safe_gc_on" >"$OUT/safe_gc_on.build.log" 2>&1
 set +e
 "$OUT/safe_gc_on" >/dev/null 2>&1
@@ -64,7 +64,7 @@ set -e
   echo "FAIL: -fcplus-safe-gc did not enable reclamation (rc=$gc_rc)"
   exit 1
 }
-"$CBIN" build "$DIR/driver_flag_gc.c" -o "$OUT/safe_gc_default" \
+"$CBIN" "$DIR/driver_flag_gc.c" -o "$OUT/safe_gc_default" \
   >"$OUT/safe_gc_default.build.log" 2>&1
 set +e
 "$OUT/safe_gc_default" >/dev/null 2>&1

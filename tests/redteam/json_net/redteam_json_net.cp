@@ -11,7 +11,7 @@
  * proxy, external host or listening socket is used.
  *
  * Build (from repo root):
- *   ./build/c+ build tests/redteam/json_net/redteam_json_net.cp \
+ *   ./build/c+ tests/redteam/json_net/redteam_json_net.cp \
  *     --default --sanitize=none -lcurl \
  *     -o tests/redteam/json_net/results/redteam_json_net
  * Run:  timeout 600 <bin> <log-path>

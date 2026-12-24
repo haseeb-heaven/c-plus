@@ -34,7 +34,7 @@ The public container surface in this repository is exercised:
    The C+ program additionally contains an equivalent in-process `fork()` +
    60 s `waitpid` deadline harness (no-argument mode) used as an independent
    cross-check. Both harnesses report the identical summary.
-3. **Build flags (exact):** `./build/c+ build tests/redblue20/blue_containers/proof.cp
+3. **Build flags (exact):** `./build/c+ tests/redblue20/blue_containers/proof.cp
    --default --sanitize=none -I. -o .../proof`. Build exits 0.
 4. **Small allocator ceiling.** `STDLIB_ALLOC_LIMIT` is pinned to `4096` in the
    proof translation unit before including `stdlib/error.hp` (the documented
@@ -68,7 +68,7 @@ container contents after every mutation, not just return codes.
 
 ```
 $ bash tests/redblue20/blue_containers/run.sh
-+ ./build/c+ build .../proof.cp --default --sanitize=none -I. -o .../proof
++ ./build/c+ .../proof.cp --default --sanitize=none -I. -o .../proof
 + fork-per-case: 2400 children, timeout 60 each
 BLUE20 containers 2400 2400 0
 case_lines=2400
@@ -99,7 +99,7 @@ bash tests/redblue20/blue_containers/run.sh
 
 Or drive a single case directly:
 ```sh
-./build/c+ build tests/redblue20/blue_containers/proof.cp \
+./build/c+ tests/redblue20/blue_containers/proof.cp \
   --default --sanitize=none -I. \
   -o tests/redblue20/blue_containers/proof
 timeout 60 ./tests/redblue20/blue_containers/proof 1234

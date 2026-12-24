@@ -16,7 +16,7 @@ Fields: `RED20 apps <invocations> <crash> <corrupt> <unexpected_ok> <refused>`
 
 | Group | Apps | Source | Built with |
 |---|---|---|---|
-| Real-world C+ examples | 6 | `examples/real_world/*.cp` | `./build/c+ build ... --default --sanitize=none -I.` |
+| Real-world C+ examples | 6 | `examples/real_world/*.cp` | `./build/c+ ... --default --sanitize=none -I.` |
 | Cross-platform apps | 100 | `tests/cross_platform_apps/src/app_*.c` | `/usr/bin/clang -O2 -Wall -Wextra -pedantic` |
 
 All 106 targets were rebuilt fresh into `red_apps/artifacts/` (build failures:

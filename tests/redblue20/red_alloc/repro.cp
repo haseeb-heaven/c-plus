@@ -1,6 +1,6 @@
 /* Exact, minimal reproducers for every genuine finding in FINDINGS.md.
  *
- *   ./build/c+ build tests/redblue20/red_alloc/repro.cp \
+ *   ./build/c+ tests/redblue20/red_alloc/repro.cp \
  *     --default --sanitize=none -I. \
  *     -o tests/redblue20/red_alloc/out/repro \
  *     -- build/libc/libcplus_hardened.a

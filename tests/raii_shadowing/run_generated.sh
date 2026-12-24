@@ -10,7 +10,7 @@ pass=0; fail=0; total=0
 while IFS= read -r c; do
   [ -z "$c" ] && continue
   total=$((total+1))
-  if ! timeout 120 "$CPLUS" build "$D/$c.cp" -I. -o "$OUT/$c" >"$OUT/$c.build.log" 2>&1; then
+  if ! timeout 120 "$CPLUS" "$D/$c.cp" -I. -o "$OUT/$c" >"$OUT/$c.build.log" 2>&1; then
     printf 'GEN FAIL %s build\n' "$c"
     fail=$((fail+1)); continue
   fi

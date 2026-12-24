@@ -10,7 +10,7 @@ has a runnable reproducer with the exact observed return code.
 ## Campaign
 
 ```
-build:  ./build/c+ build tests/redblue20/red_alloc/harness.cp \
+build:  ./build/c+ tests/redblue20/red_alloc/harness.cp \
           --default --sanitize=none -I. \
           -o tests/redblue20/red_alloc/out/harness \
           -- build/libc/libcplus_hardened.a
@@ -242,7 +242,7 @@ see they were actually exercised, not skipped:
 
 All reproducers are built with:
 ```
-./build/c+ build tests/redblue20/red_alloc/repro.cp --default --sanitize=none \
+./build/c+ tests/redblue20/red_alloc/repro.cp --default --sanitize=none \
   -I. -o tests/redblue20/red_alloc/out/repro -- build/libc/libcplus_hardened.a
 ```
 

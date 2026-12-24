@@ -51,7 +51,7 @@ repository root so its relative paths resolve.
 Every tool is built as:
 
 ```sh
-./build/c+ build <src> --strict --sanitize=none [yyjson flags] -o <out> [-- build/libc/libcplus_hardened.a]
+./build/c+ <src> --strict --sanitize=none [yyjson flags] -o <out> [-- build/libc/libcplus_hardened.a]
 ```
 
 | Operand | When it is used | Why |

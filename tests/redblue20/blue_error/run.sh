@@ -17,7 +17,7 @@ if [ ! -x "$CPLUS" ]; then
   exit 2
 fi
 
-if ! "$CPLUS" build "$DIR/proof.cp" -o "$OUT/proof" >"$OUT/build.log" 2>&1; then
+if ! "$CPLUS" "$DIR/proof.cp" -o "$OUT/proof" >"$OUT/build.log" 2>&1; then
   echo "error: failed to build proof.cp" >&2
   cat "$OUT/build.log" >&2
   exit 2

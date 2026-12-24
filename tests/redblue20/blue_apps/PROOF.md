@@ -14,7 +14,7 @@ corruption**. Every outcome must be a pass.
 
 | Group | Count | Source | Compiler |
 |---|---|---|---|
-| Real-world C+ examples | 6 | `examples/real_world/{game_engine,snake_game,desktop_app,web_app,server_app,database_engine}.cp` | project `./build/c+ build … --default --sanitize=none -I.` |
+| Real-world C+ examples | 6 | `examples/real_world/{game_engine,snake_game,desktop_app,web_app,server_app,database_engine}.cp` | project `./build/c+ … --default --sanitize=none -I.` |
 | Cross-platform C apps | 100 | `tests/cross_platform_apps/src/app_0.c` … `app_99.c` | `/usr/bin/clang -O2 -Wall -Wextra -pedantic` |
 
 All 106 binaries were rebuilt fresh from the checked-in sources into
@@ -31,7 +31,7 @@ sh tests/redblue20/blue_apps/run.sh
 `run.sh` (ownership-safe) does only this:
 1. `cd` to the repo root derived from its own location; `PATH` prefixed with
    `$ROOT/build`; `SDKROOT` unset.
-2. Builds the 6 real-world examples with `timeout 90 ./build/c+ build … -o artifacts/real_world/$n`.
+2. Builds the 6 real-world examples with `timeout 90 ./build/c+ … -o artifacts/real_world/$n`.
 3. Builds the 100 cross-platform apps with `timeout 60 /usr/bin/clang … -o artifacts/cross_platform/app_$i`.
 4. Aborts with `BUILD_FAILURES>0` if any build fails, else `exec python3 fuzz.py "$ROOT"`.
 

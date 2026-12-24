@@ -178,7 +178,7 @@ while IFS="$SEP" read -r name src; do
     fi
 
     # shellcheck disable=SC2086
-    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$src" \
+    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$src" \
       $mode_flags $mode_shim $extra -o "$bin" >"$blog" 2>&1
     brc=$?
     if [ "$brc" -eq 124 ] || [ "$brc" -ge 128 ]; then

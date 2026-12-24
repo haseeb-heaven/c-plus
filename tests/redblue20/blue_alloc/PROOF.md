@@ -51,7 +51,7 @@ Build (from repo root, exact required invocation; the archive is forwarded to
 the linker after `--`):
 
 ```
-$ timeout 60 ./build/c+ build tests/redblue20/blue_alloc/proof.cp \
+$ timeout 60 ./build/c+ tests/redblue20/blue_alloc/proof.cp \
     --default --sanitize=none -I. \
     -o tests/redblue20/blue_alloc/out/proof \
     -- build/libc/libcplus_hardened.a
@@ -83,7 +83,7 @@ $ tests/redblue20/blue_alloc/run.sh
 BLUE20: root=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib
 BLUE20: compiler=C+ 0.1.0
 BLUE20: cases=2400 (300/category x 8), seed=0xA11CE00000DEAD55, per-case alarm=60s
-+ timeout 60 ./build/c+ build tests/redblue20/blue_alloc/proof.cp --default --sanitize=none -I. -o tests/redblue20/blue_alloc/out/proof -- build/libc/libcplus_hardened.a
++ timeout 60 ./build/c+ tests/redblue20/blue_alloc/proof.cp --default --sanitize=none -I. -o tests/redblue20/blue_alloc/out/proof -- build/libc/libcplus_hardened.a
 BLUE20: build rc=0, binary=tests/redblue20/blue_alloc/out/proof (  120952 bytes)
 + timeout 60 tests/redblue20/blue_alloc/out/proof tests/redblue20/blue_alloc/out/results.log
 BLUE20: run rc=0

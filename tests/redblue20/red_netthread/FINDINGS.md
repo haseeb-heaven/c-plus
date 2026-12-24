@@ -41,7 +41,7 @@ sh tests/redblue20/red_netthread/run.sh
 The script builds with the required mode and libraries:
 
 ```sh
-./build/c+ build tests/redblue20/red_netthread/harness.cp \
+./build/c+ tests/redblue20/red_netthread/harness.cp \
   --default --sanitize=none -I. \
   -lcurl -I/opt/homebrew/include -L/opt/homebrew/lib -luv \
   -Lbuild/libc -lcplus_hardened \

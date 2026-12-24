@@ -47,8 +47,8 @@ Modes execute in a fixed order: `strict-none` first, `ubsan` second.
 
 | Mode | Build command |
 | --- | --- |
-| `strict-none` | `timeout -k 5 30 build/c+ build <src> --strict --sanitize=none <extra> -o <bin>` |
-| `ubsan` | `timeout -k 5 30 build/c+ build <src> --strict --sanitize=undefined -DCPLUS_EXIT_ARITHMETIC=110 <extra> -o <bin>` |
+| `strict-none` | `timeout -k 5 30 build/c+ <src> --strict --sanitize=none <extra> -o <bin>` |
+| `ubsan` | `timeout -k 5 30 build/c+ <src> --strict --sanitize=undefined -DCPLUS_EXIT_ARITHMETIC=110 <extra> -o <bin>` |
 
 `<extra>` is `-Ithird_party/yyjson -Lbuild/ext -lyyjson` for JSON/yyjson
 harnesses (three separate operands). The `-DCPLUS_EXIT_ARITHMETIC=110` shim is

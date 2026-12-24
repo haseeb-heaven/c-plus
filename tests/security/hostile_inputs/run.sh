@@ -59,7 +59,7 @@ printf 'hostile corpus: strict-none first, then ubsan; build<=%ss run<=%ss\n' \
 for name in $HARNESSES; do
     extra=$(json_libs_for "$name")
     bin="$OUT/${name}_strict_none"
-    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build \
+    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" \
         "tests/security/hostile_inputs/$name.cp" --strict --sanitize=none \
         $extra -o "$bin" >"$OUT/${name}_strict_none.build.log" 2>&1
     brc=$?
@@ -91,7 +91,7 @@ done
 # instrumentation. The bundled c-plus-core runtime references
 # CPLUS_EXIT_ARITHMETIC, which is undeclared in that instrumented build. We probe
 # it once and report BLOCKED rather than silently skipping it.
-timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build \
+timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" \
     "tests/security/hostile_inputs/hostile_string.cp" --strict \
     --sanitize=undefined -o "$OUT/_ubsan_probe" \
     >"$OUT/_ubsan_probe.build.log" 2>&1
@@ -113,7 +113,7 @@ fi
 for name in $HARNESSES; do
     extra=$(json_libs_for "$name")
     bin="$OUT/${name}_ubsan"
-    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build \
+    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" \
         "tests/security/hostile_inputs/$name.cp" --strict --sanitize=none \
         $extra -o "$bin" -- -fsanitize=undefined -fno-sanitize-recover=all \
         >"$OUT/${name}_ubsan.build.log" 2>&1

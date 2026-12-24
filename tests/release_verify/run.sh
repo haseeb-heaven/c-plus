@@ -52,7 +52,7 @@ int main(void) {
     return 0;
 }
 EOF
-if "$CPLUS" build --strict "$WORK/abi.c" -o "$WORK/abi" 2>"$WORK/abi.err" &&
+if "$CPLUS" --strict "$WORK/abi.c" -o "$WORK/abi" 2>"$WORK/abi.err" &&
    got=$("$WORK/abi") && [ "$got" = "ABI 8 8 8 16 plain-c" ]; then
   ok "1 C source/C ABI: '$got'"
 else
@@ -78,7 +78,7 @@ int main(void) {
     return 0;
 }
 EOF
-if "$CPLUS" build --strict "$WORK/syntax.cp" -o "$WORK/syntax" 2>"$WORK/syntax.err" &&
+if "$CPLUS" --strict "$WORK/syntax.cp" -o "$WORK/syntax" 2>"$WORK/syntax.err" &&
    got=$("$WORK/syntax") && [ "$got" = "syntax 17" ]; then
   ok "2 C++ syntax source: '$got'"
 else
@@ -99,7 +99,7 @@ int main(void) {
     return 0;
 }
 EOF
-if "$CPLUS" build "$WORK/ctl.cp" --default --sanitize=none -I"$SDK" -o "$WORK/ctl" \
+if "$CPLUS" "$WORK/ctl.cp" --default --sanitize=none -I"$SDK" -o "$WORK/ctl" \
      2>"$WORK/ctl.err" && got=$("$WORK/ctl") &&
    [ "$got" = "CTL 3 10 30 20" ]; then
   ok "3 zero-heap CTL: '$got'"
@@ -118,7 +118,7 @@ int main(void) {
     return 0;
 }
 EOF
-if "$CPLUS" build "$WORK/heap.c" --default --sanitize=none -DCPLUS_NO_HEAP -I"$SDK" \
+if "$CPLUS" "$WORK/heap.c" --default --sanitize=none -DCPLUS_NO_HEAP -I"$SDK" \
      -o "$WORK/heap" >"$WORK/heap.out" 2>&1; then
   bad "3b CPLUS_NO_HEAP accepted a raw malloc"
 else
@@ -137,7 +137,7 @@ int main(void) {
     return 0;
 }
 EOF
-if "$CPLUS" build --strict "$WORK/print.cp" -o "$WORK/print" 2>"$WORK/print.err" &&
+if "$CPLUS" --strict "$WORK/print.cp" -o "$WORK/print" 2>"$WORK/print.err" &&
    got=$("$WORK/print") && [ "$got" = "n 7 true" ]; then
   ok "4 print/println contract: 'n 7 true' + empty line"
 else
@@ -155,7 +155,7 @@ int main(void) {
     return 0;
 }
 EOF
-if "$CPLUS" build --strict "$WORK/plain.c" -o "$WORK/plain" 2>"$WORK/plain.err" &&
+if "$CPLUS" --strict "$WORK/plain.c" -o "$WORK/plain" 2>"$WORK/plain.err" &&
    got=$("$WORK/plain") && [ "$got" = "plain=iso-c" ]; then
   ok "6 ISO C without any C+ stdlib header: '$got'"
 else

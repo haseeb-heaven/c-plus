@@ -15,7 +15,7 @@ R=$HERE/results
 mkdir -p "$R"
 
 echo "RT5: build C+ harness (json/net/http)"
-timeout 180 ./build/c+ build "$HERE/redteam_json_net.cp" \
+timeout 180 ./build/c+ "$HERE/redteam_json_net.cp" \
   --default --no-werror --sanitize=none -lcurl -I. -Ithird_party/yyjson \
   -Lbuild/ext -lyyjson -o "$R/redteam_json_net" \
   >"$R/build_cplus.log" 2>&1

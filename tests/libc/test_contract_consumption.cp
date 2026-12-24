@@ -2,7 +2,7 @@
  *
  * Reports which [CPLUS-SAFE-*] libc diagnostic categories in
  * libc/contracts/compiler_libc_contracts.json are actually *consumed* by the
- * compiler, i.e. for which categories real `build/c+ check --strict` output
+ * compiler, i.e. for which categories real `build/c+ -fsyntax-only --strict` output
  * contains the literal tag.  A tag found only in a schema string, a test
  * fixture, or a different diagnostic family is a CAPABILITY GAP, never
  * compiler consumption.
@@ -25,7 +25,7 @@
  * change must be reviewed by a human, not fail this evidence report.
  *
  * Build and run from the repository root:
- *   ./build/c+ build tests/libc/test_contract_consumption.cp --strict \
+ *   ./build/c+ tests/libc/test_contract_consumption.cp --strict \
  *     --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *     -Lbuild/libc -lcplus_hardened -o build/native/contract_consumption_test
  *   ./build/native/contract_consumption_test
@@ -705,7 +705,7 @@ int main(void) {
               "    \"compiler_binary\": \"%s\",\n"
               "    \"compiler_contract_file\": \"%s\",\n"
               "    \"compiler_contract_file_present\": %d,\n"
-              "    \"interpretation\": \"A category is compiler consumed ONLY when the exact tag appears in real output of build/c+ check --strict. Strings in the binary, schema files, or test fixtures are not evidence.\"\n"
+              "    \"interpretation\": \"A category is compiler consumed ONLY when the exact tag appears in real output of build/c+ -fsyntax-only --strict. Strings in the binary, schema files, or test fixtures are not evidence.\"\n"
               "  },\n",
               CC_SCHEMA_VERSION, CC_COMPILER, CC_COMPILER_CONTRACT,
               (int)(access(CC_COMPILER_CONTRACT, F_OK) == 0));

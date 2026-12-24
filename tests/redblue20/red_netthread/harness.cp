@@ -19,7 +19,7 @@
  * splitmix64 seed drives every parameter; family = case_index % F_COUNT.
  *
  * Build (from repo root):
- *   ./build/c+ build tests/redblue20/red_netthread/harness.cp \
+ *   ./build/c+ tests/redblue20/red_netthread/harness.cp \
  *     --default --sanitize=none -I. \
  *     -lcurl -I/opt/homebrew/include -L/opt/homebrew/lib -luv \
  *     -Lbuild/libc -lcplus_hardened \

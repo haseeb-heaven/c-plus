@@ -72,7 +72,7 @@ sh tests/redblue20/blue_io/run.sh
 ```
 
 The script rebuilds `out/libyyjson_hardened.a`, compiles `proof.cp` with
-`./build/c+ build ... --default --sanitize=none` (strict mode currently
+`./build/c+ ... --default --sanitize=none` (strict mode currently
 rejects pre-existing header internals in `stdlib/json.hp` / `yyjson.h`),
 then runs the same binary twice with different scratch directories and
 compares the case logs byte-for-byte. Artifacts and logs are confined to

@@ -20,7 +20,7 @@ pass=0; fail=0
 
 for c in $CASES; do
     # STRICT must reject the call with the exact diagnostic.
-    if timeout 120 "$CPLUS" check --strict "$D/$c.cp" >"$OUT/$c.strict.log" 2>&1; then
+    if timeout 120 "$CPLUS" -fsyntax-only --strict "$D/$c.cp" >"$OUT/$c.strict.log" 2>&1; then
         printf 'STRICT_THROW FAIL %s accepted by --strict\n' "$c"
         fail=$((fail+1))
         continue
@@ -32,7 +32,7 @@ for c in $CASES; do
         continue
     fi
     # DEFAULT keeps accepting these unverifiable calls (no soundness claim).
-    if ! timeout 120 "$CPLUS" check "$D/$c.cp" >"$OUT/$c.default.log" 2>&1; then
+    if ! timeout 120 "$CPLUS" -fsyntax-only "$D/$c.cp" >"$OUT/$c.default.log" 2>&1; then
         printf 'STRICT_THROW FAIL %s rejected by DEFAULT\n' "$c"
         fail=$((fail+1))
         continue

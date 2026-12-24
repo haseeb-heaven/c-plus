@@ -29,7 +29,7 @@
  * reported, never hidden).
  *
  * Build with the exact flags from method_tests/multimedia/run_all.sh:
- *   ./build/c+ build harness.cp --legacy-c --sanitize=none <sdl3> <stb> \
+ *   ./build/c+ harness.cp --legacy-c --sanitize=none <sdl3> <stb> \
  *     <miniaudio+frameworks> <nuklear> <ffmpeg> -o harness
  * Run with:
  *   SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 60 ./harness \

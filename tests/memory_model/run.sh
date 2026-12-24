@@ -62,7 +62,7 @@ else
   cases=$((cases + 1))
   LOG=$OUT/mm_equivalence.log
   EXE=$OUT/mm_equivalence
-  if timeout 300 "$CPLUS" build tests/memory_model/mm_equivalence.cp \
+  if timeout 300 "$CPLUS" tests/memory_model/mm_equivalence.cp \
         --default --no-werror --sanitize=none -I. -o "$EXE" -- \
         build/libc/libcplus_hardened.a >"$LOG" 2>&1 \
      && timeout 120 "$EXE" >>"$LOG" 2>&1 \
@@ -107,7 +107,7 @@ else
   cases=$((cases + 1))
   LOG=$OUT/arena_equivalence.log
   EXE=$OUT/arena_equivalence
-  if timeout 300 "$CPLUS" build tests/memory_model/arena_equivalence.cp \
+  if timeout 300 "$CPLUS" tests/memory_model/arena_equivalence.cp \
         --default --no-werror --sanitize=none -I. -o "$EXE" -- \
         build/libc/libcplus_hardened.a >"$LOG" 2>&1 \
      && timeout 120 "$EXE" >>"$LOG" 2>&1 \

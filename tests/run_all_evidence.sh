@@ -56,7 +56,7 @@ if [ ! -x "$ALIGN_TOOL" ]; then
       /usr/bin/libtool -static -o build/ext/libyyjson.a build/ext/yyjson.o \
       >>/tmp/evidence_yyjson-build.log 2>&1 || true
   fi
-  ./build/c+ build tests/libc/test_compiler_contract_alignment.cp \
+  ./build/c+ tests/libc/test_compiler_contract_alignment.cp \
     --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson \
     -o "$ALIGN_TOOL" >/tmp/evidence_align-tool-build.log 2>&1 ||
     echo "blocker: native alignment tool build failed; see /tmp/evidence_align-tool-build.log" >&2

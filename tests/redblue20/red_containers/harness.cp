@@ -11,7 +11,7 @@
  * reachable without any 1 TiB allocation attempt.
  *
  * Build (from repo root):
- *   ./build/c+ build tests/redblue20/red_containers/harness.cp \
+ *   ./build/c+ tests/redblue20/red_containers/harness.cp \
  *     --default --sanitize=none -I. \
  *     -o tests/redblue20/red_containers/out/harness
  */

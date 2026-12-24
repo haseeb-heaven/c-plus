@@ -7,7 +7,7 @@
  * pointer, or handing it to a helper "sink" that retains it.  In every case
  * the resulting pointer dangles as soon as the function returns.
  *
- * `c+ check tests/scenarios/scenario_06.c --default` MUST REJECT this file
+ * `c+ -fsyntax-only tests/scenarios/scenario_06.c --default` MUST REJECT this file
  * with [CPLUS-...] diagnostics.  This file must NEVER be built or run; a
  * successful build or execution would be a safety failure, not a pass.
  *

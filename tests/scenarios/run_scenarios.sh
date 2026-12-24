@@ -64,7 +64,7 @@ for t in tests/scenarios/scenario_*.c tests/scenarios/runtime_*.c; do
 
   # The uninitialized-field fixture has an extra compile-only probe mode.
   if [ "$name" = scenario_09 ]; then
-    if ./build/c+ check -DCPLUS_UNINIT_COMPILE_PROBE "$t" --default >"$OUT/$name.probe.log" 2>&1; then
+    if ./build/c+ -fsyntax-only -DCPLUS_UNINIT_COMPILE_PROBE "$t" --default >"$OUT/$name.probe.log" 2>&1; then
       echo "FAIL $name (probe expected rejection)"
       fail=$((fail + 1))
     else

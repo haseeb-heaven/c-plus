@@ -37,7 +37,7 @@ BUGS = sorted((ROOT / "tests/safety").glob("*.c")) + \
 
 
 def check(path, strict=False):
-    cmd = [CC, "check"] + (["--strict"] if strict else []) + [str(path)]
+    cmd = [CC, "-fsyntax-only"] + (["--strict"] if strict else []) + [str(path)]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         diag = (p.stderr + p.stdout).strip().splitlines()

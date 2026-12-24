@@ -24,7 +24,7 @@
  * and family = case_index % F_COUNT guarantees coverage.
  *
  * Build:
- *   ./build/c+ build tests/redteam/bounds/bounds_redteam.cp \
+ *   ./build/c+ tests/redteam/bounds/bounds_redteam.cp \
  *     --strict --sanitize=none -I. \
  *     -o tests/redteam/bounds/out/bounds_redteam
  */
