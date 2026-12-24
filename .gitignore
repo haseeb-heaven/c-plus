@@ -184,6 +184,8 @@ tests/stdlib/scoped_mem/test_align
 !/docs/spec/
 !/docs/spec/**
 /apps/*
+# C+ CLI ports (bgrep, bfd, bdu) and their e2e tests.
+!/apps/cli/
 # CI-required legacy demo runner and CRT examples referenced by workflows.
 !/apps/legacy_demos/
 !/apps/legacy_demos/run_demos.sh
