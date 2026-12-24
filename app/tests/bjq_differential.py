@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Differential checks for the C+ bjq port against Blood bjq 0.1.2.
 
-Usage: BJQ_BIN=build/cli/bjq-rel BJQ_BLOOD=/path/to/blood/bjq \\
-           python3 cli/tests/bjq_differential.py
+Usage: BJQ_BIN=build/app/bjq-rel BJQ_BLOOD=/path/to/blood/bjq \\
+           python3 app/tests/bjq_differential.py
 
 Compares stdout bytes and exit codes for the supported query subset and
 CLI option surface. Stderr is checked for presence on error cases; exact
@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OURS = os.environ.get("BJQ_BIN") or os.path.join(ROOT, "build", "cli", "bjq-rel")
+OURS = os.environ.get("BJQ_BIN") or os.path.join(ROOT, "build", "app", "bjq-rel")
 BLOOD = os.environ.get("BJQ_BLOOD") or os.path.expanduser(
     "~/.capy/work/blood-bin/bjq-0.1.2/bjq"
 )

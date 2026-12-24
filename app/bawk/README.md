@@ -8,26 +8,26 @@ and cleanup model instead of wrapping C code.
 ## Build
 
 ```sh
-./build/c+ build cli/bawk/bawk.cp --release --default --no-werror \
-    --sanitize=none -I. -o build/cli/bawk-rel
+./build/c+ build app/bawk/bawk.cp --release --default --no-werror \
+    --sanitize=none -I. -o build/app/bawk-rel
 ```
 
 ## Test and measure
 
 ```sh
-python3 cli/tests/bawk_test.py
-BAWK_BIN=$PWD/build/cli/bawk-rel \
+python3 app/tests/bawk_test.py
+BAWK_BIN=$PWD/build/app/bawk-rel \
 BAWK_BLOOD=~/.capy/work/blood-bin/bawk-0.1.3/bawk \
-    python3 cli/tests/bawk_differential.py
-python3 cli/tests/coverage.py --source cli/bawk/bawk.cp \
-    --test-script cli/tests/bawk_test.py --env-var BAWK_BIN --scope cli/bawk
+    python3 app/tests/bawk_differential.py
+python3 app/tests/coverage.py --source app/bawk/bawk.cp \
+    --test-script app/tests/bawk_test.py --env-var BAWK_BIN --scope app/bawk
 ```
 
 Benchmark against the CLI baseline harness (`benchmarks/cli/measure.py`):
 
 ```sh
 cd benchmarks/cli
-python3 measure.py --binary /abs/path/to/build/cli/bawk-rel --tool bawk \
+python3 measure.py --binary /abs/path/to/build/app/bawk-rel --tool bawk \
     --repeats 11 --corpus out/corpus --expect expected.json --label "c+ bawk"
 ```
 

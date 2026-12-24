@@ -8,9 +8,9 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = os.environ.get("BLOOD_TOOLS_BIN") or os.path.join(ROOT, "build", "cli", "blood-tools-rel")
+BIN = os.environ.get("BLOOD_TOOLS_BIN") or os.path.join(ROOT, "build", "app", "blood-tools-rel")
 if not os.path.isfile(BIN):
-    BIN = os.path.join(ROOT, "build", "cli", "blood-tools")
+    BIN = os.path.join(ROOT, "build", "app", "blood-tools")
 
 passed = [0]
 failed = [0]

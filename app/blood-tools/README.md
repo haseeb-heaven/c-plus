@@ -7,28 +7,28 @@ CLI suite and keeps the same fallback contract as the original.
 ## Build
 
 ```sh
-./build/c+ build cli/blood-tools/blood_tools.cp --release --default \
-    --no-werror --sanitize=none -I. -Icli/blood-tools \
-    -o build/cli/blood-tools-rel
+./build/c+ build app/blood-tools/blood_tools.cp --release --default \
+    --no-werror --sanitize=none -I. -Iapp/blood-tools \
+    -o build/app/blood-tools-rel
 ```
 
 ## Test and measure
 
 ```sh
-python3 cli/tests/blood_tools_test.py
-BLOOD_TOOLS_BIN=$PWD/build/cli/blood-tools-rel \
+python3 app/tests/blood_tools_test.py
+BLOOD_TOOLS_BIN=$PWD/build/app/blood-tools-rel \
 BLOOD_TOOLS_BLOOD=~/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools \
-    python3 cli/tests/blood_tools_differential.py
-python3 cli/tests/coverage.py --source cli/blood-tools/blood_tools.cp \
-    --test-script cli/tests/blood_tools_test.py \
-    --env-var BLOOD_TOOLS_BIN --scope cli/blood-tools
+    python3 app/tests/blood_tools_differential.py
+python3 app/tests/coverage.py --source app/blood-tools/blood_tools.cp \
+    --test-script app/tests/blood_tools_test.py \
+    --env-var BLOOD_TOOLS_BIN --scope app/blood-tools
 ```
 
 Benchmark with the CLI baseline harness:
 
 ```sh
 cd benchmarks/cli
-python3 measure.py --binary /abs/path/to/build/cli/blood-tools-rel \
+python3 measure.py --binary /abs/path/to/build/app/blood-tools-rel \
     --tool blood-tools --repeats 11 --corpus out/corpus \
     --expect expected.json --label "c+ blood-tools"
 ```
