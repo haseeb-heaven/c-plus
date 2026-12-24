@@ -53,7 +53,7 @@ WORKLOADS = {
         "args": ["-F", "\t", "$3 >= 900 { sum += $3; n++ } END { printf \"%d %.2f\\n\", n, sum / n }", "records.tsv"],
         "verify": "stdout",
     },
-    "ctools": {
+    "blood-tools": {
         "args": ["shim", "--all", "--dir", "<scratch>"],
         "verify": "shims",
         "shims": ["awk", "du", "fd", "jq", "rg"],
