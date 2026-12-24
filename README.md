@@ -598,20 +598,20 @@ All workloads are checksum-verified. Identical checksums across all builds guara
 
 ### Cross-language benchmark — one row per language (macOS arm64, checksum-verified)
 
-Identical integer-mix + 2-field struct loop anchored on the runtime argument count (`N = base + (argc - 1)` to prevent compile-time folding), 1 warmup + 5 timed runs median, measured 2026-12-24 on Apple Silicon arm64 (C+ 0.3.3-alpha, loaded host). Every build printed the same checksum: `8314961685579460447` at 2M and `11231344534639976024` at 200M. Each language uses its own optimised build:
+Identical integer-mix + 2-field struct loop anchored on the runtime argument count (`N = base + (argc - 1)` to prevent compile-time folding), 1B iterations per timed run so each timed phase runs for 1.3–1.7 s on this host, 1 warmup + 5 timed runs median, measured 2026-12-24 on Apple Silicon arm64 (C+ 0.3.3-alpha, loaded host). Every build printed the same checksum: `16059193280515420789`. Each language uses its own optimised build:
 
-| Language | Optimised build | Compile (200M) | 2M median | 200M median | 200M ns/iter | Checksum verified |
-|---|---|---:|---:|---:|---:|---|
-| C++ | `clang++ -std=c++20 -O2` | `0.154s` | `5.714ms` | `354.4ms` | `1.772` | yes |
-| Rust | `rustc -C opt-level=3` | `0.117s` | `6.181ms` | `315.7ms` | `1.578` | yes |
-| C | `/usr/bin/clang -O2` | `0.049s` | `4.719ms` | `263.1ms` | `1.315` | yes |
-| C+ | `c+ build --release` (safe guards) | `0.304s` | `7.474ms` | `265.9ms` | `1.329` | yes |
-| C3 | `c3c compile -O3` | `0.978s` | `5.434ms` | `283.8ms` | `1.419` | yes |
-| Zig | `zig build-exe -O ReleaseFast` | `5.408s` | `5.962ms` | `318.1ms` | `1.590` | yes |
-| Go | `go build` | `2.031s` | `5.734ms` | `272.5ms` | `1.363` | yes |
-| Goose | `goose build -O2` | `0.090s` | `5.207ms` | `273.0ms` | `1.365` | yes |
-| Blood | `blood build --release --opt 3` | `0.356s` | `5.473ms` | `264.9ms` | `1.324` | yes |
-| Rattle | — | — | `NOT_TESTED` | `NOT_TESTED` | `NOT_TESTED` | x86-64 Linux only (needs Bazel + AnTT bootstrap) |
+| Language | Optimised build | Compile | 1B median | 1B ns/iter | Checksum verified |
+|---|---|---:|---:|---:|---|
+| C++ | `clang++ -std=c++20 -O2` | `0.154s` | `1613.5ms` | `1.614` | yes |
+| Rust | `rustc -C opt-level=3` | `0.117s` | `1693.9ms` | `1.694` | yes |
+| C | `/usr/bin/clang -O2` | `0.049s` | `1393.0ms` | `1.393` | yes |
+| C+ | `c+ build --release` (safe guards) | `0.304s` | `1394.3ms` | `1.394` | yes |
+| C3 | `c3c compile -O3` | `0.978s` | `1395.9ms` | `1.396` | yes |
+| Zig | `zig build-exe -O ReleaseFast` | `5.408s` | `1647.2ms` | `1.647` | yes |
+| Go | `go build` | `2.031s` | `1348.0ms` | `1.348` | yes |
+| Goose | `goose build -O2` | `0.090s` | `1354.2ms` | `1.354` | yes |
+| Blood | `blood build --release --opt 3` | `0.356s` | `1370.1ms` | `1.370` | yes |
+| Rattle | — | — | `NOT_TESTED` | `NOT_TESTED` | x86-64 Linux only (needs Bazel + AnTT bootstrap) |
 
 Compile time is the median of 3 builds (Go and Blood are clean builds, since both reuse compiler caches). Toolchain versions on this host: clang 23.1.8, Apple clang 21.0.0, rustc 1.100.1, c3c 0.8.7, Zig 0.17.1, Go 1.21.1, Goose v2026.4, Blood 0.0.20, C+ 0.3.3-alpha. Rattle and Fil-C are Linux-only and were not installed on this macOS host, so they are `NOT_TESTED` and never fabricated.
 
@@ -633,7 +633,7 @@ Real end-to-end medians measured on Apple Silicon arm64 with `run_bench.sh` (`CP
 
 Further C+-only measurements (not tables):
 
-- **The cross-language loop across C+ modes (200M, identical checksum):** `c+ build --release` (safe guards) `1.329 ns/iter`, `c+ build --release --legacy-c --no-sanitize` `1.387 ns/iter`, `c+ build --release --no-sanitize` `1.705 ns/iter`.
+- **The cross-language loop across C+ modes (1B iterations, identical checksum, separate run):** `c+ build --release` (safe guards) `1.359 ns/iter`, `c+ build --release --legacy-c --no-sanitize` `1.332 ns/iter`, `c+ build --release --no-sanitize` `1.741 ns/iter`.
 - **Paired C+ vs Rust** (`cplus_vs_rust/run_benchmark.py`, 5 samples after warmup, identical stdout): `bounds_sum` C+ `0.1768s` vs Rust `0.0062s` (`28.46x`, peak RSS 1680/1840 KiB); `call_chain` `0.1876s` vs `0.1934s` (`0.97x`, 1648/1824 KiB); `lcg` `0.1884s` vs `0.1900s` (`0.99x`, 1648/1840 KiB); `struct_sum` `0.0355s` vs `0.0165s` (`2.15x`, 1680/1840 KiB).
 - **Allocator microbenchmark** (`run_modern_allocators.sh`, 7 runs after warmup): `BENCH_MEDIAN heap=1155000 arena=11216000 scratch=1031000 (ns/2000 rounds)` (`scratch=1.12x` vs `heap`).
 - **Container comparison** (`tests/stdlib/bench_compare.sh`, `checksum=20000120000`): `plain_safe` vector `4.945 ms`, string `1.740 ms`; `cplus_safe` vector `15.872 ms`, string `23.802 ms`; `plain_fast` vector `0.844 ms`, string `1.391 ms`; `cplus_fast` vector `1.528 ms`, string `3.264 ms`.
