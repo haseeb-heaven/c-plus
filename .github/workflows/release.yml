@@ -154,16 +154,22 @@ jobs:
           test -x "$llvm_root/bin/clang-cl.exe"
           dia_found=$(find "/c/Program Files/Microsoft Visual Studio" \
             -path "*DIA SDK/lib/${DIA_ARCH}/diaguids.lib" 2>/dev/null | head -1 || true)
-          for p in $(grep -rhoE '[A-Za-z]:[^";]*diaguids\.lib' \
-                       "$llvm_root/lib/cmake/llvm/" | sort -u || true); do
-            if [ ! -f "$p" ]; then
-              [ -n "$dia_found" ] ||
-                { echo "no DIA SDK diaguids.lib for ${DIA_ARCH}" >&2; exit 1; }
-              mkdir -p "$(dirname "$p")"
-              cp "$dia_found" "$p"
-              echo "Provisioned $p from $dia_found"
-            fi
-          done
+          dia_refs=$(grep -rhoE '[A-Za-z]:[^";]*diaguids\.lib' \
+            "$llvm_root/lib/cmake/llvm/" | sort -u || true)
+          if [ -n "$dia_refs" ]; then
+            while IFS= read -r p; do
+              [ -n "$p" ] || continue
+              if [ ! -f "$p" ]; then
+                [ -n "$dia_found" ] ||
+                  { echo "no DIA SDK diaguids.lib for ${DIA_ARCH}" >&2; exit 1; }
+                mkdir -p "$(dirname "$p")"
+                cp "$dia_found" "$p"
+                echo "Provisioned $p from $dia_found"
+              fi
+            done <<EOF
+$dia_refs
+EOF
+          fi
           echo "CPLUS_LLVM_ROOT=$(cygpath -w "$llvm_root")" >> "$GITHUB_ENV"
           cygpath -w "$llvm_root/bin" >> "$GITHUB_PATH"
           "$llvm_root/bin/clang-cl.exe" --version
