@@ -312,7 +312,7 @@ def main():
         with open(path, "w") as f:
             f.write(src)
         exe = os.path.join(OUT, name + ".bin")
-        b = run([BIN, "build", "--default", "--sanitize=none", path,
+        b = run([BIN, "--default", "--sanitize=none", path,
                  "-o", exe])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(exe)

@@ -1,6 +1,6 @@
 # Cross-TU interface manifests and ABI mismatch detection (#385)
 
-`run_suite.py` builds a library TU with `c+ build -c`, which writes a
+`run_suite.py` builds a library TU with `c+ -c`, which writes a
 versioned, line-oriented manifest beside the object:
 
 ```

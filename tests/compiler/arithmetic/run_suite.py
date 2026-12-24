@@ -163,7 +163,7 @@ def main():
         with open(path, "w") as f:
             f.write(PRE + src)
         exe = os.path.join(CASE_DIR, name + ".bin")
-        rc, out, err = run([BIN, "build", "--default", "--no-werror",
+        rc, out, err = run([BIN, "--default", "--no-werror",
                             "--sanitize=none", path, "-o", exe])
         if rc != 0:
             record(name, False, f"build rc={rc} out={err.strip()[:160]}")
@@ -182,7 +182,7 @@ def main():
         with open(path, "w") as f:
             f.write(PRE + src)
         exe = os.path.join(CASE_DIR, name + ".bin")
-        rc, out, err = run([BIN, "build", "--default", "--no-werror",
+        rc, out, err = run([BIN, "--default", "--no-werror",
                             "--sanitize=none", path, "-o", exe])
         if rc != 0:
             record(name, False, f"build rc={rc} {err.strip()[:160]}")
@@ -200,7 +200,7 @@ def main():
     with open(legacy, "w") as f:
         f.write(PRE + legacy_src)
     legacy_bin = os.path.join(CASE_DIR, "legacy_no_guard.bin")
-    rc, out, err = run([BIN, "build", "--legacy-c", "--sanitize=none",
+    rc, out, err = run([BIN, "--legacy-c", "--sanitize=none",
                         legacy, "-o", legacy_bin])
     if rc == 0:
         rc2, o2, e2 = run([legacy_bin, "arg"])

@@ -26,11 +26,11 @@ The per-tool suites (bawk, bjq, blood-tools) and the shared coverage script live
 in `app/tests/`:
 
 ```sh
-nice -n 10 ./build/c+ build app/bawk/bawk.cp --release --default --no-werror \
+nice -n 10 ./build/c+ app/bawk/bawk.cp --release --default --no-werror \
     --sanitize=none -I. -o build/app/bawk-rel
-nice -n 10 ./build/c+ build app/bjq/bjq.cp --release --default --no-werror \
+nice -n 10 ./build/c+ app/bjq/bjq.cp --release --default --no-werror \
     --sanitize=none -I. -o build/app/bjq-rel
-nice -n 10 ./build/c+ build app/blood-tools/blood_tools.cp --release --default \
+nice -n 10 ./build/c+ app/blood-tools/blood_tools.cp --release --default \
     --no-werror --sanitize=none -I. -Iapp/blood-tools \
     -o build/app/blood-tools-rel
 

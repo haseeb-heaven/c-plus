@@ -175,7 +175,7 @@ jobs:
           #include <stdio.h>
           int main(void) { printf("plain-ok\n"); return 0; }
           EOF
-          "$SDK_PREFIX/bin/c+" build --legacy-c "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain"
+          "$SDK_PREFIX/bin/c+" --legacy-c "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain"
           test "$("$SDK_PREFIX/smoke_plain")" = "plain-ok"
           clang -std=gnu89 "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain_clang"
           test "$("$SDK_PREFIX/smoke_plain_clang")" = "plain-ok"
@@ -194,7 +194,7 @@ jobs:
             return 0;
           }
           EOF
-          "$SDK_PREFIX/bin/c+" build "$SDK_PREFIX/smoke_cplus.cp" -I"$SDK_PREFIX/include" -o "$SDK_PREFIX/smoke_cplus"
+          "$SDK_PREFIX/bin/c+" "$SDK_PREFIX/smoke_cplus.cp" -I"$SDK_PREFIX/include" -o "$SDK_PREFIX/smoke_cplus"
           test "$("$SDK_PREFIX/smoke_cplus")" = "cplus-ok"
           echo "SDK C+ smoke: ok"
       - name: Static library link smoke test
@@ -214,7 +214,7 @@ jobs:
           EOF
           clang -std=gnu89 -c "$WORK/add.c" -o "$WORK/add.o"
           ar rcs "$WORK/libadd.a" "$WORK/add.o"
-          "$SDK_PREFIX/bin/c+" build "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/static_main"
+          "$SDK_PREFIX/bin/c+" "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/static_main"
           test "$("$WORK/static_main")" = "link=5"
           echo "static library link smoke: ok"
       - name: Shared library link smoke test
@@ -236,7 +236,7 @@ jobs:
             *) SHARED_FLAG=-shared; SHARED_EXT=so; LOADER_VAR=LD_LIBRARY_PATH ;;
           esac
           clang -std=gnu89 -fPIC "$SHARED_FLAG" "$WORK/add.c" -o "$WORK/libadd.$SHARED_EXT"
-          "$SDK_PREFIX/bin/c+" build "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/shared_main"
+          "$SDK_PREFIX/bin/c+" "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/shared_main"
           if [ "$LOADER_VAR" = "DYLD_LIBRARY_PATH" ]; then
             test "$(DYLD_LIBRARY_PATH="$WORK" "$WORK/shared_main")" = "link=5"
           else
@@ -358,7 +358,7 @@ jobs:
           #include <stdio.h>
           int main(void) { printf("plain-ok\n"); return 0; }
           EOF
-          "$SDK_PREFIX/bin/c+" build --legacy-c "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain"
+          "$SDK_PREFIX/bin/c+" --legacy-c "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain"
           test "$("$SDK_PREFIX/smoke_plain")" = "plain-ok"
           clang -std=gnu89 "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain_clang"
           test "$("$SDK_PREFIX/smoke_plain_clang")" = "plain-ok"
@@ -377,7 +377,7 @@ jobs:
             return 0;
           }
           EOF
-          "$SDK_PREFIX/bin/c+" build "$SDK_PREFIX/smoke_cplus.cp" -I"$SDK_PREFIX/include" -o "$SDK_PREFIX/smoke_cplus"
+          "$SDK_PREFIX/bin/c+" "$SDK_PREFIX/smoke_cplus.cp" -I"$SDK_PREFIX/include" -o "$SDK_PREFIX/smoke_cplus"
           test "$("$SDK_PREFIX/smoke_cplus")" = "cplus-ok"
           echo "SDK C+ smoke: ok"
       - name: Static library link smoke test
@@ -396,7 +396,7 @@ jobs:
           EOF
           clang -std=gnu89 -c "$WORK/add.c" -o "$WORK/add.o"
           ar rcs "$WORK/libadd.a" "$WORK/add.o"
-          "$SDK_PREFIX/bin/c+" build "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/static_main"
+          "$SDK_PREFIX/bin/c+" "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/static_main"
           test "$("$WORK/static_main")" = "link=5"
           echo "static library link smoke: ok"
       - name: Shared library link smoke test
@@ -418,7 +418,7 @@ jobs:
             *) SHARED_FLAG=-shared; SHARED_EXT=so; LOADER_VAR=LD_LIBRARY_PATH ;;
           esac
           clang -std=gnu89 -fPIC "$SHARED_FLAG" "$WORK/add.c" -o "$WORK/libadd.$SHARED_EXT"
-          "$SDK_PREFIX/bin/c+" build "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/shared_main"
+          "$SDK_PREFIX/bin/c+" "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/shared_main"
           if [ "$LOADER_VAR" = "DYLD_LIBRARY_PATH" ]; then
             test "$(DYLD_LIBRARY_PATH="$WORK" "$WORK/shared_main")" = "link=5"
           else
@@ -584,7 +584,7 @@ jobs:
           #include <stdio.h>
           int main(void) { printf("plain-ok\n"); return 0; }
           EOF
-          "$SDK_PREFIX/bin/c+" build --legacy-c "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain"
+          "$SDK_PREFIX/bin/c+" --legacy-c "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain"
           test "$("$SDK_PREFIX/smoke_plain")" = "plain-ok"
           clang -std=gnu89 "$SDK_PREFIX/smoke_plain.c" -o "$SDK_PREFIX/smoke_plain_clang"
           test "$("$SDK_PREFIX/smoke_plain_clang")" = "plain-ok"
@@ -603,7 +603,7 @@ jobs:
             return 0;
           }
           EOF
-          "$SDK_PREFIX/bin/c+" build "$SDK_PREFIX/smoke_cplus.cp" -I"$SDK_PREFIX/include" -o "$SDK_PREFIX/smoke_cplus"
+          "$SDK_PREFIX/bin/c+" "$SDK_PREFIX/smoke_cplus.cp" -I"$SDK_PREFIX/include" -o "$SDK_PREFIX/smoke_cplus"
           test "$("$SDK_PREFIX/smoke_cplus")" = "cplus-ok"
           echo "SDK C+ smoke: ok"
       - name: Static library link smoke test
@@ -622,7 +622,7 @@ jobs:
           EOF
           clang -std=gnu89 -c "$WORK/add.c" -o "$WORK/add.o"
           ar rcs "$WORK/libadd.a" "$WORK/add.o"
-          "$SDK_PREFIX/bin/c+" build "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/static_main"
+          "$SDK_PREFIX/bin/c+" "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/static_main"
           test "$("$WORK/static_main")" = "link=5"
           echo "static library link smoke: ok"
       - name: Shared library link smoke test
@@ -644,7 +644,7 @@ jobs:
             *) SHARED_FLAG=-shared; SHARED_EXT=so; LOADER_VAR=LD_LIBRARY_PATH ;;
           esac
           clang -std=gnu89 -fPIC "$SHARED_FLAG" "$WORK/add.c" -o "$WORK/libadd.$SHARED_EXT"
-          "$SDK_PREFIX/bin/c+" build "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/shared_main"
+          "$SDK_PREFIX/bin/c+" "$WORK/main.c" -L"$WORK" -ladd -o "$WORK/shared_main"
           if [ "$LOADER_VAR" = "DYLD_LIBRARY_PATH" ]; then
             test "$(DYLD_LIBRARY_PATH="$WORK" "$WORK/shared_main")" = "link=5"
           else

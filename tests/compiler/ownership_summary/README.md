@@ -1,6 +1,6 @@
 # Cross-translation-unit ownership summaries (#376)
 
-`run_suite.py` builds a library translation unit with `c+ build -c`, whose
+`run_suite.py` builds a library translation unit with `c+ -c`, whose
 compiler emits an out-of-band ownership summary beside the object:
 
 ```
@@ -30,7 +30,7 @@ Field meanings:
 - `returns=<0|1>` — the function returns a fresh allocation owned by the caller.
 
 A dependent translation unit consumes the sidecar when the object file is on
-its command line (`c+ check main.cp lib.o`, `c+ build main.cp lib.o`), reporting:
+its command line (`c+ -fsyntax-only main.cp lib.o`, `c+ main.cp lib.o`), reporting:
 
 | Shape | Diagnostic |
 | --- | --- |

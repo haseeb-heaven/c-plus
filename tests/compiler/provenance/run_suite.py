@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pointer aliasing and provenance regression suite (#377).
 
-Every unsafe case must be rejected by `c+ check` with a provenance diagnostic;
+Every unsafe case must be rejected by `c+ -fsyntax-only` with a provenance diagnostic;
 every safe case must be accepted and, where marked, build and run. Cases cover
 alias invalidation on release, integer round-trips carrying provenance,
 stale writes, double release through an alias, invalid reassignment of an
@@ -114,7 +114,7 @@ def main():
         path = os.path.join(CASE_DIR, name + ".c")
         with open(path, "w") as f:
             f.write(src)
-        rc, out, err = run([BIN, "check", path])
+        rc, out, err = run([BIN, "-fsyntax-only", path])
         combined = (out + err).strip()
         record(
             name,
@@ -127,12 +127,12 @@ def main():
         path = os.path.join(CASE_DIR, name + ".c")
         with open(path, "w") as f:
             f.write(src)
-        rc, out, err = run([BIN, "check", path])
+        rc, out, err = run([BIN, "-fsyntax-only", path])
         combined = (out + err).strip()
         record(name, rc == 0, f"rc={rc} output={combined[:160]}")
         if rc == 0:
             exe = os.path.join(CASE_DIR, name + ".bin")
-            rc2, o2, e2 = run([BIN, "build", path, "-o", exe])
+            rc2, o2, e2 = run([BIN, path, "-o", exe])
             if rc2 != 0:
                 record(name + "_build", False, f"rc={rc2} {e2.strip()[:160]}")
             else:
@@ -146,7 +146,7 @@ def main():
     upath = os.path.join(CASE_DIR, "unknown_external_pointer.c")
     with open(upath, "w") as f:
         f.write(unknown_src)
-    rc, out, err = run([BIN, "check", upath])
+    rc, out, err = run([BIN, "-fsyntax-only", upath])
     combined = (out + err).strip()
     record(
         "unknown_external_provenance_note",

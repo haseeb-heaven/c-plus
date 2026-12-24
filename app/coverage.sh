@@ -22,7 +22,7 @@ fi
 mkdir -p "$COV_DIR/bin"
 for tool in bgrep bfd bdu; do
     rm -f "$COV_DIR/$tool.profraw" "$COV_DIR/$tool".*.profraw "$COV_DIR/$tool.profdata"
-    nice -n 10 "$CPLUS" build "$ROOT/app/$tool/$tool.cp" -E -o "$COV_DIR/$tool.i"
+    nice -n 10 "$CPLUS" "$ROOT/app/$tool/$tool.cp" -E -o "$COV_DIR/$tool.i"
     nice -n 10 "$CC" -O0 -g -fprofile-instr-generate -fcoverage-mapping \
         -c "$COV_DIR/$tool.i" -o "$COV_DIR/$tool.o"
     "$CC" -fprofile-instr-generate "$COV_DIR/$tool.o" \

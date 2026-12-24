@@ -4,8 +4,7 @@ Agent 1 of 12 (`agent/modern-stdlib`). This directory contains **minimal,
 evidence-only** material. No compiler, runtime, header, test runner, or any file
 outside `tests/stdlib/agent1_handoff/thread_safety/` was created or modified.
 No git add/commit was performed. **No binary produced from these four cases was
-built or run; no real race was executed.** All evidence is compile-time (`c+
-check`) plus tool-capability probes, recorded verbatim in `results/`.
+built or run; no real race was executed.** All evidence is compile-time (`c+ -fsyntax-only`) plus tool-capability probes, recorded verbatim in `results/`.
 
 ## Environment / toolchain
 

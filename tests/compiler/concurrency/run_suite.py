@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Concurrency and data-race static analysis suite (#378).
 
-Static cases run `c+ check --strict --sanitize=none`; unsafe shapes must be
+Static cases run `c+ -fsyntax-only --strict --sanitize=none`; unsafe shapes must be
 rejected with the expected diagnostic and safe shapes accepted. Also probes
 ThreadSanitizer support on this host and records it as PASS only when a racy
 program is actually reported at runtime; otherwise it is recorded UNSUPPORTED.
@@ -214,7 +214,7 @@ def main():
         use_env = env if name in (
             "guarded_by_outside_protected_region", "requires_lock_missing"
         ) else None
-        rc, out, err = run([BIN, "check", "--strict", "--sanitize=none", path],
+        rc, out, err = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path],
                            env=use_env)
         combined = (out + err).strip()
         record(
@@ -231,7 +231,7 @@ def main():
         use_env = env if name in (
             "safe_guarded_by_locked", "safe_requires_lock_held"
         ) else None
-        rc, out, err = run([BIN, "check", "--strict", "--sanitize=none", path],
+        rc, out, err = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path],
                            env=use_env)
         combined = (out + err).strip()
         record(name, rc == 0, f"rc={rc} output={combined[:200]}")
@@ -241,7 +241,7 @@ def main():
     with open(trivial, "w") as f:
         f.write("int main(void) { return 0; }\n")
     tsan_bin = os.path.join(CASE_DIR, "tsan_trivial.bin")
-    rc, out, err = run([BIN, "build", "--sanitize=thread", trivial, "-o", tsan_bin])
+    rc, out, err = run([BIN, "--sanitize=thread", trivial, "-o", tsan_bin])
     if rc != 0:
         record("tsan_runtime_probe", True,
                f"UNSUPPORTED on this host (driver rc={rc}: "
@@ -263,7 +263,7 @@ def main():
             # Build the racy program in --legacy-c so the static STRICT
             # diagnostics do not stop compilation: this probe validates the
             # runtime detector, not the static analysis.
-            rc3, o3, e3 = run([BIN, "build", "--legacy-c", "--sanitize=thread",
+            rc3, o3, e3 = run([BIN, "--legacy-c", "--sanitize=thread",
                                racy, "-o", racy_bin])
             if rc3 != 0:
                 record("tsan_runtime_probe", True,

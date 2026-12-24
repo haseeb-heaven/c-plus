@@ -48,7 +48,7 @@ def main():
     with open(lib, "w") as f:
         f.write(lib_src)
     obj = os.path.join(CASE_DIR, "lib.o")
-    rc, out, err = run([BIN, "build", "-c", lib, "-o", obj])
+    rc, out, err = run([BIN, "-c", lib, "-o", obj])
     record("interface_manifest_emitted",
            rc == 0 and os.path.exists(obj + ".cplus-interface"),
            f"rc={rc} manifest_exists={os.path.exists(obj + '.cplus-interface')}")
@@ -91,7 +91,7 @@ def main():
         path = os.path.join(CASE_DIR, name + ".cp")
         with open(path, "w") as f:
             f.write(src)
-        rc, out, err = run([BIN, "build", path, obj, "-o",
+        rc, out, err = run([BIN, path, obj, "-o",
                             os.path.join(CASE_DIR, name + ".bin")])
         combined = (out + err).strip()
         record(name,
@@ -113,7 +113,7 @@ def main():
                 "printf(\"%d %d\\n\", shared_value(), use_struct(s)); "
                 "take_int(1); return non_variadic(0) == 1 ? 0 : 1; }\n")
     exe = os.path.join(CASE_DIR, "header_main.bin")
-    rc, out, err = run([BIN, "build", hdr_main, obj, "-o", exe])
+    rc, out, err = run([BIN, hdr_main, obj, "-o", exe])
     if rc == 0:
         rc2, o2, e2 = run([exe])
         record("header_shared_declarations_ok",
@@ -131,20 +131,20 @@ def main():
     with open(plain, "w") as f:
         f.write("int main(void) { return 0; }\n")
     # Non-STRICT reports the missing manifest as UNKNOWN (never implicit PASS).
-    rc, out, err = run([BIN, "check", plain, legacy_obj])
+    rc, out, err = run([BIN, "-fsyntax-only", plain, legacy_obj])
     combined = (out + err).strip()
     record("missing_manifest_unknown_note",
            rc == 0 and "UNKNOWN" in combined and "manifest" in combined,
            f"rc={rc} diag={combined.splitlines()[:2]}")
     # STRICT fails closed on a legacy object: either the strict argument gate
     # rejects the object or the manifest gate rejects it; never a silent pass.
-    rc, out, err = run([BIN, "check", "--strict", plain, legacy_obj])
+    rc, out, err = run([BIN, "-fsyntax-only", "--strict", plain, legacy_obj])
     combined = (out + err).strip()
     record("missing_manifest_strict_fails_closed",
            rc != 0 and ("manifest" in combined or "allow-list" in combined),
            f"rc={rc} diag={combined.splitlines()[:2]}")
     env = dict(os.environ, CPLUS_TRUSTED_ABI_OBJECTS=legacy_obj)
-    rc, out, err = run([BIN, "check", plain, legacy_obj], env=env)
+    rc, out, err = run([BIN, "-fsyntax-only", plain, legacy_obj], env=env)
     combined = (out + err).strip()
     record("missing_manifest_trusted_object_ok",
            rc == 0 and "UNKNOWN: object" not in combined,

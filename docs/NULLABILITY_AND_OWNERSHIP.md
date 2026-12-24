@@ -157,7 +157,7 @@ static void list_free(CPLUS_NULLABLE Node *head) {
 
 The same pattern for a binary search tree and an AVL tree is in
 `tests/investigation/cases/findings/{linked_list_ok,bst_ok,avl_ok}.cp`; all
-three compile, pass `c+ check --default` and `c+ check --strict`, run natively
+three compile, pass `c+ -fsyntax-only --default` and `c+ -fsyntax-only --strict`, run natively
 and through the WebAssembly API, and produce the expected output. The
 unannotated versions (`*_nonnull_reject.cp`) show exactly which declarations
 `[CPLUS-NONNULL]` rejects.
@@ -194,6 +194,5 @@ sh tests/investigation/run_tests.sh                             # fast native re
 
 The full report records the compiler git SHA, each case's expected behaviour,
 the status (`PASS`/`FAIL`/`UNSUPPORTED`/`UNKNOWN`/`INFRA_ERROR`) on four
-backends – the WebAssembly API handler, `c+ check --default`, the local `c+
-build`/run CLI and the strict verification pipeline – and the production probe
+backends – the WebAssembly API handler, `c+ -fsyntax-only --default`, the local `c+`/run CLI and the strict verification pipeline – and the production probe
 against `https://cplus-api.vercel.app` in `production_probe.json`.

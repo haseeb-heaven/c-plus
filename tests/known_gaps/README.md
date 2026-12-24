@@ -15,7 +15,7 @@ They are kept here as evidence of the limitation, not as verified safety tests.
 - `missing_terminator.c` — `strncpy` into a buffer with no room for `'\0'`.
   **Now rejected** by the #382 check: `[CPLUS-FFI] strncpy does not
   NUL-terminate 'word': count 5 fills the whole destination of 5 bytes`,
-  `c+ check` exit 1 (`tests/compiler/raw_extent/`); kept as a fixture.
+  `c+ -fsyntax-only` exit 1 (`tests/compiler/raw_extent/`); kept as a fixture.
 - `macro_double_eval.c` — `SQUARE(i++)` expands to `((i++) * (i++))`.
   **Caught by the backend:** `multiple unsequenced modifications to 'i'
   [-Werror,-Wunsequenced]`, `c+ -fsyntax-only` exit 1, because warnings are fatal by
