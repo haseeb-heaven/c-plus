@@ -614,12 +614,15 @@ describe("e2e: /v1/run executes submitted programs", { skip: HAVE_TOOLCHAIN ? fa
     t.diagnostic("RLIMIT_CPU has one-second granularity, so the wall budget is ten times the CPU budget here.");
     assert.equal(execution.status, "RESOURCE_EXCEEDED");
     assert.equal(execution.limit_kind, "cpu_time");
-    // `ulimit -t N` sets the soft and hard CPU limit to the same value: linux
-    // kills with SIGKILL when a program reaches a hard limit, darwin raises
-    // SIGXCPU first. Both are the kernel enforcing the limit, and the verdict
-    // above is what the contract promises.
-    const expectedSignal = process.platform === "linux" ? "SIGKILL" : "SIGXCPU";
-    assert.equal(execution.signal, expectedSignal, `expected the kernel's own signal for RLIMIT_CPU on ${process.platform}`);
+    // The sandbox sets a distinct soft/hard RLIMIT_CPU and delivers SIGXCPU;
+    // the unsandboxed shell `ulimit -t` path can reach the hard limit and die
+    // with SIGKILL on linux. Both are the kernel enforcing the limit, and the
+    // verdict above is what the contract promises.
+    const expectedSignals = process.platform === "linux" ? ["SIGXCPU", "SIGKILL"] : ["SIGXCPU"];
+    assert.ok(
+      expectedSignals.includes(execution.signal),
+      `expected a kernel RLIMIT_CPU signal (${expectedSignals.join("|")}) on ${process.platform}, got ${execution.signal}`,
+    );
   });
 
   test("args reach argv intact, including spaces and shell metacharacters", async () => {
