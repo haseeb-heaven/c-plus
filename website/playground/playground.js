@@ -119,6 +119,9 @@
     if (select) {
       select.value = example.id;
     }
+    if (stdinInput) {
+      stdinInput.value = typeof example.stdin === 'string' ? example.stdin : '';
+    }
     if (editor) {
       editor.setValue(example.code);
       editor.clearHistory();
