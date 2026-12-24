@@ -22,6 +22,15 @@ run_suite() {
     rc=$?
     echo "  FAIL $name (rc=$rc)"
     tail -25 "$OUT/$name.log" | sed 's/^/  /'
+    if [ "$name" = precompiled ]; then
+      for lab_log in results.log lib_build.log app_build.log rebuild.log; do
+        lab_path="$ROOT/build/abi-precompiled/$lab_log"
+        if [ -f "$lab_path" ]; then
+          echo "  --- $lab_path ---"
+          sed 's/^/  /' "$lab_path"
+        fi
+      done
+    fi
     status=1
   fi
 }
