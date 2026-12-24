@@ -210,6 +210,19 @@ if matches "ownership_summary"; then
   fi
 fi
 
+# --- pointer aliasing and provenance (issue #377) --------------------------
+
+if matches "provenance"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/provenance/run_suite.py" \
+      >"$OUT/provenance.suite.log" 2>&1; then
+    pass "provenance"
+  else
+    cat "$OUT/provenance.suite.log" >&2
+    fail "provenance" "see tests/out/provenance.suite.log"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do

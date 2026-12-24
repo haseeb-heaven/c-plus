@@ -1,0 +1,559 @@
+//===- ProvenanceAnalysis.cpp - pointer provenance + aliasing pass --------===//
+//
+// Flow-sensitive provenance tracking for C+ (#377). Each pointer value carries
+// an origin object: a heap allocation site, a parameter, a stack object, a
+// global, or UNKNOWN (external function result / integer without provenance).
+// Aliases share the origin object, so a release of any alias invalidates every
+// pointer to that origin.
+//
+// The pass only reads the Clang AST. It changes no C pointer representation or
+// ABI; all diagnostics are compile-time.
+//
+//===----------------------------------------------------------------------===//
+
+#include "Analysis/ProvenanceAnalysis.h"
+
+#include <clang/AST/Expr.h>
+#include <clang/AST/RecursiveASTVisitor.h>
+#include <clang/AST/Stmt.h>
+#include <clang/Basic/SourceManager.h>
+
+#include <map>
+#include <set>
+#include <utility>
+#include <vector>
+
+using namespace clang;
+
+namespace cplus {
+namespace {
+
+struct Root {
+  enum Kind { Heap, Param, Stack, Global } kind = Heap;
+  std::string origin;
+  bool freed = false;
+  SourceLocation freedAt;
+  std::string freedBy;
+};
+
+struct Snapshot {
+  std::map<int, Root> roots;
+  std::map<std::string, int> varRoot;
+  std::map<std::string, int> intRoot;
+};
+
+class Walker {
+public:
+  Walker(ASTContext &ctx, const std::string &filename, DiagnosticEngine &diags)
+      : ctx_(ctx), sm_(ctx.getSourceManager()), filename_(filename),
+        diags_(diags) {}
+
+  void run(FunctionDecl *fd) {
+    roots_.clear();
+    varRoot_.clear();
+    intRoot_.clear();
+    addrRoots_.clear();
+    unknownNoted_.clear();
+    staleNoted_.clear();
+    nextRoot_ = 1;
+    if (!fd || !fd->getBody())
+      return;
+    for (const ParmVarDecl *p : fd->parameters()) {
+      if (!p->getType()->isPointerType())
+        continue;
+      Root r;
+      r.kind = Root::Param;
+      r.origin = "parameter '" + p->getNameAsString() + "'";
+      varRoot_[p->getNameAsString()] = newRoot(r);
+    }
+    walkStmt(fd->getBody());
+  }
+
+private:
+  ASTContext &ctx_;
+  SourceManager &sm_;
+  const std::string &filename_;
+  DiagnosticEngine &diags_;
+  std::map<int, Root> roots_;
+  std::map<std::string, int> varRoot_;
+  std::map<std::string, int> intRoot_;
+  std::map<std::string, int> addrRoots_;
+  std::set<std::string> unknownNoted_;
+  std::set<std::pair<int, unsigned>> staleNoted_;
+  int nextRoot_ = 1;
+
+  int newRoot(const Root &r) {
+    int id = nextRoot_++;
+    roots_[id] = r;
+    return id;
+  }
+
+  static bool isAllocatorName(const std::string &n) {
+    return n == "malloc" || n == "calloc" || n == "realloc" ||
+           n == "strdup" || n == "strndup" || n == "aligned_alloc" ||
+           n == "malloc_s" || n == "calloc_s" || n == "realloc_s" ||
+           n == "cplus_alloc" || n == "cplus_zalloc" ||
+           n == "cplus_new" || n == "cplus_new_array" ||
+           n == "cplus_alloc_array" || n == "cplus_realloc";
+  }
+
+  static bool isReleaseName(const std::string &n) {
+    return n == "free" || n == "cplus_release";
+  }
+
+  void emit(SourceLocation loc, DiagLevel level, const std::string &msg) {
+    Diag d;
+    d.level = level;
+    d.message = "[CPLUS-PROVENANCE] " + msg;
+    d.file = filename_;
+    PresumedLoc ploc = sm_.getPresumedLoc(loc);
+    if (ploc.isValid()) {
+      d.line = ploc.getLine();
+      d.column = ploc.getColumn();
+      std::string df = ploc.getFilename();
+      if (df == filename_ + ".c")
+        df = filename_;
+      if (!df.empty())
+        d.file = df;
+    }
+    diags_.report(std::move(d));
+  }
+
+  void noteUnknown(const std::string &key, const std::string &what,
+                   SourceLocation loc) {
+    if (!unknownNoted_.insert(key).second)
+      return;
+    emit(loc, DiagLevel::Note,
+         "provenance UNKNOWN: " + what +
+             "; alias and lifetime checks are not established for it");
+  }
+
+  void checkStale(int rootId, SourceLocation loc) {
+    if (rootId == 0)
+      return;
+    auto it = roots_.find(rootId);
+    if (it == roots_.end() || !it->second.freed)
+      return;
+    if (!staleNoted_.insert({rootId, loc.getRawEncoding()}).second)
+      return;
+    emit(loc, DiagLevel::Error,
+         "stale pointer: use of pointer whose provenance '" +
+             it->second.origin + "' was released by '" + it->second.freedBy +
+             "'; the alias is invalidated by that release");
+  }
+
+  int addrRootFor(const VarDecl *vd) {
+    std::string name = vd->getNameAsString();
+    auto it = addrRoots_.find(name);
+    if (it != addrRoots_.end())
+      return it->second;
+    Root r;
+    bool global = vd->isFileVarDecl() || vd->isStaticLocal() ||
+                  !vd->hasLocalStorage();
+    r.kind = global ? Root::Global : Root::Stack;
+    r.origin = std::string(global ? "global '" : "local '") + name + "'";
+    int id = newRoot(r);
+    addrRoots_[name] = id;
+    return id;
+  }
+
+  static std::string varNameOf(const Expr *e) {
+    if (!e)
+      return {};
+    const auto *ref =
+        dyn_cast<DeclRefExpr>(e->IgnoreParenImpCasts());
+    const auto *vd = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
+    return vd ? vd->getNameAsString() : std::string();
+  }
+
+  Snapshot snapshot() const {
+    return Snapshot{roots_, varRoot_, intRoot_};
+  }
+
+  void restore(const Snapshot &s) {
+    roots_ = s.roots;
+    varRoot_ = s.varRoot;
+    intRoot_ = s.intRoot;
+  }
+
+  void merge(const Snapshot &a, const Snapshot &b) {
+    Snapshot m = a;
+    for (auto &kv : m.roots) {
+      auto bit = b.roots.find(kv.first);
+      bool bfreed = bit != b.roots.end() && bit->second.freed;
+      kv.second.freed = kv.second.freed && bfreed;
+      if (kv.second.freed && kv.second.freedBy.empty() &&
+          bit != b.roots.end())
+        kv.second.freedBy = bit->second.freedBy;
+    }
+    for (auto it = m.varRoot.begin(); it != m.varRoot.end();) {
+      auto bit = b.varRoot.find(it->first);
+      if (bit == b.varRoot.end() || bit->second != it->second)
+        it = m.varRoot.erase(it);
+      else
+        ++it;
+    }
+    for (auto it = m.intRoot.begin(); it != m.intRoot.end();) {
+      auto bit = b.intRoot.find(it->first);
+      if (bit == b.intRoot.end() || bit->second != it->second)
+        it = m.intRoot.erase(it);
+      else
+        ++it;
+    }
+    roots_ = std::move(m.roots);
+    varRoot_ = std::move(m.varRoot);
+    intRoot_ = std::move(m.intRoot);
+  }
+
+  int evalCall(const CallExpr *call, bool check) {
+    for (const Expr *arg : call->arguments())
+      evalExpr(arg, check);
+    const FunctionDecl *fd = call->getDirectCallee();
+    const std::string name = fd ? fd->getNameAsString() : std::string();
+    if (isReleaseName(name) && call->getNumArgs() >= 1) {
+      int r = evalExpr(call->getArg(0), false);
+      std::string an = varNameOf(call->getArg(0));
+      if (an.empty())
+        an = "<expression>";
+      if (r == 0) {
+        noteUnknown("release:" + an, "release of pointer '" + an +
+                                        "' with no tracked provenance",
+                    call->getBeginLoc());
+        return 0;
+      }
+      Root &root = roots_[r];
+      if (root.freed) {
+        emit(call->getBeginLoc(), DiagLevel::Error,
+             "double release: '" + name + "' frees pointer '" + an +
+                 "' with provenance '" + root.origin +
+                 "' that was already released by '" + root.freedBy + "'");
+      } else if (root.kind == Root::Stack) {
+        emit(call->getBeginLoc(), DiagLevel::Error,
+             "release of non-heap pointer: '" + name + "' frees pointer '" +
+                 an + "' with " + root.origin + " provenance");
+      } else {
+        root.freed = true;
+        root.freedAt = call->getBeginLoc();
+        root.freedBy = an + "' via " + name + "'";
+      }
+      return 0;
+    }
+    if (isAllocatorName(name)) {
+      Root r;
+      r.kind = Root::Heap;
+      r.origin = "heap allocation from '" + name + "'";
+      return newRoot(r);
+    }
+    return 0;
+  }
+
+  int evalExpr(const Expr *e, bool check) {
+    if (!e)
+      return 0;
+    e = e->IgnoreParens();
+
+    if (const auto *ce = dyn_cast<CastExpr>(e)) {
+      const Expr *sub = ce->getSubExpr();
+      int r = evalExpr(sub, check);
+      if (ce->getType()->isPointerType() &&
+          sub->getType()->isIntegerType() && r == 0) {
+        const std::string n = varNameOf(sub);
+        noteUnknown("int2ptr:" + n,
+                    "pointer initialized from integer '" +
+                        (n.empty() ? std::string("expression") : n) +
+                        "' with no tracked pointer provenance",
+                    ce->getBeginLoc());
+      }
+      return r;
+    }
+
+    if (const auto *ref = dyn_cast<DeclRefExpr>(e)) {
+      const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+      if (!vd)
+        return 0;
+      const std::string name = vd->getNameAsString();
+      if (vd->getType()->isPointerType()) {
+        auto it = varRoot_.find(name);
+        int r = it == varRoot_.end() ? 0 : it->second;
+        if (check)
+          checkStale(r, e->getExprLoc());
+        return r;
+      }
+      if (vd->getType()->isArrayType())
+        return addrRootFor(vd);
+      auto it = intRoot_.find(name);
+      return it == intRoot_.end() ? 0 : it->second;
+    }
+
+    if (const auto *uo = dyn_cast<UnaryOperator>(e)) {
+      if (uo->getOpcode() == UO_AddrOf) {
+        const Expr *sub = uo->getSubExpr()->IgnoreParenCasts();
+        if (const auto *ref = dyn_cast<DeclRefExpr>(sub))
+          if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl()))
+            return addrRootFor(vd);
+        return evalExpr(sub, check);
+      }
+      if (uo->getOpcode() == UO_Deref) {
+        int r = evalExpr(uo->getSubExpr(), check);
+        if (check)
+          checkStale(r, e->getExprLoc());
+        return r;
+      }
+      if (uo->getOpcode() == UO_PreInc || uo->getOpcode() == UO_PostInc ||
+          uo->getOpcode() == UO_PreDec || uo->getOpcode() == UO_PostDec) {
+        int r = evalExpr(uo->getSubExpr(), check);
+        if (check)
+          checkStale(r, e->getExprLoc());
+        return r;
+      }
+      evalExpr(uo->getSubExpr(), check);
+      return 0;
+    }
+
+    if (const auto *me = dyn_cast<MemberExpr>(e)) {
+      int r = evalExpr(me->getBase(), check);
+      if (me->isArrow() && check)
+        checkStale(r, e->getExprLoc());
+      return r;
+    }
+
+    if (const auto *ase = dyn_cast<ArraySubscriptExpr>(e)) {
+      int r = evalExpr(ase->getBase(), check);
+      if (check)
+        checkStale(r, e->getExprLoc());
+      return r;
+    }
+
+    if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
+      if (bo->isAssignmentOp()) {
+        const Expr *lhs = bo->getLHS()->IgnoreParenCasts();
+        int nr = evalExpr(bo->getRHS(), check);
+        if (const auto *ref = dyn_cast<DeclRefExpr>(lhs)) {
+          const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+          if (vd) {
+            const std::string ln = vd->getNameAsString();
+            if (vd->getType()->isPointerType()) {
+              auto oit = varRoot_.find(ln);
+              if (oit != varRoot_.end()) {
+                Root &old = roots_[oit->second];
+                if (old.kind == Root::Heap && !old.freed &&
+                    oit->second != nr) {
+                  emit(lhs->getExprLoc(), DiagLevel::Error,
+                       "invalid reassignment: pointer '" + ln +
+                           "' is overwritten while it still owns an "
+                           "unreleased allocation (" + old.origin + ")");
+                }
+              }
+              if (nr != 0)
+                varRoot_[ln] = nr;
+              else
+                varRoot_.erase(ln);
+            } else if (vd->getType()->isIntegerType()) {
+              if (nr != 0)
+                intRoot_[ln] = nr;
+              else
+                intRoot_.erase(ln);
+            }
+          }
+        } else {
+          // Write through a pointer/field: the deref is checked for staleness.
+          evalExpr(lhs, check);
+        }
+        return nr;
+      }
+      if (bo->getOpcode() == BO_Comma)
+        return evalExpr(bo->getRHS(), check);
+      if (bo->getType()->isPointerType()) {
+        int r = evalExpr(bo->getLHS(), check);
+        if (r == 0)
+          r = evalExpr(bo->getRHS(), check);
+        if (check)
+          checkStale(r, e->getExprLoc());
+        return r;
+      }
+      evalExpr(bo->getLHS(), check);
+      evalExpr(bo->getRHS(), check);
+      return 0;
+    }
+
+    if (const auto *co = dyn_cast<ConditionalOperator>(e)) {
+      int a = evalExpr(co->getTrueExpr(), check);
+      int b = evalExpr(co->getFalseExpr(), check);
+      return a == b ? a : 0;
+    }
+
+    if (const auto *call = dyn_cast<CallExpr>(e))
+      return evalCall(call, check);
+
+    return 0;
+  }
+
+  void handleDecl(const VarDecl *vd) {
+    if (!vd)
+      return;
+    const std::string name = vd->getNameAsString();
+    if (vd->getType()->isPointerType()) {
+      if (!vd->getInit()) {
+        varRoot_.erase(name);
+        return;
+      }
+      int r = evalExpr(vd->getInit(), false);
+      if (r != 0) {
+        varRoot_[name] = r;
+        return;
+      }
+      varRoot_.erase(name);
+      const Expr *init = vd->getInit()->IgnoreParenImpCasts();
+      if (const auto *call = dyn_cast<CallExpr>(init)) {
+        const FunctionDecl *fd = call->getDirectCallee();
+        if (fd && !fd->getBody() && !fd->isImplicit() && !isAllocatorName(fd->getNameAsString()))
+          noteUnknown("ext:" + name,
+                      "pointer '" + name + "' comes from external function '" +
+                          fd->getNameAsString() + "' with no definition or sidecar summary",
+                      vd->getLocation());
+      } else if (isa<CastExpr>(init)) {
+        noteUnknown("cast:" + name,
+                    "pointer '" + name + "' is derived from an integer with no tracked pointer provenance",
+                    vd->getLocation());
+      }
+      return;
+    }
+    if (vd->getType()->isIntegerType() && vd->getInit()) {
+      int r = evalExpr(vd->getInit(), false);
+      if (r != 0)
+        intRoot_[name] = r;
+      return;
+    }
+    if (vd->getInit())
+      evalExpr(vd->getInit(), true);
+  }
+
+  void handleReturn(const ReturnStmt *ret) {
+    const Expr *rv = ret->getRetValue();
+    if (!rv)
+      return;
+    int r = evalExpr(rv, true);
+    if (r == 0)
+      return;
+    auto it = roots_.find(r);
+    if (it == roots_.end())
+      return;
+    if (it->second.kind == Root::Stack) {
+      emit(ret->getBeginLoc(), DiagLevel::Error,
+           "local-address escape: returned pointer has " +
+               it->second.origin +
+               " provenance declared in this function");
+    }
+  }
+
+  void walkStmt(const Stmt *s) {
+    if (!s)
+      return;
+    if (const auto *cs = dyn_cast<CompoundStmt>(s)) {
+      for (const Stmt *c : cs->body())
+        walkStmt(c);
+      return;
+    }
+    if (const auto *ds = dyn_cast<DeclStmt>(s)) {
+      for (const Decl *d : ds->decls())
+        if (const auto *vd = dyn_cast<VarDecl>(d))
+          handleDecl(vd);
+      return;
+    }
+    if (const auto *ex = dyn_cast<Expr>(s)) {
+      evalExpr(ex, true);
+      return;
+    }
+    if (const auto *ret = dyn_cast<ReturnStmt>(s)) {
+      handleReturn(ret);
+      return;
+    }
+    if (const auto *ifs = dyn_cast<IfStmt>(s)) {
+      evalExpr(ifs->getCond(), true);
+      Snapshot before = snapshot();
+      if (ifs->getThen())
+        walkStmt(ifs->getThen());
+      Snapshot thenSt = snapshot();
+      restore(before);
+      if (ifs->getElse())
+        walkStmt(ifs->getElse());
+      Snapshot elseSt = snapshot();
+      merge(thenSt, elseSt);
+      return;
+    }
+    if (const auto *lo = dyn_cast<ForStmt>(s)) {
+      Snapshot before = snapshot();
+      if (lo->getInit())
+        walkStmt(lo->getInit());
+      if (lo->getCond())
+        evalExpr(lo->getCond(), true);
+      if (lo->getBody())
+        walkStmt(lo->getBody());
+      Snapshot after = snapshot();
+      merge(before, after);
+      return;
+    }
+    if (const auto *wh = dyn_cast<WhileStmt>(s)) {
+      Snapshot before = snapshot();
+      evalExpr(wh->getCond(), true);
+      if (wh->getBody())
+        walkStmt(wh->getBody());
+      merge(before, snapshot());
+      return;
+    }
+    if (const auto *dos = dyn_cast<DoStmt>(s)) {
+      Snapshot before = snapshot();
+      if (dos->getBody())
+        walkStmt(dos->getBody());
+      evalExpr(dos->getCond(), true);
+      merge(before, snapshot());
+      return;
+    }
+    if (const auto *sw = dyn_cast<SwitchStmt>(s)) {
+      Snapshot before = snapshot();
+      evalExpr(sw->getCond(), true);
+      if (const Stmt *body = sw->getBody())
+        walkStmt(body);
+      merge(before, snapshot());
+      return;
+    }
+    // Unknown statement kind: evaluate any direct expression children.
+    for (const Stmt *child : s->children())
+      if (const auto *ex = dyn_cast<Expr>(child))
+        evalExpr(ex, true);
+  }
+};
+
+class FunctionCollector : public RecursiveASTVisitor<FunctionCollector> {
+public:
+  FunctionCollector(ASTContext &ctx, const std::string &filename,
+                    DiagnosticEngine &diags)
+      : ctx_(ctx), filename_(filename), diags_(diags) {}
+
+  bool VisitFunctionDecl(FunctionDecl *fd) {
+    if (!fd || fd->isImplicit() || !fd->getBody())
+      return true;
+    SourceLocation loc = fd->getLocation();
+    if (loc.isValid() && ctx_.getSourceManager().isInSystemHeader(loc))
+      return true;
+    Walker w(ctx_, filename_, diags_);
+    w.run(fd);
+    return true;
+  }
+
+private:
+  ASTContext &ctx_;
+  const std::string &filename_;
+  DiagnosticEngine &diags_;
+};
+
+} // namespace
+
+void runProvenanceAnalysis(ASTContext &ctx, const std::string &filename,
+                           DiagnosticEngine &diags, bool strict) {
+  (void)strict;
+  FunctionCollector collector(ctx, filename, diags);
+  collector.TraverseDecl(ctx.getTranslationUnitDecl());
+}
+
+} // namespace cplus

@@ -2,6 +2,7 @@
 
 #include "Diagnostics.h"
 #include "Analysis/OwnershipAnalysis.h"
+#include "Analysis/ProvenanceAnalysis.h"
 #include "Sema/SemaCPlus.h"
 
 #include <llvm/ADT/StringRef.h>
@@ -10111,6 +10112,8 @@ void checkAstSafety(
   check.setReturnedAllocExtents(collect.returnedAllocExtents());
   check.setCallReturnExtent(collect.callReturnExtent());
   check.TraverseDecl(ast->getASTContext().getTranslationUnitDecl());
+  // Flow-sensitive pointer provenance and alias invalidation (#377).
+  runProvenanceAnalysis(ast->getASTContext(), filename, diags, strict);
   if (needNativeArithmetic)
     setCheckedArithmeticSites(check.takeArithmeticSites());
     setCheckedPointerSites(check.takePointerSites());
