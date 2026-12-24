@@ -63,11 +63,21 @@ SNAPSHOT = RESULTS / "root"
 BIN = os.environ.get("CPLUS_BIN", str(pathlib.Path.cwd() / "build" / "c+"))
 TIMEOUT = int(os.environ.get("RMS_TIMEOUT", "60"))
 WORKERS = int(os.environ.get("RMS_WORKERS", "2"))
+def _clang_default():
+    """Pick an installed clang for ASan builds on any supported host."""
+    for candidate in ("/opt/homebrew/opt/llvm/bin/clang",
+                      "/usr/bin/clang", "clang"):
+        if candidate == "clang" or os.path.exists(candidate):
+            return candidate
+    return "clang"
+
+
 HOST_CLANG = os.environ.get("CPLUS_CHECK_CLANG", "/usr/bin/clang")
-ASAN_CLANG = os.environ.get("CPLUS_ASAN_CLANG", "/opt/homebrew/opt/llvm/bin/clang")
+ASAN_CLANG = os.environ.get("CPLUS_ASAN_CLANG") or _clang_default()
 SDKROOT = os.environ.get(
     "CPLUS_SDKROOT", "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"
 )
+HAVE_SDKROOT = os.path.exists(SDKROOT)
 
 PRIMARY = ("--strict", "--sanitize=none")
 SUPPLEMENTARY = ("--strict", "--sanitize=address")
@@ -436,7 +446,8 @@ def evaluate_mode(case: Case, mode: str, src: pathlib.Path):
     binary = CASES_DIR / ("%s.%s.bin" % (case.name, mode))
     if binary.exists():
         binary.unlink()
-    extra = ["--", "-isysroot", SDKROOT] if mode == "supplementary" else []
+    extra = (["--", "-isysroot", SDKROOT]
+             if mode == "supplementary" and HAVE_SDKROOT else [])
     argv = [BIN, "build", *flags, str(src), "-o", str(binary)] + extra
     bld = run_cmd(argv, env)
     bdiag = normalise(bld["out"] + bld["err"], src)
