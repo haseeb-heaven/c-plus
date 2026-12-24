@@ -11,8 +11,8 @@ forward declarations and rewrites class method calls, so a pure line offset
 or `#line` arithmetic drifts).
 
 Usage:
-  python3 cli/tests/coverage.py --source cli/bawk/bawk.cp \
-      --test-script cli/tests/bawk_test.py --env-var BAWK_BIN --scope cli/bawk
+  python3 app/tests/coverage.py --source app/bawk/bawk.cp \
+      --test-script app/tests/bawk_test.py --env-var BAWK_BIN --scope app/bawk
 """
 import argparse
 import difflib
@@ -179,7 +179,7 @@ def main():
     ap.add_argument("--test-script", required=True)
     ap.add_argument("--env-var", required=True)
     ap.add_argument("--scope", required=True)
-    ap.add_argument("--out-dir", default="build/cli/cov")
+    ap.add_argument("--out-dir", default="build/app/cov")
     args = ap.parse_args()
 
     out_dir = os.path.join(ROOT, args.out_dir)

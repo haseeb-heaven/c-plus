@@ -8,26 +8,26 @@ input.
 ## Build
 
 ```sh
-./build/c+ build cli/bjq/bjq.cp --release --default --no-werror \
-    --sanitize=none -I. -o build/cli/bjq-rel
+./build/c+ build app/bjq/bjq.cp --release --default --no-werror \
+    --sanitize=none -I. -o build/app/bjq-rel
 ```
 
 ## Test and measure
 
 ```sh
-python3 cli/tests/bjq_test.py
-BJQ_BIN=$PWD/build/cli/bjq-rel \
+python3 app/tests/bjq_test.py
+BJQ_BIN=$PWD/build/app/bjq-rel \
 BJQ_BLOOD=~/.capy/work/blood-bin/bjq-0.1.2/bjq \
-    python3 cli/tests/bjq_differential.py
-python3 cli/tests/coverage.py --source cli/bjq/bjq.cp \
-    --test-script cli/tests/bjq_test.py --env-var BJQ_BIN --scope cli/bjq
+    python3 app/tests/bjq_differential.py
+python3 app/tests/coverage.py --source app/bjq/bjq.cp \
+    --test-script app/tests/bjq_test.py --env-var BJQ_BIN --scope app/bjq
 ```
 
 Benchmark with the CLI baseline harness:
 
 ```sh
 cd benchmarks/cli
-python3 measure.py --binary /abs/path/to/build/cli/bjq-rel --tool bjq \
+python3 measure.py --binary /abs/path/to/build/app/bjq-rel --tool bjq \
     --repeats 11 --corpus out/corpus --expect expected.json --label "c+ bjq"
 ```
 

@@ -3,7 +3,7 @@
 
 Every case runs the real binary and compares stdout bytes and exit code.
 Expected outputs were checked against Blood bjq 0.1.2 with
-cli/tests/bjq_differential.py. Set BJQ_BIN to override the binary under test.
+app/tests/bjq_differential.py. Set BJQ_BIN to override the binary under test.
 """
 import os
 import shutil
@@ -12,9 +12,9 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BIN = os.environ.get("BJQ_BIN") or os.path.join(ROOT, "build", "cli", "bjq-rel")
+BIN = os.environ.get("BJQ_BIN") or os.path.join(ROOT, "build", "app", "bjq-rel")
 if not os.path.isfile(BIN):
-    BIN = os.path.join(ROOT, "build", "cli", "bjq")
+    BIN = os.path.join(ROOT, "build", "app", "bjq")
 
 HELP = """bjq - a streaming JSON query tool
 

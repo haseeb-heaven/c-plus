@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Differential checks for the C+ bawk port against Blood bawk.
 
-Usage: BAWK_BIN=build/cli/bawk-rel BAWK_BLOOD=/path/to/blood/bawk \\
-           python3 cli/tests/bawk_differential.py
+Usage: BAWK_BIN=build/app/bawk-rel BAWK_BLOOD=/path/to/blood/bawk \\
+           python3 app/tests/bawk_differential.py
 
 Compares stdout bytes and exit codes for the supported subset. Stderr is
 also compared for errors whose wording intentionally matches Blood; regex
@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OURS = os.environ.get("BAWK_BIN") or os.path.join(ROOT, "build", "cli", "bawk-rel")
+OURS = os.environ.get("BAWK_BIN") or os.path.join(ROOT, "build", "app", "bawk-rel")
 BLOOD = os.environ.get("BAWK_BLOOD") or os.path.expanduser(
     "~/.capy/work/blood-bin/bawk-0.1.3/bawk"
 )

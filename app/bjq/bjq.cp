@@ -1,5 +1,5 @@
 /* bjq: streaming JSON query tool in C+.
- * See cli/bjq/README.md for the query subset, options and C+ features. */
+ * See app/bjq/README.md for the query subset, options and C+ features. */
 #include "bjq_run.hp"
 
 #include <errno.h>
