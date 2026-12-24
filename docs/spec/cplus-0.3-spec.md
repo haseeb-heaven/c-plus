@@ -684,10 +684,25 @@ success and 0 on overflow, implemented with `__builtin_*_overflow`
 
 *Enforcement:* `s10-arithmetic/pass/ari_checked_helpers.cp`.
 
-**ARI-6.** C+ is not a checked-arithmetic language: an overflow the analysis
-cannot see at compile time is plain C undefined behaviour, and no instrumentation
-is inserted for `+`, `-`, `*` in general. Only the compile-time cases in
-ARI-2/ARI-3 and the explicit helpers of ARI-5 are checked (§17).
+**ARI-6.** Safe mode instruments runtime integer arithmetic the analysis cannot
+prove safe before lowering to the backend:
+signed `+`, `-`, `*`, `+=`, `-=`, `*=`, `++`, `--`, unary `-` and nested
+expressions trap at runtime through `__cplus_checked_*_i64` when the result
+overflows the operand width; `/` and `%` trap on a zero divisor and on
+`signed MIN / -1`; shifts trap on a negative or out-of-range count and on a
+signed left shift reaching the sign bit; out-of-range narrowing and
+float-to-int conversions trap; allocation extents trap on a `size_t` overflow
+in the count-by-size multiplication and in an additive offset argument
+(`__cplus_checked_size_mul` / `__cplus_checked_size_add`). A trap prints a
+`C+ runtime error` and exits with status 110 (arithmetic) or 111 (conversion).
+Unsigned addition, subtraction and multiplication keep C17 wrapping semantics
+and are not trapped; unsigned division/remainder by zero and invalid shift
+counts are trapped. `--legacy-c` inserts none of these checks and keeps plain C
+behaviour ([compiler/Sema/CPlusRewriter.cpp:7430](../../compiler/Sema/CPlusRewriter.cpp#L7430),
+[compiler/Sema/AstSafetyCheck.cpp:2065](../../compiler/Sema/AstSafetyCheck.cpp#L2065)).
+
+*Enforcement:* `tests/compiler/arithmetic/run_suite.py` (22 runtime trap and
+positive cases, plus `--legacy-c` no-instrumentation control).
 
 ## 11. Classes, methods, constructors and templates
 
@@ -1025,11 +1040,14 @@ attribute (`tests/spec_conformance/sections/s13-ffi-boundary/unsupported/ffi_tru
 **NIM-7.** A second explicit destructor call on the same object is not
 diagnosed (`.../s04-resources/unsupported/res_second_explicit_drop.cp`).
 
-**NIM-8.** No checked arithmetic instrumentation for `+`, `-`, `*` in general;
-only the compile-time findings of §10 and the library helpers of ARI-5 exist.
+**NIM-8.** No checked instrumentation for unsigned `+`, `-`, `*` (they keep C17
+wrapping semantics by design, ARI-6); checked signed arithmetic covers the
+runtime cases listed in ARI-6, and the library helpers of ARI-5 remain.
 
-**NIM-9.** No data-race verification and no lock discipline: the `CPLUS-RACE`
-path exists in the source but is not exercised or claimed here.
+**NIM-9.** Data-race detection is a static lockset analysis with optional
+annotations, not a complete happens-before proof: see `docs/spec/models/data-races.md`
+and `tests/compiler/concurrency/`. Every result carries a NOT ESTABLISHED note
+where the model cannot prove freedom.
 
 **NIM-10.** No WASM safety claim (§14, TGT-4), no Windows runtime claim, and no
 clean-check-is-safety claim (§1, GEN-6).

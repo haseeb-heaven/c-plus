@@ -4035,6 +4035,7 @@ const char *checkedOpName(CheckedArithmeticSite::Op kind) {
   case CheckedArithmeticSite::Op::Narrow: return "narrow";
   case CheckedArithmeticSite::Op::FloatToInt: return "f2i";
   case CheckedArithmeticSite::Op::AllocExtent: return "size_mul";
+  case CheckedArithmeticSite::Op::AllocAdd: return "size_add";
   case CheckedArithmeticSite::Op::Inc: return "add";
   case CheckedArithmeticSite::Op::Dec: return "sub";
   case CheckedArithmeticSite::Op::Neg: return "sub";
@@ -4714,6 +4715,45 @@ collectTokenArithmeticSites(const std::string &source) {
           s.opLength = toks[k].text.size();
           s.end = endOfToken(toks[endIdx]);
           sites.push_back(std::move(s));
+        }
+        // Allocation offset addition: `malloc(n + hdr)` can wrap size_t just
+        // like a multiplication. Guard a single depth-0 '+' spanning the
+        // argument when no depth-0 '*' is present (multiplicative sites own
+        // their operand spans; avoiding both keeps insertions non-overlapping).
+        size_t plusIdx = kNPos;
+        size_t plusCount = 0;
+        bool hasMul = false;
+        for (size_t d = 0; d < d0.size(); ++d) {
+          const Token &t = toks[d0[d]];
+          if (t.kind != TokKind::Punct)
+            continue;
+          if (t.text == "+" && d > 0 && d + 1 < d0.size() &&
+              canEndFactor(toks[d0[d - 1]]) &&
+              canStartFactor(toks[d0[d + 1]])) {
+            ++plusCount;
+            plusIdx = d0[d];
+          } else if (t.text == "*") {
+            hasMul = true;
+          }
+        }
+        if (plusCount == 1 && !hasMul && argStart != kNPos &&
+            argEnd != kNPos && argEnd > argStart) {
+          size_t endIdx = kNPos;
+          for (size_t q = argEnd; q > argStart; --q) {
+            if (!isTriviaTok(toks[q - 1])) {
+              endIdx = q - 1;
+              break;
+            }
+          }
+          if (endIdx != kNPos && endIdx > plusIdx) {
+            CheckedArithmeticSite s;
+            s.kind = CheckedArithmeticSite::Op::AllocAdd;
+            s.begin = toks[argStart].offset;
+            s.op = toks[plusIdx].offset;
+            s.opLength = 1;
+            s.end = endOfToken(toks[endIdx]);
+            sites.push_back(std::move(s));
+          }
         }
       }
       continue;
@@ -7219,6 +7259,7 @@ std::string instrumentDynamicArrayBounds(
   bool haveRuntimeRegistry = false;
   bool haveFloatToInt = false;
   bool haveSizeMul = false;
+  bool haveSizeAdd = false;
 
   if (!arrayLengths.empty()) {
     const std::vector<ScopedArrayExtent> scoped =
@@ -7491,7 +7532,8 @@ std::string instrumentDynamicArrayBounds(
     // leave their classification to the producer.
     if (kind != CheckedArithmeticSite::Op::Narrow &&
         kind != CheckedArithmeticSite::Op::FloatToInt &&
-        kind != CheckedArithmeticSite::Op::AllocExtent) {
+        kind != CheckedArithmeticSite::Op::AllocExtent &&
+        kind != CheckedArithmeticSite::Op::AllocAdd) {
       if (opText == "+=") { kind = CheckedArithmeticSite::Op::Add; compound = true; }
       else if (opText == "-=") { kind = CheckedArithmeticSite::Op::Sub; compound = true; }
       else if (opText == "*=") { kind = CheckedArithmeticSite::Op::Mul; compound = true; }
@@ -7535,6 +7577,19 @@ std::string instrumentDynamicArrayBounds(
                               "), " + std::to_string(sb) + ", " +
                                   (site.srcIsSigned ? "1" : "0") + ", " +
                                   bits + ", " + sgn + "))", 0});
+      }
+      continue;
+    }
+
+    // --- allocation size offset addition ---
+    if (kind == CheckedArithmeticSite::Op::AllocAdd) {
+      if (span != 0) {
+        insertions.push_back({site.begin, span, 0,
+                              "__cplus_inline_size_add((size_t)(", 0});
+        insertions.push_back({site.op, span, 1, "), (size_t)(",
+                              site.opLength});
+        insertions.push_back({site.end, span, 2, "))", 0});
+        haveSizeAdd = true;
       }
       continue;
     }
@@ -8033,6 +8088,15 @@ std::string instrumentDynamicArrayBounds(
                  "  if (b != 0 && a > ((size_t)-1) / b)\n"
                  "    return __cplus_checked_size_mul(a, b);\n"
                  "  return a * b;\n"
+                 "}\n";
+    if (haveSizeAdd)
+      prelude += "#include <stddef.h>\n"
+                 "extern size_t __cplus_checked_size_add(size_t, size_t);\n"
+                 "CPLUS_STATIC_INLINE size_t __cplus_inline_size_add(size_t a, "
+                 "size_t b) {\n"
+                 "  if (a > ((size_t)-1) - b)\n"
+                 "    return __cplus_checked_size_add(a, b);\n"
+                 "  return a + b;\n"
                  "}\n";
     prelude +=
         "#if defined(__has_builtin)\n"

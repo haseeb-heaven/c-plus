@@ -78,6 +78,7 @@ struct CheckedArithmeticSite {
     Narrow,      ///< integer conversion that may truncate or change sign
     FloatToInt,  ///< floating -> integer conversion (range / NaN check)
     AllocExtent, ///< size multiplication for an allocation extent
+    AllocAdd,    ///< size offset addition for an allocation argument
     Inc, Dec,    ///< ++ / -- (lvalue update; see `postfix`)
     Neg          ///< unary minus (checked 0 - operand)
   };

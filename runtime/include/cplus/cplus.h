@@ -162,6 +162,9 @@ int64_t __cplus_checked_f2i_i64(double value, unsigned bits, unsigned isSigned);
  * extents.  ABI-neutral: size_t in, size_t out. */
 size_t __cplus_checked_size_mul(size_t a, size_t b);
 
+/* Overflow-checked offset addition for allocation size arguments. */
+size_t __cplus_checked_size_add(size_t a, size_t b);
+
 /* -------------------------------------------------------------------------
  * Managed memory (ordinary heap objects)
  *

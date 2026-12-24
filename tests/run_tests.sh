@@ -236,6 +236,19 @@ if matches "concurrency"; then
   fi
 fi
 
+# --- runtime checked arithmetic (issue #381) --------------------------------
+
+if matches "arithmetic"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/arithmetic/run_suite.py" \
+      >"$OUT/arithmetic.suite.log" 2>&1; then
+    pass "arithmetic"
+  else
+    cat "$OUT/arithmetic.suite.log" >&2
+    fail "arithmetic" "see tests/out/arithmetic.suite.log"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do
