@@ -27,9 +27,9 @@ The current matrix (`release.yml`) and what each target claims:
 | `linux-x86_64` | `ubuntu-24.04` | VERIFIED | `tar.gz`, SDK `.zip`, `.deb`, `.pkg.tar.zst` |
 | `linux-arm64` | `ubuntu-24.04-arm` | VERIFIED | `tar.gz`, SDK `.zip`, `.deb`, `.pkg.tar.zst` |
 | `macos-arm64` | `macos-15` | VERIFIED | `tar.gz`, SDK `.zip` |
-| `macos-x86_64` | `macos-15-intel` | VERIFIED when it runs | `tar.gz`, SDK `.zip` |
-| `windows-x86_64` | `windows-2022` | VERIFIED when it runs | SDK `.zip` (compiler + SDK), smoke-tested |
-| `windows-arm64` | `windows-11-arm` | VERIFIED when it runs | SDK `.zip` (compiler + SDK), smoke-tested |
+| `macos-x86_64` | `macos-15-intel` | VERIFIED | `tar.gz`, SDK `.zip` |
+| `windows-x86_64` | `windows-2022` | VERIFIED | SDK `.zip` (compiler + SDK), smoke-tested |
+| `windows-arm64` | `windows-11-arm` | VERIFIED | SDK `.zip` (compiler + SDK), smoke-tested |
 
 ### What "portable" means per platform
 
@@ -38,13 +38,22 @@ The current matrix (`release.yml`) and what each target claims:
   through `@rpath`, and the verification step refuses to write an archive if a
   builder-local path survives. It still needs macOS with a matching SDK and
   the Command Line Tools, because the backend is the system `clang`.
-* **Windows SDK `.zip`**: built against the official `clang+llvm` 20.1.8
-  Windows archive (`LLVMConfig.cmake` + static libraries); the release job
-  installs the SDK prefix, compiles and executes a plain-C and a C+ program,
-  then packages `cplus-<tag>-<target>.zip` carrying `bin/c+.exe`. A failing
-  smoke step stops the job and no Windows asset is attached. The hardened libc
-  and safecrt archives are built by POSIX shell scripts and are not shipped in
-  the Windows archive.
+* **Windows SDK `.zip`**: built on `windows-2022` against the official
+  `clang+llvm` 20.1.8 x86-64 archive (`LLVMConfig.cmake` + static libraries;
+  fetched in 8 MiB ranged chunks and cached with `actions/cache`), and on
+  `windows-11-arm` against the runner's preinstalled LLVM 22.1.8. The exported
+  LLVM targets name a DIA SDK `diaguids.lib` at the path the archive was built
+  with (a different Visual Studio edition/generation than the image); the
+  install step provisions that path from the image's DIA SDK for the target
+  architecture. The release job installs the SDK prefix, compiles and executes
+  a plain-C and a C+ program, then packages `cplus-<tag>-<target>.zip` carrying
+  `bin/c+.exe`. A failing smoke step stops the job and no Windows asset is
+  attached. The hardened libc and safecrt archives are built by POSIX shell
+  scripts and are not shipped in the Windows archive.
+* **macOS / Linux tarball smoke**: after packaging, the job extracts the
+  published `.tar.gz` and compiles and runs a plain-C and a C+ program with the
+  packaged compiler (with `DYLD_*`/`LD_LIBRARY_PATH` cleared) before the
+  artifact is uploaded.
 * **Linux tarball**: no bundled libraries and no embedded builder paths.
   Measured on the published `v0.3.3-alpha` binary with `llvm-readelf --dynamic`:
   `NEEDED` is `libz.so.1`, `libzstd.so.1`, `libtinfo.so.6`, `libstdc++.so.6`,
@@ -199,7 +208,15 @@ true:
   release workflows).
 * Builds are not bit-for-bit reproducible; see
   [REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md).
-* The macOS x86_64 matrix entry depends on `macos-15-intel`, which has hung
-  inside `brew install` and is not guaranteed; a missing target is named in
-  the notes instead of blocking the release.
+* The macOS jobs use the Homebrew LLVM that ships on the runner image
+  (`llvm@22` on `macos-15-intel`, `llvm@18` on `macos-15`): Homebrew has no
+  `llvm` bottle for `macos-15-intel`, so installing it builds from source.
+  GitHub-hosted macOS runners also occasionally cancel a job before any step
+  runs; re-running the failed job recovers it, and a target whose job produced
+  no artifact is named in the notes instead of blocking the release.
+* The Windows x86-64 job downloads the 939 MB `clang+llvm` 20.1.8 archive on a
+  cold `actions/cache`, in 8 MiB ranged chunks on eight parallel connections.
+* On Windows the driver's implicit UBSan default is disabled because the
+  official LLVM Windows packages ship no linkable UBSan runtime; an explicit
+  `--sanitize=` still runs the capability probe.
 * The `.deb` does not declare every shared library the driver loads.
