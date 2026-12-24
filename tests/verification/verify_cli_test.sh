@@ -135,7 +135,35 @@ if [ -f "$REJECT" ]; then
     else
         bad "c+ rejection maps to REJECTED/2" "exit $rc"
     fi
+
+    # A rejected input still reports an unavailable backend as unavailable.
+    ESBMC_BIN="$TMP/esbmc" FRAMAC_BIN="$TMP/missing-frama-c" \
+        sh "$VERIFY" --cplus "$CPLUS" --backend all --report json \
+        "$REJECT" >"$TMP/out.json" 2>"$TMP/err.log"
+    rc=$?
+    if [ "$rc" -eq 2 ] && grep -q '"backend":"frama-c","available":false,"version":"","status":"UNAVAILABLE"' "$TMP/out.json"; then
+        ok "rejected input keeps missing backend unavailable"
+    else
+        bad "rejected input keeps missing backend unavailable" "exit $rc"
+    fi
 fi
+
+# A value-taking option with no value is a usage error, not a hang.
+sh "$VERIFY" --backend >"$TMP/out.log" 2>&1
+rc=$?
+if [ "$rc" -eq 2 ] && grep -q "option --backend requires a value" "$TMP/out.log"; then
+    ok "missing option value is a usage error"
+else
+    bad "missing option value is a usage error" "exit $rc"
+fi
+
+# A timeout invocation error is an infrastructure ERROR, not a time limit.
+make_stub "$TMP/esbmc-125" "" 125
+_out=$(ESBMC_BIN="$TMP/esbmc-125" sh "$ROOT/tools/verify/backends/esbmc.sh" --lowered "$CASE" 2>&1)
+case "$_out" in
+    *'"status":"ERROR"'*) ok "timeout invocation failure is ERROR" ;;
+    *) bad "timeout invocation failure is ERROR" "$_out" ;;
+esac
 
 # `c+ verify --list` reports discovery without needing a source.
 ESBMC_BIN="$TMP/esbmc" FRAMAC_BIN="$TMP/missing-frama-c" \

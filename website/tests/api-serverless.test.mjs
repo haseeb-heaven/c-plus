@@ -18,6 +18,7 @@ const { test, after, beforeEach } = await import("node:test");
 const assert = (await import("node:assert/strict")).default;
 const http = await import("node:http");
 const { serve } = await import("../../api/_lib/node.js");
+const { handle } = await import("../../api/_lib/handler.js");
 const { shutdown } = await import("../../api/_lib/executor.js");
 const { resetLimitState } = await import("../../api/_lib/limits.js");
 
@@ -249,6 +250,33 @@ test("a request body over the transport cap is refused with 413 before parsing",
   assert.equal(response.status, 413);
   assert.equal(response.json.type, "urn:cplus:problem:payload-too-large");
   assert.match(response.json.detail, /request body exceeds/);
+});
+
+test("a declared content-length over the transport cap is refused even when the parsed body is smaller", async () => {
+  const body = JSON.stringify({ source: { content: "int main(void){return 0;}\n" } });
+  const response = await handle({
+    method: "POST",
+    pathname: "/api/check",
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": "198.51.100.11",
+      "content-length": String(2 * 1024 * 1024),
+    },
+    body,
+  });
+  assert.equal(response.status, 413);
+  assert.equal(JSON.parse(response.body).type, "urn:cplus:problem:payload-too-large");
+});
+
+test("admitted error responses carry rate-limit headers", async () => {
+  const response = await call("/api/check", {
+    body: JSON.stringify({ source: { content: HELLO } }),
+    headers: { "x-forwarded-for": "198.51.100.12", "content-type": "text/plain" },
+  });
+  assert.equal(response.status, 415);
+  assert.equal(response.headers.get("x-ratelimit-limit"), "10");
+  assert.ok(response.headers.get("x-ratelimit-remaining"));
+  assert.ok(response.headers.get("x-ratelimit-reset"));
 });
 
 test("a caller is rate-limited after the per-minute allowance and told when to retry", async () => {
