@@ -8,8 +8,7 @@ digest check so a binary that skips work fails instead of timing fast.
 ## Files
 
 - `gen_corpus.py` — deterministic corpus generator (fixed seed `0xC0FFEE`, Python 3 stdlib).
-- `measure.py` — runs one tool's workload `--repeats` times, prints median/min/max/spread
-  and verifies the output SHA-256 against `expected.json`.
+- `measure.py` — runs one tool's workload `--repeats` times, prints per-run median/min/max/spread in seconds, and verifies the output SHA-256 against `expected.json`. Each timed sample lasts at least `--min-seconds` (default 10 s) by calibrating and topping up an iteration count, and every iteration's output is digest-checked.
 - `run_suite.sh` — driver that generates the corpus if missing and runs `measure.py` for
   `TOOL=BINARY` pairs.
 - `expected.json` — SHA-256 of each tool's correct output on the corpus (recorded from the
@@ -34,7 +33,7 @@ Generation takes ~1.3 s and produces byte-identical files on every run.
 
 ## Workloads
 
-Each repeat is one real process run over the whole input; stdout is captured to a file.
+Each repeat runs the tool as a real process over the whole input as many times as needed to reach `--min-seconds` (default 10 s) of timed execution; stdout is captured to a file and digest-checked on every run.
 `bgrep` and `bfd` walk in parallel, so their stdout line order changes run to run; their
 digest is taken over sorted lines (same result set, same processed work).
 
@@ -67,8 +66,7 @@ benchmarks/cli/run_suite.sh --repeats 11 \
     cjq=build/app/cjq-rel cawk=build/app/cawk-rel ctools=build/app/ctools-rel
 ```
 
-Options: `--repeats N` (default 11), `--corpus DIR`, `--tsv FILE` (append rows),
-`--only TOOL`. `measure.py` can also be called directly for a single tool.
+Options: `--repeats N` (default 11), `--min-seconds S` (default 10), `--corpus DIR`, `--tsv FILE` (append rows), `--only TOOL`. A C+ port name (`cawk`, `cjq`, `ctools`, `cgrep`, `cfd`, `cdu`) selects the shared Blood workload and the same `expected.json` digest. `measure.py` can also be called directly for a single tool.
 
 To record digests for a new workload or new corpus, pass `--record FILE` to `measure.py`
 instead of using `--expect`; re-check the recorded output by eye before committing it.

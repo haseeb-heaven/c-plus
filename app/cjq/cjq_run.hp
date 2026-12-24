@@ -121,16 +121,16 @@ static int bj_truthy(const BjValue *v) {
 }
 
 static void bj_num_text(const BjValue *v, char *buf, size_t cap) {
-    if (v->raw != (const char *)0 && v->raw_len > 0u) {
+    if (v->str != (const char *)0 && v->len > 0u) {
         size_t n = 0;
         size_t i = 0;
-        while (i < v->raw_len && n + 4u < cap) {
-            char c = v->raw[i];
+        while (i < v->len && n + 4u < cap) {
+            char c = v->str[i];
             if (c == 'e' || c == 'E') {
                 buf[n++] = 'E';
                 i++;
-                if (i < v->raw_len && (v->raw[i] == '+' || v->raw[i] == '-'))
-                    buf[n++] = v->raw[i++];
+                if (i < v->len && (v->str[i] == '+' || v->str[i] == '-'))
+                    buf[n++] = v->str[i++];
                 else
                     buf[n++] = '+';
                 continue;
@@ -196,10 +196,10 @@ static void bj_indent(BjWriter *w, int depth) {
 }
 
 static int bj_key_before(const BjValue *obj, size_t a, size_t b) {
-    size_t la = obj->key_lens[a];
-    size_t lb = obj->key_lens[b];
+    size_t la = obj->members[a].klen;
+    size_t lb = obj->members[b].klen;
     size_t n = la < lb ? la : lb;
-    int cmp = memcmp(obj->keys[a], obj->keys[b], n);
+    int cmp = memcmp(obj->members[a].key, obj->members[b].key, n);
     if (cmp != 0)
         return cmp < 0;
     return la < lb;
@@ -276,11 +276,11 @@ static void bj_write_value(BjWriter *w, const BjValue *v, int depth) {
             fputc('\n', w->fp);
             bj_indent(w, depth + 1);
         }
-        bj_write_json_str(w->fp, v->keys[k], v->key_lens[k]);
+        bj_write_json_str(w->fp, v->members[k].key, v->members[k].klen);
         fputc(':', w->fp);
         if (!w->compact)
             fputc(' ', w->fp);
-        bj_write_value(w, v->vals[k], depth + 1);
+        bj_write_value(w, v->members[k].val, depth + 1);
     }
     if (!w->compact) {
         fputc('\n', w->fp);
@@ -297,7 +297,7 @@ static void bj_run_fail(BjRun *rt, const char *fmt, const char *a,
 
 static BjValue *bj_obj_get(const BjValue *obj, const char *key, size_t klen) {
     int idx = bj_obj_find(obj, key, klen);
-    return idx < 0 ? (BjValue *)0 : obj->vals[idx];
+    return idx < 0 ? (BjValue *)0 : obj->members[idx].val;
 }
 
 static int bj_values_equal(const BjValue *a, const BjValue *b) {
@@ -325,8 +325,8 @@ static int bj_values_equal(const BjValue *a, const BjValue *b) {
         return 0;
     size_t i;
     for (i = 0; i < a->count; i++) {
-        BjValue *bv = bj_obj_get(b, a->keys[i], a->key_lens[i]);
-        if (bv == (BjValue *)0 || !bj_values_equal(a->vals[i], bv))
+        BjValue *bv = bj_obj_get(b, a->members[i].key, a->members[i].klen);
+        if (bv == (BjValue *)0 || !bj_values_equal(a->members[i].val, bv))
             return 0;
     }
     return 1;
@@ -430,7 +430,7 @@ static void bj_eval_iter(BjRun *rt, BjQuery *q, BjValue *in, BjList *out) {
     }
     if (in->type == BJ_OBJ) {
         for (i = 0; i < in->count; i++)
-            bj_list_push(rt->arena, out, in->vals[i]);
+            bj_list_push(rt->arena, out, in->members[i].val);
         return;
     }
     if (q->optional)
@@ -517,7 +517,8 @@ static void bj_eval_call(BjRun *rt, BjQuery *q, BjValue *in, BjList *out) {
         for (i = 0; i < in->count; i++) {
             size_t k = order[i];
             bj_arr_push(rt->arena, arr,
-                        bj_make_str(rt->arena, in->keys[k], in->key_lens[k]));
+                        bj_make_str(rt->arena, in->members[k].key,
+                                    in->members[k].klen));
         }
         bj_list_push(rt->arena, out, arr);
         return;
@@ -645,9 +646,10 @@ static void bj_eval_call(BjRun *rt, BjQuery *q, BjValue *in, BjList *out) {
                 }
                 size_t j;
                 for (j = 0; j < in->items[i]->count; j++)
-                    bj_obj_add(rt->arena, obj, in->items[i]->keys[j],
-                               in->items[i]->key_lens[j],
-                               in->items[i]->vals[j]);
+                    bj_obj_add(rt->arena, obj,
+                               (char *)in->items[i]->members[j].key,
+                               in->items[i]->members[j].klen,
+                               in->items[i]->members[j].val);
             }
             bj_list_push(rt->arena, out, obj);
             return;
@@ -673,7 +675,7 @@ static void bj_eval_call(BjRun *rt, BjQuery *q, BjValue *in, BjList *out) {
             for (i = 0; i < in->count; i++) {
                 BjList vals;
                 bj_list_init(&vals);
-                bj_eval(rt, q->a, in->vals[i], &vals);
+                bj_eval(rt, q->a, in->members[i].val, &vals);
                 if (rt->err != (const char *)0)
                     return;
                 size_t j;
@@ -747,8 +749,8 @@ static void bj_eval(BjRun *rt, BjQuery *q, BjValue *in, BjList *out) {
             bj_list_push(rt->arena, out, bj_make_bool(rt->arena, q->boolean));
         else if (q->lit_type == BQ_LIT_NUM) {
             BjValue *v = bj_make_num(rt->arena, q->num);
-            v->raw = q->raw;
-            v->raw_len = q->raw_len;
+            v->str = q->raw;
+            v->len = q->raw_len;
             bj_list_push(rt->arena, out, v);
         } else {
             bj_list_push(rt->arena, out,

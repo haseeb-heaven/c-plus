@@ -184,49 +184,59 @@ CTOOLS_BLOOD="$HOME/.capy/work/blood-bin/blood-tools-0.2.1/blood-tools" \
 
 ### C+ vs Blood benchmark
 
-Measured 2026-12-24 on an Apple M2 (8 cores, 8 GiB RAM, macOS 27.2.1) with
-`benchmarks/cli/measure.py` over the fixed corpus generated at
-`$HOME/.capy/work/cli-corpus`: one unrecorded warm-up run, then 11 measured
-end-to-end runs per binary; every run's stdout SHA-256 is verified against
-`benchmarks/cli/expected.json`, and C+ and Blood produce the same digest for
-every tool. C+ binaries are `--release` builds (`-O2`, runtime safety checks
-still on) from `app/build.sh`; Blood binaries are the prebuilt `macos-arm64`
-releases.
+Measured 2026-12-24 on a MacBook Pro (Apple M2, 8 cores, 8 GiB RAM, macOS 27.2.1)
+with `benchmarks/cli/measure.py --repeats 5 --min-seconds 10` over the fixed
+corpus at `$HOME/.capy/work/cli-corpus`. Every timed sample lasted at least 10 s
+(the harness calibrates an iteration count and tops a sample up when a run was
+slowed by host contention), each run writes real output whose SHA-256 is checked
+against `benchmarks/cli/expected.json`, and C+ and Blood produced the same
+digest for every tool. C+ binaries are `--release` builds from `app/build.sh`;
+Blood binaries are the prebuilt `macos-arm64` releases. The host was shared with
+other workloads during these runs (load average 12-30), so compare ratios and
+treat the second-level medians as noisy:
 
-| C+ port | C+ median ms | Blood median ms | C+ / Blood time | C+ bytes | Blood bytes | C+ / Blood size | Digest |
-|---|---:|---:|---:|---:|---:|---:|---|
-| cawk | 55.53 | 14.20 | 3.91x slower | 291,320 | 1,332,672 | 0.22x | PASS |
-| cjq | 42.46 | 23.53 | 1.80x slower | 291,112 | 3,020,928 | 0.10x | PASS |
-| ctools | 3.51 | 45.89 | 13.1x faster | 273,488 | 369,648 | 0.74x | PASS |
-| cgrep | 83.93 | 8.46 | 9.92x slower | 111,256 | 4,004,480 | 0.03x | PASS |
-| cfd | 4.14 | 3.72 | 1.11x slower | 109,936 | 1,599,088 | 0.07x | PASS |
-| cdu | 3.99 | 4.71 | 1.18x faster | 126,192 | 1,351,088 | 0.09x | PASS |
+| Port | Blood ref | C+ median s | Blood median s | C+ / Blood time | C+ bytes | Blood bytes | Digest |
+|---|---|---:|---:|---:|---:|---:|---|
+| cawk | bawk 0.1.3 | 0.0356 | 0.0212 | 1.68x slower | 291,528 | 1,332,672 | PASS |
+| cjq | bjq 0.1.2 | 0.0520 | 0.0350 | 1.49x slower | 291,160 | 3,020,928 | PASS |
+| ctools | blood-tools 0.2.1 | 0.0068 | 0.0380 | 0.18x (5.6x faster) | 273,528 | 369,648 | PASS |
+| cgrep | bgrep 0.1.9 | 0.0329 | 0.0190 | 1.73x slower | 129,144 | 4,004,480 | PASS |
+| cfd | bfd 0.1.5 | 0.0126 | 0.0089 | 1.42x slower | 110,048 | 1,599,088 | PASS |
+| cdu | bdu 0.1.3 | 0.0087 | 0.0086 | 1.01x (parity) | 126,480 | 1,351,088 | PASS |
 
-Caveats: bfd, bdu and blood-tools run in 3-46 ms, so process start-up and
-dynamic loading are a large share of those medians, and the 3-5 ms workloads
-show 20-60% run-to-run spread; millisecond differences there are noise.
-`bgrep` (9.9x) and `bawk` (3.9x) are real throughput gaps on this corpus.
-`blood-tools` is faster in C+ because it is a single-purpose shim generator
-while the Blood binary is a larger runtime. Reproduction commands:
+Before the optimisation pass the same harness measured 0.0722 s for cgrep and
+0.0741 s for cawk; the pre-optimisation cfd (0.0106 s) and cdu (0.0080 s) are
+unchanged code and land within host noise of the values above. Profiling put the
+original gaps in the ports, not in the emitted code: the same byte loops compiled
+by clang -O2 ran at the same speed as the generated C, and the hot paths carry no
+extra runtime checks. What changed:
+
+- cgrep: single case-sensitive literal searches mmap regular files, scan the whole
+  buffer anchored on the rarest pattern byte, render output into one buffer and
+  spread files across worker threads while preserving output order.
+- cawk: `fread`-backed record reader, hashed variable table, direct NR/FNR
+  counters, a `$N <op> NUM` evaluation fast path and single-pass numeric parsing.
+- cjq: JSON object keys are borrowed slices, object members live in one array and
+  `BjValue` shrank from 96 to 64 bytes (peak RSS 137 MB -> 70 MB).
+
+Reproduction commands:
 
 ```sh
 python3 benchmarks/cli/gen_corpus.py "$HOME/.capy/work/cli-corpus"
-# warm-up (unrecorded), then measurement, for each tool
-python3 benchmarks/cli/measure.py --binary "$PWD/build/app/cawk-rel" \
-    --tool cawk --repeats 1 --corpus "$HOME/.capy/work/cli-corpus" \
-    --expect benchmarks/cli/expected.json --label "c+ cawk warmup"
-python3 benchmarks/cli/measure.py --binary "$PWD/build/app/cawk-rel" \
-    --tool cawk --repeats 11 --corpus "$HOME/.capy/work/cli-corpus" \
-    --expect benchmarks/cli/expected.json --label "c+ cawk release"
+python3 benchmarks/cli/measure.py --binary "$PWD/build/app/cgrep" \
+    --tool cgrep --repeats 5 --min-seconds 10 \
+    --corpus "$HOME/.capy/work/cli-corpus" \
+    --expect benchmarks/cli/expected.json
 python3 benchmarks/cli/measure.py \
-    --binary "$HOME/.capy/work/blood-bin/bawk-0.1.3/bawk" --tool bawk \
-    --repeats 11 --corpus "$HOME/.capy/work/cli-corpus" \
-    --expect benchmarks/cli/expected.json --label "blood bawk"
+    --binary "$HOME/.capy/work/blood-bin/bgrep-0.1.9/bgrep" --tool bgrep \
+    --repeats 5 --min-seconds 10 \
+    --corpus "$HOME/.capy/work/cli-corpus" \
+    --expect benchmarks/cli/expected.json
 ```
 
-Use the path of each tool's binary (`cawk-rel`, `cjq-rel`, `ctools-rel`,
-`cgrep`, `cfd`, `cdu` under `build/app/`) for the other rows; the corpus is
-generated outside the repository so Blood and C+ do not see the repository's
+Use each port's binary (`cawk-rel`, `cjq-rel`, `ctools-rel`, `cgrep`, `cfd`,
+`cdu` under `build/app/`) and its port name for `--tool`; the corpus is generated
+outside the repository so Blood and C+ do not see the repository's
 `benchmarks/**/*.log` ignore rule differently.
 
 ### Known differences from Blood

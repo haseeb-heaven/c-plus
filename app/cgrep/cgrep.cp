@@ -13,7 +13,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 #include "app/cli_common.hp"
@@ -226,6 +230,341 @@ static int bgrep_word_bounds(const char *line, size_t len, size_t start,
     return 1;
 }
 
+/* Relative frequency of bytes in ordinary source/JSON/TSV text; a higher
+ * rank means memchr will hit it more often.  The scanner anchors on the
+ * rarest byte of the pattern so memchr skips nearly the whole buffer per
+ * candidate instead of stopping at every common letter. */
+static unsigned char bgrep_byte_rank(unsigned char c) {
+    if (c < 0x30u)
+        return 2u;
+    if (c <= 0x39u)
+        return 4u;
+    if (c < 0x41u)
+        return 2u;
+    if (c <= 0x5au)
+        return 5u;
+    if (c < 0x61u)
+        return 3u;
+    if (c <= 0x7au) {
+        switch (c) {
+        case 'e': case 't': case 'a': case 'o': case 'i':
+        case 'n': case 's': case 'h': case 'r':
+            return 10u;
+        case 'd': case 'l': case 'u': case 'c': case 'm':
+        case 'f': case 'p': case 'g': case 'w': case 'y':
+        case 'b':
+            return 8u;
+        default:
+            return 6u;
+        }
+    }
+    if (c == 0x7fu)
+        return 2u;
+    return 6u;
+}
+
+static size_t bgrep_anchor_index(const char *pat, size_t plen) {
+    size_t best = 0u;
+    size_t best_rank = 255u;
+    size_t i;
+    for (i = 0u; i < plen; i++) {
+        unsigned char c = 0;
+        unsigned char r;
+        __builtin_memcpy(&c, pat + i, 1);
+        r = bgrep_byte_rank(c);
+        if (r < best_rank) {
+            best_rank = r;
+            best = i;
+            if (r <= 2u)
+                break;
+        }
+    }
+    return best;
+}
+
+/* Literal search over an arbitrary buffer, anchored on the rarest pattern
+ * byte and confirmed with memcmp. */
+static const char * CPLUS_NULLABLE bgrep_buf_find(const char *hay, size_t hlen,
+                                                   const char *pat, size_t plen) {
+    const char *p = hay;
+    const char *limit;
+    size_t anchor;
+    char key = 0;
+    if (plen == 0u || plen > hlen)
+        return (const char *)0;
+    anchor = bgrep_anchor_index(pat, plen);
+    __builtin_memcpy(&key, pat + anchor, 1);
+    limit = hay + hlen - plen;
+    while (p <= limit) {
+        const char *hit = (const char *)memchr(
+            p + anchor, (int)(unsigned char)key,
+            (size_t)((limit - p) + 1u));
+        if (hit == (const char *)0)
+            return (const char *)0;
+        if (memcmp(hit - anchor, pat, plen) == 0)
+            return hit - anchor;
+        p = hit - anchor + 1u;
+    }
+    return (const char *)0;
+}
+
+typedef struct grep_scan_cfg {
+    int count_mode;
+    int list_files_with;
+    int list_files_without;
+    int quiet;
+    int show_filename;
+    int show_line;
+    int show_column;
+    int text_mode;
+    unsigned long max_count;
+    int max_count_set;
+    const char *pat;
+    size_t plen;
+} grep_scan_cfg;
+
+typedef struct grep_file_entry {
+    char *path;
+    long long size;
+} grep_file_entry;
+
+typedef struct grep_result {
+    char *out;
+    size_t len;
+    int matched;
+    int error;
+    int errnum;
+} grep_result;
+
+typedef struct grep_worker_arg {
+    const grep_scan_cfg *cfg;
+    grep_file_entry *files;
+    grep_result *results;
+    size_t start;
+    size_t end;
+} grep_worker_arg;
+
+/* Worker-local byte buffer using plain malloc so scan workers never touch
+ * the shared checked-heap metadata table. */
+class GrowBuf {
+    char *bytes;
+    size_t len;
+    size_t cap;
+
+    GrowBuf() {
+        this->bytes = (char *)0;
+        this->len = 0;
+        this->cap = 0;
+    }
+
+    void drop(void) {
+        free(this->bytes);
+        this->bytes = (char *)0;
+        this->len = 0;
+        this->cap = 0;
+    }
+
+    size_t size(void) { return this->len; }
+    const char *data(void) { return this->bytes == (char *)0 ? "" : this->bytes; }
+
+    int append(const char *src, size_t n) {
+        if (n == 0u)
+            return 0;
+        if (this->len + n > this->cap) {
+            size_t next = this->cap == 0u ? (size_t)4096 : this->cap;
+            char *grown;
+            while (next < this->len + n)
+                next *= 2u;
+            grown = (char *)malloc(next);
+            if (grown == (char *)0)
+                return -1;
+            if (this->bytes != (char *)0) {
+                memcpy(grown, this->bytes, this->len);
+                free(this->bytes);
+            }
+            this->bytes = grown;
+            this->cap = next;
+        }
+        memcpy(this->bytes + this->len, src, n);
+        this->len += n;
+        return 0;
+    }
+
+    char *take(size_t *out_len) {
+        char *p = this->bytes;
+        *out_len = this->len;
+        this->bytes = (char *)0;
+        this->len = 0;
+        this->cap = 0;
+        return p;
+    }
+};
+
+static void grep_buf_line_prefix(GrowBuf *b, const grep_scan_cfg *cfg,
+                                 const char *filename, size_t lineno,
+                                 size_t col) {
+    char tmp[64];
+    int n;
+    if (cfg->show_filename) {
+        (void)b->append(filename, strlen(filename));
+        (void)b->append(":", 1);
+    }
+    if (cfg->show_line) {
+        n = snprintf(tmp, sizeof(tmp), "%lu", (unsigned long)lineno);
+        if (n > 0)
+            (void)b->append(tmp, (size_t)n);
+        (void)b->append(":", 1);
+    }
+    if (cfg->show_column) {
+        n = snprintf(tmp, sizeof(tmp), "%lu:", (unsigned long)col);
+        if (n > 0)
+            (void)b->append(tmp, (size_t)n);
+    }
+}
+
+/* Scan one whole buffer for a literal and append this file's output to outb.
+ * Returns 1 when at least one line matched. */
+static int grep_scan_literal(const grep_scan_cfg *cfg, const char *data, size_t n,
+                             const char *filename, GrowBuf *outb) {
+    const char *end = data + n;
+    const char *cur = data;
+    size_t newline_scan = 0;
+    size_t line_no = 0;
+    unsigned long count = 0;
+    size_t scan = n < 65536u ? n : 65536u;
+    int zero_limit = cfg->max_count_set && cfg->max_count == 0u;
+    if (!cfg->text_mode && memchr(data, '\0', scan) != (const char *)0)
+        return 0;
+    while (cur < end && !zero_limit) {
+        const char *hit = bgrep_buf_find(cur, (size_t)(end - cur), cfg->pat,
+                                         cfg->plen);
+        const char *ls;
+        const char *le;
+        size_t len;
+        size_t lineno;
+        if (hit == (const char *)0)
+            break;
+        ls = hit;
+        le = hit;
+        while (ls > data && ls[-1] != '\n')
+            ls--;
+        while (le < end && *le != '\n')
+            le++;
+        len = (size_t)(le - ls);
+        if (len > 0u && ls[len - 1u] == '\r')
+            len--;
+        {
+            const char *q = data + newline_scan;
+            while (q < ls) {
+                const char *nl = (const char *)memchr(q, '\n',
+                                                     (size_t)(ls - q));
+                if (nl == (const char *)0)
+                    break;
+                line_no++;
+                q = nl + 1;
+            }
+            newline_scan = (size_t)(q - data);
+        }
+        lineno = line_no + 1u;
+        count++;
+        if (cfg->quiet)
+            break;
+        if (cfg->list_files_with || cfg->list_files_without)
+            break;
+        if (!cfg->count_mode) {
+            grep_buf_line_prefix(outb, cfg, filename, lineno,
+                                 (size_t)(hit - ls) + 1u);
+            (void)outb->append(ls, len);
+            (void)outb->append("\n", 1);
+        }
+        if (cfg->max_count_set && count >= cfg->max_count)
+            break;
+        cur = le > hit ? le : hit + 1;
+    }
+    if (cfg->list_files_with) {
+        if (count > 0u) {
+            (void)outb->append(filename, strlen(filename));
+            (void)outb->append("\n", 1);
+            return 1;
+        }
+        return 0;
+    }
+    if (cfg->list_files_without) {
+        if (count == 0u) {
+            (void)outb->append(filename, strlen(filename));
+            (void)outb->append("\n", 1);
+            return 1;
+        }
+        return 0;
+    }
+    if (cfg->count_mode) {
+        if (count > 0u) {
+            char tmp[64];
+            int w;
+            if (cfg->show_filename)
+                w = snprintf(tmp, sizeof(tmp), "%s:%lu\n", filename, count);
+            else
+                w = snprintf(tmp, sizeof(tmp), "%lu\n", count);
+            if (w > 0)
+                (void)outb->append(tmp, (size_t)w);
+            return 1;
+        }
+        return 0;
+    }
+    return count > 0u ? 1 : 0;
+}
+
+static int grep_scan_file(const grep_scan_cfg *cfg, const char *path,
+                          long long known_size, grep_result *res) {
+    int mfd = open(path, O_RDONLY);
+    long long size = known_size;
+    const char *bytes = "";
+    void * CPLUS_NULLABLE mapped = (void * CPLUS_NULLABLE)0;
+    GrowBuf outb = GrowBuf();
+    int matched;
+    if (mfd < 0) {
+        res->error = 1;
+        res->errnum = errno;
+        return -1;
+    }
+    if (size < 0) {
+        struct stat st = {0};
+        if (fstat(mfd, &st) != 0 || !S_ISREG(st.st_mode)) {
+            res->error = 1;
+            res->errnum = errno != 0 ? errno : EINVAL;
+            close(mfd);
+            return -1;
+        }
+        size = (long long)st.st_size;
+    }
+    if (size > 0) {
+        mapped = mmap((void *)0, (size_t)size, PROT_READ, MAP_PRIVATE, mfd, 0);
+        if (mapped == MAP_FAILED) {
+            res->error = 1;
+            res->errnum = errno;
+            close(mfd);
+            return -1;
+        }
+        bytes = (const char *)mapped;
+    }
+    close(mfd);
+    matched = grep_scan_literal(cfg, bytes, (size_t)size, path, &outb);
+    if (mapped != (void *)0)
+        munmap(mapped, (size_t)size);
+    res->out = outb.take(&res->len);
+    res->matched = matched;
+    return 0;
+}
+
+static void *grep_worker_proc(void *p) {
+    grep_worker_arg *arg = (grep_worker_arg *)p;
+    size_t i;
+    for (i = arg->start; i < arg->end; i++)
+        (void)grep_scan_file(arg->cfg, arg->files[i].path, arg->files[i].size,
+                             &arg->results[i]);
+    return p;
+}
+
 static int bgrep_literal_find(const char *line, size_t len, const char *pat,
                               size_t plen, int fold, size_t from,
                               size_t *start, size_t *end) {
@@ -310,6 +649,10 @@ class GrepMatcher {
     }
 
     int pattern_count(void) { return this->slot_count; }
+    const char *pattern_at(int index) {
+        return this->raw.at((size_t)index);
+    }
+    int folds(void) { return this->fold; }
 
     int setup(int is_fixed, int case_mode, int word_re, int line_re) {
         int i;
@@ -480,14 +823,14 @@ class FileData {
     size_t line_len(size_t index) { return this->spans[index].len; }
 
     int split(int text_mode) {
-        char *data = this->buf.mutable_data();
+        char *lines = this->buf.mutable_data();
         size_t n = this->buf.size();
         size_t i;
         size_t start = 0;
         size_t scan = n < 65536u ? n : 65536u;
         char ch = 0;
         for (i = 0; i < scan; i++) {
-            __builtin_memcpy(&ch, data + i, 1);
+            __builtin_memcpy(&ch, lines + i, 1);
             if (ch == '\0') {
                 this->binary = 1;
                 break;
@@ -496,19 +839,19 @@ class FileData {
         if (this->binary && !text_mode)
             return 1;
         for (i = 0; i < n; i++) {
-            __builtin_memcpy(&ch, data + i, 1);
+            __builtin_memcpy(&ch, lines + i, 1);
             if (ch == '\n') {
                 size_t len = i - start;
                 char prev = 0;
                 char nul = '\0';
                 if (len > 0u) {
-                    __builtin_memcpy(&prev, data + i - 1u, 1);
+                    __builtin_memcpy(&prev, lines + i - 1u, 1);
                     if (prev == '\r') {
                         len--;
-                        __builtin_memcpy(data + i - 1u, &nul, 1);
+                        __builtin_memcpy(lines + i - 1u, &nul, 1);
                     }
                 }
-                __builtin_memcpy(data + i, &nul, 1);
+                __builtin_memcpy(lines + i, &nul, 1);
                 if (this->add_span(start, len) != 0)
                     return -1;
                 start = i + 1u;
@@ -518,10 +861,10 @@ class FileData {
             size_t len = n - start;
             char last = 0;
             char nul = '\0';
-            __builtin_memcpy(&last, data + n - 1u, 1);
+            __builtin_memcpy(&last, lines + n - 1u, 1);
             if (last == '\r') {
                 len--;
-                __builtin_memcpy(data + n - 1u, &nul, 1);
+                __builtin_memcpy(lines + n - 1u, &nul, 1);
             }
             if (this->add_span(start, len) != 0)
                 return -1;
@@ -759,6 +1102,19 @@ class GrepOutput {
         fprintf(this->out, "%s\n", filename);
         this->any_output = 1;
     }
+
+    void write_block(const char *data, size_t len) {
+        if (len == 0u)
+            return;
+        if (fwrite(data, 1, len, this->out) == len) {
+            this->any_output = 1;
+            this->file_printed = 1;
+        }
+    }
+
+    int shows_filename(void) { return this->show_filename; }
+    int shows_line(void) { return this->show_line; }
+    int shows_column(void) { return this->show_column; }
 };
 
 class GrepRunner {
@@ -769,12 +1125,20 @@ class GrepRunner {
     int stop;
     int any_match;
     int had_error;
+    int par_enabled;
+    grep_file_entry *par_files;
+    size_t par_count;
+    size_t par_cap;
 
     GrepRunner(void) {
         this->opts = (GrepOptions *)0;
         this->stop = 0;
         this->any_match = 0;
         this->had_error = 0;
+        this->par_enabled = 0;
+        this->par_files = (grep_file_entry *)0;
+        this->par_count = 0;
+        this->par_cap = 0;
         this->matcher.reset();
         this->out.init();
         this->rules.init();
@@ -785,6 +1149,14 @@ class GrepRunner {
     }
 
     void cleanup(void) {
+        size_t i;
+        for (i = 0u; i < this->par_count; i++)
+            stdlib_release(this->par_files[i].path);
+        if (this->par_files != (grep_file_entry *)0)
+            stdlib_release(this->par_files);
+        this->par_files = (grep_file_entry *)0;
+        this->par_count = 0;
+        this->par_cap = 0;
         this->matcher.drop();
         this->rules.drop();
     }
@@ -851,6 +1223,162 @@ class GrepRunner {
         if (this->opts->invert)
             return m ? 0 : 1;
         return m;
+    }
+
+    /* Whole-buffer literal scan: only for a single case-sensitive literal
+     * without word/line bounds, invert, context or per-match output. */
+    int literal_fast_ok(void) {
+        if (!this->opts->fixed)
+            return 0;
+        if (this->matcher.folds())
+            return 0;
+        if (this->opts->word || this->opts->line_regexp || this->opts->invert)
+            return 0;
+        if (this->opts->before > 0u || this->opts->after > 0u)
+            return 0;
+        if (this->opts->only_matching || this->opts->vimgrep)
+            return 0;
+        if (this->matcher.pattern_count() != 1)
+            return 0;
+        if (strlen(this->matcher.pattern_at(0)) == 0u)
+            return 0;
+        return 1;
+    }
+
+    void fill_scan_cfg(grep_scan_cfg *cfg) {
+        const char *pat = this->matcher.pattern_at(0);
+        cfg->count_mode = this->opts->count_mode;
+        cfg->list_files_with = this->opts->list_files_with;
+        cfg->list_files_without = this->opts->list_files_without;
+        cfg->quiet = this->opts->quiet;
+        cfg->show_filename = this->out.shows_filename();
+        cfg->show_line = this->out.shows_line();
+        cfg->show_column = this->out.shows_column();
+        cfg->text_mode = this->opts->text_mode;
+        cfg->max_count = this->opts->max_count;
+        cfg->max_count_set = this->opts->max_count_set;
+        cfg->pat = pat;
+        cfg->plen = strlen(pat);
+    }
+
+    void process_raw_literal(const char *bytes, size_t n, const char *filename) {
+        grep_scan_cfg cfg;
+        GrowBuf outb = GrowBuf();
+        int matched;
+        this->fill_scan_cfg(&cfg);
+        matched = grep_scan_literal(&cfg, bytes, n, filename, &outb);
+        if (outb.size() > 0u)
+            this->out.write_block(outb.data(), outb.size());
+        if (matched) {
+            this->any_match = 1;
+            if (this->opts->quiet)
+                this->stop = 1;
+        }
+    }
+
+    int par_add(const char *path, long long size) {
+        grep_file_entry *grown;
+        size_t next;
+        char *copy;
+        if (this->par_count >= this->par_cap) {
+            next = this->par_cap == 0u ? (size_t)64 : this->par_cap * 2u;
+            grown = (grep_file_entry *)stdlib_realloc(
+                this->par_files, next * sizeof(grep_file_entry));
+            if (grown == (grep_file_entry *)0)
+                return -1;
+            this->par_files = grown;
+            this->par_cap = next;
+        }
+        copy = (char *)stdlib_alloc(strlen(path) + 1u);
+        if (copy == (char *)0)
+            return -1;
+        memcpy(copy, path, strlen(path) + 1u);
+        this->par_files[this->par_count].path = copy;
+        this->par_files[this->par_count].size = size;
+        this->par_count++;
+        return 0;
+    }
+
+    void emit_parallel_results(grep_result *results, size_t n) {
+        size_t i;
+        for (i = 0u; i < n; i++) {
+            if (results[i].error) {
+                errno = results[i].errnum;
+                cli_perror_path("bgrep", this->par_files[i].path);
+                this->had_error = 1;
+                continue;
+            }
+            if (results[i].len > 0u)
+                this->out.write_block(results[i].out, results[i].len);
+            if (results[i].matched)
+                this->any_match = 1;
+            free(results[i].out);
+        }
+    }
+
+    void run_parallel(void) {
+        size_t n = this->par_count;
+        size_t i;
+        long ncpu;
+        size_t threads;
+        size_t t;
+        grep_scan_cfg cfg;
+        grep_result *results;
+        pthread_t tids[8];
+        grep_worker_arg args[8];
+        if (n == 0u)
+            return;
+        this->fill_scan_cfg(&cfg);
+        if (n == 1u) {
+            grep_result one = {0};
+            one.error = 0;
+            if (grep_scan_file(&cfg, this->par_files[0].path,
+                               this->par_files[0].size, &one) == 0) {
+                if (one.len > 0u)
+                    this->out.write_block(one.out, one.len);
+                if (one.matched)
+                    this->any_match = 1;
+                free(one.out);
+            } else {
+                errno = one.errnum;
+                cli_perror_path("bgrep", this->par_files[0].path);
+                this->had_error = 1;
+            }
+            return;
+        }
+        results = (grep_result *)calloc(n, sizeof(grep_result));
+        if (results == (grep_result *)0) {
+            for (i = 0u; i < n; i++)
+                this->search_file_sized(this->par_files[i].path,
+                                        this->par_files[i].size);
+            return;
+        }
+        ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+        threads = ncpu >= 2 ? (size_t)ncpu : 1u;
+        if (threads > 8u)
+            threads = 8u;
+        if (threads > n)
+            threads = n;
+        if (threads <= 1u) {
+            for (i = 0u; i < n; i++)
+                (void)grep_scan_file(&cfg, this->par_files[i].path,
+                                     this->par_files[i].size, &results[i]);
+        } else {
+            for (t = 0u; t < threads; t++) {
+                args[t].cfg = &cfg;
+                args[t].files = this->par_files;
+                args[t].results = results;
+                args[t].start = n * t / threads;
+                args[t].end = n * (t + 1u) / threads;
+            }
+            for (t = 0u; t < threads; t++)
+                (void)pthread_create(&tids[t], (pthread_attr_t *)0,
+                                     grep_worker_proc, &args[t]);
+            for (t = 0u; t < threads; t++)
+                (void)pthread_join(tids[t], (void **)0);
+        }
+        this->emit_parallel_results(results, n);
+        free(results);
     }
 
     void process_file(FileData *fd, const char *filename) {
@@ -1041,8 +1569,38 @@ class GrepRunner {
         this->process_file(fd, filename);
     }
 
-    void search_file(const char *path) {
+    void search_file_sized(const char *path, long long known_size) {
         FileData fd = FileData();
+        if (this->literal_fast_ok()) {
+            int mfd = open(path, O_RDONLY);
+            if (mfd >= 0) {
+                long long size = known_size;
+                if (size < 0) {
+                    struct stat st = {0};
+                    if (fstat(mfd, &st) == 0 && S_ISREG(st.st_mode))
+                        size = (long long)st.st_size;
+                    else
+                        size = -2;
+                }
+                if (size >= 0) {
+                    if (size == 0) {
+                        close(mfd);
+                        this->process_raw_literal("", 0u, path);
+                        return;
+                    }
+                    void *mapped = mmap((void *)0, (size_t)size, PROT_READ,
+                                        MAP_PRIVATE, mfd, 0);
+                    if (mapped != MAP_FAILED) {
+                        close(mfd);
+                        this->process_raw_literal((const char *)mapped,
+                                                  (size_t)size, path);
+                        munmap(mapped, (size_t)size);
+                        return;
+                    }
+                }
+                close(mfd);
+            }
+        }
         if (fd.load_file(path) != 0) {
             cli_perror_path("bgrep", path);
             this->had_error = 1;
@@ -1052,13 +1610,19 @@ class GrepRunner {
         fd.drop();
     }
 
+    void search_file(const char *path) { this->search_file_sized(path, -1); }
+
     void search_stdin(void) {
         FileData fd = FileData();
         if (fd.load_stream(stdin) != 0) {
             this->had_error = 1;
             return;
         }
-        this->run_file_data(&fd, "(standard input)");
+        if (this->literal_fast_ok())
+            this->process_raw_literal(fd.buf.mutable_data(), fd.buf.size(),
+                                      "(standard input)");
+        else
+            this->run_file_data(&fd, "(standard input)");
         fd.drop();
     }
 
@@ -1127,8 +1691,12 @@ class GrepRunner {
                     continue;
                 if (this->opts->files_mode)
                     this->out.print_name(child_path);
-                else
-                    this->search_file(child_path);
+                else if (this->par_enabled) {
+                    if (this->par_add(child_path, (long long)st.st_size) != 0)
+                        this->had_error = 1;
+                } else
+                    this->search_file_sized(child_path,
+                                            (long long)st.st_size);
             }
         }
         closedir(d);
@@ -1167,6 +1735,7 @@ class GrepRunner {
             this->search_stdin();
             return;
         }
+        this->par_enabled = this->literal_fast_ok();
         for (i = 0; i < this->opts->paths.size() && !this->stop; i++) {
             const char *root = this->opts->paths.at(i);
             struct stat st = {0};
@@ -1189,7 +1758,10 @@ class GrepRunner {
                     continue;
                 if (this->opts->files_mode)
                     this->out.print_name(root);
-                else
+                else if (this->par_enabled) {
+                    if (this->par_add(root, (long long)st.st_size) != 0)
+                        this->had_error = 1;
+                } else
                     this->search_file(root);
             } else {
                 fprintf(stderr,
@@ -1197,6 +1769,9 @@ class GrepRunner {
                 this->had_error = 1;
             }
         }
+        if (this->par_enabled && this->par_count > 0u
+            && !this->opts->files_mode)
+            this->run_parallel();
     }
 
     int exit_code(void) {

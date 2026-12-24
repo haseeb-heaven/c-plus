@@ -10,17 +10,32 @@ typedef struct BwVar {
     BwValue val;
 } BwVar;
 
+static size_t bw_vars_hash(const char *name, size_t len) {
+    size_t h = (size_t)2166136261u;
+    size_t i;
+    for (i = 0; i < len; i++) {
+        h ^= (size_t)(unsigned char)name[i];
+        h *= (size_t)16777619u;
+    }
+    h ^= h >> 16;
+    return h;
+}
+
 class BwVars {
     BwArena *arena;
     BwVar *items;
     size_t count;
     size_t cap;
+    size_t *slots;
+    size_t slot_cap;
 
     BwVars(BwArena *a) {
         this->arena = a;
         this->items = (BwVar *)0;
         this->count = 0;
         this->cap = 0;
+        this->slots = (size_t *)0;
+        this->slot_cap = 0;
     }
 
     void drop(void) {
@@ -28,19 +43,75 @@ class BwVars {
         for (i = 0; i < this->count; i++)
             bw_release(&this->items[i].val);
         free(this->items);
+        free(this->slots);
         this->items = (BwVar *)0;
+        this->slots = (size_t *)0;
         this->count = 0;
         this->cap = 0;
+        this->slot_cap = 0;
+    }
+
+    void rehash(size_t want) {
+        size_t ncap = 32u;
+        size_t *fresh;
+        size_t i;
+        while (ncap < want * 2u)
+            ncap *= 2u;
+        fresh = (size_t *)bw_heap_alloc(ncap * sizeof(size_t));
+        if (fresh == (size_t *)0)
+            return;
+        memset(fresh, 0, ncap * sizeof(size_t));
+        for (i = 0; i < this->count; i++) {
+            size_t pos = bw_vars_hash(this->items[i].name,
+                                      this->items[i].name_len) & (ncap - 1u);
+            while (fresh[pos] != 0u)
+                pos = (pos + 1u) & (ncap - 1u);
+            fresh[pos] = i + 1u;
+        }
+        free(this->slots);
+        this->slots = fresh;
+        this->slot_cap = ncap;
     }
 
     BwVar *find(const char *name, size_t len) {
         size_t i;
+        if (this->slots != (size_t *)0 && this->slot_cap > 0u) {
+            size_t mask = this->slot_cap - 1u;
+            size_t pos = bw_vars_hash(name, len) & mask;
+            for (i = 0; i < this->slot_cap; i++) {
+                size_t v = this->slots[pos];
+                if (v == 0u)
+                    return (BwVar *)0;
+                if (this->items[v - 1u].name_len == len &&
+                    memcmp(this->items[v - 1u].name, name, len) == 0)
+                    return &this->items[v - 1u];
+                pos = (pos + 1u) & mask;
+            }
+            return (BwVar *)0;
+        }
         for (i = 0; i < this->count; i++) {
             if (this->items[i].name_len == len &&
                 memcmp(this->items[i].name, name, len) == 0)
                 return &this->items[i];
         }
         return (BwVar *)0;
+    }
+
+    size_t slot_index(const char *name, size_t len) {
+        BwVar *v = this->find(name, len);
+        if (v == (BwVar *)0) {
+            BwValue zero = bw_num(0.0);
+            this->set(name, len, &zero);
+            v = this->find(name, len);
+        }
+        return (size_t)(v - this->items);
+    }
+
+    void bump_num_at(size_t idx) {
+        BwVar *v = &this->items[idx];
+        double cur = bw_value_num(&v->val);
+        bw_release(&v->val);
+        v->val = bw_num(cur + 1.0);
     }
 
     void set(const char *name, size_t len, const BwValue *v) {
@@ -61,6 +132,15 @@ class BwVars {
         slot->name = (const char *)arena->copy(name, len);
         slot->name_len = len;
         slot->val = bw_clone(v);
+        if (this->slots == (size_t *)0 || this->count * 2u > this->slot_cap) {
+            this->rehash(this->count < 16u ? 16u : this->count);
+        } else {
+            size_t mask = this->slot_cap - 1u;
+            size_t pos = bw_vars_hash(slot->name, len) & mask;
+            while (this->slots[pos] != 0u)
+                pos = (pos + 1u) & mask;
+            this->slots[pos] = this->count;
+        }
     }
 };
 
@@ -87,6 +167,14 @@ static void bw_fail(BwRun *rt, const char *msg) {
 static BwVar *bw_vars_find(BwVars *vars, const char *name, size_t len) {
     BwVar *v = vars->find(name, len);
     return v;
+}
+
+static size_t bw_vars_slot(BwVars *vars, const char *name, size_t len) {
+    return vars->slot_index(name, len);
+}
+
+static void bw_vars_bump(BwVars *vars, size_t idx) {
+    vars->bump_num_at(idx);
 }
 
 static const char *bw_var_text(BwRun *rt, const char *name, size_t nlen,
@@ -238,15 +326,33 @@ static int bw_lvalue_set(BwRun *rt, BwNode *node, const BwValue *val) {
 
 static int bw_compare_values(BwRun *rt, const BwValue *a, const BwValue *b,
                              int *result) {
-    int an = a->type == BW_NUM ||
-             (a->type == BW_STR && a->strnum &&
-              (a->len == 0u || bw_looks_numeric(a->str, a->len)));
-    int bn = b->type == BW_NUM ||
-             (b->type == BW_STR && b->strnum &&
-              (b->len == 0u || bw_looks_numeric(b->str, b->len)));
+    int an = 0;
+    int bn = 0;
+    double av = 0.0;
+    double bv = 0.0;
+    if (a->type == BW_NUM) {
+        an = 1;
+        av = a->num;
+    } else if (a->type == BW_STR && a->strnum) {
+        if (a->len == 0u) {
+            an = 1;
+            av = 0.0;
+        } else {
+            an = bw_parse_number(a->str, a->len, &av);
+        }
+    }
+    if (b->type == BW_NUM) {
+        bn = 1;
+        bv = b->num;
+    } else if (b->type == BW_STR && b->strnum) {
+        if (b->len == 0u) {
+            bn = 1;
+            bv = 0.0;
+        } else {
+            bn = bw_parse_number(b->str, b->len, &bv);
+        }
+    }
     if (an && bn) {
-        double av = bw_value_num(a);
-        double bv = bw_value_num(b);
         *result = av < bv ? -1 : (av > bv ? 1 : 0);
         return 0;
     }
@@ -411,15 +517,68 @@ static BwValue bw_builtin(BwRun *rt, BwNode *call) {
     return result;
 }
 
+static int bw_cmp_op_value(int op, int cmp) {
+    if (op == BT_EQ) return cmp == 0;
+    if (op == BT_NE) return cmp != 0;
+    if (op == BT_LT) return cmp < 0;
+    if (op == BT_LE) return cmp <= 0;
+    if (op == BT_GT) return cmp > 0;
+    return cmp >= 0;
+}
+
+/* Direct `$kNUM <op> NUM` evaluation: the shape every awk filter uses. */
+static int bw_eval_field_num_cmp(BwRun *rt, BwNode *n, BwValue *out) {
+    BwNode *l = n->a;
+    BwNode *r = n->b;
+    long k = 0;
+    BwValue field;
+    double fv = 0.0;
+    double rv = r->num;
+    int hit = 0;
+    if (l->kind != BN_FIELD || l->a->kind != BN_NUM || r->kind != BN_NUM)
+        return 0;
+    if (n->op != BT_EQ && n->op != BT_NE && n->op != BT_LT &&
+        n->op != BT_LE && n->op != BT_GT && n->op != BT_GE)
+        return 0;
+    if (bw_field_index(rt, l->a->num, &k) != 0) {
+        *out = bw_num(0.0);
+        return 1;
+    }
+    field = rt->rec->field_value(k);
+    if (field.len == 0u || bw_parse_number(field.str, field.len, &fv)) {
+        hit = bw_cmp_op_value(n->op, fv < rv ? -1 : (fv > rv ? 1 : 0));
+    } else {
+        char rbuf[64];
+        size_t rlen = 0;
+        const char *rtext = bw_text(r, rbuf, &rlen);
+        size_t min = field.len < rlen ? field.len : rlen;
+        int cmp = min > 0u ? memcmp(field.str, rtext, min) : 0;
+        if (cmp == 0)
+            cmp = field.len < rlen ? -1 : (field.len > rlen ? 1 : 0);
+        hit = bw_cmp_op_value(n->op, cmp);
+    }
+    *out = bw_num(hit ? 1.0 : 0.0);
+    return 1;
+}
+
 static BwValue bw_eval(BwRun *rt, BwNode *n) {
+    if (n->kind == BN_BIN) {
+        BwValue fast;
+        if (bw_eval_field_num_cmp(rt, n, &fast))
+            return fast;
+    }
     if (n->kind == BN_NUM)
         return bw_num(n->num);
     if (n->kind == BN_STR)
         return bw_str_borrow(n->str, n->slen);
     if (n->kind == BN_REGEX) {
         BwValue v;
-        memset(&v, 0, sizeof(v));
         v.type = BW_REGEX;
+        v.strnum = 0;
+        v.num = 0.0;
+        v.str = (const char *)0;
+        v.len = 0u;
+        v.owned = (char *)0;
         v.re = n->re;
         return v;
     }

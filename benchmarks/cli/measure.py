@@ -16,6 +16,7 @@ binary that skips work fails verification instead of timing fast.
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import shutil
@@ -52,7 +53,7 @@ WORKLOADS = {
         "args": ["-F", "\t", "$3 >= 900 { sum += $3; n++ } END { printf \"%d %.2f\\n\", n, sum / n }", "records.tsv"],
         "verify": "stdout",
     },
-    "ctools": {
+    "blood-tools": {
         "args": ["shim", "--all", "--dir", "<scratch>"],
         "verify": "shims",
         "shims": ["awk", "du", "fd", "jq", "rg"],
@@ -118,13 +119,15 @@ def write_casket_action(path: str, corpus: str) -> None:
         json.dump(action, fh)
 
 
-def run_once(binary: str, tool: str, spec: dict, corpus: str, scratch: str) -> tuple:
-    """Run one repeat; return (seconds, digest, error)."""
+def run_once(binary: str, tool: str, spec: dict, corpus: str, scratch: str,
+             iterations: int = 1) -> tuple:
+    """Run the workload `iterations` times; return (total_s, per_run_s, digest, error)."""
+    workload = ALIASES.get(tool, tool)
     verify = spec["verify"]
     args = list(spec["args"])
     stdout_path = None
     dest = None
-    if tool == "ctools":
+    if workload == "blood-tools":
         shim_dir = os.path.join(scratch, "shims")
         shutil.rmtree(shim_dir, ignore_errors=True)
         args = [a.replace("<scratch>", shim_dir) for a in args]
@@ -137,30 +140,57 @@ def run_once(binary: str, tool: str, spec: dict, corpus: str, scratch: str) -> t
     else:
         stdout_path = os.path.join(scratch, "stdout")
 
-    start = time.perf_counter_ns()
-    if verify == "stdout":
-        with open(stdout_path, "wb") as out_fh:
-            proc = subprocess.run([binary, *args], cwd=corpus, stdout=out_fh, stderr=subprocess.PIPE)
-        elapsed = (time.perf_counter_ns() - start) / 1e6
-        if proc.returncode != 0:
-            return elapsed, None, f"exit {proc.returncode}: {proc.stderr.decode(errors='replace').strip()[:200]}"
-        return elapsed, sha256_stdout(stdout_path, spec.get("sort_lines", False)), None
-
-    proc = subprocess.run([binary, *args], cwd=scratch, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    elapsed = (time.perf_counter_ns() - start) / 1e6
-    if proc.returncode != 0:
-        return elapsed, None, f"exit {proc.returncode}: {proc.stderr.decode(errors='replace').strip()[:200]}"
-    if verify == "shims":
-        shim_dir = os.path.join(scratch, "shims")
-        missing = [name for name in spec["shims"] if not os.path.isfile(os.path.join(shim_dir, name))]
-        if missing:
-            return elapsed, None, f"missing shims: {', '.join(missing)}"
-        digest = sha256_bytes(("\n".join(sorted(spec["shims"]))).encode())
-        return elapsed, digest, None
-    result_file = os.path.join(dest, spec["file"])
-    if not os.path.isfile(result_file):
-        return elapsed, None, f"missing output file {spec['file']}"
-    return elapsed, sha256_file(result_file), None
+    total_ns = 0
+    digest = None
+    for _ in range(iterations):
+        start = time.perf_counter_ns()
+        if verify == "stdout":
+            with open(stdout_path, "wb") as out_fh:
+                proc = subprocess.run([binary, *args], cwd=corpus, stdout=out_fh,
+                                      stderr=subprocess.PIPE)
+            total_ns += time.perf_counter_ns() - start
+            if proc.returncode != 0:
+                return total_ns / 1e9, 0.0, None, (
+                    f"exit {proc.returncode}: "
+                    f"{proc.stderr.decode(errors='replace').strip()[:200]}")
+            run_digest = sha256_stdout(stdout_path, spec.get("sort_lines", False))
+        elif verify == "shims":
+            shim_dir = os.path.join(scratch, "shims")
+            shutil.rmtree(shim_dir, ignore_errors=True)
+            start = time.perf_counter_ns()
+            proc = subprocess.run([binary, *args], cwd=scratch, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE)
+            total_ns += time.perf_counter_ns() - start
+            if proc.returncode != 0:
+                return total_ns / 1e9, 0.0, None, (
+                    f"exit {proc.returncode}: "
+                    f"{proc.stderr.decode(errors='replace').strip()[:200]}")
+            missing = [name for name in spec["shims"]
+                       if not os.path.isfile(os.path.join(shim_dir, name))]
+            if missing:
+                return total_ns / 1e9, 0.0, None, f"missing shims: {', '.join(missing)}"
+            run_digest = sha256_bytes(("\n".join(sorted(spec["shims"]))).encode())
+        else:
+            dest = os.path.join(scratch, "result")
+            shutil.rmtree(dest, ignore_errors=True)
+            start = time.perf_counter_ns()
+            proc = subprocess.run([binary, *args], cwd=scratch, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE)
+            total_ns += time.perf_counter_ns() - start
+            if proc.returncode != 0:
+                return total_ns / 1e9, 0.0, None, (
+                    f"exit {proc.returncode}: "
+                    f"{proc.stderr.decode(errors='replace').strip()[:200]}")
+            result_file = os.path.join(dest, spec["file"])
+            if not os.path.isfile(result_file):
+                return total_ns / 1e9, 0.0, None, f"missing output file {spec['file']}"
+            run_digest = sha256_file(result_file)
+        if digest is None:
+            digest = run_digest
+        elif digest != run_digest:
+            return total_ns / 1e9, 0.0, None, "output differs between iterations"
+    total = total_ns / 1e9
+    return total, total / iterations, digest, None
 
 
 def main() -> int:
@@ -168,6 +198,8 @@ def main() -> int:
     ap.add_argument("--binary", required=True)
     ap.add_argument("--tool", default=None)
     ap.add_argument("--repeats", type=int, default=11)
+    ap.add_argument("--min-seconds", type=float, default=10.0,
+                    help="minimum duration of each timed sample in seconds (0 = one run per sample)")
     ap.add_argument("--corpus", default=DEFAULT_CORPUS)
     ap.add_argument("--expect", default=DEFAULT_EXPECT)
     ap.add_argument("--record", default=None, help="write observed digests to this JSON file")
@@ -184,6 +216,9 @@ def main() -> int:
     if args.repeats < 1:
         print("--repeats must be >= 1", file=sys.stderr)
         return 2
+    if args.min_seconds < 0:
+        print("--min-seconds must be >= 0", file=sys.stderr)
+        return 2
     if not os.path.isdir(args.corpus):
         print(f"corpus not found at {args.corpus}; run gen_corpus.py first", file=sys.stderr)
         return 2
@@ -197,15 +232,47 @@ def main() -> int:
             expected = json.load(fh)
         expected_sha = expected.get(workload, {}).get("sha256")
 
-    times, digests, errors = [], [], []
+    samples_s, run_s, digests, errors = [], [], [], []
+    iterations = 1
     with tempfile.TemporaryDirectory(prefix=f"cli-bench-{tool}-") as scratch:
+        if args.min_seconds > 0:
+            elapsed_s, per_run_s, digest, err = run_once(
+                args.binary, tool, spec, args.corpus, scratch, 1)
+            if err:
+                print(f"FAIL {tool}: {err}", file=sys.stderr)
+                return 1
+            if per_run_s > 0:
+                iterations = max(1, int(math.ceil(args.min_seconds / per_run_s)))
         for _ in range(args.repeats):
-            elapsed, digest, err = run_once(args.binary, tool, spec, args.corpus, scratch)
-            times.append(elapsed)
+            # Top up a sample past --min-seconds when a calibration run was
+            # slowed by host contention, so every sample really lasts >= 10 s.
+            sample_s = 0.0
+            runs = 0
+            sample_digest = None
+            err = None
+            while True:
+                elapsed_s, per_run_s, digest, err = run_once(
+                    args.binary, tool, spec, args.corpus, scratch, iterations)
+                sample_s += elapsed_s
+                runs += iterations
+                if err:
+                    break
+                if sample_digest is None:
+                    sample_digest = digest
+                elif sample_digest != digest:
+                    err = "output differs between iterations"
+                    break
+                if args.min_seconds <= 0 or sample_s >= args.min_seconds:
+                    break
+                if per_run_s > 0:
+                    iterations = max(
+                        1, int(math.ceil((args.min_seconds - sample_s) / per_run_s)))
+            samples_s.append(sample_s)
+            run_s.append(sample_s / runs if runs > 0 else 0.0)
             if err:
                 errors.append(err)
             else:
-                digests.append(digest)
+                digests.append(sample_digest)
 
     if errors:
         print(f"FAIL {tool}: {errors[0]}", file=sys.stderr)
@@ -238,27 +305,30 @@ def main() -> int:
         except (OSError, subprocess.SubprocessError):
             label = os.path.basename(args.binary)
 
-    median = statistics.median(times)
-    low, high = min(times), max(times)
+    median = statistics.median(run_s)
+    low, high = min(run_s), max(run_s)
     spread = high - low
     rel = (spread / median * 100.0) if median > 0 else 0.0
+    sample_median = statistics.median(samples_s)
     row = {
         "tool": tool,
         "label": label,
         "binary": os.path.abspath(args.binary),
         "platform": f"{platform.system()} {platform.machine()}",
         "repeats": str(args.repeats),
-        "median_ms": f"{median:.2f}",
-        "min_ms": f"{low:.2f}",
-        "max_ms": f"{high:.2f}",
-        "spread_ms": f"{spread:.2f}",
+        "iterations": str(iterations),
+        "median_s": f"{median:.6f}",
+        "min_s": f"{low:.6f}",
+        "max_s": f"{high:.6f}",
+        "spread_s": f"{spread:.6f}",
         "spread_pct": f"{rel:.1f}",
+        "sample_median_s": f"{sample_median:.2f}",
         "sha256": digest[:16],
         "status": status,
     }
-    print(f"{tool}: {status}  median={median:.2f} ms  min={low:.2f}  max={high:.2f}  spread={spread:.2f} ms ({rel:.1f}%)  repeats={args.repeats}  [{label}]")
+    print(f"{tool}: {status}  median={median:.4f} s  min={low:.4f}  max={high:.4f}  spread={spread:.4f} s ({rel:.1f}%)  sample={sample_median:.2f} s ({iterations} runs x {args.repeats} repeats)  [{label}]")
     if args.tsv:
-        header = ["tool", "label", "platform", "repeats", "median_ms", "min_ms", "max_ms", "spread_ms", "spread_pct", "sha256", "status"]
+        header = ["tool", "label", "platform", "repeats", "iterations", "median_s", "min_s", "max_s", "spread_s", "spread_pct", "sample_median_s", "sha256", "status"]
         write_header = not os.path.exists(args.tsv) or os.path.getsize(args.tsv) == 0
         with open(args.tsv, "a", encoding="utf-8") as fh:
             if write_header:
