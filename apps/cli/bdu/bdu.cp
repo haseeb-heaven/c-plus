@@ -39,8 +39,6 @@ class EntryTable {
     size_t count;
     size_t cap;
 
-    EntryTable(void) { this->init(); }
-
     void init(void) {
         this->items = (bdu_entry *)0;
         this->count = 0;
@@ -127,8 +125,6 @@ class InodeSet {
     bdu_inode_slot *slots;
     size_t cap;
     size_t count;
-
-    InodeSet(void) { this->init(); }
 
     void init(void) {
         this->slots = (bdu_inode_slot *)0;
@@ -269,8 +265,9 @@ class BduOptions {
     }
 
     int chosen_apparent(void) { return this->apparent || this->block_b; }
-    unsigned long long entry_value(bdu_entry *e) {
-        return this->chosen_apparent() ? e->apparent : e->disk;
+    void drop(void) {
+        this->paths.drop();
+        this->excludes.drop();
     }
 };
 
@@ -361,6 +358,10 @@ class BduScanner {
     long long elapsed_ms(void) { return this->scan_ms; }
     unsigned long errors(void) { return this->error_count; }
     int did_fail(void) { return this->failed; }
+    void drop(void) {
+        this->entries.drop();
+        this->inodes.drop();
+    }
 
     int excluded(const char *name, const char *path) {
         int i;
@@ -1357,5 +1358,7 @@ int main(int argc, char **argv) {
         bdu_print_gnu(&opts, &scanner);
     else
         bdu_print_ranked(&opts, &scanner);
+    scanner.drop();
+    opts.drop();
     return scanner.did_fail() ? 1 : 0;
 }

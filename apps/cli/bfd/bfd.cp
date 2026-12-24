@@ -178,6 +178,13 @@ class BfdOptions {
             return -1;
         return this->types.push(name);
     }
+
+    void drop(void) {
+        this->roots.drop();
+        this->exts.drop();
+        this->types.drop();
+        this->excludes.drop();
+    }
 };
 
 /* Parses relative WHEN values: Ns, Nmin, Nh, Nd, Nw, Nmo, Ny. */
@@ -225,10 +232,6 @@ class BfdMatcher {
     regex_t re;
     int has_re;
     int compile_error;
-
-    BfdMatcher(void) {
-        this->reset();
-    }
 
     void reset(void) {
         this->pattern[0] = '\0';
@@ -310,6 +313,10 @@ class BfdFinder {
     }
 
     int setup_error(void) { return this->matcher.failed() ? -2 : -1; }
+    void cleanup(void) {
+        this->matcher.drop();
+        this->rules.drop();
+    }
     int should_stop(void) { return this->stop; }
     int roots_searched(void) { return this->searched_roots; }
     unsigned long found_count(void) { return this->found; }
@@ -925,5 +932,7 @@ int main(int argc, char **argv) {
         status = 1;
     if (opts.quiet)
         status = finder.found_count() > 0 ? 0 : 1;
+    finder.cleanup();
+    opts.drop();
     return status;
 }

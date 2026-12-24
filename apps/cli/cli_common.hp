@@ -27,12 +27,6 @@ class StrVec {
     size_t count;
     size_t cap;
 
-    StrVec(void) {
-        this->items = (char **)0;
-        this->count = 0;
-        this->cap = 0;
-    }
-
     void init(void) {
         this->items = (char **)0;
         this->count = 0;
@@ -163,12 +157,6 @@ class ByteBuf {
     size_t len;
     size_t cap;
 
-    ByteBuf(void) {
-        this->bytes = (char *)0;
-        this->len = 0;
-        this->cap = 0;
-    }
-
     void init(void) {
         this->bytes = (char *)0;
         this->len = 0;
@@ -176,8 +164,6 @@ class ByteBuf {
     }
 
     size_t size(void) { return this->len; }
-    int empty(void) { return this->len == 0u ? 1 : 0; }
-    const char *data(void) { return this->bytes; }
     char *mutable_data(void) { return this->bytes; }
 
     int reserve(size_t want) {
@@ -212,18 +198,6 @@ class ByteBuf {
         this->len += n;
         this->bytes[this->len] = '\0';
         return 0;
-    }
-
-    int append_str(const char *text) {
-        if (text == (const char *)0)
-            return -1;
-        return this->append(text, strlen(text));
-    }
-
-    void clear(void) {
-        this->len = 0;
-        if (this->bytes != (char *)0)
-            this->bytes[0] = '\0';
     }
 
     /* Reads the whole file in 64 KiB chunks.  Returns 0, or -1 on open/read
@@ -514,37 +488,31 @@ class IgnoreRules {
     StrVec patterns;
     int enabled;
 
-    IgnoreRules(void) {
-        this->enabled = 1;
-        this->patterns.init();
-    }
-
     void init(void) {
         this->enabled = 1;
         this->patterns.init();
     }
 
     void disable(void) { this->enabled = 0; }
-    int is_enabled(void) { return this->enabled; }
 
     int load_file(const char *path) {
         FILE *fp;
-        char line[2048];
+        char rule_line[2048];
         if (path == (const char *)0)
             return -1;
         fp = fopen(path, "r");
         if (fp == (FILE *)0)
             return -1;
-        while (fgets(line, (int)sizeof(line), fp) != (char *)0) {
-            size_t n = strlen(line);
+        while (fgets(rule_line, (int)sizeof(rule_line), fp) != (char *)0) {
+            size_t n = strlen(rule_line);
             while (n > 0u &&
-                   (line[n - 1u] == '\n' || line[n - 1u] == '\r' ||
-                    line[n - 1u] == ' ' || line[n - 1u] == '\t'))
+                   (rule_line[n - 1u] == '\n' || rule_line[n - 1u] == '\r' ||
+                    rule_line[n - 1u] == ' ' || rule_line[n - 1u] == '\t'))
                 n--;
-            line[n] = '\0';
-            if (n == 0u || line[0] == '#')
+            rule_line[n] = '\0';
+            if (n == 0u || rule_line[0] == '#')
                 continue;
-            if (this->patterns.push_n(line, n) != 0) {
+            if (this->patterns.push_n(rule_line, n) != 0) {
                 fclose(fp);
                 return -1;
             }

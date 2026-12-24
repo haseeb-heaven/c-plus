@@ -165,18 +165,11 @@ class GrepSlot {
     regex_t re;
     int is_regex;
     int compiled;
-    GrepSlot(void) {
-        this->is_regex = 0;
-        this->compiled = 0;
-    }
     void init(void) {
         this->is_regex = 0;
         this->compiled = 0;
     }
     int is_re(void) { return this->is_regex; }
-    int is_compiled(void) { return this->compiled; }
-    void set_regex(int v) { this->is_regex = v; }
-    void set_compiled(int v) { this->compiled = v; }
     int compile(const char *pat, int fold) {
         int flags = REG_EXTENDED | (fold ? REG_ICASE : 0);
         if (regcomp(&this->re, pat, flags) != 0)
@@ -279,10 +272,6 @@ class GrepMatcher {
     int fold;
     int word;
     int line_regexp;
-
-    GrepMatcher(void) {
-        this->reset();
-    }
 
     void reset(void) {
         int i;
@@ -420,12 +409,6 @@ class GrepMatcher {
             *end = best_end;
         }
         return found;
-    }
-
-    int matches(const char *line, size_t len) {
-        size_t s = 0;
-        size_t e = 0;
-        return this->find_next(line, len, 0, &s, &e);
     }
 
     void drop(void) {
@@ -618,21 +601,30 @@ class GrepOptions {
 
     int add_pattern_file(const char *path) {
         FILE *fp = fopen(path, "r");
-        char line[4096];
+        char pat_line[4096];
         if (fp == (FILE *)0)
             return -1;
-        while (fgets(line, (int)sizeof(line), fp) != (char *)0) {
-            size_t n = strlen(line);
-            while (n > 0u && (line[n - 1u] == '\n' || line[n - 1u] == '\r'))
+        while (fgets(pat_line, (int)sizeof(pat_line), fp) != (char *)0) {
+            size_t n = strlen(pat_line);
+            while (n > 0u && (pat_line[n - 1u] == '\n' || pat_line[n - 1u] == '\r'))
                 n--;
-            line[n] = '\0';
-            if (this->patterns.push_n(line, n) != 0) {
+            pat_line[n] = '\0';
+            if (this->patterns.push_n(pat_line, n) != 0) {
                 fclose(fp);
                 return -1;
             }
         }
         fclose(fp);
         return 0;
+    }
+
+    void drop(void) {
+        this->paths.drop();
+        this->patterns.drop();
+        this->types.drop();
+        this->types_not.drop();
+        this->includes.drop();
+        this->excludes.drop();
     }
 };
 
@@ -653,10 +645,6 @@ class GrepOutput {
     int any_output;
     int file_printed;
     long last_line;
-
-    GrepOutput(void) {
-        this->init();
-    }
 
     void init(void) {
         this->out = stdout;
@@ -777,6 +765,11 @@ class GrepRunner {
 
     int matcher_add(const char *pattern) {
         return this->matcher.add_pattern(pattern);
+    }
+
+    void cleanup(void) {
+        this->matcher.drop();
+        this->rules.drop();
     }
 
     int setup(GrepOptions *options) {
@@ -1027,6 +1020,7 @@ class GrepRunner {
             return;
         }
         this->run_file_data(&fd, path);
+        fd.drop();
     }
 
     void search_stdin(void) {
@@ -1036,6 +1030,7 @@ class GrepRunner {
             return;
         }
         this->run_file_data(&fd, "(standard input)");
+        fd.drop();
     }
 
     int file_selected(const char *name, const char *rel, const char *path) {
@@ -1500,5 +1495,7 @@ int main(int argc, char **argv) {
     }
     runner.run();
     status = runner.exit_code();
+    runner.cleanup();
+    opts.drop();
     return status;
 }
