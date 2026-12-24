@@ -114,9 +114,13 @@ frama-c -eva -eva-precision 4 -eva-no-alloc-returns-null -main main \
   modelled C+ runtime check).
 - `-eva-no-alloc-returns-null` mirrors ESBMC's `--force-malloc-success`
   assumption: the corpus does not check `malloc` results.
-- **WP is not delivered or claimed.** C+ has no ACSL contract syntax and the
+- **WP is not delivered or claimed (decision recorded in
+  `tests/verification/README.md`).** C+ has no ACSL contract syntax and the
   lowered C carries no function contracts, so there are no contracts to
-  translate soundly into proof obligations. The adapter does not invoke WP.
+  translate soundly into proof obligations. A sound WP path would first need a
+  C+ contract surface, contract-preserving lowering over the C+ runtime checks
+  and loop invariants; synthesising contracts from the lowered code would be
+  tautological. The adapter does not invoke WP.
 - **E-ACSL is not delivered or claimed.** `--runtime` reports `UNSUPPORTED`
   from the Frama-C adapter. The pinned Ubuntu 24.04 `frama-c-base` package
   ships no `e-acsl-gcc.sh` runtime driver and no runtime headers, and C+ has
@@ -127,8 +131,10 @@ frama-c -eva -eva-precision 4 -eva-no-alloc-returns-null -main main \
   proof of C+ compiler correctness, and not a whole-program memory-safety
   guarantee. Loops are analyzed by widening/automatic unrolling, not by a
   bounded search; a `FAIL` alarm can be a false positive. The model mirrors the
-  lowered C+ runtime checks; pointer-formation and some checked-arithmetic
-  entries remain unmodelled and produce `UNSUPPORTED` when reachable.
+  lowered C+ runtime checks (array bounds, non-null, pointer formation and the
+  checked add/sub/mul/size helpers); the checked div/rem/shift/narrow helpers,
+  float-to-int conversions and exception-runtime entries remain unmodelled and
+  produce `UNSUPPORTED` when reachable.
 
 #### Reproducing on CI
 
