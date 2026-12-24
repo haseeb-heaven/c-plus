@@ -1,3 +1,4 @@
+import { API_VERSION } from "./config.js";
 import { runToolchain } from "./toolchain.js";
 import { parseDiagnostics } from "./diagnostics.js";
 
@@ -76,8 +77,40 @@ export function classify(run, parsed) {
   return { status: "UNKNOWN", reason: "unclassified_failure" };
 }
 
+function versionLabel(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+  return /^C\+\b/.test(text) ? text : `C+ ${text}`;
+}
+
+function parsedVersionJson(output) {
+  if (!output.startsWith("{")) return null;
+  try {
+    const parsed = JSON.parse(output);
+    return parsed && parsed.schema === "cplus.version/1" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function toolchainInfo(versionOutput) {
-  const firstLine = (versionOutput ?? "").split("\n")[0]?.trim() || "C+ unknown";
+  const output = (versionOutput ?? "").trim();
+  const reported = parsedVersionJson(output);
+  if (reported) {
+    const version = versionLabel(reported.compiler_version) ?? "C+ unknown";
+    return {
+      compiler: {
+        version,
+        language_version: versionLabel(reported.language_version ?? reported.compiler_version) ?? version,
+        git_sha: reported.git_sha ?? process.env.CPLUS_API_GIT_SHA ?? null,
+        build_id: reported.build_id ?? null,
+      },
+      backend: { family: "clang", version: null, sanitizer_runtime: null },
+      frontend: { id: "native_cplus", parity: "full_safety_analysis" },
+      api_version: API_VERSION,
+    };
+  }
+  const firstLine = output.split("\n")[0]?.trim() || "C+ unknown";
   return {
     compiler: {
       version: firstLine,
@@ -87,18 +120,19 @@ export function toolchainInfo(versionOutput) {
     },
     backend: { family: "clang", version: null, sanitizer_runtime: null },
     frontend: { id: "native_cplus", parity: "full_safety_analysis" },
-    api_version: "1.0.0",
+    api_version: API_VERSION,
   };
 }
 
 export async function readToolchainVersion(config) {
-  const run = await runToolchain({
+  const options = {
     executable: config.toolchain,
-    args: ["--version"],
     cwd: process.env.TMPDIR ?? "/tmp",
     timeoutMs: 5000,
     maxOutputBytes: 16 * 1024,
-  });
+  };
+  let run = await runToolchain({ ...options, args: ["--version", "--format=json"] });
+  if (run.code !== 0) run = await runToolchain({ ...options, args: ["--version"] });
   if (run.code !== 0) throw new Error(`toolchain --version failed with code ${run.code}`);
   return toolchainInfo(run.stdout);
 }

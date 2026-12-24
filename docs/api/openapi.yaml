@@ -1268,7 +1268,9 @@ components:
               description: |
                 True when the toolchain validated an explicit sanitizer set by
                 compiling and running its own generated defect program. Always
-                false for `/v1/check`. Submitted source is never executed.
+                false for `/v1/check`, and false when the request reached no
+                verdict (timeout, cancellation) or was refused before probing.
+                Submitted source is never executed.
         toolchain:
           $ref: "#/components/schemas/Toolchain"
         limits_applied:
