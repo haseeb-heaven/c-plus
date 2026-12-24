@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the C+ CLI ports into build/app (override with CLI_BIN_DIR).
+# Build all six C+ CLI ports into build/app (override with CLI_BIN_DIR).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
@@ -9,7 +9,16 @@ if [ ! -x "$CPLUS" ]; then
     exit 1
 fi
 mkdir -p "$OUT"
+FLAGS="--release --default --no-werror --sanitize=none"
+# shellcheck disable=SC2086
+nice -n 10 "$CPLUS" "$ROOT/app/bawk/bawk.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/bawk-rel"
+# shellcheck disable=SC2086
+nice -n 10 "$CPLUS" "$ROOT/app/bjq/bjq.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/bjq-rel"
+# shellcheck disable=SC2086
+nice -n 10 "$CPLUS" "$ROOT/app/blood-tools/blood_tools.cp" $FLAGS \
+    -I"$ROOT" -I"$ROOT/app/blood-tools" -o "$OUT/blood-tools-rel"
 for tool in bgrep bfd bdu; do
-    nice -n 10 "$CPLUS" "$ROOT/app/$tool/$tool.cp" -o "$OUT/$tool"
+    # shellcheck disable=SC2086
+    nice -n 10 "$CPLUS" "$ROOT/app/$tool/$tool.cp" $FLAGS -I"$ROOT" -o "$OUT/$tool"
 done
-echo "CLI_TOOLS built $OUT/bgrep $OUT/bfd $OUT/bdu"
+echo "CLI_TOOLS built $OUT/{bawk-rel,bjq-rel,blood-tools-rel,bgrep,bfd,bdu}"

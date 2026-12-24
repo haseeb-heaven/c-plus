@@ -287,13 +287,17 @@ def main():
         r = run(["shim", "awk", "--dir", bad_dir])
         check("shim-target-dir", r.returncode == 1 and b"cannot write" in r.stderr)
 
-        # /dev/full symlink exercises write failure
+        # symlink-safe writes unlink a symlink target before writing, so a
+        # /dev/full symlink is replaced instead of writing into the device.
+        # This case only exists where /dev/full is present (Linux).
         if os.path.exists("/dev/full"):
             full_dir = os.path.join(tmp, "full-dir")
             os.makedirs(full_dir)
             os.symlink("/dev/full", os.path.join(full_dir, "rg"))
             r = run(["shim", "rg", "--dir", full_dir])
-            check("shim-write-error", r.returncode == 1 and b"cannot write" in r.stderr)
+            check("shim-replaces-full-symlink",
+                  r.returncode == 0 and
+                  not os.path.islink(os.path.join(full_dir, "rg")))
 
         # quoted/backslash directory path must stay valid JSON in status --json
         quote_dir = os.path.join(tmp, 'dir"quote\\back')
