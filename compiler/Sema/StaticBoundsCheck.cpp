@@ -7174,6 +7174,7 @@ private:
     if (lhs == kNPos || lhs >= toks_.size())
       return false;
     size_t p = prevSig(lhs);
+    bool sawType = false;
     while (p != kNPos && p < toks_.size()) {
       const Token &t = toks_[p];
       if (isPunct(p, "*") || isPunct(p, "(")) {
@@ -7186,19 +7187,23 @@ private:
           p = prevSig(p);
           if (p != kNPos)
             p = prevSig(p);
+          sawType = true;
           continue;
         }
         if (flowTypeContext(p) || s == "managed" || s == "owned" ||
             s == "const" || s == "volatile" || s == "unsigned" ||
             s == "signed" || s == "long" || s == "short" ||
             s == "register" || s == "auto") {
+          if (s != "const" && s != "volatile" && s != "register" &&
+              s != "auto")
+            sawType = true;
           p = prevSig(p);
           continue;
         }
       }
       break;
     }
-    if (p == kNPos || p >= toks_.size())
+    if (!sawType || p == kNPos || p >= toks_.size())
       return false;
     return isPunct(p, ";") || isPunct(p, "{") || isPunct(p, "}") ||
            isPunct(p, "(") || isIdent(p, "for") || isIdent(p, "if") ||
