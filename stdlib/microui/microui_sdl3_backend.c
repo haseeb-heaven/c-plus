@@ -53,8 +53,15 @@ static void draw_text(SDL_Renderer *r, int x, int y, const char *s,
 
 static void render(mu_Context *ctx, SDL_Renderer *r) {
     mu_Command *cmd = NULL;
+    SDL_SetRenderClipRect(r, NULL);
     while (mu_next_command(ctx, &cmd)) {
         switch (cmd->type) {
+        case MU_COMMAND_CLIP: {
+            SDL_Rect c = { cmd->clip.rect.x, cmd->clip.rect.y,
+                           cmd->clip.rect.w, cmd->clip.rect.h };
+            SDL_SetRenderClipRect(r, &c);
+            break;
+        }
         case MU_COMMAND_RECT: {
             mu_Rect b = cmd->rect.rect; mu_Color c = cmd->rect.color;
             SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
@@ -132,6 +139,25 @@ static mu_Color calc_color(int r, int g, int b) {
     return c;
 }
 
+/* Higher-contrast palette so windows and text are clearly readable. */
+static void apply_theme(mu_Context *ctx) {
+    mu_Style *s = ctx->style;
+    s->colors[MU_COLOR_TEXT]         = calc_color(241, 245, 249);
+    s->colors[MU_COLOR_BORDER]       = calc_color(15, 23, 42);
+    s->colors[MU_COLOR_WINDOWBG]     = calc_color(55, 65, 81);
+    s->colors[MU_COLOR_TITLEBG]      = calc_color(37, 99, 235);
+    s->colors[MU_COLOR_TITLETEXT]    = calc_color(255, 255, 255);
+    s->colors[MU_COLOR_PANELBG]      = calc_color(45, 55, 72);
+    s->colors[MU_COLOR_BUTTON]       = calc_color(100, 116, 139);
+    s->colors[MU_COLOR_BUTTONHOVER]  = calc_color(148, 163, 184);
+    s->colors[MU_COLOR_BUTTONFOCUS]  = calc_color(203, 213, 225);
+    s->colors[MU_COLOR_BASE]         = calc_color(30, 41, 59);
+    s->colors[MU_COLOR_BASEHOVER]    = calc_color(51, 65, 85);
+    s->colors[MU_COLOR_BASEFOCUS]    = calc_color(71, 85, 105);
+    s->colors[MU_COLOR_SCROLLBASE]   = calc_color(30, 41, 59);
+    s->colors[MU_COLOR_SCROLLTHUMB]  = calc_color(100, 116, 139);
+}
+
 static void calc_panel(mu_Context *ctx) {
     if (mu_begin_window(ctx, "Calculator", mu_rect(460, 40, 280, 340))) {
         mu_layout_row(ctx, 1, (int[]){-1}, 42);
@@ -181,7 +207,7 @@ static void calc_panel(mu_Context *ctx) {
 }
 
 /* ---------- Notes state and panel ---------- */
-static char notes_text[4096] = "Project IGI notes:\n- stdlib hardening done\n- real GUI demos\n";
+static char notes_text[4096] = "Project IGI notes: real GUI demos";
 static void notes_panel(mu_Context *ctx) {
     if (mu_begin_window(ctx, "Notes", mu_rect(40, 330, 390, 210))) {
         mu_layout_row(ctx, 1, (int[]){-1}, 120);
@@ -202,6 +228,7 @@ void *mi_init(void) {
     if (!m->renderer) { free(m); return 0; }
     mi_update_scale(m);
     mu_init(&m->ctx);
+    apply_theme(&m->ctx);
     m->ctx.text_width = mu_text_width;
     m->ctx.text_height = mu_text_height;
     calc_init();
@@ -245,7 +272,7 @@ void mi_window_size(void *p, int w, int h) {
 
 void mi_present(void *p) {
     struct MU *m = (struct MU *)p;
-    SDL_SetRenderDrawColor(m->renderer, 16, 20, 32, 255);
+    SDL_SetRenderDrawColor(m->renderer, 30, 41, 59, 255);
     SDL_RenderClear(m->renderer);
     render(&m->ctx, m->renderer);
     SDL_RenderPresent(m->renderer);

@@ -159,7 +159,17 @@ static int proof_mode(void) {
     return getenv("PACMAN_PROOF") != (char *)0;
 }
 
-static void capture_proof(void) {
+static const char *capture_dir(void) {
+    const char *d = getenv("PACMAN_CAPTURE_DIR");
+    return (d != (char *)0 && d[0] != '\0') ? d : (char *)0;
+}
+
+#define PC_CAPTURE_EVERY 3
+#define PC_CAPTURE_START 225
+#define PC_CAPTURE_FRAMES 405
+static int pac_capture_index = 0;
+
+static void capture_proof_to(const char *path) {
     int w = sapp_width();
     int h = sapp_height();
     if (w <= 0 || h <= 0) return;
@@ -167,7 +177,7 @@ static void capture_proof(void) {
     if (rgba == NULL) return;
     glBindFramebuffer(PC_GL_FRAMEBUFFER, 0);
     glReadPixels(0, 0, w, h, PC_GL_RGBA, PC_GL_UNSIGNED_BYTE, rgba);
-    FILE *f = fopen("pacman.ppm", "wb");
+    FILE *f = fopen(path, "wb");
     if (f != NULL) {
         fprintf(f, "P6\n%d %d\n255\n", w, h);
         for (int y = h - 1; y >= 0; --y) {
@@ -181,6 +191,10 @@ static void capture_proof(void) {
         fclose(f);
     }
     free(rgba);
+}
+
+static void capture_proof(void) {
+    capture_proof_to("pacman.ppm");
 }
 
 // config defines and global constants
@@ -832,7 +846,15 @@ static void frame(void) {
         state.input.anykey = true;
         pac_proof_frames++;
         if (pac_proof_frames == 60) capture_proof();
-        if (pac_proof_frames >= PC_PROOF_FRAMES) {
+        const char *cdir = capture_dir();
+        if (cdir != (char *)0 && pac_proof_frames >= PC_CAPTURE_START &&
+            (pac_proof_frames % PC_CAPTURE_EVERY) == 0) {
+            char path[1024];
+            snprintf(path, sizeof(path), "%s/frame_%04d.ppm", cdir, pac_capture_index);
+            capture_proof_to(path);
+            pac_capture_index++;
+        }
+        if (pac_proof_frames >= (cdir != (char *)0 ? PC_CAPTURE_FRAMES : PC_PROOF_FRAMES)) {
             fprintf(stderr, "PACMAN_GAME frames=%d gamestate=%d score=%u\n",
                     pac_proof_frames, (int)state.gamestate,
                     (unsigned)state.game.score);

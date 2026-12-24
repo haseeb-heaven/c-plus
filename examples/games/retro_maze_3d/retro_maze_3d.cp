@@ -146,6 +146,8 @@ int main()
     // Initialization
     //--------------------------------------------------------------------------------------
     const int proof = getenv("RAYLIB_PROOF") != (char *)0;
+    const char *captureDir = getenv("RETRO_MAZE_CAPTURE_DIR");
+    int captureIndex = 0;
     int proofFrames = 0;
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_TRANSPARENT);
     InitWindow(screenWidth, screenHeight, "RETRO MAZE 3D [GGJ 2021]");
@@ -239,7 +241,14 @@ int main()
         {
             proofFrames++;
             if (proofFrames == 20) TakeScreenshot("screenshots/retro_maze_3d.png");
-            if (proofFrames >= 45) break;
+            if (captureDir != NULL && (proofFrames % 3) == 0)
+            {
+                char shotPath[1024];
+                snprintf(shotPath, sizeof(shotPath), "%s/frame_%04d.png", captureDir, captureIndex);
+                captureIndex++;
+                TakeScreenshot(shotPath);
+            }
+            if (proofFrames >= (captureDir != NULL ? 180 : 45)) break;
         }
     }
     if (proof)
@@ -736,6 +745,13 @@ void UpdateCameraCustom(Camera *camera)
     Vector3 rotation = {0};
     rotation.x += GetMouseDelta().x*0.05f;
     rotation.y += GetMouseDelta().y*0.05f;
+
+    // Deterministic auto-play when capturing a frame sequence: walk and pan.
+    if (getenv("RETRO_MAZE_CAPTURE_DIR") != (char *)0)
+    {
+        movement.x += 0.04f;
+        rotation.x += 1.5f;
+    }
 
     UpdateCameraPro(camera, movement, rotation, 0.0f);
 }
