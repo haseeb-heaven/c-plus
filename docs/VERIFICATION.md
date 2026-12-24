@@ -76,7 +76,7 @@ stderr):
 | Backend | Tool | State |
 | --- | --- | --- |
 | `esbmc` | ESBMC 8.9.0 (`esbmc-macos.zip` / `esbmc-linux.zip` from the v8.9.0 release) | Adapter integrated in `tools/verify/backends/esbmc.sh`; verified on macOS arm64 against the corpus in `tests/verification/`. |
-| `frama-c` | Frama-C (Eva) | Not integrated in this environment; discovery reports `UNAVAILABLE`. Frama-C has no Homebrew formula and the only install path here is an opam switch that compiles OCaml and Frama-C from source. |
+| `frama-c` | Frama-C (Eva) | **NOT AVAILABLE in this environment.** No Homebrew formula and no opam here. A Nix build of Frama-C 29.0 (Copper) was fetched; it is an x86_64-darwin build and on this arm64 Mac only `-version` returns — `-eva` and `-help` hang under Rosetta, so no analysis ran and **no Frama-C adapter is shipped**. `c+ verify --backend frama-c` reports `UNAVAILABLE` and exits 3. A future adapter belongs at `tools/verify/backends/frama-c.sh`. |
 
 For ESBMC, `BOUNDED_PASS` is verified at the configured `--unwind` bound. It
 is reported as `BOUNDED_PASS` everywhere, never as `PROVEN`, and the note is
@@ -103,7 +103,8 @@ instrumentation is generated or silently skipped.
   shape, exit codes and discovery (`tests/verification/verify_cli_test.sh`
   with stub tools), and the ESBMC bounded runs over the
   `tests/verification/cases/manifest.txt` corpus (`tests/verification/run_esbmc.sh`).
-- Not verified here: Frama-C Eva/WP/E-ACSL, ACSL translation, and runtime
-  instrumentation. A green `c+ verify` run is evidence from the external tool
+- Frama-C backend: **NOT AVAILABLE in this environment**, with no adapter
+  shipped and Eva/WP/E-ACSL, ACSL translation, and runtime instrumentation all
+  unimplemented. A green `c+ verify` run is evidence from the external tool
   about the lowered program, not a proof of the correctness of the C+
   compiler.

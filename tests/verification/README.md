@@ -117,8 +117,8 @@ It discovers installed backends (`esbmc`, `frama-c`), lowers with
 `c+ build -c --emit-c`, requires both the tool and its adapter in
 `tools/verify/backends/`, and reports `UNAVAILABLE` with exit code `3` when
 nothing is installed. The ESBMC adapter is `tools/verify/backends/esbmc.sh`;
-no Frama-C adapter exists yet, so Frama-C is discovered but always reported
-`UNAVAILABLE`.
+the **Frama-C backend is NOT AVAILABLE in this environment** — no adapter is
+shipped, so Frama-C is discovered but always reported `UNAVAILABLE`.
 
 ## Known limitations
 
