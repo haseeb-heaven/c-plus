@@ -23,6 +23,20 @@ check_rc() {
     fi
 }
 
+check_text() {
+    name=$1; want_rc=$2; want=$3; shift 3
+    "$@" >"$WORK/out" 2>"$WORK/err"
+    rc=$?
+    got=$(cat "$WORK/out")
+    if [ "$rc" -ne "$want_rc" ]; then
+        bad "$name" "exit $rc, want $want_rc ($(cat "$WORK/err"))"
+    elif [ "$got" != "$want" ]; then
+        bad "$name" "stdout differs: $(printf '%s' "$got" | head -c 200)"
+    else
+        ok
+    fi
+}
+
 check_contains() {
     name=$1; want_rc=$2; needle=$3; shift 3
     "$@" >"$WORK/out" 2>"$WORK/err"
@@ -54,6 +68,12 @@ F="$WORK/fx"
 check_contains "option terminator" 0 "-dashfile" sh -c 'cd "$1" && "$2" -a -s -- -dashfile' _ "$F" "$BD"
 check_contains "attached -d1" 0 "$F/f.txt" "$BD" -a --paths-only -d1 "$F"
 check_contains "attached -B10" 0 "$F" "$BD" -a -B10 -s "$F"
+
+# Ceiling division must not overflow on a huge block size; signed sizes fail.
+want=$(printf '1\t%s' "$F")
+check_text "huge block-size no overflow" 0 "$want" "$BD" -B 18446744073709551615 -s "$F"
+check_rc "negative block-size" 2 "$BD" -B -1 -s "$F"
+check_rc "negative min-bytes" 2 "$BD" --min-bytes -1 -s "$F"
 
 # JSON must stay syntactically valid when no root exists.
 check_rc "json missing root rc" 1 "$BD" --json /nonexistent/audit-path

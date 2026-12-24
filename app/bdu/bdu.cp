@@ -1045,6 +1045,13 @@ static int bdu_is_gnu_mode(BduOptions *o) {
            o->inodes_mode || o->time_mode;
 }
 
+static unsigned long long bdu_ceildiv(unsigned long long value,
+                                      unsigned long long unit) {
+    if (unit <= 1ull)
+        return value;
+    return value / unit + (value % unit != 0ull ? 1ull : 0ull);
+}
+
 static void bdu_print_gnu(BduOptions *o, BduScanner *s) {
     EntryTable *t = s->table();
     size_t i;
@@ -1090,11 +1097,7 @@ static void bdu_print_gnu(BduOptions *o, BduScanner *s) {
         } else if (o->inodes_mode) {
             snprintf(value_buf, sizeof(value_buf), "%llu", value);
         } else {
-            unsigned long long blocks =
-                block_size == 1u
-                    ? value
-                    : (unsigned long long)stdlib_safe_div(
-                          value + block_size - 1u, block_size);
+            unsigned long long blocks = bdu_ceildiv(value, block_size);
             snprintf(value_buf, sizeof(value_buf), "%llu", blocks);
         }
         if (o->time_mode) {
@@ -1116,11 +1119,7 @@ static void bdu_print_gnu(BduOptions *o, BduScanner *s) {
         else if (o->inodes_mode)
             snprintf(value_buf, sizeof(value_buf), "%llu", total_value);
         else {
-            unsigned long long blocks =
-                block_size == 1u
-                    ? total_value
-                    : (unsigned long long)stdlib_safe_div(
-                          total_value + block_size - 1u, block_size);
+            unsigned long long blocks = bdu_ceildiv(total_value, block_size);
             snprintf(value_buf, sizeof(value_buf), "%llu", blocks);
         }
         printf("%s\ttotal\n", value_buf);
