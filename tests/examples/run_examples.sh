@@ -25,7 +25,7 @@ run_example() { # source stdin expected-line...
     src=$1; input=$2; shift 2
     name=$(basename "$src" .cp)
     bin="$WORK/$name"
-    if ! "$CPLUS" build "$src" --default --no-werror --sanitize=none -I. \
+    if ! "$CPLUS" "$src" --default --no-werror --sanitize=none -I. \
             -o "$bin" >"$WORK/$name.build.log" 2>&1; then
         check no "build-$name"; tail -4 "$WORK/$name.build.log" >&2
         return
