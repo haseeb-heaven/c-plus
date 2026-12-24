@@ -57,6 +57,7 @@ public:
     addrRoots_.clear();
     unknownNoted_.clear();
     staleNoted_.clear();
+    nullVars_.clear();
     nextRoot_ = 1;
     if (!fd || !fd->getBody())
       return;
@@ -83,7 +84,22 @@ private:
   std::map<std::string, int> addrRoots_;
   std::set<std::string> unknownNoted_;
   std::set<std::pair<int, unsigned>> staleNoted_;
+  std::set<std::string> nullVars_;
   int nextRoot_ = 1;
+
+  /// Pointer variables explicitly set to NULL (a nulled handle). Releasing a
+  /// null handle is a no-op, not an unverifiable release of unknown storage.
+  bool isNullPointerExpr(const Expr *e) const {
+    if (!e)
+      return false;
+    const Expr *x = e->IgnoreParenCasts();
+    Expr::EvalResult er;
+    if (x->EvaluateAsInt(er, ctx_) && er.Val.isInt() && er.Val.getInt() == 0)
+      return true;
+    if (const auto *il = dyn_cast<IntegerLiteral>(x))
+      return il->getValue().isZero();
+    return false;
+  }
 
   int newRoot(const Root &r) {
     int id = nextRoot_++;
@@ -266,6 +282,8 @@ private:
       if (an.empty())
         an = "<expression>";
       if (r == 0) {
+        if (nullVars_.count(an) || isNullPointerExpr(call->getArg(0)))
+          return 0;
         noteUnknown("release:" + an, "release of pointer '" + an +
                                         "' with no tracked provenance",
                     call->getBeginLoc(), name == "cplus_release");
@@ -324,6 +342,7 @@ private:
             std::string vn = vd->getNameAsString();
             varRoot_.erase(vn);
             intRoot_.erase(vn);
+            nullVars_.insert(vn);
           }
         }
       }
@@ -425,18 +444,9 @@ private:
           if (vd) {
             const std::string ln = vd->getNameAsString();
             if (vd->getType()->isPointerType()) {
+              const bool nullRhs = isNullPointerExpr(bo->getRHS());
               auto oit = varRoot_.find(ln);
               if (oit != varRoot_.end()) {
-                bool nullRhs = false;
-                {
-                  const Expr *rr = bo->getRHS()->IgnoreParenCasts();
-                  Expr::EvalResult er;
-                  if (rr->EvaluateAsInt(er, ctx_) && er.Val.isInt() &&
-                      er.Val.getInt() == 0)
-                    nullRhs = true;
-                  if (const auto *il = dyn_cast<IntegerLiteral>(rr))
-                    nullRhs = il->getValue().isZero();
-                }
                 Root &old = roots_[oit->second];
                 if (!nullRhs && old.kind == Root::Heap && !old.freed &&
                     !old.retired && oit->second != nr) {
@@ -446,10 +456,16 @@ private:
                            "unreleased allocation (" + old.origin + ")");
                 }
               }
-              if (nr != 0)
+              if (nr != 0) {
                 varRoot_[ln] = nr;
-              else
+                nullVars_.erase(ln);
+              } else {
                 varRoot_.erase(ln);
+                if (nullRhs)
+                  nullVars_.insert(ln);
+                else
+                  nullVars_.erase(ln);
+              }
             } else if (vd->getType()->isIntegerType()) {
               if (nr != 0)
                 intRoot_[ln] = nr;
@@ -518,9 +534,14 @@ private:
       int r = evalExpr(vd->getInit(), false);
       if (r != 0) {
         varRoot_[name] = r;
+        nullVars_.erase(name);
         return;
       }
       varRoot_.erase(name);
+      if (isNullPointerExpr(vd->getInit()))
+        nullVars_.insert(name);
+      else
+        nullVars_.erase(name);
       // Look through a pointer cast to the value's origin: `int *p =
       // (int *)ext();` is still an external function result, while integer
       // casts are already reported by evalExpr.

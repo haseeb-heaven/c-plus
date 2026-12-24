@@ -119,6 +119,8 @@ def main():
     build_and_run("escape_out_ok_run", c("escape_out_ok.cp"), "7\n")
     check_case("escape_global_strict", ["check", "--strict"] + c("escape_global.cp"),
                1, ["may still be stored in global"])
+    check_case("managed_release_ok_strict",
+               ["check", "--strict"] + c("managed_release_ok.cp"), 0)
 
     # --- Gap 3: general temporal safety / use-after-free ---------------------
     check_case("uaf_same_tu_default", ["check"] + c("uaf_same_tu.cp"), 1,
