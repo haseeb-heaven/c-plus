@@ -45,9 +45,10 @@ struct Snapshot {
 
 class Walker {
 public:
-  Walker(ASTContext &ctx, const std::string &filename, DiagnosticEngine &diags)
+  Walker(ASTContext &ctx, const std::string &filename, DiagnosticEngine &diags,
+         bool strict)
       : ctx_(ctx), sm_(ctx.getSourceManager()), filename_(filename),
-        diags_(diags) {}
+        diags_(diags), strict_(strict) {}
 
   void run(FunctionDecl *fd) {
     roots_.clear();
@@ -75,6 +76,7 @@ private:
   SourceManager &sm_;
   const std::string &filename_;
   DiagnosticEngine &diags_;
+  bool strict_ = false;
   std::map<int, Root> roots_;
   std::map<std::string, int> varRoot_;
   std::map<std::string, int> intRoot_;
@@ -163,7 +165,11 @@ private:
       return;
     if (!unknownNoted_.insert(key).second)
       return;
-    emit(loc, DiagLevel::Note,
+    // A release of a pointer with no tracked provenance cannot be verified
+    // live: STRICT fails closed instead of accepting an unchecked free.
+    const bool strictRelease =
+        strict_ && key.rfind("release:", 0) == 0;
+    emit(loc, strictRelease ? DiagLevel::Error : DiagLevel::Note,
          "provenance UNKNOWN: " + what +
              "; alias and lifetime checks are not established for it");
   }
@@ -639,8 +645,8 @@ private:
 class FunctionCollector : public RecursiveASTVisitor<FunctionCollector> {
 public:
   FunctionCollector(ASTContext &ctx, const std::string &filename,
-                    DiagnosticEngine &diags)
-      : ctx_(ctx), filename_(filename), diags_(diags) {}
+                    DiagnosticEngine &diags, bool strict)
+      : ctx_(ctx), filename_(filename), diags_(diags), strict_(strict) {}
 
   bool VisitFunctionDecl(FunctionDecl *fd) {
     if (!fd || fd->isImplicit() || !fd->getBody())
@@ -648,7 +654,7 @@ public:
     SourceLocation loc = fd->getLocation();
     if (loc.isValid() && ctx_.getSourceManager().isInSystemHeader(loc))
       return true;
-    Walker w(ctx_, filename_, diags_);
+    Walker w(ctx_, filename_, diags_, strict_);
     w.run(fd);
     return true;
   }
@@ -657,14 +663,14 @@ private:
   ASTContext &ctx_;
   const std::string &filename_;
   DiagnosticEngine &diags_;
+  bool strict_ = false;
 };
 
 } // namespace
 
 void runProvenanceAnalysis(ASTContext &ctx, const std::string &filename,
                            DiagnosticEngine &diags, bool strict) {
-  (void)strict;
-  FunctionCollector collector(ctx, filename, diags);
+  FunctionCollector collector(ctx, filename, diags, strict);
   collector.TraverseDecl(ctx.getTranslationUnitDecl());
 }
 
