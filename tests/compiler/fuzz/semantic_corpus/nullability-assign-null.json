@@ -1,0 +1,25 @@
+{
+  "name": "nullability-assign-null",
+  "subsystem": "nullability",
+  "seed": 454975605,
+  "files": {
+    "main.cp": "#include <stddef.h>\nint main(void) {\n  int f_e2a6 = 3;\n  int *p_eb24;\n  p_eb24 = NULL;\n  return f_e2a6;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "null constant assigned to non-nullable pointer"
+      ]
+    }
+  ],
+  "note": "assign-null"
+}

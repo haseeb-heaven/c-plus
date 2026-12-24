@@ -1,0 +1,25 @@
+{
+  "name": "raii-use-after-drop",
+  "subsystem": "raii-ownership",
+  "seed": 1081602914,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include \"cplus/cplus.h\"\nresource struct R_4bdb { int id; };\nvoid R_4bdb_drop(R_4bdb *r) { if (r->id) { printf(\"D%d\\n\", r->id); r->id = 0; } }\nint main(void) {\n  R_4bdb a = {1};\n  R_4bdb_drop(&a);\n  return a.id;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "use-after-destroy"
+      ]
+    }
+  ],
+  "note": "use-after-drop"
+}

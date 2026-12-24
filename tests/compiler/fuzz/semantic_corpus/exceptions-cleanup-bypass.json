@@ -1,0 +1,24 @@
+{
+  "name": "exceptions-cleanup-bypass",
+  "subsystem": "exceptions",
+  "seed": 842252522,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include \"cplus/cplus.h\"\nresource struct R_873b { int id; };\nvoid R_873b_drop(R_873b *r) { if (r->id) { printf(\"D%d\\n\", r->id); r->id = 0; } }\nint main(void) {\n  try { R_873b a = {12}; throw \"boom-948b\"; }\n  catch (Exception e) { (void)e; }\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "bypasses C+ cleanup"
+      ]
+    }
+  ],
+  "note": "cleanup-bypass"
+}

@@ -1,0 +1,35 @@
+{
+  "name": "cross-tu-abi-mismatch",
+  "subsystem": "cross-tu",
+  "seed": 215625213,
+  "files": {
+    "lib.cp": "#include <stdlib.h>\nvoid freeit_a73c(void *p) { free(p); }\nvoid *mk_3e7b(void) { return malloc(sizeof(int)); }\nint shared_d4fb(void) { return 52; }\n",
+    "main.cp": "double shared_d4fb(void);\nint main(void) { return shared_d4fb() != 0; }\n"
+  },
+  "actions": [
+    {
+      "op": "compile_obj",
+      "args": [
+        "-c",
+        "lib.cp",
+        "-o",
+        "lib.o"
+      ]
+    },
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp",
+        "lib.o"
+      ],
+      "expect": "reject",
+      "contains": [
+        "CPLUS-ABI"
+      ]
+    }
+  ],
+  "note": "abi-mismatch"
+}

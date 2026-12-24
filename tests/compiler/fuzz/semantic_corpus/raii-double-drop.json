@@ -1,0 +1,25 @@
+{
+  "name": "raii-double-drop",
+  "subsystem": "raii-ownership",
+  "seed": 3736038675,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include \"cplus/cplus.h\"\nresource struct R_b87d { int id; };\nvoid R_b87d_drop(R_b87d *r) { if (r->id) { printf(\"D%d\\n\", r->id); r->id = 0; } }\nint main(void) {\n  R_b87d a = {42};\n  R_b87d_drop(&a);\n  R_b87d_drop(&a);\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "explicitly dropped more than once"
+      ]
+    }
+  ],
+  "note": "double-drop"
+}

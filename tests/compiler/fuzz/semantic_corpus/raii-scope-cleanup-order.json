@@ -1,0 +1,21 @@
+{
+  "name": "raii-scope-cleanup-order",
+  "subsystem": "raii-ownership",
+  "seed": 2095507140,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include \"cplus/cplus.h\"\nresource struct R_e93d { int id; };\nvoid R_e93d_drop(R_e93d *r) { if (r->id) { printf(\"D%d\\n\", r->id); r->id = 0; } }\nint main(void) {\n  R_e93d a = {48};\n  { R_e93d b = {49}; }\n  printf(\"END\\n\");\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "D49\nEND\nD48\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "positive-scope"
+}
