@@ -181,7 +181,7 @@ STAMP=$(date -u -r "$EPOCH_TIME" +%Y%m%d%H%M.%S 2>/dev/null || echo 197001010000
   die "cannot normalise mtimes in the stage tree"
 ( cd "$STAGE" && find . -print | LC_ALL=C sort >"$OUT/.filelist" ) ||
   die "cannot list the stage tree"
-tar --format ustar --uid 0 --gid 0 --uname "" --gname "" \
+tar --no-recursion --format ustar --uid 0 --gid 0 --uname "" --gname "" \
   -cf "$OUT/.stage.tar" -C "$STAGE" -T "$OUT/.filelist" ||
   die "tar failed"
 gzip -n -9 -c "$OUT/.stage.tar" >"$TARBALL" || die "gzip failed"
