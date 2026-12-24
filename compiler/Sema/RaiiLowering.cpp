@@ -1494,28 +1494,30 @@ private:
       return;
     }
     // An indirect call whose target cannot be resolved from this translation
-    // unit may also throw.  Safe modes fail closed while an owner inside a try
-    // region is live (fatal warning by default, error in STRICT); the warning
-    // stays opt-outable with --no-werror.
-    if (functionPointerVars_.count(t.text) && isPunct(nextSig(i), "(") &&
+    // unit may also throw.  STRICT fails closed while an owner inside a try
+    // region is live; DEFAULT keeps accepting ordinary callbacks because it
+    // makes no soundness claim (issue #47).
+    if (strict_ && mode_ != Mode::LegacyC &&
+        functionPointerVars_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
-      strictDiag("indirect call through '" + t.text +
-                     "' may throw and bypass C+ cleanup",
-                 t, "call a known non-throwing function, or release live "
-                    "owners before the indirect call");
+      errorAt("indirect call through '" + t.text +
+                  "' may throw and bypass C+ cleanup",
+              t, "call a known non-throwing function, or release live owners "
+                 "before the indirect call");
       atStmtStart_ = false;
       return;
     }
     // A function declared `extern` here is defined (if at all) in another
     // translation unit: its body, and so its ability to throw, is invisible.
-    // Safe modes reject such a call while a try-region owner is still live
-    // (fatal warning by default, error in STRICT).
-    if (externalFunctions_.count(t.text) && isPunct(nextSig(i), "(") &&
+    // STRICT rejects such a call while a try-region owner is still live;
+    // DEFAULT stays permissive (issue #47).
+    if (strict_ && mode_ != Mode::LegacyC &&
+        externalFunctions_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
-      strictDiag("call to external function '" + t.text +
-                     "' may throw and bypass C+ cleanup",
-                 t, "declare a non-throwing contract, or release live owners "
-                    "before the call");
+      errorAt("call to external function '" + t.text +
+                  "' may throw and bypass C+ cleanup",
+              t, "declare a non-throwing contract, or release live owners "
+                 "before the call");
       atStmtStart_ = false;
       return;
     }
