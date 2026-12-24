@@ -171,6 +171,17 @@ target_compile_definitions(cplus_core PUBLIC
 
 target_compile_options(cplus_core PRIVATE -fno-rtti)
 
+# Fuzz builds can be instrumented with ASan/UBSan so memory errors inside the
+# semantic passes are caught rather than only when they happen to fault.
+# Off by default: a normal build is unchanged.  The fuzz CI job configures a
+# separate build directory with -DCPLUS_SANITIZE_FUZZ=ON.
+option(CPLUS_SANITIZE_FUZZ "Instrument compiler core and fuzz targets with ASan+UBSan" OFF)
+if(CPLUS_SANITIZE_FUZZ AND NOT MSVC)
+  target_compile_options(cplus_core PUBLIC -fsanitize=address,undefined
+                         -fno-omit-frame-pointer -g)
+  target_link_options(cplus_core PUBLIC -fsanitize=address,undefined)
+endif()
+
 # LLVM is built without RTTI; matching that avoids ODR/UB issues.
 if(LLVM_ENABLE_RTTI)
   target_compile_options(cplus_core PRIVATE -frtti)
@@ -343,6 +354,13 @@ target_link_libraries(cplus_frontend_fuzz PRIVATE cplus_core)
 target_compile_definitions(cplus_frontend_fuzz PRIVATE CPLUS_FUZZ_NO_LIBFUZZER)
 target_compile_options(cplus_frontend_fuzz PRIVATE -fno-rtti)
 
+# In-process fuzz target for the Clang-AST based C+ TypeChecker.  Built only
+# by the fuzz gate (`--target cplus_typechecker_fuzz`).
+add_executable(cplus_typechecker_fuzz EXCLUDE_FROM_ALL
+  tests/compiler/fuzz/typechecker_fuzz.cpp)
+target_link_libraries(cplus_typechecker_fuzz PRIVATE cplus_core)
+target_compile_options(cplus_typechecker_fuzz PRIVATE -fno-rtti)
+
 # ---------------------------------------------------------------------------
 # The C+ runtime (linked into produced programs)
 # ---------------------------------------------------------------------------
@@ -446,6 +464,12 @@ add_test(NAME issue252_datastack
 add_test(NAME cplus_fuzz_corpus
   COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
           /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/fuzz/check_corpus.sh)
+# Retained semantic regressions keep their exact verdicts (issue #409).
+add_test(NAME cplus_semantic_corpus
+  COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
+          python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/fuzz/semantic_fuzz.py
+          --replay-corpus ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/fuzz/semantic_corpus
+          --results ${CMAKE_CURRENT_BINARY_DIR}/semantic-corpus-results --strict)
 # The installed tree is what third-party builds consume, so the package
 # metadata and the CMake consumer example are exercised against a real
 # `cmake --install` of this build.

@@ -1,0 +1,22 @@
+{
+  "name": "ast-safety-heap-in-bounds",
+  "subsystem": "ast-safety",
+  "seed": 2722134449,
+  "files": {
+    "main.cp": "#include <stdlib.h>\nint main(void) {\n  int *p_1ae6 = (int *)malloc(sizeof(int));\n  if (!p_1ae6) return 1;\n  p_1ae6[0] = 16;\n  int r = *p_1ae6;\n  free(p_1ae6);\n  return r == 16 ? 0 : 1;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "accept"
+    }
+  ],
+  "note": "heap-ok"
+}

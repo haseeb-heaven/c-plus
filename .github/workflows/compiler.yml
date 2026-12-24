@@ -59,9 +59,17 @@ jobs:
         timeout-minutes: 20
         run: |
           set -eu
-          cmake --build build --target cplus_frontend_fuzz --parallel 2
+          cmake --build build --target cplus_frontend_fuzz cplus_typechecker_fuzz --parallel 2
+          LLVM_DIR_CFG="$(grep '^LLVM_DIR:' build/CMakeCache.txt | head -1 | cut -d= -f2-)"
+          CLANG_DIR_CFG="$(grep '^Clang_DIR:' build/CMakeCache.txt | head -1 | cut -d= -f2-)"
+          cmake -S . -B build-fuzz-asan -G Ninja \
+            -DLLVM_DIR="$LLVM_DIR_CFG" -DClang_DIR="$CLANG_DIR_CFG" \
+            -DCPLUS_SANITIZE_FUZZ=ON
+          cmake --build build-fuzz-asan --target cplus_frontend_fuzz --parallel 2
           CPLUS_BIN="$PWD/build/c+" \
           FUZZ_BIN="$PWD/build/cplus_frontend_fuzz" \
+          TYPE_FUZZ_BIN="$PWD/build/cplus_typechecker_fuzz" \
+          SAN_FUZZ_BIN="$PWD/build-fuzz-asan/cplus_frontend_fuzz" \
           FUZZ_WORKERS=4 \
           sh tests/compiler/fuzz/run_ci.sh
       - name: Upload minimized fuzz corpus
@@ -72,6 +80,11 @@ jobs:
           path: |
             tests/compiler/fuzz/results/ci/diff-*/failures/
             tests/compiler/fuzz/results/ci/frontend-*/last-input
+            tests/compiler/fuzz/results/ci/typechecker/last-input
+            tests/compiler/fuzz/results/ci/semantic/failures/
+            tests/compiler/fuzz/results/ci/semantic/summary.json
+            tests/compiler/fuzz/results/ci/semantic-corpus/summary.json
+            tests/compiler/fuzz/results/ci/sanitizers/summary.json
           if-no-files-found: ignore
           retention-days: 14
       - name: "Independent verification with ESBMC (issue #285)"
@@ -288,9 +301,17 @@ jobs:
         timeout-minutes: 20
         run: |
           set -eu
-          cmake --build build --target cplus_frontend_fuzz --parallel 2
+          cmake --build build --target cplus_frontend_fuzz cplus_typechecker_fuzz --parallel 2
+          LLVM_DIR_CFG="$(grep '^LLVM_DIR:' build/CMakeCache.txt | head -1 | cut -d= -f2-)"
+          CLANG_DIR_CFG="$(grep '^Clang_DIR:' build/CMakeCache.txt | head -1 | cut -d= -f2-)"
+          cmake -S . -B build-fuzz-asan -G Ninja \
+            -DLLVM_DIR="$LLVM_DIR_CFG" -DClang_DIR="$CLANG_DIR_CFG" \
+            -DCPLUS_SANITIZE_FUZZ=ON
+          cmake --build build-fuzz-asan --target cplus_frontend_fuzz --parallel 2
           CPLUS_BIN="$PWD/build/c+" \
           FUZZ_BIN="$PWD/build/cplus_frontend_fuzz" \
+          TYPE_FUZZ_BIN="$PWD/build/cplus_typechecker_fuzz" \
+          SAN_FUZZ_BIN="$PWD/build-fuzz-asan/cplus_frontend_fuzz" \
           FUZZ_WORKERS=4 \
           sh tests/compiler/fuzz/run_ci.sh
       - name: Upload minimized fuzz corpus
@@ -301,6 +322,11 @@ jobs:
           path: |
             tests/compiler/fuzz/results/ci/diff-*/failures/
             tests/compiler/fuzz/results/ci/frontend-*/last-input
+            tests/compiler/fuzz/results/ci/typechecker/last-input
+            tests/compiler/fuzz/results/ci/semantic/failures/
+            tests/compiler/fuzz/results/ci/semantic/summary.json
+            tests/compiler/fuzz/results/ci/semantic-corpus/summary.json
+            tests/compiler/fuzz/results/ci/sanitizers/summary.json
           if-no-files-found: ignore
           retention-days: 14
       - name: Install pinned Frama-C (Eva) for verification (issue #383)

@@ -1,0 +1,22 @@
+{
+  "name": "nullability-annotated-nullable",
+  "subsystem": "nullability",
+  "seed": 3109411366,
+  "files": {
+    "main.cp": "#include <stddef.h>\n#include <cplus/cplus.h>\nCPLUS_NULLABLE int *p_ec16 = NULL;\nint main(void) {\n  p_ec16 = NULL;\n  return p_ec16 == NULL ? 0 : 1;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "accept"
+    }
+  ],
+  "note": "nullable-ok"
+}

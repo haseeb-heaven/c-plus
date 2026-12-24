@@ -7,6 +7,9 @@
 //                    *exactly* the order Driver::lowerUnit uses
 //   pipeline-strict  the same pipeline with strict = true
 //   bounds           cplus::checkStaticBounds         (safety-analysis boundary)
+//   nonnull          cplus::checkNonNullAssignments   (nullability boundary)
+//   raii             cplus::lowerRaii alone           (RAII/ownership boundary)
+//   exceptions       cplus::lowerExceptions alone     (exception lowering)
 //
 // The targets are the same library entry points the `c+` driver calls, so a
 // crash found here is a frontend defect, not a harness artefact.  Nothing in
@@ -41,6 +44,11 @@
 #include <cstring>
 #include <string>
 #include <vector>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <csignal>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -259,7 +267,159 @@ void fuzzBounds(const std::string &src) {
          src);
 }
 
-enum class Target { Lexer, Pipeline, PipelineStrict, Bounds };
+// ---------------------------------------------------------------------------
+// nullability boundary (checkNonNullAssignments in isolation)
+// ---------------------------------------------------------------------------
+std::string renderDiags(const cplus::DiagnosticEngine &d) {
+  std::string out;
+  for (const cplus::Diag &x : d.diags()) {
+    out += std::to_string(static_cast<int>(x.level));
+    out += "|";
+    out += x.message;
+    out += "\n";
+  }
+  return out;
+}
+
+void fuzzNonNull(const std::string &src) {
+  cplus::DiagnosticEngine a, b;
+  cplus::checkNonNullAssignments(src, a, "fuzz.cp");
+  cplus::checkNonNullAssignments(src, b, "fuzz.cp");
+  if (a.errorCount() != b.errorCount() ||
+      a.warningCount() != b.warningCount() || renderDiags(a) != renderDiags(b))
+    fail("nonnull", "determinism",
+         "non-null diagnostics differ between two runs", src);
+}
+
+// ---------------------------------------------------------------------------
+// RAII / ownership lowering boundary
+// ---------------------------------------------------------------------------
+bool hasOwnerSyntax(const std::string &src) {
+  for (const cplus::Token &t : cplus::lexCPlus(src)) {
+    if (t.kind != cplus::TokKind::Identifier)
+      continue;
+    if (t.text == "resource" || t.text == "owned" || t.text == "managed" ||
+        t.text == "class" || t.text == "defer" || t.text == "cplus_new" ||
+        t.text == "cplus_move" || t.text == "cplus_make")
+      return true;
+  }
+  return false;
+}
+
+void fuzzRaii(const std::string &src) {
+  auto run = [&](std::string &out) {
+    cplus::DiagnosticEngine diags;
+    cplus::RewrittenSource rw =
+        cplus::rewriteCPlusSource(src, diags, "fuzz.cp", false);
+    cplus::LoweredSource l = cplus::lowerRaii(
+        rw.text, rw.resourceTypes, diags, "fuzz.cp", cplus::Mode::Safe, false);
+    out = l.text;
+    return diags;
+  };
+  std::string a, b;
+  cplus::DiagnosticEngine da = run(a);
+  cplus::DiagnosticEngine db = run(b);
+  if (a != b || renderDiags(da) != renderDiags(db))
+    fail("raii", "determinism", "lowered C differs between two runs", src);
+
+  // A translation unit with no owning syntax must not acquire inserted
+  // cleanup: over-insertion is how a destructor runs on storage it does not
+  // own.  Compare against the rewritten text so a user-written call such as
+  // `R_drop(&a)` is not mistaken for an inserted cleanup.
+  if (!hasOwnerSyntax(src)) {
+    cplus::DiagnosticEngine d;
+    cplus::RewrittenSource rw =
+        cplus::rewriteCPlusSource(src, d, "fuzz.cp", false);
+    if (countSubstring(a, "_drop(&") > countSubstring(rw.text, "_drop(&"))
+      fail("raii", "no-owner-cleanup",
+           "cleanup inserted for a unit with no owning declaration", src);
+  }
+
+  // Cleanup insertion is idempotent: lowering already-lowered text must not
+  // insert a second cleanup for the same object.
+  if (da.errorCount() == 0) {
+    std::string again;
+    cplus::DiagnosticEngine d2 = run(again);
+    (void)d2;
+    const size_t before = countSubstring(a, "_drop(&");
+    const size_t after = countSubstring(again, "_drop(&");
+    if (after > before)
+      fail("raii", "idempotence", "cleanup inserted again on a second pass",
+           src);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// exception lowering boundary
+// ---------------------------------------------------------------------------
+bool hasExceptionSyntax(const std::string &src) {
+  for (const cplus::Token &t : cplus::lexCPlus(src)) {
+    if (t.kind == cplus::TokKind::Identifier &&
+        (t.text == "try" || t.text == "catch" || t.text == "throw"))
+      return true;
+  }
+  return false;
+}
+
+void fuzzExceptions(const std::string &src) {
+  auto run = [&](std::string &out) {
+    cplus::DiagnosticEngine diags;
+    cplus::RewrittenSource rw =
+        cplus::rewriteCPlusSource(src, diags, "fuzz.cp", false);
+    cplus::LoweredSource l = cplus::lowerRaii(
+        rw.text, rw.resourceTypes, diags, "fuzz.cp", cplus::Mode::Safe, false);
+    out = cplus::lowerExceptions(l.text, &diags, "fuzz.cp");
+    return diags;
+  };
+  std::string a, b;
+  cplus::DiagnosticEngine da = run(a);
+  cplus::DiagnosticEngine db = run(b);
+  if (a != b || renderDiags(da) != renderDiags(db))
+    fail("exceptions", "determinism",
+         "exception-lowered C differs between two runs", src);
+
+  // Without exception syntax the lowering must be a no-op.
+  if (!hasExceptionSyntax(src)) {
+    std::string raw;
+    cplus::DiagnosticEngine d;
+    cplus::RewrittenSource rw =
+        cplus::rewriteCPlusSource(src, d, "fuzz.cp", false);
+    cplus::LoweredSource l = cplus::lowerRaii(
+        rw.text, rw.resourceTypes, d, "fuzz.cp", cplus::Mode::Safe, false);
+    raw = l.text;
+    if (a != raw)
+      fail("exceptions", "no-op-without-syntax",
+           "exception lowering changed a unit without try/throw/catch", src);
+  }
+
+  // Exception scaffolding is idempotent: a second pass must not enter or pop
+  // a frame again for the same source construct.
+  if (da.errorCount() == 0) {
+    std::string again;
+    cplus::DiagnosticEngine d;
+    cplus::RewrittenSource rw =
+        cplus::rewriteCPlusSource(a, d, "fuzz.cp", false);
+    cplus::LoweredSource l = cplus::lowerRaii(
+        rw.text, rw.resourceTypes, d, "fuzz.cp", cplus::Mode::Safe, false);
+    again = cplus::lowerExceptions(l.text, &d, "fuzz.cp");
+    for (const char *marker : {"CPLUS_EXC_FRAME(", "cplus_exception_enter(",
+                               "cplus_exception_pop(", "cplus_exception_raise("}) {
+      if (countSubstring(again, marker) > countSubstring(a, marker))
+        fail("exceptions", "idempotence",
+             std::string(marker) + " inserted again on a second pass", src);
+    }
+  }
+}
+
+enum class Target {
+  Lexer,
+  Pipeline,
+  PipelineStrict,
+  Bounds,
+  NonNull,
+  Raii,
+  Exceptions
+};
 
 bool selectTarget(const std::string &name, Target &out) {
   if (name == "lexer")
@@ -270,6 +430,12 @@ bool selectTarget(const std::string &name, Target &out) {
     out = Target::PipelineStrict;
   else if (name == "bounds")
     out = Target::Bounds;
+  else if (name == "nonnull")
+    out = Target::NonNull;
+  else if (name == "raii")
+    out = Target::Raii;
+  else if (name == "exceptions")
+    out = Target::Exceptions;
   else
     return false;
   return true;
@@ -288,6 +454,15 @@ void runTarget(Target target, const std::string &src) {
     break;
   case Target::Bounds:
     fuzzBounds(src);
+    break;
+  case Target::NonNull:
+    fuzzNonNull(src);
+    break;
+  case Target::Raii:
+    fuzzRaii(src);
+    break;
+  case Target::Exceptions:
+    fuzzExceptions(src);
     break;
   }
 }
@@ -309,6 +484,25 @@ Target g_target = Target::Pipeline;
 #include <sstream>
 
 namespace {
+
+#if defined(__unix__) || defined(__APPLE__)
+void onInputAlarm(int) {
+  const char msg[] = "FUZZ-TIMEOUT input exceeded the per-input limit\n";
+  ssize_t ignored = ::write(2, msg, sizeof(msg) - 1);
+  (void)ignored;
+  _exit(124);
+}
+void armInputTimeout(unsigned seconds) {
+  if (seconds == 0) {
+    alarm(0);
+    return;
+  }
+  std::signal(SIGALRM, onInputAlarm);
+  alarm(seconds);
+}
+#else
+void armInputTimeout(unsigned) {}
+#endif
 
 std::string readFile(const std::string &path) {
   std::ifstream in(path, std::ios::binary);
@@ -391,6 +585,7 @@ int main(int argc, char **argv) {
   long iterations = 2000;
   unsigned seed = 1;
   long maxSeconds = 60;
+  unsigned inputTimeout = 5;
   std::string outDir = "results";
 
   for (int i = 1; i < argc; ++i) {
@@ -421,6 +616,8 @@ int main(int argc, char **argv) {
       iterations = std::stol(v);
     else if ((v = value("--max-seconds")).size())
       maxSeconds = std::stol(v);
+    else if ((v = value("--input-timeout")).size())
+      inputTimeout = static_cast<unsigned>(std::stoul(v));
     else if ((v = value("--results")).size())
       outDir = v;
     else if (a == "--replay") {
@@ -431,9 +628,11 @@ int main(int argc, char **argv) {
       files.push_back(argv[++i]);
     } else if (a == "--help" || a == "-h") {
       std::printf(
-          "frontend_replay --target=<lexer|pipeline|pipeline-strict|bounds>\n"
+          "frontend_replay --target=<lexer|pipeline|pipeline-strict|bounds|"
+          "nonnull|raii|exceptions>\n"
           "                [--corpus DIR ...] [--seed N] [--iterations N]\n"
-          "                [--max-seconds N] [--results DIR] [--replay FILE]\n");
+          "                [--max-seconds N] [--input-timeout N]\n"
+          "                [--results DIR] [--replay FILE]\n");
       return 0;
     } else {
       std::fprintf(stderr, "error: unknown argument '%s'\n", a.c_str());
@@ -487,7 +686,9 @@ int main(int argc, char **argv) {
     // hang kills it from outside, so afterwards this file is the exact case
     // that has to be replayed.
     writeFile(outDir + "/last-input", input);
+    armInputTimeout(inputTimeout);
     runTarget(g_target, input);
+    armInputTimeout(0);
     ++done;
     if (i % 500 == 0)
       std::fprintf(stderr, "progress iterations=%ld\n", done);
@@ -525,7 +726,7 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv) {
   if (!selectTarget(name, g_target)) {
     std::fprintf(stderr,
                  "error: unknown -target=%s "
-                 "(lexer|pipeline|pipeline-strict|bounds)\n",
+                 "(lexer|pipeline|pipeline-strict|bounds|nonnull|raii|exceptions)\n",
                  name.c_str());
     std::exit(2);
   }
