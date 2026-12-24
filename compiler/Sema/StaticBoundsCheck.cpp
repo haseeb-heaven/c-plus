@@ -138,6 +138,7 @@ public:
     collectArrayPointers(); // constant-offset aliases of fixed arrays
     collectPointerToPointerParams(); // `int **pp` bound to &array-alias
     collectTypePunnedPointers();
+    checkVlaLifetimeEscapes();
     checkMemcpyOverlap();
     // Targeted compile-time rejections for user-provided bug patterns.
     checkSizeofPointer();        // bug 35
@@ -2758,6 +2759,289 @@ private:
   /// effect evaluated by `sizeof` on a VLA type.
   void checkVla(size_t) {
     return;
+  }
+
+  /// A local VLA declaration in the shape the rewriter lowers (a non-constant
+  /// extent).  VLA storage is owned by the declaring frame (or, after Safe
+  /// lowering, released at frame exit), so a pointer into it must not leave
+  /// the frame.
+  bool isVlaDeclarator(size_t nameIdx) const {
+    if (toks_[nameIdx].kind != TokKind::Identifier)
+      return false;
+    size_t lb = nextSig(nameIdx);
+    if (!isPunct(lb, "["))
+      return false;
+    size_t rb = match(lb, "[", "]");
+    if (rb == kNPos || rb == nextSig(lb))
+      return false;
+    size_t before = prevSig(nameIdx);
+    if (before == kNPos)
+      return false;
+    bool decl = false;
+    if (isTypeWord(toks_[before].text) || isPunct(before, "*"))
+      decl = true;
+    if (!decl && isPunct(before, ",")) {
+      int paren = 0;
+      for (size_t k = 0; k < before; ++k) {
+        if (isPunct(k, "(")) ++paren;
+        else if (isPunct(k, ")")) --paren;
+      }
+      if (paren == 0) {
+        for (size_t k = before; k > 0; --k) {
+          size_t j = k - 1;
+          if (isPunct(j, ";") || isPunct(j, "{") || isPunct(j, "}"))
+            break;
+          if (toks_[j].kind == TokKind::Identifier &&
+              isTypeWord(toks_[j].text)) {
+            decl = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!decl)
+      return false;
+    // Mirror isDynamicVlaExtent: numeric, call-like and ALL-CAPS macro
+    // extents are ordinary arrays, not lowered VLAs.
+    size_t inner = nextSig(lb);
+    if (inner >= rb)
+      return false;
+    if (toks_[inner].kind == TokKind::Number)
+      return false;
+    if (toks_[inner].kind == TokKind::Identifier) {
+      if (isPunct(nextSig(inner), "("))
+        return false;
+      bool macroLike = true;
+      for (char c : toks_[inner].text)
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+          macroLike = false;
+      if (macroLike)
+        return false;
+    }
+    return true;
+  }
+
+  /// Reject returning or storing a pointer/alias into local VLA storage.  The
+  /// VLA lowering rewrites the array into a released allocation, so any
+  /// pointer that outlives the function (return, global, out-parameter or
+  /// struct field) becomes a dangling pointer.  Both DEFAULT and STRICT run
+  /// this pass before lowering.
+  void checkVlaLifetimeEscapes() {
+    if (funcs_.empty())
+      return;
+    struct VlaDecl {
+      std::string name;
+      size_t pos;
+      size_t scopeEnd;
+    };
+    struct AliasFact {
+      std::string root; // empty means "not VLA-derived"
+      size_t pos;
+      size_t scopeEnd;
+    };
+
+    for (const auto &fn : funcs_) {
+      const FuncSig &sig = fn.second;
+      if (sig.bodyOpen == kNPos || sig.bodyClose == kNPos ||
+          sig.bodyClose <= sig.bodyOpen)
+        continue;
+      std::vector<VlaDecl> vlaDecls;
+      std::map<std::string, std::vector<AliasFact>> aliases;
+
+      auto vlaRootAt = [&](const std::string &name, size_t pos) -> std::string {
+        for (size_t k = vlaDecls.size(); k > 0; --k) {
+          const VlaDecl &d = vlaDecls[k - 1];
+          if (d.name == name && d.pos < pos &&
+              (d.scopeEnd == kNPos || pos <= d.scopeEnd))
+            return d.name;
+        }
+        auto it = aliases.find(name);
+        if (it == aliases.end())
+          return std::string();
+        for (size_t k = it->second.size(); k > 0; --k) {
+          const AliasFact &f = it->second[k - 1];
+          if (f.pos < pos && (f.scopeEnd == kNPos || pos <= f.scopeEnd))
+            return f.root;
+        }
+        return std::string();
+      };
+
+      std::function<std::string(size_t, size_t, size_t)> rootOf =
+          [&](size_t from, size_t to, size_t pos) -> std::string {
+        auto trimRange = [&](size_t &f, size_t &t) {
+          while (f < t && trivia(f)) ++f;
+          while (t > f && trivia(t - 1)) --t;
+        };
+        trimRange(from, to);
+        if (from >= to)
+          return std::string();
+        // Strip leading type casts `(T *)` / `(void *)`.
+        for (int guard = 0; guard < 8; ++guard) {
+          trimRange(from, to);
+          if (from >= to || !isPunct(from, "("))
+            break;
+          size_t close = matchIn(from, to, "(", ")");
+          if (close == kNPos)
+            break;
+          bool typey = false, valid = true;
+          for (size_t k = from + 1; k < close; ++k) {
+            if (trivia(k)) continue;
+            if (toks_[k].kind == TokKind::Identifier) {
+              if (isTypeWord(toks_[k].text) || toks_[k].text == "void")
+                typey = true;
+              else if (k + 1 < close && isPunct(nextSig(k), "*"))
+                typey = true; // typedef pointer cast
+              else { valid = false; break; }
+            } else if (isPunct(k, "*")) {
+              typey = true;
+            } else {
+              valid = false;
+              break;
+            }
+          }
+          if (!(valid && typey))
+            break;
+          from = nextSig(close);
+        }
+        trimRange(from, to);
+        if (from >= to)
+          return std::string();
+        // Fully enclosing parentheses.
+        if (isPunct(from, "(") && matchIn(from, to, "(", ")") == to - 1)
+          return rootOf(from + 1, to - 1, pos);
+        // Top-level comma: the value is the last operand.
+        {
+          size_t lastComma = kNPos;
+          int par = 0, brk = 0, brc = 0;
+          for (size_t k = from; k < to; ++k) {
+            if (isPunct(k, "(")) ++par;
+            else if (isPunct(k, ")")) --par;
+            else if (isPunct(k, "[")) ++brk;
+            else if (isPunct(k, "]")) --brk;
+            else if (isPunct(k, "{")) ++brc;
+            else if (isPunct(k, "}")) --brc;
+            else if (isPunct(k, ",") && par == 0 && brk == 0 && brc == 0)
+              lastComma = k;
+          }
+          if (lastComma != kNPos)
+            return rootOf(lastComma + 1, to, pos);
+        }
+        // Conditional expression: either arm may carry the pointer.
+        {
+          size_t q = kNPos, colon = kNPos;
+          int par = 0, brk = 0, brc = 0, nest = 0;
+          for (size_t k = from; k < to; ++k) {
+            if (isPunct(k, "(")) ++par;
+            else if (isPunct(k, ")")) --par;
+            else if (isPunct(k, "[")) ++brk;
+            else if (isPunct(k, "]")) --brk;
+            else if (isPunct(k, "{")) ++brc;
+            else if (isPunct(k, "}")) --brc;
+            else if (par == 0 && brk == 0 && brc == 0 && isPunct(k, "?")) {
+              if (nest == 0) q = k;
+              ++nest;
+            } else if (par == 0 && brk == 0 && brc == 0 &&
+                       isPunct(k, ":")) {
+              if (nest == 1) {
+                colon = k;
+                break;
+              }
+              if (nest > 0) --nest;
+            }
+          }
+          if (q != kNPos && colon != kNPos) {
+            std::string a = rootOf(q + 1, colon, pos);
+            if (!a.empty())
+              return a;
+            return rootOf(colon + 1, to, pos);
+          }
+        }
+        // `&expr`: address-of any VLA or alias operand.
+        if (isPunct(from, "&")) {
+          for (size_t k = from + 1; k < to; ++k) {
+            if (toks_[k].kind != TokKind::Identifier)
+              continue;
+            if (isTypeWord(toks_[k].text) || toks_[k].text == "sizeof")
+              continue;
+            std::string r = vlaRootAt(toks_[k].text, pos);
+            if (!r.empty())
+              return r;
+          }
+          return std::string();
+        }
+        // Top-level additive expression: pointer arithmetic stays a pointer.
+        {
+          size_t op = kNPos;
+          int par = 0, brk = 0, brc = 0;
+          for (size_t k = from; k < to; ++k) {
+            if (isPunct(k, "(")) ++par;
+            else if (isPunct(k, ")")) --par;
+            else if (isPunct(k, "[")) ++brk;
+            else if (isPunct(k, "]")) --brk;
+            else if (isPunct(k, "{")) ++brc;
+            else if (isPunct(k, "}")) --brc;
+            else if (par == 0 && brk == 0 && brc == 0 &&
+                     (isPunct(k, "+") || isPunct(k, "-")) &&
+                     isBinarySign(from, k))
+              op = k;
+          }
+          if (op != kNPos && op > from && op + 1 < to) {
+            std::string a = rootOf(from, op, pos);
+            if (!a.empty())
+              return a;
+            return rootOf(op + 1, to, pos);
+          }
+        }
+        if (toks_[from].kind != TokKind::Identifier)
+          return std::string();
+        if (toks_[from].text == "sizeof")
+          return std::string();
+        size_t nx = nextSig(from);
+        if (nx < to && (isPunct(nx, "[") || isPunct(nx, ".") ||
+                        isPunct(nx, "->") || isPunct(nx, "(")))
+          return std::string(); // subscript value, member value or call
+        return vlaRootAt(toks_[from].text, pos);
+      };
+
+      auto reportEscape = [&](size_t atTok, const std::string &root,
+                              const std::string &how) {
+        errorAt(toks_[atTok],
+                "[CPLUS-VLA] address of stack memory associated with local "
+                "variable '" + root + "' " + how);
+      };
+
+      for (size_t k = sig.bodyOpen; k <= sig.bodyClose && k < toks_.size();
+           ++k) {
+        if (toks_[k].kind == TokKind::Identifier && isVlaDeclarator(k)) {
+          size_t lb = nextSig(k);
+          size_t rb = match(lb, "[", "]");
+          if (rb != kNPos)
+            vlaDecls.push_back({toks_[k].text, k, enclosingScopeEnd(k)});
+        }
+        if (isIdent(k, "return")) {
+          size_t start = nextSig(k);
+          if (start >= toks_.size())
+            continue;
+          size_t end = stmtEnd(start);
+          std::string root = rootOf(start, end, k);
+          if (!root.empty())
+            reportEscape(k, root, "returned from its declaring function");
+          continue;
+        }
+        if (!isPunct(k, "="))
+          continue;
+        size_t lhs = prevSig(k);
+        if (lhs == kNPos || toks_[lhs].kind != TokKind::Identifier)
+          continue;
+        size_t rhs = nextSig(k);
+        if (rhs >= toks_.size())
+          continue;
+        size_t end = stmtEnd(rhs);
+        std::string root = rootOf(rhs, end, k);
+        const std::string &lhsName = toks_[lhs].text;
+        aliases[lhsName].push_back({root, k, enclosingScopeEnd(lhs)});
+      }
+    }
   }
 
   /// Failure-handling guidance for the CPLUS-REALLOC diagnostics.  A failed
