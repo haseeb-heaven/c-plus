@@ -553,8 +553,12 @@ static double bw_var_num(BwRun *rt, const char *name, size_t nlen) {
 
 static int bw_process_stream(BwRun *rt, FILE *fp, const char *filename) {
     BwReader reader = BwReader(fp);
+    size_t nr_idx;
+    size_t fnr_idx;
     bw_set_var_str(rt, "FILENAME", 8u, filename, strlen(filename), 0);
     bw_set_var_num(rt, "FNR", 3u, 0.0);
+    nr_idx = bw_vars_slot(rt->vars, "NR", 2u);
+    fnr_idx = bw_vars_slot(rt->vars, "FNR", 3u);
     while (reader.next()) {
         char fsbuf[64];
         size_t fslen = 0;
@@ -563,8 +567,8 @@ static int bw_process_stream(BwRun *rt, FILE *fp, const char *filename) {
         BwRegexPool *pool = rt->pool;
         int brc = rec->set_borrowed(reader.data(), reader.length(), pool, fs, fslen);
         if (brc != 0) { bw_fail(rt, "invalid field separator regex"); return -1; }
-        bw_set_var_num(rt, "NR", 2u, bw_var_num(rt, "NR", 2u) + 1.0);
-        bw_set_var_num(rt, "FNR", 3u, bw_var_num(rt, "FNR", 3u) + 1.0);
+        bw_vars_bump(rt->vars, nr_idx);
+        bw_vars_bump(rt->vars, fnr_idx);
         bw_run_rules(rt, BR_MAIN);
         if (rt->err != (const char *)0)
             return -1;
