@@ -160,15 +160,16 @@ private:
   }
 
   void noteUnknown(const std::string &key, const std::string &what,
-                   SourceLocation loc) {
+                   SourceLocation loc, bool strictError = false) {
     if (isLibraryOrSystemLocation(loc))
       return;
     if (!unknownNoted_.insert(key).second)
       return;
-    // A release of a pointer with no tracked provenance cannot be verified
-    // live: STRICT fails closed instead of accepting an unchecked free.
-    const bool strictRelease =
-        strict_ && key.rfind("release:", 0) == 0;
+    // A cplus_release of a pointer with no tracked provenance cannot be
+    // verified to own C+ allocator storage: STRICT fails closed instead of
+    // accepting an unchecked release. Plain C free() keeps the advisory note
+    // because C-interop buffers come from external (non-C+) allocators.
+    const bool strictRelease = strict_ && strictError;
     emit(loc, strictRelease ? DiagLevel::Error : DiagLevel::Note,
          "provenance UNKNOWN: " + what +
              "; alias and lifetime checks are not established for it");
@@ -267,7 +268,7 @@ private:
       if (r == 0) {
         noteUnknown("release:" + an, "release of pointer '" + an +
                                         "' with no tracked provenance",
-                    call->getBeginLoc());
+                    call->getBeginLoc(), name == "cplus_release");
         return 0;
       }
       Root &root = roots_[r];

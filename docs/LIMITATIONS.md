@@ -194,7 +194,7 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | Local address escaping through an out-parameter member (`out->f = &local`, `arr[i].f = &local`) | rejected | rejected | FIXED |
 | Same-TU UAF through alias, integer round-trip, union, or out-parameter | rejected | rejected | FIXED |
 | Cross-TU free of a sibling input | rejected | rejected (per-TU FFI gate) | FIXED |
-| Release of a pointer with unknown provenance (`extern void *saved; cplus_release(saved);`) | accepted (note) | rejected | FAIL-CLOSED in STRICT |
+| `cplus_release` of a pointer with unknown provenance (`extern void *saved; cplus_release(saved);`) | accepted (note) | rejected | FAIL-CLOSED in STRICT (plain C `free` stays a note for C-interop buffers) |
 | Unresolved external function with pointer effects | accepted (no diagnostic) | rejected by `c+ check --strict`; `--strict` build discloses with `[CPLUS-MULTITU]` | PARTIAL |
 | Resource destructor across translation units | runs once in the defining TU | `check` fails closed on the unresolved callee | FIXED (STRICT per-TU) |
 

@@ -102,7 +102,8 @@ only the obvious same-translation-unit cases (NIM-2). The #407 audit
 (`tests/compiler/ownership_lifetime/`) adds two fail-closed rules: an address of
 a frame-local stored through an out-parameter's member (`out->f = &local`,
 `arr[i].f = &local`) is rejected like `*out = &local`, and `--strict` rejects a
-release of a pointer whose provenance is unknown. A stale cross-TU handle after
+`cplus_release` of a pointer whose provenance is unknown (plain C `free` keeps
+the advisory note for C-interop buffers). A stale cross-TU handle after
 allocator address reuse remains undetected in DEFAULT mode; STRICT fails closed. The safe/unsafe boundary
 is the C ABI itself: calling an ordinary C function is allowed without a trust
 annotation (FFI-1) and `--legacy-c` disables every C+ analysis, so it is

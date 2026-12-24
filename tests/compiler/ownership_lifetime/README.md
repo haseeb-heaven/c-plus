@@ -19,7 +19,7 @@ exit code/diagnostic. `cases/` holds the reproducer sources.
 | Typed lifetimes | `escape_out_field.cp`, `escape_out_index.cp`, `escape_global.cp` | FIXED | `out->f = &local`, `arr[i].f = &local` and global stores rejected in both modes; `escape_out_ok.cp` (parameter pointer) accepted and runs |
 | General temporal safety / UAF | `uaf_same_tu.cp`, `uaf_int_roundtrip.cp`, `uaf_union.cp`, `xtu_free_main.cp` + `xtu_free_helper.cp` | FIXED | alias, integer round-trip, union and cross-TU sibling free rejected (`use-after-free`); `xtu_safe_main.cp` accepted and runs |
 | Unresolved external calls with pointer effects | `unresolved_ext.cp` | PARTIAL | DEFAULT accepts (no diagnostic); `check --strict` fails closed with `[CPLUS-FFI]`; `--strict` build discloses with `[CPLUS-MULTITU]` |
-| Release of a pointer with unknown provenance | `unknown_release.cp` | FAIL-CLOSED in STRICT | DEFAULT note only; `--strict` rejects with `[CPLUS-PROVENANCE]` |
+| `cplus_release` of a pointer with unknown provenance | `unknown_release.cp` | FAIL-CLOSED in STRICT | DEFAULT note only; `--strict` rejects with `[CPLUS-PROVENANCE]`; plain C `free` keeps the advisory note |
 | Cross-TU resource effects | `resource_main.cp` + `resource_impl.cp` + `ops.hp` | FIXED (destructor runs once), FAIL-CLOSED in STRICT check | build+run prints `eat 5 / after eat / drop 5`; `check --strict` rejects the unresolved callee |
 
 `--legacy-c` disables these diagnostics; the suite pins that (`reuse_legacy_disabled`,
