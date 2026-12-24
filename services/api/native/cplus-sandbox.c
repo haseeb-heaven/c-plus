@@ -53,12 +53,21 @@
 
 static int status_fd = -1;
 
+static void write_all(int fd, const char *buf, size_t len) {
+    size_t offset = 0;
+    while (offset < len) {
+        ssize_t written = write(fd, buf + offset, len - offset);
+        if (written <= 0) break;
+        offset += (size_t)written;
+    }
+}
+
 static void report(const char *what) {
     char buf[320];
     int n = snprintf(buf, sizeof(buf), "cplus-sandbox: %s: %s\n", what, strerror(errno));
     if (n > 0) {
-        if (status_fd >= 0) (void)write(status_fd, buf, (size_t)n);
-        (void)write(2, buf, (size_t)n);
+        if (status_fd >= 0) write_all(status_fd, buf, (size_t)n);
+        write_all(2, buf, (size_t)n);
     }
 }
 
