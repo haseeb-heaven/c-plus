@@ -344,7 +344,63 @@ typedef struct grep_worker_arg {
     size_t end;
 } grep_worker_arg;
 
-static void grep_buf_line_prefix(ByteBuf *b, const grep_scan_cfg *cfg,
+/* Worker-local byte buffer using plain malloc so scan workers never touch
+ * the shared checked-heap metadata table. */
+class GrowBuf {
+    char *bytes;
+    size_t len;
+    size_t cap;
+
+    GrowBuf() {
+        this->bytes = (char *)0;
+        this->len = 0;
+        this->cap = 0;
+    }
+
+    void drop(void) {
+        free(this->bytes);
+        this->bytes = (char *)0;
+        this->len = 0;
+        this->cap = 0;
+    }
+
+    size_t size(void) { return this->len; }
+    const char *data(void) { return this->bytes == (char *)0 ? "" : this->bytes; }
+
+    int append(const char *src, size_t n) {
+        if (n == 0u)
+            return 0;
+        if (this->len + n > this->cap) {
+            size_t next = this->cap == 0u ? (size_t)4096 : this->cap;
+            char *grown;
+            while (next < this->len + n)
+                next *= 2u;
+            grown = (char *)malloc(next);
+            if (grown == (char *)0)
+                return -1;
+            if (this->bytes != (char *)0) {
+                memcpy(grown, this->bytes, this->len);
+                free(this->bytes);
+            }
+            this->bytes = grown;
+            this->cap = next;
+        }
+        memcpy(this->bytes + this->len, src, n);
+        this->len += n;
+        return 0;
+    }
+
+    char *take(size_t *out_len) {
+        char *p = this->bytes;
+        *out_len = this->len;
+        this->bytes = (char *)0;
+        this->len = 0;
+        this->cap = 0;
+        return p;
+    }
+};
+
+static void grep_buf_line_prefix(GrowBuf *b, const grep_scan_cfg *cfg,
                                  const char *filename, size_t lineno,
                                  size_t col) {
     char tmp[64];
@@ -369,7 +425,7 @@ static void grep_buf_line_prefix(ByteBuf *b, const grep_scan_cfg *cfg,
 /* Scan one whole buffer for a literal and append this file's output to outb.
  * Returns 1 when at least one line matched. */
 static int grep_scan_literal(const grep_scan_cfg *cfg, const char *data, size_t n,
-                             const char *filename, ByteBuf *outb) {
+                             const char *filename, GrowBuf *outb) {
     const char *end = data + n;
     const char *cur = data;
     size_t newline_scan = 0;
@@ -462,9 +518,9 @@ static int grep_scan_file(const grep_scan_cfg *cfg, const char *path,
                           long long known_size, grep_result *res) {
     int mfd = open(path, O_RDONLY);
     long long size = known_size;
-    const char *data = "";
+    const char *bytes = "";
     void * CPLUS_NULLABLE mapped = (void * CPLUS_NULLABLE)0;
-    ByteBuf outb = ByteBuf();
+    GrowBuf outb = GrowBuf();
     int matched;
     if (mfd < 0) {
         res->error = 1;
@@ -489,10 +545,10 @@ static int grep_scan_file(const grep_scan_cfg *cfg, const char *path,
             close(mfd);
             return -1;
         }
-        data = (const char *)mapped;
+        bytes = (const char *)mapped;
     }
     close(mfd);
-    matched = grep_scan_literal(cfg, data, (size_t)size, path, &outb);
+    matched = grep_scan_literal(cfg, bytes, (size_t)size, path, &outb);
     if (mapped != (void *)0)
         munmap(mapped, (size_t)size);
     res->out = outb.take(&res->len);
@@ -767,14 +823,14 @@ class FileData {
     size_t line_len(size_t index) { return this->spans[index].len; }
 
     int split(int text_mode) {
-        char *data = this->buf.mutable_data();
+        char *lines = this->buf.mutable_data();
         size_t n = this->buf.size();
         size_t i;
         size_t start = 0;
         size_t scan = n < 65536u ? n : 65536u;
         char ch = 0;
         for (i = 0; i < scan; i++) {
-            __builtin_memcpy(&ch, data + i, 1);
+            __builtin_memcpy(&ch, lines + i, 1);
             if (ch == '\0') {
                 this->binary = 1;
                 break;
@@ -783,19 +839,19 @@ class FileData {
         if (this->binary && !text_mode)
             return 1;
         for (i = 0; i < n; i++) {
-            __builtin_memcpy(&ch, data + i, 1);
+            __builtin_memcpy(&ch, lines + i, 1);
             if (ch == '\n') {
                 size_t len = i - start;
                 char prev = 0;
                 char nul = '\0';
                 if (len > 0u) {
-                    __builtin_memcpy(&prev, data + i - 1u, 1);
+                    __builtin_memcpy(&prev, lines + i - 1u, 1);
                     if (prev == '\r') {
                         len--;
-                        __builtin_memcpy(data + i - 1u, &nul, 1);
+                        __builtin_memcpy(lines + i - 1u, &nul, 1);
                     }
                 }
-                __builtin_memcpy(data + i, &nul, 1);
+                __builtin_memcpy(lines + i, &nul, 1);
                 if (this->add_span(start, len) != 0)
                     return -1;
                 start = i + 1u;
@@ -805,10 +861,10 @@ class FileData {
             size_t len = n - start;
             char last = 0;
             char nul = '\0';
-            __builtin_memcpy(&last, data + n - 1u, 1);
+            __builtin_memcpy(&last, lines + n - 1u, 1);
             if (last == '\r') {
                 len--;
-                __builtin_memcpy(data + n - 1u, &nul, 1);
+                __builtin_memcpy(lines + n - 1u, &nul, 1);
             }
             if (this->add_span(start, len) != 0)
                 return -1;
@@ -1205,15 +1261,14 @@ class GrepRunner {
         cfg->plen = strlen(pat);
     }
 
-    void process_raw_literal(const char *data, size_t n, const char *filename) {
+    void process_raw_literal(const char *bytes, size_t n, const char *filename) {
         grep_scan_cfg cfg;
-        ByteBuf outb = ByteBuf();
+        GrowBuf outb = GrowBuf();
         int matched;
         this->fill_scan_cfg(&cfg);
-        matched = grep_scan_literal(&cfg, data, n, filename, &outb);
+        matched = grep_scan_literal(&cfg, bytes, n, filename, &outb);
         if (outb.size() > 0u)
-            this->out.write_block(outb.mutable_data(), outb.size());
-        outb.drop();
+            this->out.write_block(outb.data(), outb.size());
         if (matched) {
             this->any_match = 1;
             if (this->opts->quiet)
@@ -1257,8 +1312,7 @@ class GrepRunner {
                 this->out.write_block(results[i].out, results[i].len);
             if (results[i].matched)
                 this->any_match = 1;
-            if (results[i].out != (char *)0)
-                stdlib_release(results[i].out);
+            free(results[i].out);
         }
     }
 
@@ -1284,8 +1338,7 @@ class GrepRunner {
                     this->out.write_block(one.out, one.len);
                 if (one.matched)
                     this->any_match = 1;
-                if (one.out != (char *)0)
-                    stdlib_release(one.out);
+                free(one.out);
             } else {
                 errno = one.errnum;
                 cli_perror_path("bgrep", this->par_files[0].path);
@@ -1319,7 +1372,7 @@ class GrepRunner {
                 args[t].end = n * (t + 1u) / threads;
             }
             for (t = 0u; t < threads; t++)
-                (void)pthread_create(&tids[t], (pthread_t *)0,
+                (void)pthread_create(&tids[t], (pthread_attr_t *)0,
                                      grep_worker_proc, &args[t]);
             for (t = 0u; t < threads; t++)
                 (void)pthread_join(tids[t], (void **)0);
