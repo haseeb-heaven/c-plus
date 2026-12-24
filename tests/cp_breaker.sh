@@ -24,17 +24,23 @@ check() {
     "$CC" build --no-werror "$src" -o "$exe" > "$log" 2>&1 || rc=$?
   fi
   if [[ "$expected" == reject ]]; then
-    if ((rc != 0)); then
+    if ((rc == 1)); then
       echo "PASS REJECT $name"; ((PASS+=1))
+    elif ((rc != 0)); then
+      echo "FAIL INFRA $name (compiler exited $rc, expected rejection exit 1)"
+      ((FAIL+=1))
     else
       echo "FAIL ACCEPTED UNSAFE $name"; ((FAIL+=1))
     fi
     return
   fi
   if ((rc != 0)); then
-    if [[ "$expected" == runtime* ]]; then
+    if [[ "$expected" == runtime* ]] && ((rc == 1)); then
       echo "PASS REJECT $name (compile-time rejection is stronger than trap)"
       ((PASS+=1))
+    elif ((rc != 1)); then
+      echo "FAIL INFRA $name (compiler exited $rc, expected build exit 0)"
+      ((FAIL+=1))
     else
       echo "FAIL BUILD $name (see $log)"; head -n 3 "$log" | sed 's/^/    /'; ((FAIL+=1))
     fi

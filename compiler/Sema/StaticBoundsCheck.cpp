@@ -7165,6 +7165,51 @@ private:
     return isPunct(i, "*");
   }
 
+  /// True when the identifier at `lhs` is the name being declared by this
+  /// statement (`int *p = ...`, `managed T *p = ...`) rather than assigned.
+  /// A declaration in an inner block or a new loop pass creates a fresh
+  /// binding, so it must not be reported as overwriting an earlier allocation
+  /// held by a same-named outer binding.
+  bool flowDeclaresName(size_t lhs) const {
+    if (lhs == kNPos || lhs >= toks_.size())
+      return false;
+    size_t p = prevSig(lhs);
+    bool sawType = false;
+    while (p != kNPos && p < toks_.size()) {
+      const Token &t = toks_[p];
+      if (isPunct(p, "*") || isPunct(p, "(")) {
+        p = prevSig(p);
+        continue;
+      }
+      if (t.kind == TokKind::Identifier) {
+        const std::string &s = t.text;
+        if (s == "struct" || s == "union" || s == "enum") {
+          p = prevSig(p);
+          if (p != kNPos)
+            p = prevSig(p);
+          sawType = true;
+          continue;
+        }
+        if (flowTypeContext(p) || s == "managed" || s == "owned" ||
+            s == "const" || s == "volatile" || s == "unsigned" ||
+            s == "signed" || s == "long" || s == "short" ||
+            s == "register" || s == "auto") {
+          if (s != "const" && s != "volatile" && s != "register" &&
+              s != "auto")
+            sawType = true;
+          p = prevSig(p);
+          continue;
+        }
+      }
+      break;
+    }
+    if (!sawType || p == kNPos || p >= toks_.size())
+      return false;
+    return isPunct(p, ";") || isPunct(p, "{") || isPunct(p, "}") ||
+           isPunct(p, "(") || isIdent(p, "for") || isIdent(p, "if") ||
+           isIdent(p, "while");
+  }
+
   /// A `*` to the left of an identifier is a declarator star (not a deref)
   /// when a type word sits immediately to its left, including `T **p`.
   bool flowDeclStar(size_t star) const {
@@ -7398,7 +7443,8 @@ private:
       {
         auto prior = state.find(name);
         if (prior != state.end() && prior->second.own == FlowOwn::Live &&
-            prior->second.allocPos != kNPos && prior->second.direct)
+            prior->second.allocPos != kNPos && prior->second.direct &&
+            !flowDeclaresName(prevSig(eq)))
           reportFlowReassignLeak(eq, name);
       }
       FlowFact f;

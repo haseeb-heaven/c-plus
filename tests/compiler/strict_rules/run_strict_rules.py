@@ -115,9 +115,20 @@ def execute_fixture(spec, tmpdir):
         rc = base["run"]["exit_code"]
         missing = [s for s in spec.get("require", []) if s not in out]
         base["missing_substrings"] = missing
-        if rc != 0 and not missing:
+        # Exit 1 is the compiler's diagnostic rejection contract.  A build_run
+        # rule exercises the runtime guard, so SIGABRT from the produced binary
+        # (exit -6 / shell 134) with the required diagnostic is also a valid
+        # rejection; any other signal or crash is infrastructure.
+        runtime_trap = (spec["mode"] == "build_run" and rc in (-6, 134) and
+                        not missing)
+        if (rc == 1 or runtime_trap) and not missing:
             base["status"] = PASS
             base["fail_reason"] = ""
+        elif rc not in (0, 1) and not runtime_trap:
+            base["status"] = FAIL
+            base["fail_reason"] = ("infrastructure failure: process exited %s, "
+                                   "expected rejection exit 1; missing=%s" % (
+                                       rc, missing))
         else:
             base["status"] = FAIL
             base["fail_reason"] = "expected reject with %s, got rc=%s; missing=%s" % (
@@ -244,6 +255,9 @@ def main():
         "false_positives": false_positives,
         "false_negatives": false_negatives,
     }
+    matrix_dir = os.path.dirname(MATRIX_FILE)
+    if matrix_dir:
+        os.makedirs(matrix_dir, exist_ok=True)
     with open(MATRIX_FILE, "w", encoding="utf-8") as fh:
         json.dump(matrix, fh, indent=2)
         fh.write("\n")

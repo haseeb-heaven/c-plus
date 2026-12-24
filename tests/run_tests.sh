@@ -114,7 +114,9 @@ for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
   [ -e "$src" ] || continue
   name=$(basename "$src"); name=${name%.c}; name=${name%.cp}
   matches "$name" || continue
-  if "$CPLUS" check "$src" >"$OUT/$name.log" 2>&1; then
+  "$CPLUS" check "$src" >"$OUT/$name.log" 2>&1
+  negative_rc=$?
+  if [ "$negative_rc" -eq 0 ]; then
     # Documented warning-only known gap (tests/known_gaps/README.md):
     # setjmp/longjmp are valid C and must keep compiling for real programs.
     # Assert the two C+ warnings are still emitted rather than silently
@@ -146,6 +148,12 @@ for src in "$ROOT"/tests/compile_fail/*.c "$ROOT"/tests/compile_fail/*.cp; do
     else
       fail "$name" "expected compilation to fail, but it succeeded"
     fi
+    continue
+  fi
+  # Only exit 1 is the compiler's diagnostic rejection.  Signals, crashes and
+  # other nonzero codes are test-infrastructure failures, never a rejection.
+  if [ "$negative_rc" -ne 1 ]; then
+    fail "$name" "infrastructure failure: compiler exited $negative_rc, expected rejection exit 1; see tests/out/$name.log"
     continue
   fi
   if [ -f "$ROOT/tests/compile_fail/$name.err" ]; then

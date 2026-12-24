@@ -453,6 +453,18 @@ add_test(NAME sdk_integration
   COMMAND /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/sdk_metadata.sh
           $<TARGET_FILE:c+> ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
 
+# Deep-validation campaign gates: strict-rule conformance and the collected
+# P0/P1/P2 regression reproducers.  (The strict adversarial and runtime
+# memory-safety suites remain standalone runners because their cross-platform
+# expectations are still being corrected.)
+add_test(NAME cplus_strict_rules
+  COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
+          python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/strict_rules/run_strict_rules.py)
+add_test(NAME cplus_campaign_regression
+  COMMAND ${CMAKE_COMMAND} -E env CPLUS_BIN=$<TARGET_FILE:c+>
+          python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/campaign_regression/run_suite.py)
+set_tests_properties(cplus_campaign_regression PROPERTIES RUN_SERIAL TRUE)
+
 # The #252 data-stack test binds the thread data stack to _stdlib_tls_datastack
 # from the hardened libc archive.  That archive is not a CMake target (it is
 # built by tests/libc/build_libc.sh), and the run.sh builds it on demand, so
