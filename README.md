@@ -530,18 +530,21 @@ git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
 cd c-plus
 cmake -S . -B build
 cmake --build build --target c+ -- -j4
-./build/c+ run examples/stdlibs/example_001_print_scan.cp
+./build/c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
 ```
 
 ### CLI
 
-- `c+ build <file.cp> -o <app>` — compile a source file to an executable.
-- `c+ run <file.cp>` — compile and run it.
-- `c+ check <file.cp>` — lower and type-check without writing an executable.
-- `c+ verify <file.cp>` — run the installed verification backends (Frama-C / ESBMC).
-- `c+ test [pattern]` — run the automated test suite.
-- `c+ bench [pattern]` — run the benchmark suite.
-- `c+ demos` — build and run the demo programs.
+`c+` is a gcc-style compiler driver: flags and input files may appear in any
+order.
+
+| Command | Action |
+|:--|:--|
+| `./build/c+ file.cp -o app` | Compile and link |
+| `./build/c+ file.cp` | Compile and link to `a.out` |
+| `./build/c+ -c file.cp -o file.o` | Compile to an object file |
+| `./build/c+ -fsyntax-only file.cp` | Check source without writing output |
+| `./build/c+ --help` | Show every driver option |
 
 ## 🧰 Blood CLI ports (C+ vs Blood)
 

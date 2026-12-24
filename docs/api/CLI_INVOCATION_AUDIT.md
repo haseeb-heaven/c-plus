@@ -9,6 +9,12 @@ runtime claim below is either cited to a source line or explicitly marked
 Baseline: `alpha-version` at `2cb5ca7e50b5358a1eb34ab2e0e987396c77a43f`
 (`C+ 0.3.2-alpha`, language version string from `compiler/LangFeatures.h:67`).
 
+> **Historical snapshot.** The driver has since moved to a gcc-style interface
+> (`c+ file.cp -o app`, `-c`, `-fsyntax-only`). The subcommand spellings below
+> describe the audited baseline; `build`, `run`, and `check` remain accepted
+> only as legacy aliases when the first word is not an existing file, and
+> `test`/`bench`/`demos` have been removed.
+
 Files read: `compiler/Main.cpp` (469 lines), `compiler/Driver/Driver.h` (119),
 `compiler/Driver/Driver.cpp` (2288), `compiler/Diagnostics.h/.cpp`,
 `CMakeLists.txt`, `tests/cli_compat_test.sh`, `website/playground/cplus-wasm/`
@@ -18,9 +24,9 @@ Files read: `compiler/Main.cpp` (469 lines), `compiler/Driver/Driver.h` (119),
 
 | Invocation | Behaviour | Source |
 | --- | --- | --- |
-| `c+ build <file> [opts]` | Lower + compile + link an executable | `Main.cpp:400-403,424-429` → `runDriver` |
+| `c+ <file> [opts]` | Lower + compile + link an executable | `Main.cpp:400-403,424-429` → `runDriver` |
 | `c+ run <file> [opts]` | …then execute it with inherited stdio and return its status | `Driver.cpp:2277-2282` |
-| `c+ check <file> [opts]` | Lower + analyse + `clang -fsyntax-only`; no artifact | `Driver.cpp:2162-2163,2205-2211` |
+| `c+ -fsyntax-only <file> [opts]` | Lower + analyse + `clang -fsyntax-only`; no artifact | `Driver.cpp:2162-2163,2205-2211` |
 | `c+ <file> [opts]` | Implicit `build` for any non-command token (gcc compatibility) | `Main.cpp:400-408` |
 | `c+ test\|bench\|demos [pattern]` | Executes `/bin/sh <repo>/tests/run_tests.sh` etc. | `Main.cpp:104-125,416-422` |
 | `c+ --version` / `-V` | Prints `C+ <lang-version>`, language line, backend line | `Main.cpp:56-61,142-145` |
@@ -109,19 +115,19 @@ at `2cb5ca7e` (see §10 for provenance). `rc` is the process exit code.
 | Command | `rc` | First line of stderr / stdout |
 | --- | --- | --- |
 | `c+ --version` | 0 | stdout `C+ 0.3.2-alpha` |
-| `c+ check ok.cp` | 0 | stdout `check: ok.cp ok` |
-| `c+ check bounds.cp` | 1 | `bounds.cp:3:4: error: [CPLUS-BOUNDS] constant array index 5 is outside the bounds of 'a'` |
-| `c+ check syntax.c` | 1 | `syntax.c:1:18: error: non-void function 'main' should return a value [-Wreturn-type]` (clang) |
-| `c+ check nosuch.c` | 1 | `error: cannot read 'nosuch.c': No such file or directory` |
-| `c+ build ok.cp -o X` | 0 | — |
+| `c+ -fsyntax-only ok.cp` | 0 | stdout `check: ok.cp ok` |
+| `c+ -fsyntax-only bounds.cp` | 1 | `bounds.cp:3:4: error: [CPLUS-BOUNDS] constant array index 5 is outside the bounds of 'a'` |
+| `c+ -fsyntax-only syntax.c` | 1 | `syntax.c:1:18: error: non-void function 'main' should return a value [-Wreturn-type]` (clang) |
+| `c+ -fsyntax-only nosuch.c` | 1 | `error: cannot read 'nosuch.c': No such file or directory` |
+| `c+ ok.cp -o X` | 0 | — |
 | `c+ run exit3.c` | **3** | — (the program's own exit code) |
 | `c+ run rtcrash.c` | 1 | `rtcrash.c:2:56: warning: [CPLUS-FFI] …` — refused statically; warnings are errors by default |
 | `c+ run rtcrash.c --legacy-c` | **127** | `error: failed to execute './rtcrash': Segmentation fault: 11` |
-| `c+ check ok.cp --sanitize=memory` | 0 | stdout `check: ok.cp ok` — `check` does not probe |
-| `c+ build ok.cp --sanitize=memory` | 1 | `error: sanitizer 'memory' is not supported by the selected backend (/usr/bin/clang); detected by a compile-and-run probe` |
-| `c+ check ok.cp --legacy-c --strict` | 0 | `ok.cp: note: [CPLUS-LEGACY] STRICT mode has no effect with --legacy-c …` |
-| `c+ check ok.cp --totally-unknown-flag` | 1 | `clang: error: unsupported option '--totally-unknown-flag'` |
-| `c+ check ok.cp --emit-c /nonexistent/dir/x.c` | 1 | `error: cannot write '/nonexistent/dir/x.c': No such file or directory` |
+| `c+ -fsyntax-only ok.cp --sanitize=memory` | 0 | stdout `check: ok.cp ok` — `check` does not probe |
+| `c+ ok.cp --sanitize=memory` | 1 | `error: sanitizer 'memory' is not supported by the selected backend (/usr/bin/clang); detected by a compile-and-run probe` |
+| `c+ -fsyntax-only ok.cp --legacy-c --strict` | 0 | `ok.cp: note: [CPLUS-LEGACY] STRICT mode has no effect with --legacy-c …` |
+| `c+ -fsyntax-only ok.cp --totally-unknown-flag` | 1 | `clang: error: unsupported option '--totally-unknown-flag'` |
+| `c+ -fsyntax-only ok.cp --emit-c /nonexistent/dir/x.c` | 1 | `error: cannot write '/nonexistent/dir/x.c': No such file or directory` |
 
 Two of these change how the service classifies a response, and both are
 regression-tested in `services/api/test/diagnostics.test.mjs`:

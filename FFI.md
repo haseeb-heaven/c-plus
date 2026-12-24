@@ -76,7 +76,7 @@ Every wrapper keeps the upstream licence and attribution. See
 
 ```sh
 clang -c third_party/stb/stb_impl.c -o out/stb_impl.o -O2 -Ithird_party/stb
-./build/c+ build app.cp --default -I. -Ithird_party/stb -o out/app \
+./build/c+ app.cp --default -I. -Ithird_party/stb -o out/app \
     -- out/stb_impl.o
 ```
 
@@ -85,7 +85,7 @@ clang -c third_party/stb/stb_impl.c -o out/stb_impl.o -O2 -Ithird_party/stb
 ```sh
 clang -c third_party/miniaudio/miniaudio.c -o out/miniaudio.o -O2 \
     -Ithird_party/miniaudio
-./build/c+ build app.cp --default -I. -Ithird_party/miniaudio -o out/app \
+./build/c+ app.cp --default -I. -Ithird_party/miniaudio -o out/app \
     -- out/miniaudio.o -framework CoreAudio -framework AudioToolbox \
     -framework CoreFoundation
 ```
@@ -93,7 +93,7 @@ clang -c third_party/miniaudio/miniaudio.c -o out/miniaudio.o -O2 \
 **FFmpeg (video)** — `pkg-config` supplies both include and link flags:
 
 ```sh
-./build/c+ build app.cp --default -I. \
+./build/c+ app.cp --default -I. \
     $(pkg-config --cflags libavformat libavcodec libavutil) -o out/app \
     -- $(pkg-config --libs libavformat libavcodec libavutil)
 ```

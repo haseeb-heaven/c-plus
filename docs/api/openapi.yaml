@@ -165,7 +165,7 @@ paths:
       summary: Analyze C+ source without producing an artifact
       description: |
         Runs the C+ front end plus the backend's syntax-only pass. Equivalent to
-        `c+ check`: it reports C+ diagnostics, backend diagnostics and the
+        `c+ -fsyntax-only`: it reports C+ diagnostics, backend diagnostics and the
         overall verdict, and produces no artifact. This endpoint cannot execute
         anything, by construction: no execution worker is reachable from it, and
         the toolchain deliberately skips its sanitizer capability probe for

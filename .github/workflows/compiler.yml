@@ -75,7 +75,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: "Independent verification with ESBMC (issue #285)"
-        # Opt-in: lowers tests/verification/cases with `c+ build --emit-c` and
+        # Opt-in: lowers tests/verification/cases with `c+ --emit-c` and
         # asks ESBMC 8.9 (plus the llvm@21 runtime it links) for a verdict.
         # Skips with exit 0 when the tool cannot be installed here, so a flaky
         # download never turns into a red build. It fails only when the tool is
