@@ -180,6 +180,8 @@ toolchain: /path/to/c-plus/build/c+
 | `CPLUS_API_HOST` | `127.0.0.1` | Bind address. Non-loopback requires `CPLUS_API_KEYS`, and the service refuses to start without it |
 | `CPLUS_API_EXECUTION` | `sandboxed` on Linux when the sandbox probe passes; otherwise `local` on loopback dev; `disabled` when keys are set | `sandboxed` executes `/v1/run` under the Linux sandbox (user/mount/net/pid/ipc/uts namespaces, seccomp, non-root identity, private workspace); `local` is the unsandboxed bounded child process and is allowed only on loopback; `disabled` compiles only and returns `NOT_RUN` |
 | `CPLUS_API_SANDBOX` | `<service>/bin/cplus-sandbox` | Path to the Linux sandbox launcher; its `--probe` decides whether `sandboxed` mode is available |
+| `CPLUS_API_SANDBOX_SECCOMP` | `denylist` | `denylist` (default) or `allowlist`. The allowlist is the evaluated minimal-syscall mode; it rejects benign calls outside its list, so it is opt-in |
+| `CPLUS_API_SANDBOX_CGROUP` | unset | Path to a delegated cgroup v2 directory; when set, the launcher applies kernel `memory.max`, `pids.max` and `cpu.max` quotas and reports `cgroup: v2_delegated`. When unset it reports `rlimit_fallback`. A configured path that cannot be used fails closed |
 | `CPLUS_API_KEYS` | unset (dev mode) | Comma-separated bearer keys. Setting it, or binding off loopback, turns the dev-mode defaults off |
 | `CPLUS_API_MAX_JOBS` | `2` | Compile workers admitted at once (each is a child process) |
 | `CPLUS_API_ARTIFACT_TTL_SECONDS` | `600` | Artifact lifetime before `410` |
@@ -191,11 +193,17 @@ passes its probe, a run is executed by an OS-enforced sandbox: unprivileged user
 namespace mapping the service uid to 65534, private mount/network/PID/IPC/UTS
 namespaces, a tmpfs root that contains only the private workspace plus read-only
 loader libraries and device nodes, a seccomp denylist for network and escape
-syscalls, `no_new_privs`, no capabilities and kernel rlimits. Every response
-reports `execution.isolation:
+syscalls (or the opt-in minimal allowlist), `no_new_privs`, no capabilities and
+kernel rlimits. Where a delegated cgroup v2 directory is configured it also
+applies kernel memory, pids and cpu quotas; otherwise it uses the rlimit and
+sampler fallback. Every response reports `execution.isolation:
 linux_userns_mountns_netns_seccomp_rlimits`, `execution.sandbox.filesystem:
-private_workspace`, `execution.sandbox.network: denied`, the namespaces and
-identity in `execution.sandbox`.
+private_workspace`, `execution.sandbox.network: denied`,
+`execution.sandbox.seccomp: deny_list|allow_list`,
+`execution.sandbox.cgroup: rlimit_fallback|v2_delegated`, the namespaces and
+identity in `execution.sandbox`. A sandboxed run is accepted only after the
+helper writes its ready marker to the status pipe; a missing marker or any
+error line is `NOT_RUN` / `sandbox_setup_failed`.
 
 Elsewhere the service may run its bounded child-process mode, and then it says
 so: `capabilities.execution.native: bounded_child_process`,
@@ -500,6 +508,7 @@ Expected, inside the same `200` response:
       "process_group": "isolated",
       "namespaces": ["user", "mount", "net", "pid", "ipc", "uts"],
       "seccomp": "deny_list",
+      "cgroup": "rlimit_fallback",
       "identity": "unprivileged_uid_65534",
       "runtime_libraries": "read_only"
     }
@@ -582,6 +591,18 @@ Stated so a reader does not infer a guarantee the code does not enforce:
 - **The compile worker has no kernel sandbox.** A memory-safety bug in the C++
   front end fed attacker input is contained by a process boundary and a
   per-request temp directory, not by seccomp or a VM.
+- **The seccomp filter is a denylist by default, not a certified minimal
+  allowlist.** The opt-in allowlist (`CPLUS_API_SANDBOX_SECCOMP=allowlist`,
+  reported as `seccomp: allow_list`) is tested to run ordinary C+ programs and
+  still deny the escape fixtures, but it also denies benign syscalls such as
+  `statfs` that the denylist permits. Both modes share the host kernel; neither
+  is an independent security certification.
+- **Cgroup v2 quotas are opt-in.** Without a delegated writable cgroup directory
+  the sandbox uses rlimits plus the sampler (`cgroup: rlimit_fallback`); the
+  CI runner has no delegated cgroup, so the fallback is what CI exercises. On a
+  platform with delegation, setting `CPLUS_API_SANDBOX_CGROUP` enables kernel
+  `memory.max`, `pids.max` and `cpu.max`; an unusable configured path fails
+  closed instead of silently falling back.
 - **The compile worker's limits are its own, not the request's.** It gets the
   request's wall budget as a per-process `RLIMIT_CPU` ceiling, a fixed 4 MiB
   `RLIMIT_FSIZE`, `RLIMIT_CORE=0`, and an address-space ceiling from
