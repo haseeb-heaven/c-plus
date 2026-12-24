@@ -12,13 +12,13 @@
     "clang 24.0.0git",
     "node v26.15.1"
   ],
-  "wasmTag": "v3",
+  "wasmTag": "v7",
   "loweringFrontend": {
     "sources": {
       "website/playground/cplus-wasm/src/frontend.cpp": "8528e3cd549e10c1e674983baebc941769c2516a8e2c957df041eddf4568a576",
       "compiler/Diagnostics.cpp": "33354709bcd68f2a8f205b455d6d507b7cc3b67345c173ba76244fc5955400cf",
       "compiler/Sema/CPlusLexer.cpp": "9a49f3990ee5378fa1c9f58c1e53e7bf1b2278dc0e05916d39c7945fad999d4c",
-      "compiler/Sema/CPlusRewriter.cpp": "519c83838eb171940d5b466480b2dbf754ec0a56c067fc0dc360d63b4c239e03",
+      "compiler/Sema/CPlusRewriter.cpp": "118acf9af872868d07f7ed8e599b23ce7814813190fef557e88ee3fa79d6b5da",
       "compiler/Sema/StlTemplateLowering.cpp": "26cd7bbbd2c1478688346b52fc49066248d0988e371ff2dfc91135d28c98bba5",
       "compiler/Sema/RaiiLowering.cpp": "d6742946628ab5ca37970e77ad1f7fd5ef6c9cba8475e9ba365b9be4aecac92a",
       "compiler/Sema/StaticBoundsCheck.cpp": "019d9a3bfc8cd43b89220462ad720eca7e272828f5bb3ed5d55153ce5858ce21",
@@ -30,7 +30,7 @@
     ]
   },
   "sdkHeaders": {
-    "aggregate": "54bfca6e26132cd44e654052fe44a1494d77a0237d41b8821d86955cc9c1e15d",
+    "aggregate": "2a5743e8896d5727f11d0d2531e072502db5845440e2e779effd109c2368205a",
     "files": 181,
     "roots": [
       "stdlib",
@@ -39,9 +39,9 @@
     ]
   },
   "outputs": {
-    "cplus-frontend.js": "01328e22e0a4038de7c48dc4cbc0d5d74a4557e934da40f73fc3efd36376c5f1",
-    "cplus-frontend.v3.wasm": "6b89c04ca421b003333c7cdf6bd28a04a1aa54f583b0fa278ec591ec818ffff9",
-    "cplus-sdk.js": "8792cf52ab950a0f2b0d9440efa04177adc1074cb0848d3f9755b5d29c964050"
+    "cplus-frontend.js": "ec0485f3e205aa75c3e20b46ab30b123c136b1effa4071c9ea0565f4a8ba1219",
+    "cplus-frontend.v7.wasm": "4a12753d3a231c0aa47041c3450618f562dc012c81472d75a392e9503d105582",
+    "cplus-sdk.js": "951cf12bea7ea0ad2907d530eb3399a2916037da73c6c66f60ca8547a33c38af"
   },
   "pinned": {
     "vendor/browsercc/clang.wasm": "d574339640a9764544f405d4b5ae79ef7d05e49725b416fba74f5b15c00f8ee5",
