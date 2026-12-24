@@ -6206,17 +6206,10 @@ public:
     // exit. The built-in libc allocators keep their existing handling and are
     // deliberately excluded here so no new diagnostics land on existing code.
     if (report_ && conditionalDepth_ == 0 && vd->getInit()) {
-      static const std::set<std::string> kBuiltinAlloc = {
-          "malloc", "calloc", "realloc", "malloc_s", "calloc_s",
-          "realloc_s", "strdup", "strndup", "aligned_alloc", "cplus_alloc",
-          "cplus_zalloc", "cplus_alloc_array", "cplus_new", "cplus_new_array",
-          "cplus_realloc"};
       const Expr *init = stripStmtExpr(vd->getInit());
       if (const auto *call = dyn_cast<CallExpr>(init)) {
         for (const auto &t : calleeNames(call, call->getDirectCallee())) {
           bool owned = summaryAllocReturns_.count(t) != 0;
-          if (!owned && !kBuiltinAlloc.count(t))
-            owned = libcEffect(t).returnsOwned;
           if (!owned)
             continue;
           HeapAllocState st;
@@ -6980,12 +6973,6 @@ public:
               for (const auto &t :
                    calleeNames(acall, acall->getDirectCallee())) {
                 bool owned = summaryAllocReturns_.count(t) != 0;
-                if (!owned &&
-                    t != "malloc" && t != "calloc" && t != "realloc" &&
-                    t != "cplus_alloc" && t != "cplus_zalloc" &&
-                    t != "cplus_new" && t != "cplus_new_array" &&
-                    t != "cplus_alloc_array")
-                  owned = libcEffect(t).returnsOwned;
                 if (owned) {
                   summaryOwnedVars_.insert(lhsVarName);
                   break;

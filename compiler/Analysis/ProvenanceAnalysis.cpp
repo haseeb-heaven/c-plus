@@ -506,7 +506,7 @@ private:
     if (it->second.kind == Root::Stack) {
       emit(ret->getBeginLoc(), DiagLevel::Error,
            "local-address escape: returned pointer is the address of stack "
-           "memory associated with " +
+           "memory associated with local variable " +
                it->second.origin + " declared in this function");
     }
   }
