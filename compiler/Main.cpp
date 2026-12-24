@@ -482,6 +482,25 @@ int main(int argc, char **argv) {
       opts.emitC = argv[++i];
       continue;
     }
+    // Long-form clang options are not accepted as user flags, but they must
+    // reach the driver's pass-through gates so STRICT produces its own
+    // diagnostic instead of an opaque unknown-option error.
+    if (a == "--sysroot" || a == "--ld-path" || a == "--language" ||
+        a == "--target") {
+      if (i + 1 >= argc) {
+        errs() << "error: " << a << " requires a value\n";
+        return 1;
+      }
+      opts.extraArgs.emplace_back(a);
+      opts.extraArgs.emplace_back(argv[++i]);
+      continue;
+    }
+    if (a.rfind("--sysroot=", 0) == 0 || a.rfind("--ld-path=", 0) == 0 ||
+        a.rfind("--language=", 0) == 0 || a.rfind("--target=", 0) == 0 ||
+        a.rfind("-Xclang", 0) == 0) {
+      opts.extraArgs.emplace_back(a);
+      continue;
+    }
     // Pass through common gcc/g++ options unchanged.
     if (a.rfind("-I", 0) == 0 || a.rfind("-D", 0) == 0 ||
         a.rfind("-U", 0) == 0 || a.rfind("-l", 0) == 0 ||
