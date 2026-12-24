@@ -2523,13 +2523,16 @@ private:
   }
 
   /// Collect the names of functions that contain `longjmp`, `throw` or a
-  /// process terminator (`exit`/`_Exit`/`abort`), directly or through a call
-  /// to another such helper.  These helpers bypass the destructors of live
-  /// owners in their *callers*, which a purely local scan cannot see.  The
-  /// scan is deliberately token-level and conservative: a helper is only
-  /// recorded when its definition is visible in this translation unit, and a
-  /// throwing call made inside a `try` body is treated as handled there unless
-  /// the function also throws or calls such a helper outside a try.
+  /// process terminator (`exit`/`_Exit`/`abort`), directly, plus functions that
+  /// call a throwing helper (transitively).  These helpers bypass the
+  /// destructors of live owners in their *callers*, which a purely local scan
+  /// cannot see.  The scan is deliberately token-level and conservative: a
+  /// helper is only recorded when its definition is visible in this translation
+  /// unit, and a throwing call made inside a `try` body is treated as handled
+  /// there unless the function also throws or calls such a helper outside a
+  /// try.  Termination and longjmp are not propagated through callers because
+  /// a conditionally-terminating validator (e.g. `failf(...); return ok;`) is
+  /// not noreturn on its success path.
   /// LIMITATION: a terminator helper defined in another TU is invisible here.
   /// A call to such a helper is reported by the driver's per-TU (MULTITU)
   /// disclosure, which is a warning; STRICT cannot prove it is `noreturn`
@@ -2600,22 +2603,18 @@ private:
       if (terminates)
         terminationHelpers_.insert(fn.name);
     }
+    // Only throwing helpers are propagated through calls: a helper that calls
+    // a throwing helper can propagate an exception to its own callers.  A
+    // terminating or longjmp helper may be called from a validation routine
+    // that returns normally on its success path, so treating every caller as a
+    // terminator would reject ordinary code; those keep their direct-body
+    // classification.
     bool changed = true;
     while (changed) {
       changed = false;
       for (const FnDef &fn : fns) {
-        if (!longjmpHelpers_.count(fn.name) &&
-            callsHelper(fn, longjmpHelpers_)) {
-          longjmpHelpers_.insert(fn.name);
-          changed = true;
-        }
         if (!throwHelpers_.count(fn.name) && callsHelper(fn, throwHelpers_)) {
           throwHelpers_.insert(fn.name);
-          changed = true;
-        }
-        if (!terminationHelpers_.count(fn.name) &&
-            callsHelper(fn, terminationHelpers_)) {
-          terminationHelpers_.insert(fn.name);
           changed = true;
         }
       }
