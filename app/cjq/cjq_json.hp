@@ -74,18 +74,20 @@ enum BjType { BJ_NULL = 0, BJ_BOOL, BJ_NUM, BJ_STR, BJ_ARR, BJ_OBJ };
 
 typedef struct BjValue BjValue;
 
+typedef struct BjMember {
+    const char *key;
+    size_t klen;
+    BjValue *val;
+} BjMember;
+
 struct BjValue {
     int type;
     int boolean;
     double num;
-    const char *raw;
-    size_t raw_len;
     const char *str;
     size_t len;
     BjValue **items;
-    char **keys;
-    size_t *key_lens;
-    BjValue **vals;
+    BjMember *members;
     size_t count;
     size_t cap;
 };
@@ -146,7 +148,8 @@ static void bj_arr_push(BjArena *arena, BjValue *arr, BjValue *v) {
 static int bj_obj_find(const BjValue *obj, const char *key, size_t klen) {
     size_t i;
     for (i = 0; i < obj->count; i++) {
-        if (obj->key_lens[i] == klen && memcmp(obj->keys[i], key, klen) == 0)
+        if (obj->members[i].klen == klen &&
+            memcmp(obj->members[i].key, key, klen) == 0)
             return (int)i;
     }
     return -1;
@@ -156,25 +159,19 @@ static void bj_obj_add(BjArena *arena, BjValue *obj, char *key, size_t klen,
                        BjValue *val) {
     int existing = bj_obj_find(obj, key, klen);
     if (existing >= 0) {
-        obj->vals[existing] = val;
+        obj->members[existing].val = val;
         return;
     }
     if (obj->count == obj->cap) {
         size_t ncap = obj->cap == 0u ? 4u : obj->cap * 2u;
-        obj->keys = (char **)bj_grow(arena, obj->keys,
-                                     obj->count * sizeof(char *),
-                                     ncap * sizeof(char *));
-        obj->key_lens = (size_t *)bj_grow(arena, obj->key_lens,
-                                          obj->count * sizeof(size_t),
-                                          ncap * sizeof(size_t));
-        obj->vals = (BjValue **)bj_grow(arena, obj->vals,
-                                        obj->count * sizeof(BjValue *),
-                                        ncap * sizeof(BjValue *));
+        obj->members = (BjMember *)bj_grow(arena, obj->members,
+                                           obj->count * sizeof(BjMember),
+                                           ncap * sizeof(BjMember));
         obj->cap = ncap;
     }
-    obj->keys[obj->count] = key;
-    obj->key_lens[obj->count] = klen;
-    obj->vals[obj->count] = val;
+    obj->members[obj->count].key = key;
+    obj->members[obj->count].klen = klen;
+    obj->members[obj->count].val = val;
     obj->count++;
 }
 
@@ -334,8 +331,44 @@ static BjValue *bj_jp_string(BjJsonParser *p) {
     return bj_make_str(p->arena, buf, n);
 }
 
+/* Object keys are only needed as a slice, so skip building a BjValue. */
+static int bj_jp_key_slice(BjJsonParser *p, const char **out, size_t *out_len) {
+    size_t start = p->pos + 1u;
+    size_t i = start;
+    while (i < p->len) {
+        unsigned char c = (unsigned char)p->src[i];
+        if (c == '"') {
+            p->pos = i + 1u;
+            *out = p->src + start;
+            *out_len = i - start;
+            return 0;
+        }
+        if (c == '\\') {
+            BjValue *v = bj_jp_string(p);
+            if (v == (BjValue *)0)
+                return -1;
+            *out = v->str;
+            *out_len = v->len;
+            return 0;
+        }
+        if (c < 0x20u) {
+            p->pos = i;
+            bj_jp_error(p, "control character in string");
+            return -1;
+        }
+        i++;
+    }
+    p->pos = p->len;
+    bj_jp_error(p, "unterminated string");
+    return -1;
+}
+
 static int bj_is_digit(char c) {
     return c >= '0' && c <= '9';
+}
+
+static BjValue *bj_jp_string_value(BjJsonParser *p) {
+    return bj_jp_string(p);
 }
 
 static BjValue *bj_jp_number(BjJsonParser *p) {
@@ -395,8 +428,8 @@ static BjValue *bj_jp_number(BjJsonParser *p) {
         return (BjValue *)0;
     }
     BjValue *v = bj_make_num(p->arena, d);
-    v->raw = p->src + start;
-    v->raw_len = n;
+    v->str = p->src + start;
+    v->len = n;
     return v;
 }
 
@@ -461,8 +494,9 @@ static BjValue *bj_jp_object(BjJsonParser *p) {
             bj_jp_error(p, "expected string key in object");
             return (BjValue *)0;
         }
-        BjValue *key = bj_jp_string(p);
-        if (key == (BjValue *)0)
+        const char *kptr = (const char *)0;
+        size_t klen = 0;
+        if (bj_jp_key_slice(p, &kptr, &klen) != 0)
             return (BjValue *)0;
         bj_jp_ws(p);
         if (p->pos >= p->len || p->src[p->pos] != ':') {
@@ -473,7 +507,7 @@ static BjValue *bj_jp_object(BjJsonParser *p) {
         BjValue *val = bj_jp_value(p);
         if (val == (BjValue *)0)
             return (BjValue *)0;
-        bj_obj_add(p->arena, obj, (char *)key->str, key->len, val);
+        bj_obj_add(p->arena, obj, (char *)kptr, klen, val);
         bj_jp_ws(p);
         if (p->pos >= p->len) {
             bj_jp_error(p, "unterminated object");
