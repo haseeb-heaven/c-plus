@@ -243,7 +243,7 @@ def main():
         r = run(["status", "--log=" + log])
         check("status-log-equals", r.returncode == 0 and b"FALLBACKS" in r.stdout)
         r = run(["status", "--bogus"])
-        check("status-unknown-opt", r.returncode == 2 and b"unknown option" in r.stderr)
+        check("status-unknown-opt", r.returncode == 2 and b"unexpected argument" in r.stderr)
 
         # default HOME paths for shim/unshim/status
         fake_home = os.path.join(tmp, "home")
@@ -274,7 +274,7 @@ def main():
         r = run(["shim", "rg", "--dir", nested])
         check("shim-nested-dir", r.returncode == 0)
         r = run(["shim", "rg", "--dir", ""])
-        check("shim-empty-dir", r.returncode == 1 and b"cannot write" in r.stderr)
+        check("shim-empty-dir", r.returncode == 2 and b"no shim dir" in r.stderr)
         deep = os.path.join(blocker, "child", "grand")
         r = run(["shim", "rg", "--dir", deep])
         check("shim-deep-fail", r.returncode == 1 and b"cannot write" in r.stderr)
@@ -308,18 +308,25 @@ def main():
             json_ok = False
         check("status-json-escapes-path", r.returncode == 0 and json_ok)
 
-        # no HOME env falls back to relative default paths
+        # no HOME env reports the missing shim dir like Blood
         clean_env = {"PATH": os.environ.get("PATH", "")}
         r = subprocess.run([BIN, "shim", "rg"], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
-        check("shim-no-home", r.returncode == 0 and
-              os.path.isfile(os.path.join(tmp, ".blood", "shims", "rg")))
+        check("shim-no-home", r.returncode == 2 and b"no shim dir" in r.stderr)
         r = subprocess.run([BIN, "unshim", "rg"], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
-        check("unshim-no-home", r.returncode == 0 and b"removed 1" in r.stdout)
+        check("unshim-no-home", r.returncode == 2 and b"no shim dir" in r.stderr)
         r = subprocess.run([BIN, "status"], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
         check("status-no-home-cwd", r.returncode == 0 and b"FALLBACKS" in r.stdout)
+        r = subprocess.run([BIN, "status", "--json"], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
+        try:
+            j = json.loads(r.stdout.decode())
+            json_ok = j["dir"] == "" and j["log"] == ""
+        except ValueError:
+            json_ok = False
+        check("status-no-home-json", r.returncode == 0 and json_ok)
 
         # long --only token longer than local buffer
         r = run(["init", "bash", "--only", "x" * 80])

@@ -361,10 +361,18 @@ static int cmd_shim(int argc, char **argv) {
     char default_dir[PATH_MAX];
     if (dir_arg == nullptr) {
         const char *home = getenv("HOME");
-        if (home == nullptr) home = ".";
+        if (home == nullptr || home[0] == 0) {
+            fprintf(stderr, "blood-tools: shim: no shim dir; set HOME or pass --dir\n");
+            fprintf(stderr, "try: blood-tools --help\n");
+            return 2;
+        }
         snprintf(home_dir, sizeof(home_dir), "%s", home);
         snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims", home_dir);
         dir_arg = default_dir;
+    } else if (dir_arg[0] == 0) {
+        fprintf(stderr, "blood-tools: shim: no shim dir; set HOME or pass --dir\n");
+        fprintf(stderr, "try: blood-tools --help\n");
+        return 2;
     }
     if (ensure_dir(dir_arg) != 0) {
         char fail_dir[PATH_MAX];
@@ -442,16 +450,29 @@ static int cmd_unshim(int argc, char **argv) {
     char default_dir[PATH_MAX];
     if (dir_arg == nullptr) {
         const char *home = getenv("HOME");
-        if (home == nullptr) home = ".";
+        if (home == nullptr || home[0] == 0) {
+            fprintf(stderr, "blood-tools: unshim: no shim dir; set HOME or pass --dir\n");
+            fprintf(stderr, "try: blood-tools --help\n");
+            return 2;
+        }
         snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims", home);
         dir_arg = default_dir;
+    } else if (dir_arg[0] == 0) {
+        fprintf(stderr, "blood-tools: unshim: no shim dir; set HOME or pass --dir\n");
+        fprintf(stderr, "try: blood-tools --help\n");
+        return 2;
     }
     struct stat st;
     char dir[PATH_MAX];
     canonical_dir(dir_arg, dir, sizeof(dir));
-    if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) {
+    if (stat(dir, &st) != 0) {
         fprintf(stderr, "blood-tools: no shim dir %s (%s)\n", dir,
                 strerror(errno));
+        return 0;
+    }
+    if (!S_ISDIR(st.st_mode)) {
+        fprintf(stderr, "blood-tools: no shim dir %s (%s)\n", dir,
+                strerror(ENOTDIR));
         return 0;
     }
     int removed = 0;
@@ -544,25 +565,34 @@ static int cmd_status(int argc, char **argv) {
         } else if (strncmp(arg, "--log=", 6) == 0) {
             log_arg = arg + 6;
         } else {
-            fprintf(stderr, "blood-tools: status: unknown option '%s'\n", arg);
+            fprintf(stderr, "blood-tools: status: unexpected argument '%s'\n", arg);
             fprintf(stderr, "try: blood-tools --help\n");
             return 2;
         }
     }
     char home_dir[PATH_MAX];
     const char *home = getenv("HOME");
-    if (home == nullptr) home = ".";
+    if (home == nullptr || home[0] == 0) home = "";
     snprintf(home_dir, sizeof(home_dir), "%s", home);
     char default_dir[PATH_MAX];
     char default_log[PATH_MAX];
     if (dir_arg == nullptr) {
-        snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims", home_dir);
-        dir_arg = default_dir;
+        if (home_dir[0] == 0)
+            dir_arg = "";
+        else {
+            snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims",
+                     home_dir);
+            dir_arg = default_dir;
+        }
     }
     if (log_arg == nullptr) {
-        snprintf(default_log, sizeof(default_log),
-                 "%s/.local/state/blood/shim-fallback.log", home_dir);
-        log_arg = default_log;
+        if (home_dir[0] == 0)
+            log_arg = "";
+        else {
+            snprintf(default_log, sizeof(default_log),
+                     "%s/.local/state/blood/shim-fallback.log", home_dir);
+            log_arg = default_log;
+        }
     }
     char dir[PATH_MAX];
     canonical_dir(dir_arg, dir, sizeof(dir));
