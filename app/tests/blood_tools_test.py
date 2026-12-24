@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """End-to-end tests for the C+ blood-tools port, including fallback shims."""
+import json
 import os
 import shutil
 import stat
@@ -293,6 +294,19 @@ def main():
             os.symlink("/dev/full", os.path.join(full_dir, "rg"))
             r = run(["shim", "rg", "--dir", full_dir])
             check("shim-write-error", r.returncode == 1 and b"cannot write" in r.stderr)
+
+        # quoted/backslash directory path must stay valid JSON in status --json
+        quote_dir = os.path.join(tmp, 'dir"quote\\back')
+        os.makedirs(quote_dir)
+        r = run(["shim", "rg", "--dir", quote_dir])
+        check("shim-quote-dir", r.returncode == 0)
+        r = run(["status", "--json", "--dir", quote_dir])
+        try:
+            decoded = json.loads(r.stdout.decode())
+            json_ok = decoded["dir"].endswith('dir"quote\\back')
+        except ValueError:
+            json_ok = False
+        check("status-json-escapes-path", r.returncode == 0 and json_ok)
 
         # no HOME env falls back to relative default paths
         clean_env = {"PATH": os.environ.get("PATH", "")}

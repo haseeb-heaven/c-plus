@@ -45,6 +45,37 @@ static void print_unknown_tool(const char *name) {
     fprintf(stderr, "  known: rg fd du jq awk (or bgrep bfd bdu bjq bawk)\n");
 }
 
+static void print_unknown_tool_len(const char *name, size_t len) {
+    fprintf(stderr, "blood-tools: unknown tool '%.*s'\n", (int)len, name);
+    fprintf(stderr, "  known: rg fd du jq awk (or bgrep bfd bdu bjq bawk)\n");
+}
+
+static void print_json_str(const char *s) {
+    fputc('"', stdout);
+    for (size_t i = 0; s[i] != 0; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '"')
+            fputs("\\\"", stdout);
+        else if (c == '\\')
+            fputs("\\\\", stdout);
+        else if (c == '\b')
+            fputs("\\b", stdout);
+        else if (c == '\f')
+            fputs("\\f", stdout);
+        else if (c == '\n')
+            fputs("\\n", stdout);
+        else if (c == '\r')
+            fputs("\\r", stdout);
+        else if (c == '\t')
+            fputs("\\t", stdout);
+        else if (c < 0x20u)
+            printf("\\u%04x", (unsigned)c);
+        else
+            fputc((int)c, stdout);
+    }
+    fputc('"', stdout);
+}
+
 static int select_only(const char *list, int sel[5]) {
     int any = 0;
     size_t base = 0;
@@ -541,15 +572,24 @@ static int cmd_status(int argc, char **argv) {
     for (i = 0; i < 5; i++) {
         installed[i] = executable_in_path(TOOLS[i].blood, dir);
         char path[PATH_MAX];
-        snprintf(path, sizeof(path), "%s/%s", dir, TOOLS[i].standard);
-        shimmed[i] = access(path, F_OK) == 0 ? 1 : 0;
+        int wrote = snprintf(path, sizeof(path), "%s/%s", dir,
+                             TOOLS[i].standard);
+        shimmed[i] = (dir[0] != 0 && wrote >= 0 &&
+                      (size_t)wrote < sizeof(path) &&
+                      access(path, F_OK) == 0)
+                         ? 1
+                         : 0;
         fallbacks[i] = count_fallbacks(log_arg, TOOLS[i].standard);
     }
     if (json) {
         printf("{\n");
         printf("  \"version\": \"0.2.1\",\n");
-        printf("  \"dir\": \"%s\",\n", dir);
-        printf("  \"log\": \"%s\",\n", log_arg);
+        printf("  \"dir\": ");
+        print_json_str(dir);
+        printf(",\n");
+        printf("  \"log\": ");
+        print_json_str(log_arg);
+        printf(",\n");
         printf("  \"tools\": [\n");
         for (i = 0; i < 5; i++) {
             printf("    { \"standard\": \"%s\", \"blood\": \"%s\", \"tier\": \"%s\", \"installed\": %s, \"shimmed\": %s, \"fallbacks\": %d }%s\n",
