@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include "apps/cli/cli_common.hp"
+#include "app/cli_common.hp"
 
 #define BDU_VERSION "0.1.3"
 

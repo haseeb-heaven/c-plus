@@ -16,7 +16,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include "apps/cli/cli_common.hp"
+#include "app/cli_common.hp"
 
 #define BGREP_VERSION "0.1.9"
 #define BGREP_MAX_PATTERNS 64

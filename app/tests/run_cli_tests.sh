@@ -1,12 +1,12 @@
 #!/bin/sh
 # End-to-end tests for the C+ CLI ports (bgrep, bfd, bdu).
 # Compares real stdout bytes and exit codes on a real fixture tree.
-#   CLI_BIN_DIR=build/cli    binaries to test (default)
+#   CLI_BIN_DIR=build/app    binaries to test (default)
 set -u
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
-BIN_DIR=${CLI_BIN_DIR:-"$ROOT/build/cli"}
-WORK=${CLI_TEST_WORK:-"$ROOT/build/cli/tests/work"}
-TMP="$ROOT/build/cli/tests/tmp"
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+BIN_DIR=${CLI_BIN_DIR:-"$ROOT/build/app"}
+WORK=${CLI_TEST_WORK:-"$ROOT/build/app/tests/work"}
+TMP="$ROOT/build/app/tests/tmp"
 pass=0
 fail=0
 
@@ -17,13 +17,13 @@ fail_case() {
 pass_case() { pass=$((pass + 1)); }
 
 if [ ! -x "$BIN_DIR/bgrep" ] || [ ! -x "$BIN_DIR/bfd" ] || [ ! -x "$BIN_DIR/bdu" ]; then
-    echo "run_cli_tests: binaries missing under $BIN_DIR (run apps/cli/build.sh)" >&2
+    echo "run_cli_tests: binaries missing under $BIN_DIR (run app/build.sh)" >&2
     exit 2
 fi
 
 rm -rf "$WORK" "$TMP"
 mkdir -p "$WORK" "$TMP"
-cp -R "$ROOT/apps/cli/tests/fixtures/tree/." "$WORK/"
+cp -R "$ROOT/app/tests/fixtures/tree/." "$WORK/"
 cd "$WORK" || exit 2
 
 printf 'alpha\0binary\n' > binary.dat

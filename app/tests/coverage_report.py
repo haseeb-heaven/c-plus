@@ -93,20 +93,20 @@ MAPPING = 'C+ lowering line-attribution artifact; branch is covered behaviorally
 SYSTEM = 'requires system-specific mount/kernfs layout unavailable in the test fixture'
 
 EXCLUSIONS = {
-    'apps/cli/bdu/bdu.cp': {
+    'app/bdu/bdu.cp': {
         52: DEFENSIVE, 67: OOM, 141: OOM, 162: OOM, 380: PATH_LONG,
         408: PATH_LONG, 410: RACE, 411: RACE, 429: SYSTEM, 431: SYSTEM,
         457: OOM, 458: OOM, 518: OOM, 519: OOM, 537: OOM, 538: OOM,
         667: MAPPING, 715: OOM, 810: IO_FAIL, 1304: OOM, 1331: OOM,
         1335: OOM, 1336: OOM,
     },
-    'apps/cli/bfd/bfd.cp': {
+    'app/bfd/bfd.cp': {
         495: IO_FAIL, 506: DEFENSIVE, 508: DEFENSIVE, 552: DEFENSIVE,
         561: PATH_LONG, 585: PATH_LONG, 589: PATH_LONG, 591: RACE,
         592: RACE, 593: RACE, 612: DEFENSIVE, 692: OOM, 840: OOM,
         863: OOM, 892: OOM, 898: OOM,
     },
-    'apps/cli/bgrep/bgrep.cp': {
+    'app/bgrep/bgrep.cp': {
         114: DEFENSIVE, 292: OOM, 335: DEFENSIVE, 351: MAPPING,
         356: DEFENSIVE, 380: DEFENSIVE, 382: DEFENSIVE, 401: DEFENSIVE,
         403: DEFENSIVE, 450: OOM, 498: OOM, 512: OOM, 613: OOM,
@@ -116,7 +116,7 @@ EXCLUSIONS = {
         1089: RACE, 1090: RACE, 1198: OOM, 1201: OOM, 1386: OOM,
         1424: OOM, 1431: OOM, 1438: OOM, 1450: OOM, 1453: OOM,
     },
-    'apps/cli/cli_common.hp': {
+    'app/cli_common.hp': {
         51: OOM, 56: OOM, 65: OOM, 68: OOM, 123: DEFENSIVE, 134: OOM,
         173: DEFENSIVE, 177: OOM, 182: OOM, 190: DEFENSIVE, 192: DEFENSIVE,
         210: DEFENSIVE, 216: OOM, 217: OOM, 221: OOM, 222: OOM,
@@ -142,7 +142,7 @@ for tool in tools:
             if m:
                 path = m.group(2)
                 continue
-            if path and ('/apps/cli/' in path or path.startswith('./apps/cli/')):
+            if path and ('/app/' in path or path.startswith('./app/')):
                 name = path.replace(root + '/', '').replace('./', '')
                 if name.endswith('.cp') or name.endswith('.hp'):
                     phys.append((lineno, name, text.rstrip('\n')))
@@ -180,7 +180,7 @@ reachable_total = 0
 reachable_hit = 0
 excluded_report = []
 uncovered_report = []
-print('C+ source line coverage (apps/cli):')
+print('C+ source line coverage (app):')
 for name in sorted(executable):
     ex = executable[name]
     cov = covered[name] & ex
