@@ -31,9 +31,12 @@ expect_accept() {
   fi
 }
 # Unverified: warning in DEFAULT, error in STRICT.
+# Warnings are errors by default (issue #34), so DEFAULT uses the documented
+# --no-werror diagnostic-only opt-out to observe the warning mode; STRICT still
+# rejects the unverified operation itself.
 expect_warn_then_reject() {
   name=$1; src=$2
-  if ! "$CPLUS" -fsyntax-only --default "$src" >"$OUT/$name.d.stdout" 2>"$OUT/$name.d.stderr"; then
+  if ! "$CPLUS" -fsyntax-only --default --no-werror "$src" >"$OUT/$name.d.stdout" 2>"$OUT/$name.d.stderr"; then
     bad "$name-default" "unverified program rejected in DEFAULT"; return
   fi
   if ! grep -q "warning:" "$OUT/$name.d.stderr"; then
