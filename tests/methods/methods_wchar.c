@@ -153,14 +153,16 @@ static int sc_wcscat(int log_on) {
 static int sc_wcscmp(int log_on) {
     int ok = 1;
     /* Runtime buffers: clang constant-folds wcscmp on literal arguments to
-     * -1/0/1, while the delegated wrapper returns the raw wchar difference;
-     * only a runtime-input differential is meaningful here. */
+     * -1/0/1. Only the sign of the result is part of the wcscmp contract, and
+     * hosts differ in the magnitude they return: Darwin returns the raw wchar
+     * difference, while glibc normalizes to +/-1 on its common path and can
+     * return other non-zero values on its page-cross path. Compare signs. */
     wchar_t a1[] = L"abc", a2[] = L"abd", a3[] = L"a", a4[] = L"aa";
     wchar_t b1[] = L"abc", b2[] = L"abd", b3[] = L"a", b4[] = L"aa";
     SCK(cplus_wcscmp(a1, a1) == 0 && cplus_wcscmp(L"", L"") == 0);
-    SCK(cplus_wcscmp(a1, a2) == wcscmp(b1, b2));
+    SCK((cplus_wcscmp(a1, a2) < 0) == (wcscmp(b1, b2) < 0));
     SCK(cplus_wcscmp(a1, a2) < 0 && cplus_wcscmp(a2, a1) > 0);
-    SCK(cplus_wcscmp(a3, a4) == wcscmp(b3, b4));
+    SCK((cplus_wcscmp(a3, a4) < 0) == (wcscmp(b3, b4) < 0));
     SCK(cplus_wcscmp(a3, a4) < 0);
     (void)log_on;
     return ok;
