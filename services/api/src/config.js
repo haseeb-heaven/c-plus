@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { detectSandbox } from "./sandbox.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, "../../..");
@@ -44,31 +45,42 @@ export const LIMITS = {
 
 export const API_VERSION = "1.0.0";
 
-const EXECUTION_MODES = new Set(["local", "disabled"]);
+const EXECUTION_MODES = new Set(["sandboxed", "local", "disabled"]);
 
 /**
- * Execution is a deployment decision, not a request field. It is on by default
- * only where the blast radius is the operator's own machine (loopback, dev
- * mode); anywhere else it stays off unless the operator names it explicitly,
- * because this build bounds a program's resources but does not deny it the
- * filesystem or the network.
+ * Execution is a deployment decision, not a request field. `sandboxed` is the
+ * only mode that denies the network and host filesystem; it exists only where
+ * the Linux sandbox helper passed its probe. `local` is the bounded child
+ * process without filesystem or network isolation, allowed only on loopback so
+ * it can never become a public arbitrary-code endpoint by default.
  */
-function resolveExecution({ explicit, loopback, authMode }) {
+function resolveExecution({ explicit, loopback, authMode, sandbox }) {
   const configured = (process.env.CPLUS_API_EXECUTION ?? "").trim().toLowerCase();
   if (configured && !EXECUTION_MODES.has(configured)) {
-    throw new Error(`refusing to start: CPLUS_API_EXECUTION=${configured} is not one of local, disabled.`);
+    throw new Error(`refusing to start: CPLUS_API_EXECUTION=${configured} is not one of sandboxed, local, disabled.`);
   }
-  let mode;
-  if (explicit) mode = explicit;
-  else if (configured) mode = configured;
-  else if (!loopback) {
+  let mode = explicit || configured || null;
+  if (mode === null) {
+    if (!loopback) {
+      throw new Error(
+        "refusing to start: a non-loopback bind requires an explicit CPLUS_API_EXECUTION=sandboxed or " +
+          "CPLUS_API_EXECUTION=disabled. Unsandboxed local execution is never a public default.",
+      );
+    }
+    mode = sandbox.available ? "sandboxed" : authMode === "dev" ? "local" : "disabled";
+  }
+  if (mode === "sandboxed" && !sandbox.available) {
     throw new Error(
-      "refusing to start: a non-loopback bind requires an explicit CPLUS_API_EXECUTION=local or " +
-        "CPLUS_API_EXECUTION=disabled. This build enforces CPU, file-size and output limits but denies " +
-        "neither filesystem nor network, so the choice is the operator's to make, not a default.",
+      `refusing to start: CPLUS_API_EXECUTION=sandboxed but the Linux sandbox is unavailable: ${sandbox.reason}.`,
     );
-  } else mode = authMode === "dev" ? "local" : "disabled";
-  return { enabled: mode === "local", mode };
+  }
+  if (mode === "local" && !loopback) {
+    throw new Error(
+      "refusing to start: CPLUS_API_EXECUTION=local is unsandboxed and is allowed only on a loopback bind; " +
+        "use CPLUS_API_EXECUTION=sandboxed (where available) or disabled.",
+    );
+  }
+  return { enabled: mode !== "disabled", mode, sandboxed: mode === "sandboxed" };
 }
 
 export function loadConfig(overrides = {}) {
@@ -87,7 +99,8 @@ export function loadConfig(overrides = {}) {
         "Set CPLUS_API_KEYS or bind to loopback.",
     );
   }
-  const execution = resolveExecution({ explicit: overrides.execution, loopback: isLoopback, authMode });
+  const sandbox = overrides.sandbox ?? detectSandbox();
+  const execution = resolveExecution({ explicit: overrides.execution, loopback: isLoopback, authMode, sandbox });
   const artifactTtlMs = overrides.artifactTtlMs ?? intFromEnv("CPLUS_API_ARTIFACT_TTL_SECONDS", LIMITS.artifact_ttl_seconds) * 1000;
 
   return {
@@ -102,6 +115,8 @@ export function loadConfig(overrides = {}) {
     artifactTtlMs,
     executionEnabled: execution.enabled,
     executionMode: execution.mode,
+    executionSandboxed: execution.sandboxed,
+    sandbox,
     sweepIntervalMs: overrides.sweepIntervalMs ?? Math.min(artifactTtlMs, 60_000),
     requestBudgetMs: overrides.requestBudgetMs ?? 12_000,
     compileMemoryMb: overrides.compileMemoryMb ?? intFromEnv("CPLUS_API_COMPILE_MEMORY_MB", LIMITS.compile_memory_mb),

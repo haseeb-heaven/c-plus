@@ -1,5 +1,7 @@
+import path from "node:path";
 import { runToolchain } from "./toolchain.js";
 import { kernelLimitNames } from "./limits.js";
+import { ISOLATION_SANDBOX, ISOLATION_UNSANDBOXED, sandboxArgs, sandboxEnv } from "./sandbox.js";
 import { countUserProcesses } from "./supervisor.js";
 
 /**
@@ -9,17 +11,35 @@ import { countUserProcesses } from "./supervisor.js";
  * profile whose failure mode is SIGABRT inside the program), so both are
  * reported as reachable rather than claimed as isolated.
  */
-export function sandboxReport({ addressSpace = true } = {}) {
+export function sandboxReport({ addressSpace = true, sandboxed = false } = {}) {
+  const rlimits = addressSpace ? kernelLimitNames() : kernelLimitNames().filter((name) => name !== "address_space");
+  if (sandboxed) {
+    return {
+      network: "denied",
+      filesystem: "private_workspace",
+      ambient_env: "none",
+      rlimits,
+      process_group: "isolated",
+      namespaces: ["user", "mount", "net", "pid", "ipc", "uts"],
+      seccomp: "deny_list",
+      identity: "unprivileged_uid_65534",
+      runtime_libraries: "read_only",
+    };
+  }
   return {
     network: "enabled",
     filesystem: "not_isolated",
     ambient_env: "none",
-    rlimits: addressSpace ? kernelLimitNames() : kernelLimitNames().filter((name) => name !== "address_space"),
+    rlimits,
     process_group: "isolated",
   };
 }
 
-export const ISOLATION = "process_group_rlimits";
+export function isolationFor(sandboxed) {
+  return sandboxed ? ISOLATION_SANDBOX : ISOLATION_UNSANDBOXED;
+}
+
+export const ISOLATION = ISOLATION_UNSANDBOXED;
 
 /**
  * Limits this build enforces. `cpu_time`, address space and file size are set by
@@ -108,6 +128,8 @@ export async function executeProgram({
   outputBytes,
   signal,
   sampleIntervalMs = 50,
+  sandboxed = false,
+  sandboxHelper = null,
 }) {
   const cpuTimeSec = cpuTimeMs === null ? null : Math.max(1, Math.ceil(cpuTimeMs / 1000));
   const fileSizeBlocks = Math.ceil(PROGRAM_FILE_SIZE_BYTES / 512);
@@ -116,22 +138,92 @@ export async function executeProgram({
     memoryBytes === null || sanitized
       ? null
       : Math.ceil(Math.max(memoryBytes * ADDRESS_SPACE_HEADROOM, MIN_ADDRESS_SPACE_KB) / 1024);
-  const processes = processCount === null ? null : await countUserProcesses();
-  const kernelProcessCount = processes === null ? null : processes + processCount + PROCESS_COUNT_HEADROOM;
-  const run = await runToolchain({
-    executable: programPath,
-    args: argv,
-    cwd,
-    timeoutMs,
-    maxOutputBytes: outputBytes,
-    signal,
-    stdin,
-    cpuTimeSec,
-    fileSizeBlocks,
-    addressSpaceKb,
-    processCount: kernelProcessCount,
-    supervise: { memoryBytes, processCount, intervalMs: sampleIntervalMs },
-    combinedOutput: true,
-  });
-  return { ...run, ...classifyExecution(run, { cpuTimeEnforced: cpuTimeSec !== null }) };
+  let run;
+  if (sandboxed) {
+    if (sandboxHelper === null) {
+      return {
+        status: "NOT_RUN",
+        reason: "sandbox_unavailable",
+        exit_code: null,
+        signal: null,
+        timed_out_at_ms: null,
+        limit_kind: null,
+        stdout: "",
+        stderr: "",
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        peakMemoryKb: null,
+        durationMs: 0,
+        sandboxed: true,
+      };
+    }
+    const args = sandboxArgs({
+      workspace: cwd,
+      program: `/work/${path.basename(programPath)}`,
+      cpuTimeSec,
+      memoryKb: addressSpaceKb,
+      fileSizeBytes: PROGRAM_FILE_SIZE_BYTES,
+      processCount,
+      argv,
+    });
+    run = await runToolchain({
+      executable: sandboxHelper,
+      args,
+      cwd,
+      timeoutMs,
+      maxOutputBytes: outputBytes,
+      signal,
+      stdin,
+      // The helper applies rlimits to the program's process. The supervisor
+      // counts the helper process too, so its budget carries one extra slot.
+      cpuTimeSec: null,
+      fileSizeBlocks: null,
+      addressSpaceKb: null,
+      processCount: null,
+      supervise: {
+        memoryBytes,
+        processCount: processCount === null ? null : processCount + 1,
+        intervalMs: sampleIntervalMs,
+      },
+      combinedOutput: true,
+      directSpawn: true,
+      statusPipe: true,
+      env: sandboxEnv(),
+    });
+    if (setupErrorOf(run)) {
+      return {
+        ...run,
+        status: "NOT_RUN",
+        reason: "sandbox_setup_failed",
+        exit_code: null,
+        signal: null,
+        timed_out_at_ms: null,
+        limit_kind: null,
+        sandboxed: true,
+      };
+    }
+  } else {
+    const processes = processCount === null ? null : await countUserProcesses();
+    const kernelProcessCount = processes === null ? null : processes + processCount + PROCESS_COUNT_HEADROOM;
+    run = await runToolchain({
+      executable: programPath,
+      args: argv,
+      cwd,
+      timeoutMs,
+      maxOutputBytes: outputBytes,
+      signal,
+      stdin,
+      cpuTimeSec,
+      fileSizeBlocks,
+      addressSpaceKb,
+      processCount: kernelProcessCount,
+      supervise: { memoryBytes, processCount, intervalMs: sampleIntervalMs },
+      combinedOutput: true,
+    });
+  }
+  return { ...run, ...classifyExecution(run, { cpuTimeEnforced: cpuTimeSec !== null }), sandboxed };
+}
+
+function setupErrorOf(run) {
+  return run.setupError !== null && run.setupError !== undefined;
 }

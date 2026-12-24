@@ -231,7 +231,7 @@ def main() -> int:
     # Native execution must stay disabled in the contract's own capability report.
     example = (((spec.get("components") or {}).get("examples") or {}).get("Version") or {}).get("value") or {}
     native = (((example.get("capabilities") or {}).get("execution") or {}).get("native"))
-    if native not in {"disabled", "sandboxed"}:
+    if native not in {"disabled", "bounded_child_process", "sandboxed"}:
         fail(f"Version example must state execution.native explicitly, found {native!r}")
     elif native != "disabled":
         notes.append("WARNING: Version example advertises sandboxed native execution")
