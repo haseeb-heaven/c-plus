@@ -2829,6 +2829,21 @@ private:
   void checkVlaLifetimeEscapes() {
     if (funcs_.empty())
       return;
+    collectGlobals();
+    std::set<std::string> globalNames;
+    {
+      int depth = 0;
+      for (size_t i = 0; i < toks_.size(); ++i) {
+        if (isPunct(i, "{")) { ++depth; continue; }
+        if (isPunct(i, "}")) { --depth; continue; }
+        if (depth != 0 || toks_[i].kind != TokKind::Identifier)
+          continue;
+        size_t n = nextSig(i);
+        if (n < toks_.size() && isPunct(n, "("))
+          continue; // function declaration/definition
+        globalNames.insert(toks_[i].text);
+      }
+    }
     struct VlaDecl {
       std::string name;
       size_t pos;
@@ -3039,6 +3054,46 @@ private:
         size_t end = stmtEnd(rhs);
         std::string root = rootOf(rhs, end, k);
         const std::string &lhsName = toks_[lhs].text;
+        // Is this `=` initializing a declaration (`T *p = ...`) or assigning
+        // to an existing object (`p = ...`, `*out = ...`)?
+        bool declaration = false;
+        size_t before = prevSig(lhs);
+        if (before != kNPos) {
+          size_t q = before;
+          while (q != kNPos && isPunct(q, "*"))
+            q = prevSig(q);
+          if (q != kNPos && (isTypeWord(toks_[q].text) ||
+                             isPunct(q, ",") ||
+                             (toks_[q].kind == TokKind::Identifier &&
+                              !isControlKeyword(toks_[q].text) &&
+                              (isPunct(prevSig(q), ";") ||
+                               isPunct(prevSig(q), "{") ||
+                               isPunct(prevSig(q), "}") ||
+                               isPunct(prevSig(q), ",") ||
+                               isPunct(prevSig(q), "(")))))
+            declaration = true;
+        }
+        bool writeThrough = !declaration && before != kNPos &&
+                            (isPunct(before, "*") || isPunct(before, ".") ||
+                             isPunct(before, "->"));
+        if (root.empty()) {
+          if (!declaration)
+            aliases[lhsName].push_back(
+                {"", k, enclosingScopeEnd(lhs)});
+          continue;
+        }
+        if (declaration) {
+          aliases[lhsName].push_back({root, k, enclosingScopeEnd(lhs)});
+          continue;
+        }
+        if (writeThrough) {
+          reportEscape(k, root, "escaped through a pointer field or object");
+          continue;
+        }
+        if (globalNames.count(lhsName) != 0) {
+          reportEscape(k, root, "escaped through global '" + lhsName + "'");
+          continue;
+        }
         aliases[lhsName].push_back({root, k, enclosingScopeEnd(lhs)});
       }
     }
