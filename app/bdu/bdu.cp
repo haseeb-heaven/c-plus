@@ -765,7 +765,7 @@ static void bdu_print_pct_bar(unsigned long long value,
 
 static int bdu_passes_filters(BduOptions *o, bdu_entry *e,
                               unsigned long long value) {
-    if (e->depth == 0)
+    if (e->depth == 0 && e->is_dir)
         return 0;
     if (o->max_depth_set && (unsigned long long)e->depth > o->max_depth)
         return 0;

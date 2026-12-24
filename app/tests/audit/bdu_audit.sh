@@ -96,6 +96,10 @@ chmod 000 "$F/noperm"
 check_err "unreadable dir reported" 0 "Permission denied" "$BD" -a "$F/noperm"
 chmod 755 "$F/noperm"
 
+# --paths-only and -0 must list an explicit file operand (Blood does).
+check_contains "paths-only file operand" 0 "$F/f.txt" "$BD" -a --paths-only "$F/f.txt"
+check_text "print0 file operand" 0 "$(printf '%s\0' "$F/f.txt")" "$BD" -0 -a "$F/f.txt"
+
 # JSON must stay syntactically valid when no root exists.
 check_rc "json missing root rc" 1 "$BD" --json /nonexistent/audit-path
 if ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$WORK/out" 2>/dev/null; then
