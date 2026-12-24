@@ -36,7 +36,6 @@ library layer: a checked, additive C API that keeps the ordinary C ABI.
 | Modern 3D/GUI/CLI libraries | [stdlib/MODERN_LIBS_3D_GUI_CLI.md](stdlib/MODERN_LIBS_3D_GUI_CLI.md) |
 | Modern/safer measured evidence | [stdlib/MODERN_SAFER_EVIDENCE.md](stdlib/MODERN_SAFER_EVIDENCE.md) |
 | Edge-case campaigns | [stdlib/EDGE100_FINAL.md](stdlib/EDGE100_FINAL.md) |
-| Captured runtime demonstrations | [../apps/legacy_examples/screenshots/README.md](../apps/legacy_examples/screenshots/README.md) |
 
 ## Verified apps (real programs, not demos)
 
@@ -44,10 +43,8 @@ library layer: a checked, additive C API that keeps the ordinary C ABI.
 `GAME_SUITE` are frozen, so these verdicts are not a prompt to add new apps or
 games. See [archive/AGENT2_FOCUS.md](archive/AGENT2_FOCUS.md).
 
-The three formerly under `apps/legacy_examples/{games3d,gui_app,cli_app}` are now real apps
-in `apps/`. `apps/legacy_examples/.../run.sh` entries are only compatibility shims. Every
-verdict below is the owning runner's exact final line; every screenshot is
-rendered from real captured stdout.
+Every verdict below is the owning runner's exact final line; every screenshot
+is rendered from real captured stdout.
 
 | App | Runner | Verified verdict | Screenshot | Proof |
 | --- | --- | --- | --- | --- |
