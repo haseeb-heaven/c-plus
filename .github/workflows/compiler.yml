@@ -42,6 +42,10 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build --target c+ --parallel
+      - name: CLI port suites (app/)
+        # Builds all six C+ CLI ports (bawk, bjq, blood-tools, bgrep, bfd, bdu)
+        # via app/build.sh and runs their four test suites.
+        run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
@@ -271,6 +275,10 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build --target c+ --parallel
+      - name: CLI port suites (app/)
+        # Builds all six C+ CLI ports (bawk, bjq, blood-tools, bgrep, bfd, bdu)
+        # via app/build.sh and runs their four test suites.
+        run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
@@ -521,6 +529,10 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build --target c+ --parallel
+      - name: CLI port suites (app/)
+        # Builds all six C+ CLI ports (bawk, bjq, blood-tools, bgrep, bfd, bdu)
+        # via app/build.sh and runs their four test suites.
+        run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
