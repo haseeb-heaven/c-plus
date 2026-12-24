@@ -262,7 +262,7 @@ static inline int cli_parse_ulong(const char *text, unsigned long *out) {
     char *end = (char *)0;
     unsigned long value = 0;
     if (text == (const char *)0 || *text == '\0' || *text == '-' ||
-        *text == '+')
+        *text == '+' || isspace((unsigned char)*text))
         return -1;
     errno = 0;
     value = strtoul(text, &end, 10);
@@ -277,7 +277,7 @@ static inline int cli_parse_ullong(const char *text,
     char *end = (char *)text;
     unsigned long long value = 0;
     if (text == (const char *)0 || *text == '\0' || *text == '-' ||
-        *text == '+')
+        *text == '+' || isspace((unsigned char)*text))
         return -1;
     errno = 0;
     value = strtoull(text, &end, 10);
@@ -293,7 +293,8 @@ static inline int cli_parse_size(const char *text, unsigned long long *out) {
     char *end = (char *)0;
     unsigned long long value = 0;
     unsigned long long limit = (unsigned long long)-1;
-    if (text == (const char *)0 || *text == '\0')
+    if (text == (const char *)0 || *text == '\0' || *text == '-' ||
+        *text == '+' || isspace((unsigned char)*text))
         return -1;
     errno = 0;
     value = strtoull(text, &end, 10);
@@ -396,24 +397,35 @@ static inline int cli_contains(const char *hay, const char *needle, int fold) {
 
 static inline int cli_glob_match(const char *pattern, const char *text,
                                  int fold) {
-    char pat[2048];
-    char buf[2048];
+#ifdef FNM_CASEFOLD
+    if (fold)
+        return fnmatch(pattern, text, FNM_CASEFOLD) == 0;
+#else
     if (fold) {
+        char pat[2048];
+        char buf[2048];
+        if (strlen(pattern) >= sizeof(pat) || strlen(text) >= sizeof(buf))
+            return 0;
         cli_lower_copy(pat, sizeof(pat), pattern);
         cli_lower_copy(buf, sizeof(buf), text);
         return fnmatch(pat, buf, 0) == 0;
     }
+#endif
     return fnmatch(pattern, text, 0) == 0;
 }
 
 static inline int cli_exact_match(const char *pattern, const char *text,
                                   int fold) {
     if (fold) {
-        char a[2048];
-        char b[2048];
-        cli_lower_copy(a, sizeof(a), pattern);
-        cli_lower_copy(b, sizeof(b), text);
-        return strcmp(a, b) == 0;
+        const char *a = pattern;
+        const char *b = text;
+        while (*a != '\0' && *b != '\0') {
+            if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+                return 0;
+            a++;
+            b++;
+        }
+        return *a == '\0' && *b == '\0';
     }
     return strcmp(pattern, text) == 0;
 }
