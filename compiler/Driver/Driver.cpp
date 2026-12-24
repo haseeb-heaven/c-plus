@@ -48,7 +48,25 @@
 // Needed to pass an explicitly constructed environment to ExecuteAndWait.
 // The sanitizer probe overrides ASAN_OPTIONS/UBSAN_OPTIONS without a shell.
 // Must be at global scope: the POSIX symbol has external linkage.
+#ifndef _WIN32
 extern char **environ;
+#endif
+
+/// The current process environment as "KEY=VALUE" strings.  The POSIX
+/// `environ` symbol does not exist in the Windows CRT, where the environment
+/// is reached through _environ (a macro over __p__environ()).
+static std::vector<std::string> processEnvironment() {
+#ifdef _WIN32
+  char ***envp = __p__environ();
+  char **entries = envp ? *envp : nullptr;
+#else
+  char **entries = environ;
+#endif
+  std::vector<std::string> out;
+  for (char **e = entries; e && *e; ++e)
+    out.emplace_back(*e);
+  return out;
+}
 
 namespace cplus {
 
@@ -309,7 +327,8 @@ std::string runtimeLibArg(bool trustEnvOverride) {
     if (result.empty())
       for (const char *relative :
            {"build/libcplus_runtime.a", "lib/libcplus_runtime.a",
-            "libcplus_runtime.a"}) {
+            "libcplus_runtime.a", "build/cplus_runtime.lib",
+            "lib/cplus_runtime.lib", "cplus_runtime.lib"}) {
         // trustEnvOverride == false here (STRICT): do not fall back to a
         // CPLUS_ROOT-supplied library either.
         std::string found = findByLayout(relative, trustEnvOverride);
@@ -442,7 +461,8 @@ std::string findCPlusRuntimeLib() {
 #endif
   for (const char *relative :
        {"build/libcplus_runtime.a", "lib/libcplus_runtime.a",
-        "libcplus_runtime.a"}) {
+        "libcplus_runtime.a", "build/cplus_runtime.lib",
+        "lib/cplus_runtime.lib", "cplus_runtime.lib"}) {
     std::string found = findByLayout(relative);
     if (!found.empty())
       return found;
@@ -1658,11 +1678,11 @@ static bool sanitizerSupported(Sanitizer bit, const std::string &clang,
     return cache[key] = false; // guards remove all probe files
 
   std::vector<std::string> envStrings;
-  for (char **e = environ; e && *e; ++e) {
-    llvm::StringRef entry(*e);
+  for (const std::string &entryText : processEnvironment()) {
+    llvm::StringRef entry(entryText);
     if (entry.starts_with("ASAN_OPTIONS=") || entry.starts_with("UBSAN_OPTIONS="))
       continue;
-    envStrings.emplace_back(*e);
+    envStrings.push_back(entryText);
   }
   envStrings.emplace_back("ASAN_OPTIONS=detect_leaks=0");
   envStrings.emplace_back("UBSAN_OPTIONS=halt_on_error=1");
