@@ -45,6 +45,26 @@ mkdir -p "$DATA"
 cp -R "$STAGE"/. "$DATA"/
 chmod 0755 "$DATA/bin/c+"
 
+# Move the SDK data trees under share/cplus, and point the installed metadata
+# at that location so the package owns no /stdlib or /third_party.
+mkdir -p "$DATA/share/cplus"
+if [ -d "$DATA/stdlib" ]; then
+  mv "$DATA/stdlib" "$DATA/share/cplus/stdlib"
+fi
+if [ -d "$DATA/third_party" ]; then
+  mv "$DATA/third_party" "$DATA/share/cplus/third_party"
+fi
+PC="$DATA/lib/pkgconfig/cplus.pc"
+if [ -f "$PC" ]; then
+  sed 's|^stdlibdir=${prefix}/stdlib$|stdlibdir=${prefix}/share/cplus/stdlib|' \
+    "$PC" >"$PC.tmp" && mv "$PC.tmp" "$PC"
+fi
+CMAKE_CFG="$DATA/lib/cmake/cplus/cplus-config.cmake"
+if [ -f "$CMAKE_CFG" ]; then
+  sed 's|set(CPLUS_STDLIB_DIR "${CPLUS_PREFIX}/stdlib")|set(CPLUS_STDLIB_DIR "${CPLUS_PREFIX}/share/cplus/stdlib")|' \
+    "$CMAKE_CFG" >"$CMAKE_CFG.tmp" && mv "$CMAKE_CFG.tmp" "$CMAKE_CFG"
+fi
+
 # `du -sb` is GNU-only; `du -sk` is portable across BSD and Linux.
 SIZE=$(du -sk "$DATA" | awk '{print $1 * 1024}')
 
@@ -75,9 +95,25 @@ url='https://github.com/haseeb-heaven/c-plus'
 license=('MIT')
 depends=('glibc' 'clang')
 options=('!strip')
-# The release tarball already contains an installed tree; repackage it as-is.
+# The release tarball already contains an installed tree; repackage it and
+# place the SDK data trees under share/cplus like package-arch.sh does.
 package() {
   cp -R "\$srcdir"/cplus-v${VERSION}-alpha-*/. "\$pkgdir"/
+  mkdir -p "\$pkgdir/share/cplus"
+  if [ -d "\$pkgdir/stdlib" ]; then
+    mv "\$pkgdir/stdlib" "\$pkgdir/share/cplus/stdlib"
+  fi
+  if [ -d "\$pkgdir/third_party" ]; then
+    mv "\$pkgdir/third_party" "\$pkgdir/share/cplus/third_party"
+  fi
+  pc="\$pkgdir/lib/pkgconfig/cplus.pc"
+  if [ -f "\$pc" ]; then
+    sed -i 's|^stdlibdir=\${prefix}/stdlib$|stdlibdir=\${prefix}/share/cplus/stdlib|' "\$pc"
+  fi
+  cfg="\$pkgdir/lib/cmake/cplus/cplus-config.cmake"
+  if [ -f "\$cfg" ]; then
+    sed -i 's|set(CPLUS_STDLIB_DIR "\${CPLUS_PREFIX}/stdlib")|set(CPLUS_STDLIB_DIR "\${CPLUS_PREFIX}/share/cplus/stdlib")|' "\$cfg"
+  fi
 }
 EOF
 

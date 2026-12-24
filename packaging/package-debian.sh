@@ -7,9 +7,10 @@
 # produces plus the hardened/safecrt archives; the layout is
 #   bin/c+  include/**  stdlib/**  third_party/ctl/**  lib/*.a  share/cplus/**
 #
-# The package installs that tree under /usr, so a consumer gets
-#   /usr/bin/c+  /usr/include/**  /usr/lib/libcplus_*.a  /usr/share/cplus/**
-# and the driver's sibling-directory lookup keeps working unchanged.
+# The package installs that tree under /usr, moving the SDK data trees
+# (stdlib/, third_party/) to /usr/share/cplus so the package owns no
+# /usr/stdlib or /usr/third_party.  The driver resolves share/cplus relative
+# to bin/c+ and the pkg-config/CMake metadata is updated to match.
 #
 # A .deb is an `ar` archive whose first member is `debian-binary`, followed by
 # `control.tar.gz` and `data.tar.gz`.  `dpkg-deb` builds it in one step when
@@ -50,6 +51,26 @@ mkdir -p "$DATA/usr" "$DATA/DEBIAN"
 # --- payload: the whole stage under /usr ------------------------------------
 cp -R "$STAGE"/. "$DATA/usr/"
 chmod 0755 "$DATA/usr/bin/c+"
+
+# Move the SDK data trees under share/cplus, and point the installed metadata
+# at that location so cplus_stdlibdir matches the package payload.
+mkdir -p "$DATA/usr/share/cplus"
+if [ -d "$DATA/usr/stdlib" ]; then
+  mv "$DATA/usr/stdlib" "$DATA/usr/share/cplus/stdlib"
+fi
+if [ -d "$DATA/usr/third_party" ]; then
+  mv "$DATA/usr/third_party" "$DATA/usr/share/cplus/third_party"
+fi
+PC="$DATA/usr/lib/pkgconfig/cplus.pc"
+if [ -f "$PC" ]; then
+  sed 's|^stdlibdir=${prefix}/stdlib$|stdlibdir=${prefix}/share/cplus/stdlib|' \
+    "$PC" >"$PC.tmp" && mv "$PC.tmp" "$PC"
+fi
+CMAKE_CFG="$DATA/usr/lib/cmake/cplus/cplus-config.cmake"
+if [ -f "$CMAKE_CFG" ]; then
+  sed 's|set(CPLUS_STDLIB_DIR "${CPLUS_PREFIX}/stdlib")|set(CPLUS_STDLIB_DIR "${CPLUS_PREFIX}/share/cplus/stdlib")|' \
+    "$CMAKE_CFG" >"$CMAKE_CFG.tmp" && mv "$CMAKE_CFG.tmp" "$CMAKE_CFG"
+fi
 
 INSTALLED_KB=$(du -sk "$DATA" | awk '{print $1}')
 

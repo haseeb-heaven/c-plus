@@ -28,6 +28,46 @@ for f in bin/c+ include/cplus/cplus.h lib/libcplus_runtime.a \
 done
 echo "PASS installed tree carries the package metadata"
 
+# The Debian package installs the SDK data trees under /usr/share/cplus, not
+# at /usr/stdlib or /usr/third_party, and the packaged driver resolves them.
+mkdir -p "$WORK/dist"
+sh "$ROOT/packaging/package-debian.sh" "$PREFIX" "$WORK/dist" amd64 >/dev/null \
+  || fail "package-debian.sh did not build a .deb"
+DEB=$(ls "$WORK"/dist/*.deb | head -1)
+mkdir -p "$WORK/debroot"
+( cd "$WORK/debroot" && ar x "$DEB" && tar -xzf data.tar.gz ) \
+  || fail "could not unpack the .deb payload"
+if [ -e "$WORK/debroot/usr/stdlib" ] || [ -e "$WORK/debroot/usr/third_party" ]; then
+  fail ".deb payload still installs /usr/stdlib or /usr/third_party"
+fi
+for f in usr/share/cplus/stdlib/vector.hp \
+         usr/share/cplus/third_party/ctl/ctl/vector.h; do
+  [ -e "$WORK/debroot/$f" ] || fail ".deb payload is missing $f"
+done
+grep -q '^stdlibdir=${prefix}/share/cplus/stdlib$' \
+  "$WORK/debroot/usr/lib/pkgconfig/cplus.pc" \
+  || fail "packaged cplus.pc does not point cplus_stdlibdir at share/cplus"
+grep -q 'CPLUS_STDLIB_DIR "${CPLUS_PREFIX}/share/cplus/stdlib"' \
+  "$WORK/debroot/usr/lib/cmake/cplus/cplus-config.cmake" \
+  || fail "packaged cplus-config.cmake does not point at share/cplus"
+
+# A marker only present in the packaged share/cplus proves the driver resolved
+# the installed data tree instead of the source tree it was built from.
+printf '#define CPLUS_PACKAGE_PROBE 1\n' \
+  >"$WORK/debroot/usr/share/cplus/cplus_package_probe.h"
+cat >"$WORK/pkgprobe.c" <<'C'
+#include "cplus/cplus.h"
+#include "stdlib/datastack.hp"
+#include "cplus_package_probe.h"
+int main(void) { return CPLUS_PACKAGE_PROBE == 1 ? 0 : 1; }
+C
+( cd "$WORK" && env -u CPLUS_ROOT -u CPLUS_INCLUDE -u CPLUS_RUNTIME_LIB \
+    "$WORK/debroot/usr/bin/c+" build --strict "$WORK/pkgprobe.c" \
+    -o "$WORK/pkgprobe" ) >"$WORK/pkgprobe.log" 2>&1 \
+  || { cat "$WORK/pkgprobe.log" >&2; fail "packaged driver did not resolve its installed headers"; }
+"$WORK/pkgprobe" || fail "program built by the packaged driver failed"
+echo "PASS .deb payload keeps /usr/stdlib clean and the driver resolves share/cplus"
+
 VERSION=$(sed -n 's/^ *VERSION \([0-9][0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt" | head -1)
 [ -n "$VERSION" ] || fail "cannot read VERSION from CMakeLists.txt"
 
