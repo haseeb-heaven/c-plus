@@ -238,11 +238,44 @@ private:
       }
       return 0;
     }
+    if (name == "realloc" || name == "realloc_s" || name == "cplus_realloc") {
+      int oldRoot = call->getNumArgs() >= 1
+                        ? evalExpr(call->getArg(0), false)
+                        : 0;
+      if (oldRoot != 0) {
+        roots_[oldRoot].freed = false;
+        return oldRoot;
+      }
+      Root r;
+      r.kind = Root::Heap;
+      r.origin = "heap allocation from '" + name + "'";
+      return newRoot(r);
+    }
     if (isAllocatorName(name)) {
       Root r;
       r.kind = Root::Heap;
       r.origin = "heap allocation from '" + name + "'";
       return newRoot(r);
+    }
+    if (name == "memset" || name == "__builtin_memset" ||
+        name == "__builtin___memset_chk") {
+      // Zeroing a pointer variable ends its tracked provenance (the cplus_move
+      // lowering zeroes the moved-from handle). Evaluate the arg first.
+      if (call->getNumArgs() >= 1) {
+        const Expr *first = call->getArg(0)->IgnoreParenImpCasts();
+        if (const auto *uo = dyn_cast<UnaryOperator>(first))
+          if (uo->getOpcode() == UO_AddrOf)
+            first = uo->getSubExpr()->IgnoreParenImpCasts();
+        if (const auto *ref = dyn_cast<DeclRefExpr>(first)) {
+          const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+          if (vd && vd->getType()->isPointerType()) {
+            std::string vn = vd->getNameAsString();
+            varRoot_.erase(vn);
+            intRoot_.erase(vn);
+          }
+        }
+      }
+      return 0;
     }
     return 0;
   }
@@ -291,6 +324,10 @@ private:
         if (const auto *ref = dyn_cast<DeclRefExpr>(sub))
           if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl()))
             return addrRootFor(vd);
+        if (const auto *me = dyn_cast<MemberExpr>(sub))
+          return evalExpr(me->getBase(), check);
+        if (const auto *ase = dyn_cast<ArraySubscriptExpr>(sub))
+          return evalExpr(ase->getBase(), check);
         return evalExpr(sub, check);
       }
       if (uo->getOpcode() == UO_Deref) {
@@ -314,14 +351,16 @@ private:
       int r = evalExpr(me->getBase(), check);
       if (me->isArrow() && check)
         checkStale(r, e->getExprLoc());
-      return r;
+      // The value loaded from a field is a different object than the base;
+      // its provenance is not tracked here.
+      return 0;
     }
 
     if (const auto *ase = dyn_cast<ArraySubscriptExpr>(e)) {
       int r = evalExpr(ase->getBase(), check);
       if (check)
         checkStale(r, e->getExprLoc());
-      return r;
+      return 0;
     }
 
     if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
@@ -335,8 +374,18 @@ private:
             if (vd->getType()->isPointerType()) {
               auto oit = varRoot_.find(ln);
               if (oit != varRoot_.end()) {
+                bool nullRhs = false;
+                {
+                  const Expr *rr = bo->getRHS()->IgnoreParenCasts();
+                  Expr::EvalResult er;
+                  if (rr->EvaluateAsInt(er, ctx_) && er.Val.isInt() &&
+                      er.Val.getInt() == 0)
+                    nullRhs = true;
+                  if (const auto *il = dyn_cast<IntegerLiteral>(rr))
+                    nullRhs = il->getValue().isZero();
+                }
                 Root &old = roots_[oit->second];
-                if (old.kind == Root::Heap && !old.freed &&
+                if (!nullRhs && old.kind == Root::Heap && !old.freed &&
                     oit->second != nr) {
                   emit(lhs->getExprLoc(), DiagLevel::Error,
                        "invalid reassignment: pointer '" + ln +
@@ -384,6 +433,22 @@ private:
 
     if (const auto *call = dyn_cast<CallExpr>(e))
       return evalCall(call, check);
+
+    if (const auto *se = dyn_cast<StmtExpr>(e)) {
+      int last = 0;
+      if (const auto *cs = se->getSubStmt()) {
+        for (const Stmt *st : cs->body()) {
+          if (const auto *ds = dyn_cast<DeclStmt>(st)) {
+            for (const Decl *d : ds->decls())
+              if (const auto *vd = dyn_cast<VarDecl>(d))
+                handleDecl(vd);
+          } else if (const auto *ex = dyn_cast<Expr>(st)) {
+            last = evalExpr(ex, check);
+          }
+        }
+      }
+      return last;
+    }
 
     return 0;
   }
@@ -440,9 +505,9 @@ private:
       return;
     if (it->second.kind == Root::Stack) {
       emit(ret->getBeginLoc(), DiagLevel::Error,
-           "local-address escape: returned pointer has " +
-               it->second.origin +
-               " provenance declared in this function");
+           "local-address escape: returned pointer is the address of stack "
+           "memory associated with " +
+               it->second.origin + " declared in this function");
     }
   }
 
