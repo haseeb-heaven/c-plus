@@ -120,8 +120,47 @@ private:
     diags_.report(std::move(d));
   }
 
+  /// UNKNOWN notes are advisory: only report them for code the user owns.
+  /// Standard-library and runtime headers legitimately convert integers to
+  /// pointers (null sentinels, tagged handles) and the user cannot act on
+  /// those notes, so do not flood builds that include them.
+  static bool isLibraryOrSystemPath(const std::string &file) {
+    for (const char *dir : {"stdlib", "runtime", "third_party"}) {
+      const std::string segment(dir);
+      size_t at = file.find(segment);
+      while (at != std::string::npos) {
+        bool left = at == 0 || file[at - 1] == '/' || file[at - 1] == '\\';
+        size_t end = at + segment.size();
+        bool right = end == file.size() || file[end] == '/' ||
+                     file[end] == '\\';
+        if (left && right)
+          return true;
+        at = file.find(segment, at + 1);
+      }
+    }
+    return false;
+  }
+
+  bool isLibraryOrSystemLocation(SourceLocation loc) const {
+    if (loc.isInvalid())
+      return true;
+    SourceManager &sm = ctx_.getSourceManager();
+    for (SourceLocation l : {loc, sm.getSpellingLoc(loc)}) {
+      if (l.isInvalid() || sm.isInMainFile(l))
+        continue;
+      if (sm.isInSystemHeader(l))
+        return true;
+      PresumedLoc p = sm.getPresumedLoc(l);
+      if (p.isValid() && isLibraryOrSystemPath(p.getFilename()))
+        return true;
+    }
+    return false;
+  }
+
   void noteUnknown(const std::string &key, const std::string &what,
                    SourceLocation loc) {
+    if (isLibraryOrSystemLocation(loc))
+      return;
     if (!unknownNoted_.insert(key).second)
       return;
     emit(loc, DiagLevel::Note,
@@ -295,7 +334,8 @@ private:
       const Expr *sub = ce->getSubExpr();
       int r = evalExpr(sub, check);
       if (ce->getType()->isPointerType() &&
-          sub->getType()->isIntegerType() && r == 0) {
+          sub->getType()->isIntegerType() && r == 0 &&
+          ce->getCastKind() != CK_NullToPointer) {
         const std::string n = varNameOf(sub);
         noteUnknown("int2ptr:" + n,
                     "pointer initialized from integer '" +
@@ -474,18 +514,19 @@ private:
         return;
       }
       varRoot_.erase(name);
-      const Expr *init = vd->getInit()->IgnoreParenImpCasts();
-      if (const auto *call = dyn_cast<CallExpr>(init)) {
+      // Look through a pointer cast to the value's origin: `int *p =
+      // (int *)ext();` is still an external function result, while integer
+      // casts are already reported by evalExpr.
+      const Expr *value = vd->getInit()->IgnoreParenImpCasts();
+      while (const auto *cast = dyn_cast<CastExpr>(value))
+        value = cast->getSubExpr()->IgnoreParenImpCasts();
+      if (const auto *call = dyn_cast<CallExpr>(value)) {
         const FunctionDecl *fd = call->getDirectCallee();
         if (fd && !fd->getBody() && !fd->isImplicit() && !isAllocatorName(fd->getNameAsString()))
           noteUnknown("ext:" + name,
                       "pointer '" + name + "' comes from external function '" +
                           fd->getNameAsString() + "' with no definition or sidecar summary",
                       vd->getLocation());
-      } else if (isa<CastExpr>(init)) {
-        noteUnknown("cast:" + name,
-                    "pointer '" + name + "' is derived from an integer with no tracked pointer provenance",
-                    vd->getLocation());
       }
       return;
     }
