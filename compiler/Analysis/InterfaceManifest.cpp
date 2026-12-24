@@ -13,6 +13,7 @@
 #include <clang/AST/RecordLayout.h>
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/Basic/SourceManager.h>
+#include <clang/Basic/TargetInfo.h>
 #include <clang/Frontend/ASTUnit.h>
 #include <clang/Frontend/PCHContainerOperations.h>
 #include <clang/Tooling/Tooling.h>
@@ -94,7 +95,7 @@ std::string describeType(QualType t, ASTContext &ctx, bool layout) {
     }
     return out + "}";
   }
-  if (const auto *ed = ct->getAsEnumDecl()) {
+  if (const auto *ed = dyn_cast_or_null<EnumDecl>(ct->getAsTagDecl())) {
     std::string base = "enum " +
                        (ed->getName().empty() ? std::string("<anonymous>")
                                               : ed->getNameAsString());
