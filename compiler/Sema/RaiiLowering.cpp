@@ -637,6 +637,25 @@ private:
     return kNPos;
   }
 
+  /// True when the use of a destroyed binding at `i` is an operation that can
+  /// validly re-initialise it: assignment to the binding, passing its address
+  /// to a function (a re-init helper), or a member call (a re-init method).
+  /// A plain field read/write, a subscript, a borrow declaration or a return
+  /// does not re-initialise the object and keeps it in the destroyed state.
+  bool useReinitializes(size_t i) const {
+    size_t next = nextSig(i);
+    if (isPunct(next, "="))
+      return true;
+    if (isPunct(prevSig(i), "&"))
+      return true;
+    if (isPunct(next, ".") || isPunct(next, "->")) {
+      size_t name = nextSig(next);
+      size_t lp = nextSig(name);
+      return isPunct(lp, "(");
+    }
+    return false;
+  }
+
   /// A later use of a binding whose destructor ran may re-initialise it: a
   /// dropped `string` is a valid empty string, and append/reserve/copy_from
   /// allocate again.  Re-arm the obligation so the next destroy and the
@@ -1300,6 +1319,11 @@ private:
         if (arg < toks_.size() && toks_[arg].kind == TokKind::Identifier &&
             hasLiveOwner(toks_[arg].text)) {
           OwnedVar *owner = ownerAt(findLiveOwner(toks_[arg].text));
+          if (owner &&
+              (owner->explicitlyDropped || owner->dropDischarged))
+            strictDiag("move of destroyed resource '" + toks_[arg].text + "'",
+                       toks_[arg],
+                       "the handle was already released by its destructor");
           if (owner && owner->moveWarned)
             warningAt("resource '" + toks_[arg].text +
                           "' is moved more than once",
@@ -1325,15 +1349,26 @@ private:
       atStmtStart_ = false;
       return;
     }
+    if (i == skipReinit_) {
+      skipReinit_ = kNPos;
+      atStmtStart_ = false;
+      return;
+    }
     const DeclId usedId = findLiveOwner(t.text);
     const OwnedVar *used = ownerAt(usedId);
-    if (used && used->dropDischarged && mode_ != Mode::LegacyC &&
-        (isPunct(nextSig(i), ".") || isPunct(nextSig(i), "->") ||
-         isPunct(nextSig(i), "["))) {
-      // The destructor already ran unconditionally, so this direct field read
-      // or write touches a dead value.  A method call or `&binding` instead
-      // re-arms the obligation below: a dropped C+ class value is a valid empty
-      // object that append/reserve/copy_from can re-initialise.
+    const bool destroyed =
+        used && (used->explicitlyDropped || used->dropDischarged);
+    const size_t nextAfterUse = nextSig(i);
+    const bool memberAccess = isPunct(nextAfterUse, ".") ||
+                              isPunct(nextAfterUse, "->");
+    const bool memberCall =
+        memberAccess && isPunct(nextSig(nextSig(nextAfterUse)), "(");
+    if (destroyed && mode_ != Mode::LegacyC && !memberCall &&
+        (memberAccess || isPunct(nextAfterUse, "["))) {
+      // The destructor has run on at least one path reaching this point, so
+      // this direct field read or write touches a dead value.  A method call
+      // instead re-arms the obligation below: a dropped C+ class value is a
+      // valid empty object that append/reserve/copy_from can re-initialise.
       if (strict_)
         errorAt("use-after-destroy: use of destroyed resource '" + t.text + "'",
                 t, "use the owner only before its destructor runs");
@@ -1341,7 +1376,7 @@ private:
         warningAt("use of destroyed resource '" + t.text + "'", t,
                   "use the owner only before its destructor runs");
     }
-    if (used && (used->explicitlyDropped || used->dropDischarged))
+    if (destroyed && useReinitializes(i))
       rearmOwner(usedId, i);
     if (used && used->movedByMove && mode_ != Mode::LegacyC) {
       if (strict_)
@@ -1468,26 +1503,24 @@ private:
     // unit may also throw.  STRICT fails closed while an owner inside a try
     // region is live; DEFAULT keeps accepting ordinary callbacks because it
     // makes no soundness claim.
-    if (strict_ && mode_ != Mode::LegacyC &&
-        functionPointerVars_.count(t.text) && isPunct(nextSig(i), "(") &&
+    if (functionPointerVars_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
-      errorAt("indirect call through '" + t.text +
-                  "' may throw and bypass C+ cleanup",
-              t, "call a known non-throwing function, or release live owners "
-                 "before the indirect call");
+      strictDiag("indirect call through '" + t.text +
+                     "' may throw and bypass C+ cleanup",
+                 t, "call a known non-throwing function, or release live "
+                    "owners before the indirect call");
       atStmtStart_ = false;
       return;
     }
     // A function declared `extern` here is defined (if at all) in another
     // translation unit: its body, and so its ability to throw, is invisible.
     // STRICT rejects such a call while a try-region owner is still live.
-    if (strict_ && mode_ != Mode::LegacyC &&
-        externalFunctions_.count(t.text) && isPunct(nextSig(i), "(") &&
+    if (externalFunctions_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
-      errorAt("call to external function '" + t.text +
-                  "' may throw and bypass C+ cleanup",
-              t, "declare a non-throwing contract, or release live owners "
-                 "before the call");
+      strictDiag("call to external function '" + t.text +
+                     "' may throw and bypass C+ cleanup",
+                 t, "declare a non-throwing contract, or release live owners "
+                    "before the call");
       atStmtStart_ = false;
       return;
     }
@@ -1750,7 +1783,11 @@ private:
     }
     for (size_t p = boundary; p < scopes_.size(); ++p)
       for (const auto &v : scopes_[p].vars)
-        if (!v.explicitlyDropped && !v.movedByMove)
+        // Pending cleanup means the automatic drop is still emitted on some
+        // path: not just a binding that was never dropped, but also one whose
+        // explicit drop was conditional (a guarded drop-state cleanup remains)
+        // or still inside a `defer`.
+        if (!v.deferDropped && !v.dropDischarged && !v.movedByMove)
           return true;
     return false;
   }
@@ -1941,8 +1978,13 @@ private:
     collectTransferredOwners(first, semi, excluded);
     for (const DeclId &id : *excluded) {
       OwnedVar *owner = ownerAt(id);
-      if (owner)
-        owner->moved = true;
+      if (!owner)
+        continue;
+      if (owner->explicitlyDropped || owner->dropDischarged)
+        strictDiag("return of destroyed resource '" + owner->name + "'",
+                   toks_[first],
+                   "the handle was already released by its destructor");
+      owner->moved = true;
     }
   }
 
@@ -2198,6 +2240,18 @@ private:
       return false;
     if (!hasLiveOwner(toks_[ownerIdx].text))
       return false;
+    const DeclId ownerId = findLiveOwner(toks_[ownerIdx].text);
+    const OwnedVar *owner = ownerAt(ownerId);
+    if (addressOf && owner &&
+        (owner->explicitlyDropped || owner->dropDischarged)) {
+      strictDiag("borrow of destroyed resource '" + toks_[ownerIdx].text +
+                     "'",
+                 toks_[ownerIdx],
+                 "the handle was already released by its destructor");
+      // A borrow declaration is not a re-initialisation: keep the destroyed
+      // state so the scope-exit drop does not destroy the value again.
+      skipReinit_ = ownerIdx;
+    }
     scopes_.back().borrows[toks_[name].text] = toks_[ownerIdx].text;
     return true;
   }
@@ -3244,6 +3298,9 @@ private:
   std::map<std::string, bool> terminationMacros_;
   std::vector<DeferInfo> defers_;
   size_t skipMoveArg_ = kNPos;
+  /// Owner token inside a borrow declaration of a destroyed binding.  The
+  /// borrow diagnostic has already been reported and must not re-arm cleanup.
+  size_t skipReinit_ = kNPos;
   /// Token index of the owner argument of an explicit destructor call, which
   /// is not itself a use-after-destroy.
   size_t suppressUseCheck_ = kNPos;
