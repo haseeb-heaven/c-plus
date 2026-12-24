@@ -45,7 +45,7 @@ static int hexval(char c) {
     return -1;
 }
 
-static char *read_string(JP *j) {
+static char * CPLUS_NULLABLE read_string(JP *j) {
     char *buf;
     size_t n = 0;
     if (j->s[j->p] != '"') { seterr(j, "expected string"); return 0; }
@@ -101,9 +101,9 @@ static char *read_string(JP *j) {
     return buf;
 }
 
-static Node *parse_value(JP *j);
+static Node * CPLUS_NULLABLE parse_value(JP *j);
 
-static Node *parse_array(JP *j) {
+static Node * CPLUS_NULLABLE parse_array(JP *j) {
     Node *n = new_node(J_ARR);
     ++j->p;
     n->kids = scoped_take(sizeof(Node *) * 64);
@@ -127,7 +127,7 @@ static Node *parse_array(JP *j) {
     return n;
 }
 
-static Node *parse_object(JP *j) {
+static Node * CPLUS_NULLABLE parse_object(JP *j) {
     Node *n = new_node(J_OBJ);
     ++j->p;
     n->keys = scoped_take(sizeof(char *) * 64);
@@ -157,7 +157,7 @@ static Node *parse_object(JP *j) {
     return n;
 }
 
-static Node *parse_value(JP *j) {
+static Node * CPLUS_NULLABLE parse_value(JP *j) {
     char ch;
     ws(j);
     ch = j->s[j->p];
@@ -296,7 +296,7 @@ static void serialize(Node *n, Buf *b, int level, int pretty) {
     }
 }
 
-static Node *member(Node *o, const char *key) {
+static Node * CPLUS_NULLABLE member(Node *o, const char *key) {
     if (!o || o->type != J_OBJ) return 0;
     for (int i = 0; i < o->n; ++i)
         if (strcmp(o->keys[i], key) == 0) return o->kids[i];

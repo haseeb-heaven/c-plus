@@ -32,10 +32,10 @@ static void bn_mul_small(Big *a, uint32_t m) {
     if (m == 0) { a->n = 0; return; }
     for (i = 0; i < a->n; ++i) {
         uint64_t t = (uint64_t)a->d[i] * m + carry;
-        a->d[i] = (uint32_t)t;
+        a->d[i] = (uint32_t)(t & 0xffffffffu);
         carry = t >> 32;
     }
-    while (carry) { a->d[a->n++] = (uint32_t)carry; carry >>= 32; }
+    while (carry) { a->d[a->n++] = (uint32_t)(carry & 0xffffffffu); carry >>= 32; }
 }
 
 static void bn_add(Big *r, const Big *a, const Big *b) {
@@ -45,11 +45,11 @@ static void bn_add(Big *r, const Big *a, const Big *b) {
     memset(&t, 0, sizeof(t));
     for (i = 0; i < n; ++i) {
         uint64_t s = carry + (i < a->n ? a->d[i] : 0u) + (i < b->n ? b->d[i] : 0u);
-        t.d[i] = (uint32_t)s;
+        t.d[i] = (uint32_t)(s & 0xffffffffu);
         carry = s >> 32;
     }
     t.n = n;
-    if (carry) t.d[t.n++] = (uint32_t)carry;
+    if (carry) t.d[t.n++] = (uint32_t)(carry & 0xffffffffu);
     bn_norm(&t);
     *r = t;
 }
@@ -63,14 +63,14 @@ static void bn_mul(Big *r, const Big *a, const Big *b) {
         uint64_t carry = 0;
         for (j = 0; j < b->n; ++j) {
             uint64_t prod = (uint64_t)a->d[i] * b->d[j];
-            uint64_t sum = (uint64_t)t.d[i + j] + (uint32_t)prod + carry;
-            t.d[i + j] = (uint32_t)sum;
+            uint64_t sum = (uint64_t)t.d[i + j] + (uint32_t)(prod & 0xffffffffu) + carry;
+            t.d[i + j] = (uint32_t)(sum & 0xffffffffu);
             carry = (prod >> 32) + (sum >> 32);
         }
         k = i + b->n;
         while (carry && k < NLIMB) {
             uint64_t sum = (uint64_t)t.d[k] + carry;
-            t.d[k] = (uint32_t)sum;
+            t.d[k] = (uint32_t)(sum & 0xffffffffu);
             carry = sum >> 32;
             ++k;
         }

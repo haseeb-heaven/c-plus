@@ -23,7 +23,7 @@ else
     COMPILER=clang
     CC=${CC:-/usr/bin/clang}
     if [ ! -x "$CC" ]; then CC=clang; fi
-    "$CC" -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$D/triangle_demo.c" \
+    "$CC" -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$D/triangle_demo.cp" \
         -o "$BIN" >"$OUT/build.log" 2>&1 || {
         echo "OLIVE_DEMO FAIL build (clang)"; cat "$OUT/build.log"; exit 1; }
 fi

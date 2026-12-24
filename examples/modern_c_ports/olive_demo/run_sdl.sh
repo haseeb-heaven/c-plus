@@ -26,8 +26,8 @@ if [ -x "$CPLUS_BIN_OVERRIDE" ]; then
 else
     COMPILER=clang
     CC=${CC:-/usr/bin/clang}
-    "$CC" -std=c11 -O2 -Wall -Wextra -Werror -I"$D" -I/opt/homebrew/include \
-        "$D/olive_sdl_demo.c" -o "$BIN" -L/opt/homebrew/lib \
+    "$CC" -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" -I/opt/homebrew/include \
+        "$D/olive_sdl_demo.cp" -o "$BIN" -L/opt/homebrew/lib \
         -Wl,-rpath,/opt/homebrew/lib -lSDL3 >"$OUT/sdl_build.log" 2>&1 || {
         echo "OLIVE_SDL_TEST FAIL build (clang)"; tail -10 "$OUT/sdl_build.log"; exit 1; }
 fi

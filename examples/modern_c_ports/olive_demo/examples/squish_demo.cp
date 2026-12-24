@@ -36,9 +36,9 @@ int main(void)
     for (size_t i = 0; i < PPM_HEADER_LEN; ++i) ppm[i] = (unsigned char) PPM_HEADER[i];
     for (size_t i = 0; i < (size_t) WIDTH * HEIGHT; ++i) {
         size_t o = PPM_HEADER_LEN + 3u * i;
-        ppm[o] = (unsigned char) pixels[i];
-        ppm[o + 1] = (unsigned char) (pixels[i] >> 8);
-        ppm[o + 2] = (unsigned char) (pixels[i] >> 16);
+        ppm[o] = (unsigned char) (pixels[i] & 0xFFu);
+        ppm[o + 1] = (unsigned char) ((pixels[i] >> 8) & 0xFFu);
+        ppm[o + 2] = (unsigned char) ((pixels[i] >> 16) & 0xFFu);
     }
     FILE *f = fopen("out/squish.ppm", "wb");
     if (!f) return 1;

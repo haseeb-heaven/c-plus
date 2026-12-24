@@ -6,6 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#ifndef CPLUS_NULLABLE
+#define CPLUS_NULLABLE
+#endif
 #define CHECK(label, cond) do { printf("%s %d\n", (label), (cond) ? 1 : 0); \
     if (!(cond)) fails++; } while (0)
 static int fails;

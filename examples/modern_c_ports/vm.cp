@@ -64,7 +64,7 @@ static int run(const Ins *p, int n, long *out, int *nout) {
 
 static void execute(const char *title, const Ins *prog, int n) {
     long out[8];
-    int nout, steps;
+    int nout = 0, steps;
     disassemble(title, prog, n);
     steps = run(prog, n, out, &nout);
     for (int i = 0; i < nout; ++i) printf("  out: %ld\n", out[i]);

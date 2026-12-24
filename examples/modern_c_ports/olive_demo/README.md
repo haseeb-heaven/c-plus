@@ -4,8 +4,8 @@ A minimal, self-contained proof that the [olive.c](https://github.com/tsoding/ol
 single-header 2D software renderer builds and produces real framebuffer output
 in this repository. Two demos are provided:
 
-- `triangle_demo.c` - deterministic still frame written as a binary P6 PPM.
-- `olive_sdl_demo.c` - interactive SDL3 window with mouse/keyboard controls;
+- `triangle_demo.cp` - deterministic still frame written as a binary P6 PPM.
+- `olive_sdl_demo.cp` - interactive SDL3 window with mouse/keyboard controls;
   a fixed proof mode writes a real SDL framebuffer capture (BMP and PNG).
 
 Neither needs assets, fonts or network access at run time.
@@ -18,8 +18,8 @@ were used:
 
 - `olive.c` - verbatim upstream single-header renderer.
 - `LICENSE` - verbatim upstream license text.
-- `triangle_demo.c` - a small adaptation of upstream `demos/triangle.c`.
-- `olive_sdl_demo.c` - adaptation of the same shapes with an SDL3 platform layer.
+- `triangle_demo.cp` - a small adaptation of upstream `demos/triangle.c`.
+- `olive_sdl_demo.cp` - adaptation of the same shapes with an SDL3 platform layer.
 
 Upstream `vc.c` (the interactive platform layer) was not used, nor were
 `assets/`, `wasm/`, `docs/`, `fonts/` or the rest of the upstream repo.
@@ -37,8 +37,7 @@ and carry the same notice. The rest of this repository keeps its own licensing.
 sh examples/modern_c_ports/olive_demo/run.sh
 ```
 
-Builds with the repository compiler (`CPLUS_BIN` overrides the path) and
-falls back to plain clang. Prints:
+Builds the Modern C+ demo with the repository compiler in default mode (`CPLUS_BIN` overrides the path) and falls back to plain clang. Prints:
 
 ```
 OLIVE_DEMO PASS compiler=c+ bytes=230415 sha256=8c7784763ad0558d1783830f7116e01ad7f2036fa394f11018069ad0d001977d
@@ -46,7 +45,7 @@ OLIVE_DEMO PASS compiler=c+ bytes=230415 sha256=8c7784763ad0558d1783830f7116e01a
 
 ## Interactive SDL3 demo
 
-`olive_sdl_demo.c` renders the olive.c software framebuffer into an SDL3
+`olive_sdl_demo.cp` renders the olive.c software framebuffer into an SDL3
 texture and scales it to a 640x480 window. Controls:
 
 | Input | Action |
@@ -62,7 +61,7 @@ Build and run interactively:
 ```sh
 # From examples/modern_c_ports/olive_demo:
 C=../../../build/c+
-$C olive_sdl_demo.c --legacy-c --sanitize=none -std=c11 -Wall -Wextra -Werror -I. -I/opt/homebrew/include \
+$C olive_sdl_demo.cp --default --no-werror --sanitize=none -I. -I/opt/homebrew/include \
   -o /tmp/olive_sdl -- -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3 \
   -framework Cocoa -framework OpenGL -framework GLUT -framework CoreVideo \
   -framework IOKit -framework QuartzCore
@@ -86,9 +85,9 @@ output. Generated files stay under `out/` and are not committed.
 `examples/` contains three small, self-contained olive.c examples that use
 only the single-header renderer (no vc.c, no assets):
 
-- `lines_demo.c` - line grid, nested rectangles and circles.
-- `text_demo.c` - the built-in 6x6 bitmap font at several glyph sizes.
-- `squish_demo.c` - nested gradient triangles and translucent circles.
+- `lines_demo.cp` - line grid, nested rectangles and circles.
+- `text_demo.cp` - the built-in 6x6 bitmap font at several glyph sizes.
+- `squish_demo.cp` - nested gradient triangles and translucent circles.
 
 Each writes a deterministic 320x240 binary PPM under `out/` and prints its
 byte count and FNV-1a64. Verify all three with `run_examples.sh` (prints
@@ -150,4 +149,4 @@ sh examples/modern_c_ports/olive_demo/run_examples.sh  # OLIVE_EXAMPLES 12 12 0
 ```
 
 The three extra examples (`lines`, `text`, `squish`) compile the same way as
-`triangle_demo.c` from `examples/modern_c_ports/olive_demo/examples/`.
+`triangle_demo.cp` from `examples/modern_c_ports/olive_demo/examples/`.

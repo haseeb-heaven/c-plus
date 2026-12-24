@@ -60,7 +60,7 @@ static void scratch_init(Scratch *s, size_t cap) {
     s->base = (unsigned char *)malloc(cap ? cap : 1);
     s->cap = cap; s->top = 0;
 }
-static void *scratch_take(Scratch *s, size_t n) {
+static void * CPLUS_NULLABLE scratch_take(Scratch *s, size_t n) {
     void *p;
     if (s->top + n > s->cap) return NULL;
     p = s->base + s->top; s->top += n; return p;
