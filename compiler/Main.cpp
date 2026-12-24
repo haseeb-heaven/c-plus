@@ -6,6 +6,7 @@
 //   c+ build  main.cp           [--release|--debug] [--legacy-c]
 //   c+ run    main.c            [--release|--debug] [--legacy-c]
 //   c+ check  main.c            [--release|--debug] [--legacy-c]
+//   c+ verify main.cp           [--backend frama-c|esbmc|all] [--report json]
 //   c+ test   [pattern]
 //   c+ bench  [pattern]
 //
@@ -14,6 +15,7 @@
 #include "Driver/Driver.h"
 #include "LangFeatures.h"
 
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/raw_ostream.h"
@@ -89,6 +91,8 @@ void printUsage(raw_ostream &os) {
   os << "  build <file.c>   lower C+ and compile it to a native executable\n";
   os << "  run   <file.c>   build, then run the executable\n";
   os << "  check <file.c>   lower and type-check without writing an executable\n";
+  os << "  verify <file.c>  lower and run installed verification backends\n";
+  os << "                   (--backend frama-c|esbmc|all, --runtime, --report json)\n";
   os << "  test  [pattern]  run the automated test suite\n";
   os << "  bench [pattern]  run the benchmark suite\n";
   os << "  demos            build and run the demo programs\n";
@@ -152,10 +156,45 @@ bool runScript(const std::string &relative, const std::string &pattern,
   return rc == 0;
 }
 
+// `c+ verify` dispatches to tools/verify/cplus-verify.sh so the verification
+// orchestration lives out-of-tree as plain, toolable scripts. The remaining
+// arguments are forwarded verbatim; the driver only appends the path of this
+// binary so the script lowers with the same compiler that was invoked.
+int runVerify(int argc, char **argv) {
+  std::string root = findSourceRoot();
+  if (root.empty()) {
+    errs() << "error: cannot locate the C+ source tree (set CPLUS_ROOT)\n";
+    return 2;
+  }
+  std::string script = root + "/tools/verify/cplus-verify.sh";
+  if (!llvm::sys::fs::exists(script)) {
+    errs() << "error: " << script << " not found\n";
+    return 2;
+  }
+  std::string exe = llvm::sys::fs::getMainExecutable("c+", nullptr);
+  std::vector<std::string> storage;
+  storage.push_back("/bin/sh");
+  storage.push_back(script);
+  storage.push_back("--cplus");
+  storage.push_back(exe);
+  for (int i = 0; i < argc; ++i)
+    storage.push_back(argv[i]);
+  std::vector<StringRef> args;
+  for (const auto &a : storage)
+    args.push_back(a);
+  int rc = llvm::sys::ExecuteAndWait("/bin/sh", args);
+  if (rc < 0)
+    return 2;
+  return rc;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
   InitLLVM X(argc, argv);
+
+  if (argc >= 2 && std::string(argv[1]) == "verify")
+    return runVerify(argc - 2, argv + 2);
 
   Options opts;
   std::vector<std::string> positional;

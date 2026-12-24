@@ -193,6 +193,8 @@ tests/stdlib/scoped_mem/test_align
 /tools/*
 # CI-required toolchain verifier.
 !/tools/verify_toolchain.sh
+# `c+ verify` orchestrator and its backend adapters (issue #285).
+!/tools/verify/
 /packaging/*
 # CI-required release packaging scripts referenced by release.yml and
 # release-assets.yml.

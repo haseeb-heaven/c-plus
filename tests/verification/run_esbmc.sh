@@ -79,71 +79,16 @@ fi
 
 mkdir -p "$OUT"
 
-# Bounded execution without GNU timeout, which macOS does not ship.
-run_bounded() {
-    _secs=$1
-    shift
-    if command -v timeout >/dev/null 2>&1; then
-        timeout "$_secs" "$@"
-        return $?
-    fi
-    "$@" &
-    _pid=$!
-    (
-        _n=0
-        while [ "$_n" -lt "$_secs" ]; do
-            sleep 1
-            kill -0 "$_pid" 2>/dev/null || exit 0
-            _n=$((_n + 1))
-        done
-        kill -9 "$_pid" 2>/dev/null
-    ) &
-    _watch=$!
-    wait "$_pid"
-    _rc=$?
-    kill "$_watch" 2>/dev/null
-    wait "$_watch" 2>/dev/null
-    return $_rc
-}
+# The backend run and its classification live in the ESBMC adapter that
+# `c+ verify` also uses, so both paths share one implementation.
+ADAPTER="$ROOT/tools/verify/backends/esbmc.sh"
 
-failed_props() {
-    grep -E '^  FAILED' "$1" 2>/dev/null | sed 's/^  FAILED  *//'
-}
-
-classify() {
-    _log=$1
-    if grep -q 'no body for function' "$_log" 2>/dev/null; then
-        STATUS=UNSUPPORTED
-        DETAIL=$(grep -o 'no body for function [A-Za-z_0-9]*' "$_log" |
-                 awk '{print $5}' | sort -u | tr '\n' ' ')
-        DETAIL="unmodelled runtime entry point(s): $DETAIL"
-        return
+jget() {
+    if [ "$2" = "detail" ]; then
+        printf '%s' "$1" | sed -n 's/.*"detail"[[:space:]]*:[[:space:]]*"\(.*\)"}.*/\1/p'
+    else
+        printf '%s' "$1" | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p"
     fi
-    if grep -q 'VERIFICATION SUCCESSFUL' "$_log" 2>/dev/null; then
-        STATUS=BOUNDED_PASS
-        DETAIL="no violation at unwind $UNWIND"
-        return
-    fi
-    if grep -q 'VERIFICATION FAILED' "$_log" 2>/dev/null; then
-        _failed=$(failed_props "$_log")
-        _first=$(printf '%s\n' "$_failed" | head -1)
-        if [ -n "$_failed" ] &&
-           [ -z "$(printf '%s\n' "$_failed" | grep -v 'unwinding assertion')" ]; then
-            STATUS=UNKNOWN
-            DETAIL="bound of $UNWIND cut a loop short; verdict inconclusive"
-            return
-        fi
-        STATUS=FAIL
-        DETAIL="$_first"
-        return
-    fi
-    if grep -qE '^(ERROR|error:)|PARSING ERROR' "$_log" 2>/dev/null; then
-        STATUS=ERROR
-        DETAIL=$(grep -E '^(ERROR|error:)|PARSING ERROR' "$_log" | head -1)
-        return
-    fi
-    STATUS=ERROR
-    DETAIL="no verdict line in backend output"
 }
 
 matches() {
@@ -181,18 +126,16 @@ while IFS= read -r line; do
     [ "$MODE" = "legacy" ] && MODE_FLAG="--legacy-c"
     if "$CPLUS" build -c $MODE_FLAG --emit-c "$LOWERED" -o "$OUT/$STEM.o" \
             "$CASES/$CASE" >"$LOWER_LOG" 2>&1; then
-        STATUS=-
-        run_bounded "$LIMIT" "$ESBMC" --unwind "$UNWIND" --force-malloc-success \
-            --overflow-check "$MODEL" "$LOWERED" >"$BACKEND_LOG" 2>&1
-        rc=$?
-        if [ "$rc" -ge 124 ]; then
-            STATUS=UNKNOWN
-            DETAIL="time limit of ${LIMIT}s reached"
+        ADAPTER_OUT=$(ESBMC_BIN="$ESBMC" sh "$ADAPTER" --lowered "$LOWERED" \
+            --model "$MODEL" --unwind "$UNWIND" --timeout "$LIMIT" 2>"$BACKEND_LOG")
+        if [ $? -ne 0 ] || [ -z "$ADAPTER_OUT" ]; then
+            STATUS=ERROR
+            DETAIL="ESBMC adapter failed (see $BACKEND_LOG)"
         else
-            classify "$BACKEND_LOG"
+            STATUS=$(jget "$ADAPTER_OUT" status)
+            DETAIL=$(jget "$ADAPTER_OUT" detail)
+            PROPERTIES=$(jget "$ADAPTER_OUT" properties)
         fi
-        PROPERTIES=$(grep -oE '^\*\* [0-9]+ of [0-9]+ properties failed' "$BACKEND_LOG" |
-                     awk '{print $2 "/" $4}' | head -1)
     else
         STATUS=REJECTED
         DETAIL=$(grep -m1 -E 'error|warning' "$LOWER_LOG" |
