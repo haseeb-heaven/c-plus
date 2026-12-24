@@ -136,6 +136,14 @@ static int bj_apply(BjRun *rt, BjWriter *w, BjQuery *query, BjValue *input,
     }
     size_t i;
     for (i = 0; i < results.count; i++) {
+        if (raw0 && results.items[i]->type == BJ_STR &&
+            memchr(results.items[i]->str, 0, results.items[i]->len) !=
+                (void *)0) {
+            fprintf(stderr,
+                    "jq: error (at %s:0): Cannot dump a string containing NUL with --raw-output0 option\n",
+                    label);
+            return 1;
+        }
         bj_emit_value(rt, w, results.items[i], raw_strings, last_truthy,
                       had_output);
         if (raw0)

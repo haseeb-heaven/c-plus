@@ -403,6 +403,9 @@ def main():
         run_case("query_deep_suffix",
                  ["." + "[0]" * 20000], b"[1]\n", 3, b"", True,
                  tmp, passed, failed)
+        run_case("raw_output0_rejects_nul",
+                 ["-r", "--raw-output0", "."], b'"a\\u0000b"', 5, b"", True,
+                 tmp, passed, failed)
         print(f"bjq tests: {passed[0]} passed, {failed[0]} failed")
         return 0 if failed[0] == 0 else 1
     finally:
