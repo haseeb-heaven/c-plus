@@ -244,14 +244,35 @@ def main() -> int:
             if per_run_s > 0:
                 iterations = max(1, int(math.ceil(args.min_seconds / per_run_s)))
         for _ in range(args.repeats):
-            elapsed_s, per_run_s, digest, err = run_once(
-                args.binary, tool, spec, args.corpus, scratch, iterations)
-            samples_s.append(elapsed_s)
-            run_s.append(per_run_s)
+            # Top up a sample past --min-seconds when a calibration run was
+            # slowed by host contention, so every sample really lasts >= 10 s.
+            sample_s = 0.0
+            runs = 0
+            sample_digest = None
+            err = None
+            while True:
+                elapsed_s, per_run_s, digest, err = run_once(
+                    args.binary, tool, spec, args.corpus, scratch, iterations)
+                sample_s += elapsed_s
+                runs += iterations
+                if err:
+                    break
+                if sample_digest is None:
+                    sample_digest = digest
+                elif sample_digest != digest:
+                    err = "output differs between iterations"
+                    break
+                if args.min_seconds <= 0 or sample_s >= args.min_seconds:
+                    break
+                if per_run_s > 0:
+                    iterations = max(
+                        1, int(math.ceil((args.min_seconds - sample_s) / per_run_s)))
+            samples_s.append(sample_s)
+            run_s.append(sample_s / runs if runs > 0 else 0.0)
             if err:
                 errors.append(err)
             else:
-                digests.append(digest)
+                digests.append(sample_digest)
 
     if errors:
         print(f"FAIL {tool}: {errors[0]}", file=sys.stderr)
