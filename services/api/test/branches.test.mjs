@@ -260,6 +260,48 @@ test("toolchainInfo degrades to a named unknown instead of inventing a version",
   });
 });
 
+test("toolchainInfo reads the compiler's JSON build identity before falling back to text", () => {
+  const json = JSON.stringify({
+    schema: "cplus.version/1",
+    compiler_version: "0.3.3-alpha",
+    language_version: "0.3.3-alpha",
+    target_triple: "arm64-apple-darwin",
+    git_sha: "2cb5ca7e",
+    build_id: "0.3.3-alpha+2cb5ca7e",
+  });
+  const info = toolchainInfo(json);
+  assert.equal(info.compiler.version, "C+ 0.3.3-alpha");
+  assert.equal(info.compiler.language_version, "C+ 0.3.3-alpha");
+  assert.equal(info.compiler.git_sha, "2cb5ca7e");
+  assert.equal(info.compiler.build_id, "0.3.3-alpha+2cb5ca7e");
+  assert.equal(info.api_version, "1.0.0");
+  withEnv({ CPLUS_API_GIT_SHA: "deadbeef" }, () => {
+    const unversioned = toolchainInfo(
+      JSON.stringify({ schema: "cplus.version/1", compiler_version: "0.3.3-alpha", language_version: "0.3.3-alpha", git_sha: null, build_id: null }),
+    );
+    assert.equal(unversioned.compiler.git_sha, "deadbeef");
+    assert.equal(unversioned.compiler.build_id, null);
+  });
+  assert.equal(toolchainInfo("{not json").compiler.version, "{not json");
+});
+
+test("the toolchain version reader accepts a JSON-aware binary and an older text-only one", async () => {
+  mkdirSync(OUT, { recursive: true });
+  const jsonStub = path.join(OUT, `version-json-${process.pid}.sh`);
+  writeFileSync(
+    jsonStub,
+    "#!/bin/sh\nprintf '%s\\n' '{\"schema\":\"cplus.version/1\",\"compiler_version\":\"0.3.3-alpha\",\"language_version\":\"0.3.3-alpha\",\"git_sha\":\"2cb5ca7e\",\"build_id\":\"0.3.3-alpha+2cb5ca7e\"}'\n",
+    { mode: 0o755 },
+  );
+  const info = await readToolchainVersion({ toolchain: jsonStub });
+  assert.equal(info.compiler.version, "C+ 0.3.3-alpha");
+  assert.equal(info.compiler.git_sha, "2cb5ca7e");
+
+  const textStub = path.join(OUT, `version-text-${process.pid}.sh`);
+  writeFileSync(textStub, "#!/bin/sh\nprintf 'C+ 9.9.9\\nLanguage: C+\\n'\n", { mode: 0o755 });
+  assert.equal((await readToolchainVersion({ toolchain: textStub })).compiler.version, "C+ 9.9.9");
+});
+
 test("the toolchain version reader rejects a toolchain that cannot answer", async () => {
   const stub = path.join(OUT, `version-stub-${process.pid}.sh`);
   mkdirSync(OUT, { recursive: true });

@@ -24,7 +24,10 @@ understands one understands the other.
 - **No native safety analysis.** The lowering path runs the C+ checks that live
   in the frontend (static bounds, non-null, RAII, exception frames) but not the
   native AST ownership analysis, so every response reports
-  `safety.memory_safety_checked: false`.
+  `safety.memory_safety_checked: false`. Its toolchain identity reports
+  `frontend: {id: "wasm_frontend_llvm_free", parity: "reduced_lowering_only"}`,
+  and because the fixed flags pass no `-Werror`,
+  `safety.warnings_as_errors` is `false`.
 - **A real sandbox, unlike `/v1`.** A submitted program gets no host filesystem
   (the WASI filesystem is in-memory and nothing is preopened) and no sockets —
   the WASI build has no socket calls at all. `/v1` reports

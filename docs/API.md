@@ -92,7 +92,7 @@ filesystem path — that is a security property of the contract.
 | `opt` | `debug`, `release` | `debug` | Maps to `--debug`/`--release`. Safety checks stay enabled in both | Outside the enum: `422` |
 | `strict` | boolean | `false` | STRICT mode: unverified operations are rejected instead of warned | `strict: true` **with** `mode: legacy_c` is `422` (`/options/strict`: "must be false when options.mode is legacy_c"). Non-boolean: `422` |
 | `warnings_as_errors` | boolean | `true` | Warning policy, mapped to `--no-werror` when `false` (`-Werror` is already the default, so `true` adds no flag). **A diagnostic policy, not a safety gate**: a `PASS` under `false` means "no error-severity diagnostic was reported", never "the program is safe" — the downgraded warning is still in `diagnostics`, and the effective policy is echoed in `safety.warnings_as_errors` | `strict: true` **with** `warnings_as_errors: false` is `422` (`/options/warnings_as_errors`: "must be true when options.strict is true"). Non-boolean: `422`. In `mode: legacy_c` the value is accepted but has no effect, because that mode already does not promote warnings |
-| `sanitizers` | array of `address`, `undefined`, `memory`, `thread`, `leak`, `cfi`, `integer`; `maxItems: 4`, unique | `[]` (none) | Mapped to `--sanitize=…`. On `compile`/`run` an explicit set is validated by compiling **and running a compiler-generated probe**, reported as `safety.sanitizer_probe_executed: true`. Always `false` on `check` | A name outside the set is `422`; a sanitizer this host cannot build is `200` + `UNSUPPORTED` with `reason: sanitizer_unavailable_on_host` (never `FAIL`) |
+| `sanitizers` | array of `address`, `undefined`, `memory`, `thread`, `leak`, `cfi`, `integer`; `maxItems: 4`, unique | `[]` (none) | Mapped to `--sanitize=…`. On `compile`/`run` an explicit set is validated by compiling **and running a compiler-generated probe**, reported as `safety.sanitizer_probe_executed: true`. Always `false` on `check`, when the request reached no verdict (timeout, cancellation), or when it was refused before probing | A name outside the set is `422`; a sanitizer this host cannot build is `200` + `UNSUPPORTED` with `reason: sanitizer_unavailable_on_host` (never `FAIL`) |
 | `auto_runtime` | boolean | `false` | Runtime safety violations become catchable C+ exceptions inside `try`/`catch` (`--auto-runtime`) | Non-boolean: `422` |
 | `defines` | array of `NAME` or `NAME=VALUE`, `maxItems: 64`, pattern `^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_.+-]+)?$` | `[]` | Preprocessor definitions, passed as `-D…` | A leading `-`, whitespace, `/` or `@` is `422` at `/options/defines/<index>` — so `-include evil.h` cannot become a backend flag |
 | `emit` | `executable`, `object`, `lowered_c`, `assembly` | `executable` | **`/v1/compile` only.** What to produce: `executable`/`object` are binary artifacts, `lowered_c`/`assembly` are textual and may also arrive inline as `artifact.inline_text` | Sent to `check` or `run`: `422` ("not accepted by this endpoint"). Outside the enum: `422` |
@@ -582,10 +582,13 @@ Stated so a reader does not infer a guarantee the code does not enforce:
 - **The hosted `/api` deployment is not this service.** It runs the WebAssembly
   lowering path, so `safety.memory_safety_checked` is always `false` there: the
   static bounds, non-null and RAII passes run, the native AST ownership analysis
-  does not. It also takes no compiler flags (`options.strict`, `opt`,
-  `sanitizers`, `defines` are rejected with `422`) and supports `mode: "safe"`
-  only. In exchange a submitted program is denied the host filesystem and
-  sockets by WASI, which the native path cannot claim.
+  does not. Its toolchain identity names that front end as
+  `wasm_frontend_llvm_free` / `reduced_lowering_only`, and its fixed compiler
+  flags pass no `-Werror`, so `safety.warnings_as_errors` is `false` there. It
+  also takes no compiler flags (`options.strict`, `opt`, `sanitizers`, `defines`
+  are rejected with `422`) and supports `mode: "safe"` only. In exchange a
+  submitted program is denied the host filesystem and sockets by WASI, which the
+  native path cannot claim.
 - **A sanitizer probe executes a compiler-generated program.** Never submitted
   source, but `safety.sanitizer_probe_executed` is how a caller tells an
   execution-free compile from one that started it.

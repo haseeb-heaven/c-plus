@@ -8,7 +8,6 @@ import {
   MAX_INLINE_ARTIFACT_BYTES,
   RUN_BUDGET_MS,
   SANDBOX,
-  TOOLCHAIN,
   ISOLATION,
   ENFORCED_LIMITS,
   UNENFORCED_LIMITS,
@@ -17,6 +16,7 @@ import {
   limitsApplied,
   notRunBlock,
   timedOutBlock,
+  toolchainIdentity,
   validateRequest,
 } from "./contract.js";
 import { submit } from "./executor.js";
@@ -160,7 +160,7 @@ function versionBody() {
   const limits = limitConfig();
   return {
     api: { version: API_VERSION, prefix: "/api" },
-    compiler: { ...TOOLCHAIN },
+    compiler: toolchainIdentity(),
     capabilities: {
       targets: ["wasm32_wasi"],
       emit_kinds: ["wasm_module"],
@@ -247,11 +247,13 @@ function artifactBlock(wasm) {
 
 /** The compile budget ran out: a verdict about the build, never about the program. */
 function exhaustedVerdict() {
+  const base = compileVerdict({ success: false, stderr: "" });
   return {
-    ...compileVerdict({ success: false, stderr: "" }),
+    ...base,
     status: "UNKNOWN",
     reason: "analysis_budget_exhausted",
     diagnostics: [],
+    safety: { ...base.safety, limits_only: true },
   };
 }
 
@@ -382,7 +384,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
           api_version: API_VERSION,
           compile,
           execution,
-          toolchain: { ...TOOLCHAIN },
+          toolchain: toolchainIdentity(),
           limits_applied: limitsApplied(OUTPUT_BYTES),
           timing: { total_ms: outcome.elapsedMs },
         }, id, rateHeaders);

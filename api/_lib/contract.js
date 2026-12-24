@@ -39,10 +39,20 @@ export const TOOLCHAIN = {
     git_sha: process.env.CPLUS_API_GIT_SHA ?? null,
     build_id: null,
   },
-  backend: { family: "clang", version: "wasm32-wasi", sanitizer_runtime: null },
-  frontend: { id: "wasm_lowering", parity: "lowering_checks_only" },
+  backend: { family: "clang", version: null, sanitizer_runtime: null },
+  frontend: { id: "wasm_frontend_llvm_free", parity: "reduced_lowering_only" },
   api_version: API_VERSION,
 };
+
+/** A fresh copy of the identity block so no caller can mutate the shared constant. */
+export function toolchainIdentity() {
+  return {
+    compiler: { ...TOOLCHAIN.compiler },
+    backend: { ...TOOLCHAIN.backend },
+    frontend: { ...TOOLCHAIN.frontend },
+    api_version: TOOLCHAIN.api_version,
+  };
+}
 
 /**
  * The executed program runs under the WASI shim with no preopened directory and
@@ -66,7 +76,9 @@ const SAFETY = {
   memory_safety_checked: false,
   legacy_c: false,
   strict: false,
-  warnings_as_errors: true,
+  // The fixed wasm compiler flags never pass -Werror, so claiming warnings are
+  // fatal would misstate what reached the backend.
+  warnings_as_errors: false,
   limits_only: false,
   sanitizer_probe_executed: false,
 };
@@ -169,18 +181,21 @@ export function validateRequest(body) {
 
 /** One compile verdict in the `/v1` shape, from the toolchain's own text. */
 export function compileVerdict(result) {
-  const parsed = parseDiagnostics(result.stderr ?? "");
-  const log = parsed.unparsed.join("\n");
+  const stderr = result.stderr ?? "";
+  const parsed = parseDiagnostics(stderr);
+  const locatedError = parsed.hadError;
+  const status = result.success ? "PASS" : locatedError ? "FAIL" : "UNKNOWN";
+  const reason = status === "UNKNOWN" ? "unclassified_failure" : null;
   return {
-    status: result.success ? "PASS" : "FAIL",
-    reason: null,
+    status,
+    reason,
     diagnostics: parsed.diagnostics,
     diagnostics_truncated: parsed.truncated,
     diagnostics_omitted: parsed.omitted,
-    backend_log: log.slice(0, BACKEND_LOG_BYTES),
-    backend_log_truncated: log.length > BACKEND_LOG_BYTES,
+    backend_log: stderr.slice(0, BACKEND_LOG_BYTES),
+    backend_log_truncated: stderr.length > BACKEND_LOG_BYTES,
     safety: { ...SAFETY },
-    toolchain: { ...TOOLCHAIN },
+    toolchain: toolchainIdentity(),
   };
 }
 

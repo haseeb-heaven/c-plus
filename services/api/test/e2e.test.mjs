@@ -308,6 +308,7 @@ describe("e2e: check verdicts stay distinct", { skip: HAVE_TOOLCHAIN ? false : `
     assert.equal(response.status, 200);
     assert.equal(response.json.status, "UNKNOWN");
     assert.equal(response.json.reason, "output_limit_exceeded");
+    assert.equal(response.json.backend_log_truncated, true);
     assert.ok(response.json.backend_log.length <= 1024, `backend_log was ${response.json.backend_log.length} bytes`);
   });
 
@@ -719,6 +720,8 @@ case "$file" in
   refused.cp) printf 'error: option --frobnicate is not recognised\\n' >&2; exit 1 ;;
   iofail.cp) printf 'error: cannot write temporary file\\n' >&2; exit 1 ;;
   noart.cp) exit 0 ;;
+  conflict.cp) printf 'error: unsupported sanitizer combination: thread with legacy_c\\n' >&2; exit 1 ;;
+  chatty.cp) i=0; while [ $i -lt 300 ]; do printf 'noise line %s from the stub backend\\n' "$i" >&2; i=$((i+1)); done; exit 1 ;;
 esac
 if [ -n "$lowered" ]; then printf '/* stub lowered */\\n' > "$lowered"; fi
 if [ "$cmd" = 'check' ]; then printf 'check: %s ok\\n' "$file"; exit 0; fi
@@ -1260,6 +1263,45 @@ describe("e2e: authentication, back-pressure and worker failure", { skip: HAVE_T
     const response = await postJson(stubServer.base, "/v1/check", { ...unit("int main(void){return 0;}\n", "refused.cp"), options: { mode: "safe" } });
     assert.equal(response.json.status, "UNSUPPORTED");
     assert.equal(response.json.reason, "toolchain_refused_request");
+  });
+
+  test("sanitizer_probe_executed is only true when the request reached a probe", async () => {
+    const routed = await postJson(stubServer.base, "/v1/compile", {
+      ...unit("int main(void){return 0;}\n", "probe.cp"),
+      options: { mode: "safe", sanitizers: ["undefined"] },
+    });
+    assert.equal(routed.json.status, "PASS");
+    assert.equal(routed.json.safety.sanitizer_probe_executed, true);
+
+    const timedOut = await postJson(stubServer.base, "/v1/compile", {
+      ...unit("int main(void){return 0;}\n", "slow.cp"),
+      options: { mode: "safe", sanitizers: ["undefined"] },
+      limits: { wall_time_ms: 100 },
+    });
+    assert.equal(timedOut.json.status, "UNKNOWN");
+    assert.equal(timedOut.json.reason, "analysis_budget_exhausted");
+    assert.equal(timedOut.json.safety.limits_only, true);
+    assert.equal(timedOut.json.safety.sanitizer_probe_executed, false);
+
+    const conflict = await postJson(stubServer.base, "/v1/compile", {
+      ...unit("int main(void){return 0;}\n", "conflict.cp"),
+      options: { mode: "safe", sanitizers: ["thread"] },
+    });
+    assert.equal(conflict.json.status, "UNSUPPORTED");
+    assert.equal(conflict.json.reason, "documented_flag_conflict");
+    assert.equal(conflict.json.safety.sanitizer_probe_executed, false);
+  });
+
+  test("stderr cut off by the output cap reports the backend log as truncated", async () => {
+    const response = await postJson(stubServer.base, "/v1/check", {
+      ...unit("int main(void){return 0;}\n", "chatty.cp"),
+      options: { mode: "safe" },
+      limits: { output_bytes: 1024 },
+    });
+    assert.equal(response.json.status, "UNKNOWN");
+    assert.equal(response.json.reason, "output_limit_exceeded");
+    assert.equal(response.json.backend_log_truncated, true);
+    assert.ok(response.json.backend_log.length <= 1024);
   });
 });
 

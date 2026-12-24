@@ -264,6 +264,10 @@ export function createService(config) {
       }
 
       const backendLog = run.stderr.slice(0, BACKEND_LOG_LIMIT);
+      const probeRan =
+        outcome.status === "PASS" ||
+        outcome.status === "FAIL" ||
+        (outcome.status === "UNSUPPORTED" && outcome.reason === "sanitizer_unavailable_on_host");
       const result = {
         request_id: request.requestId,
         api_version: config.apiVersion,
@@ -273,7 +277,7 @@ export function createService(config) {
         diagnostics_truncated: parsed.truncated,
         diagnostics_omitted: parsed.omitted,
         backend_log: backendLog,
-        backend_log_truncated: run.stderr.length > BACKEND_LOG_LIMIT,
+        backend_log_truncated: run.stderrTruncated || run.stderr.length > BACKEND_LOG_LIMIT,
         safety: {
           memory_safety_checked:
             request.options.mode === "safe" &&
@@ -283,7 +287,7 @@ export function createService(config) {
           strict: request.options.strict,
           warnings_as_errors: effectiveWarningsAsErrors(request.options),
           limits_only: outcome.status === "UNKNOWN" && outcome.reason === "analysis_budget_exhausted",
-          sanitizer_probe_executed: command === "build" && request.options.sanitizers.length > 0,
+          sanitizer_probe_executed: command === "build" && request.options.sanitizers.length > 0 && probeRan,
         },
         artifact: null,
         toolchain: info,
