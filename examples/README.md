@@ -10,6 +10,11 @@ An interactive index of every example is generated into
 python3 examples/generate_index.py
 ```
 
+The click-to-play [Demos gallery](../website/demos/index.html) lists every demo
+with whether it runs in the browser (WASM playground) or locally, a screenshot
+where the demo has a window, and the exact run command. All suites are verified
+end to end by `sh tests/examples/run_all.sh`.
+
 > User `.cp` files only need `#include "stdlib/..."` - you do **not** need
 > `#include "cplus/cplus.h"`.
 

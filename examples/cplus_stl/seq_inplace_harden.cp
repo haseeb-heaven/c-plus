@@ -6,7 +6,7 @@
 #include "stdlib/cplus_stl/inplace_vector.hp"
 
 int main(void) {
-    void *null_handle = (void *)0;
+    void * CPLUS_NULLABLE null_handle = (void *)0;
 
     /* NULL/opaque handle: no shim call may dereference the handle. */
     seq_inplace_vector_push_back(null_handle, 1);

@@ -143,6 +143,45 @@
 #include <assert.h>
 #include <string.h> // memset()
 #include <stdlib.h> // abs()
+#include <stdio.h>  // proof mode output
+
+/* Proof mode (PACMAN_PROOF=1): deterministic frames + framebuffer capture. */
+extern void glReadPixels(int x, int y, int width, int height,
+                         unsigned int format, unsigned int type, void *pixels);
+extern void glBindFramebuffer(unsigned int target, unsigned int framebuffer);
+#define PC_GL_RGBA 0x1908u
+#define PC_GL_UNSIGNED_BYTE 0x1401u
+#define PC_GL_FRAMEBUFFER 0x8D40u
+#define PC_PROOF_FRAMES 90
+static int pac_proof_frames = 0;
+
+static int proof_mode(void) {
+    return getenv("PACMAN_PROOF") != (char *)0;
+}
+
+static void capture_proof(void) {
+    int w = sapp_width();
+    int h = sapp_height();
+    if (w <= 0 || h <= 0) return;
+    unsigned char *rgba = (unsigned char *)malloc((size_t)w * (size_t)h * 4u);
+    if (rgba == NULL) return;
+    glBindFramebuffer(PC_GL_FRAMEBUFFER, 0);
+    glReadPixels(0, 0, w, h, PC_GL_RGBA, PC_GL_UNSIGNED_BYTE, rgba);
+    FILE *f = fopen("pacman.ppm", "wb");
+    if (f != NULL) {
+        fprintf(f, "P6\n%d %d\n255\n", w, h);
+        for (int y = h - 1; y >= 0; --y) {
+            for (int x = 0; x < w; ++x) {
+                const unsigned char *p = &rgba[((size_t)y * (size_t)w + (size_t)x) * 4u];
+                fputc(p[0], f);
+                fputc(p[1], f);
+                fputc(p[2], f);
+            }
+        }
+        fclose(f);
+    }
+    free(rgba);
+}
 
 // config defines and global constants
 #define AUDIO_VOLUME (0.5f)
@@ -738,18 +777,24 @@ static void init(void) {
     gfx_init();
     snd_init();
 
-    // start into intro screen
-    #if DBG_SKIP_INTRO
+    // start into intro screen (proof mode skips straight to gameplay)
+    if (proof_mode()) {
         start(&state.game.started);
-    #else
-        start(&state.intro.started);
-    #endif
+    }
+    else {
+        #if DBG_SKIP_INTRO
+            start(&state.game.started);
+        #else
+            start(&state.intro.started);
+        #endif
+    }
 }
 
 static void frame(void) {
 
     // run the game at a fixed tick rate regardless of frame rate
-    uint32_t frame_time_ns = (uint32_t) (sapp_frame_duration() * 1000000000.0);
+    uint32_t frame_time_ns = proof_mode() ? 16666666u
+        : (uint32_t) (sapp_frame_duration() * 1000000000.0);
     // clamp max frame time (so the timing isn't messed up when stopping in the debugger)
     if (frame_time_ns > 33333333) {
         frame_time_ns = 33333333;
@@ -782,6 +827,18 @@ static void frame(void) {
     }
     gfx_draw();
     snd_frame(frame_time_ns);
+    if (proof_mode()) {
+        state.input.left = true;
+        state.input.anykey = true;
+        pac_proof_frames++;
+        if (pac_proof_frames == 60) capture_proof();
+        if (pac_proof_frames >= PC_PROOF_FRAMES) {
+            fprintf(stderr, "PACMAN_GAME frames=%d gamestate=%d score=%u\n",
+                    pac_proof_frames, (int)state.gamestate,
+                    (unsigned)state.game.score);
+            sapp_quit();
+        }
+    }
 }
 
 static void input(const sapp_event* ev) {

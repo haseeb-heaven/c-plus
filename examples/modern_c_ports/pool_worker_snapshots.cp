@@ -11,7 +11,7 @@ typedef struct { unsigned char *base; size_t cap, top; } Scope;
 static void scope_init(Scope *s) { s->base = g_scratch; s->cap = SCRATCH_CAP; s->top = 0; }
 static size_t scope_mark(const Scope *s) { return s->top; }
 static void scope_release(Scope *s, size_t mark) { s->top = mark; }
-static void *scope_take(Scope *s, size_t bytes) {
+static void * CPLUS_NULLABLE scope_take(Scope *s, size_t bytes) {
     size_t pad = (16u - (s->top & 15u)) & 15u;
     if (s->top > s->cap || pad > s->cap - s->top) return NULL;
     s->top += pad;

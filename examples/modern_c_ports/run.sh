@@ -1,25 +1,30 @@
 #!/bin/sh
-# Proof runner: independent modern-C ports of the inspiration language sample workloads.
-# Rebuilds every binary from committed source, runs it with a bounded timeout,
-# and diffs stdout byte-for-byte against expected/.  No Python, no || true.
+# Proof runner: independent modern-C+ ports of the inspiration language sample
+# workloads.  Rebuilds every binary from committed source with the C+ compiler
+# in default (modern C+) mode, runs it with a bounded timeout, and diffs stdout
+# byte-for-byte against expected/.  No Python, no || true.
 # Prints: PORTS_MODERN_C <cases> <pass> <fail>.  Exit 0 == all pass.
 set -u
 D=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$D/../bounded.sh"
+
 cd "$D" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
-CC=${CPLUS_CC:-/usr/bin/clang}
+ROOT=$(CDPATH= cd -- "$D/../.." && pwd)
+CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
+[ -x "$CPLUS" ] || { echo "PORTS_MODERN_C FAIL compiler not found: $CPLUS"; exit 1; }
 mkdir -p "$D/bin" || exit 2
 pass=0; fail=0; cases=0
 
-for src in "$D"/*.c; do
-    name=$(basename "$src" .c)
+for src in "$D"/*.cp; do
+    name=$(basename "$src" .cp)
     cases=$((cases + 1))
-    if ! timeout 120 "$CC" -std=c11 -O2 -Wall -Wextra -I"$D" "$src" \
-            -o "$D/bin/$name" >"$D/bin/$name.build.log" 2>&1; then
+    if ! bounded 120 "$CPLUS" "$src" --default --no-werror --sanitize=none \
+            -I"$D" -o "$D/bin/$name" >"$D/bin/$name.build.log" 2>&1; then
         echo "PORTS_MODERN_C FAIL build $name"; fail=$((fail + 1)); continue
     fi
-    if ! timeout 20 "$D/bin/$name" >"$D/bin/$name.out" 2>"$D/bin/$name.err"; then
+    if ! bounded 20 "$D/bin/$name" >"$D/bin/$name.out" 2>"$D/bin/$name.err"; then
         echo "PORTS_MODERN_C FAIL run $name"; fail=$((fail + 1)); continue
     fi
     if [ -s "$D/bin/$name.err" ]; then

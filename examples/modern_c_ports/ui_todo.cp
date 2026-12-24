@@ -11,7 +11,7 @@ typedef struct { unsigned char *base; size_t cap, top; } Scope;
 static void scope_init(Scope *s) { s->base = g_scratch; s->cap = SCRATCH_CAP; s->top = 0; }
 static size_t scope_mark(const Scope *s) { return s->top; }
 static void scope_release(Scope *s, size_t mark) { s->top = mark; }
-static void *scope_take(Scope *s, size_t bytes) {
+static void * CPLUS_NULLABLE scope_take(Scope *s, size_t bytes) {
     size_t pad = (16u - (s->top & 15u)) & 15u;
     if (s->top > s->cap || pad > s->cap - s->top) return NULL;
     s->top += pad;
@@ -35,16 +35,16 @@ static uint32_t adler32(const unsigned char *p, size_t n) {
     return (b << 16) | a;
 }
 static unsigned char *chunk(unsigned char *o, const char *type,
-                            const unsigned char *d, size_t n) {
+                            const unsigned char * CPLUS_NULLABLE d, size_t n) {
     uint32_t L = (uint32_t)n, crc;
-    o[0]=(unsigned char)(L>>24); o[1]=(unsigned char)(L>>16);
-    o[2]=(unsigned char)(L>>8);  o[3]=(unsigned char)L;
+    o[0]=(unsigned char)((L>>24)&255u); o[1]=(unsigned char)((L>>16)&255u);
+    o[2]=(unsigned char)((L>>8)&255u);  o[3]=(unsigned char)(L&255u);
     memcpy(o+4, type, 4);
     if (n) memcpy(o+8, d, n);
     crc = crc32(o+4, 4+n);
     o += 8+n;
-    o[0]=(unsigned char)(crc>>24); o[1]=(unsigned char)(crc>>16);
-    o[2]=(unsigned char)(crc>>8);  o[3]=(unsigned char)crc;
+    o[0]=(unsigned char)((crc>>24)&255u); o[1]=(unsigned char)((crc>>16)&255u);
+    o[2]=(unsigned char)((crc>>8)&255u);  o[3]=(unsigned char)(crc&255u);
     return o+4;
 }
 static int png_save(unsigned char *out, size_t cap,
@@ -70,12 +70,12 @@ static int png_save(unsigned char *out, size_t cap,
     memcpy(zp+7, raw, raw_len);
     ad = adler32(raw, raw_len);
     zp += 7 + raw_len;
-    zp[0]=(unsigned char)(ad>>24); zp[1]=(unsigned char)(ad>>16);
-    zp[2]=(unsigned char)(ad>>8);  zp[3]=(unsigned char)ad;
-    ihdr[0]=(unsigned char)(w>>24); ihdr[1]=(unsigned char)(w>>16);
-    ihdr[2]=(unsigned char)(w>>8);  ihdr[3]=(unsigned char)w;
-    ihdr[4]=(unsigned char)(h>>24); ihdr[5]=(unsigned char)(h>>16);
-    ihdr[6]=(unsigned char)(h>>8);  ihdr[7]=(unsigned char)h;
+    zp[0]=(unsigned char)((ad>>24)&255u); zp[1]=(unsigned char)((ad>>16)&255u);
+    zp[2]=(unsigned char)((ad>>8)&255u);  zp[3]=(unsigned char)(ad&255u);
+    ihdr[0]=(unsigned char)((w>>24)&255u); ihdr[1]=(unsigned char)((w>>16)&255u);
+    ihdr[2]=(unsigned char)((w>>8)&255u);  ihdr[3]=(unsigned char)(w&255u);
+    ihdr[4]=(unsigned char)((h>>24)&255u); ihdr[5]=(unsigned char)((h>>16)&255u);
+    ihdr[6]=(unsigned char)((h>>8)&255u);  ihdr[7]=(unsigned char)(h&255u);
     ihdr[8]=8; ihdr[9]=0; ihdr[10]=0; ihdr[11]=0; ihdr[12]=0;
     p = out;
     memcpy(p, sig, 8); p += 8;
@@ -122,7 +122,7 @@ int main(void) {
     if (!fb) return 1;
     for (f = 0; f < (size_t)frames; ++f) {
         render(fb, tasks, total, (int)f);
-        for (i = 0; i < (size_t)FW*FH; ++i) hash = (unsigned char)(hash*31u + fb[i]);
+        for (i = 0; i < (size_t)FW*FH; ++i) hash = (unsigned char)((hash*31u + fb[i]) & 255u);
     }
     if (hash == 0u) fails++;
 

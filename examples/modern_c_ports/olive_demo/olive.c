@@ -784,11 +784,11 @@ OLIVECDEF bool olivec_normalize_triangle(size_t width, size_t height, int x1, in
 OLIVECDEF void olivec_triangle3c(Olivec_Canvas oc, int x1, int y1, int x2, int y2, int x3, int y3,
                                  uint32_t c1, uint32_t c2, uint32_t c3)
 {
-    int lx, hx, ly, hy;
+    int lx = 0, hx = 0, ly = 0, hy = 0;
     if (olivec_normalize_triangle(oc.width, oc.height, x1, y1, x2, y2, x3, y3, &lx, &hx, &ly, &hy)) {
         for (int y = ly; y <= hy; ++y) {
             for (int x = lx; x <= hx; ++x) {
-                int u1, u2, det;
+                int u1 = 0, u2 = 0, det = 0;
                 if (olivec_barycentric(x1, y1, x2, y2, x3, y3, x, y, &u1, &u2, &det)) {
                     olivec_blend_color(&OLIVEC_PIXEL(oc, x, y), mix_colors3(c1, c2, c3, u1, u2, det));
                 }
@@ -799,11 +799,11 @@ OLIVECDEF void olivec_triangle3c(Olivec_Canvas oc, int x1, int y1, int x2, int y
 
 OLIVECDEF void olivec_triangle3z(Olivec_Canvas oc, int x1, int y1, int x2, int y2, int x3, int y3, float z1, float z2, float z3)
 {
-    int lx, hx, ly, hy;
+    int lx = 0, hx = 0, ly = 0, hy = 0;
     if (olivec_normalize_triangle(oc.width, oc.height, x1, y1, x2, y2, x3, y3, &lx, &hx, &ly, &hy)) {
         for (int y = ly; y <= hy; ++y) {
             for (int x = lx; x <= hx; ++x) {
-                int u1, u2, det;
+                int u1 = 0, u2 = 0, det = 0;
                 if (olivec_barycentric(x1, y1, x2, y2, x3, y3, x, y, &u1, &u2, &det)) {
                     float z = z1*u1/det + z2*u2/det + z3*(det - u1 - u2)/det;
                     OLIVEC_PIXEL(oc, x, y) = *(uint32_t*)&z;
@@ -815,11 +815,11 @@ OLIVECDEF void olivec_triangle3z(Olivec_Canvas oc, int x1, int y1, int x2, int y
 
 OLIVECDEF void olivec_triangle3uv(Olivec_Canvas oc, int x1, int y1, int x2, int y2, int x3, int y3, float tx1, float ty1, float tx2, float ty2, float tx3, float ty3, float z1, float z2, float z3, Olivec_Canvas texture)
 {
-    int lx, hx, ly, hy;
+    int lx = 0, hx = 0, ly = 0, hy = 0;
     if (olivec_normalize_triangle(oc.width, oc.height, x1, y1, x2, y2, x3, y3, &lx, &hx, &ly, &hy)) {
         for (int y = ly; y <= hy; ++y) {
             for (int x = lx; x <= hx; ++x) {
-                int u1, u2, det;
+                int u1 = 0, u2 = 0, det = 0;
                 if (olivec_barycentric(x1, y1, x2, y2, x3, y3, x, y, &u1, &u2, &det)) {
                     int u3 = det - u1 - u2;
                     float z = z1*u1/det + z2*u2/det + z3*(det - u1 - u2)/det;
@@ -842,11 +842,11 @@ OLIVECDEF void olivec_triangle3uv(Olivec_Canvas oc, int x1, int y1, int x2, int 
 
 OLIVECDEF void olivec_triangle3uv_bilinear(Olivec_Canvas oc, int x1, int y1, int x2, int y2, int x3, int y3, float tx1, float ty1, float tx2, float ty2, float tx3, float ty3, float z1, float z2, float z3, Olivec_Canvas texture)
 {
-    int lx, hx, ly, hy;
+    int lx = 0, hx = 0, ly = 0, hy = 0;
     if (olivec_normalize_triangle(oc.width, oc.height, x1, y1, x2, y2, x3, y3, &lx, &hx, &ly, &hy)) {
         for (int y = ly; y <= hy; ++y) {
             for (int x = lx; x <= hx; ++x) {
-                int u1, u2, det;
+                int u1 = 0, u2 = 0, det = 0;
                 if (olivec_barycentric(x1, y1, x2, y2, x3, y3, x, y, &u1, &u2, &det)) {
                     int u3 = det - u1 - u2;
                     float z = z1*u1/det + z2*u2/det + z3*(det - u1 - u2)/det;
@@ -875,11 +875,11 @@ OLIVECDEF void olivec_triangle3uv_bilinear(Olivec_Canvas oc, int x1, int y1, int
 // TODO: AA for triangle
 OLIVECDEF void olivec_triangle(Olivec_Canvas oc, int x1, int y1, int x2, int y2, int x3, int y3, uint32_t color)
 {
-    int lx, hx, ly, hy;
+    int lx = 0, hx = 0, ly = 0, hy = 0;
     if (olivec_normalize_triangle(oc.width, oc.height, x1, y1, x2, y2, x3, y3, &lx, &hx, &ly, &hy)) {
         for (int y = ly; y <= hy; ++y) {
             for (int x = lx; x <= hx; ++x) {
-                int u1, u2, det;
+                int u1 = 0, u2 = 0, det = 0;
                 if (olivec_barycentric(x1, y1, x2, y2, x3, y3, x, y, &u1, &u2, &det)) {
                     olivec_blend_color(&OLIVEC_PIXEL(oc, x, y), color);
                 }

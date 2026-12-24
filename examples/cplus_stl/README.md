@@ -19,6 +19,16 @@ users.insert({1, 42});
 int first = users.at(1);
 ```
 
+## Run the examples
+
+```sh
+sh tests/cplus_stl/run_all.sh    # all ten example gates (CPLUS_STL_ALL ...)
+```
+
+The sequence and adaptor examples link small `--legacy-c` C ABI shim objects
+(`seq_ctl_shim.cp`, `adaptor_shim.cp`, `adaptor_shim_ops.cp`) built by the
+gates; the remaining examples build directly in `--default` mode.
+
 ## Memory
 
 The memory policy is optional. Default is `data_stack`.

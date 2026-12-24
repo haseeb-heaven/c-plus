@@ -17,3 +17,8 @@ sh examples/games/run.sh pacman
 
 Each game directory has its own README, LICENSE and notes on the C+
 compatibility fixes applied to the original C source.
+
+Both games also have a deterministic proof mode (`PACMAN_PROOF=1` /
+`RAYLIB_PROOF=1`): they render a fixed number of frames, capture a screenshot
+and print a machine-readable proof line. `sh examples/games/verify.sh` builds
+and checks both end to end (`GAMES_TEST <cases> <pass> <fail>`).

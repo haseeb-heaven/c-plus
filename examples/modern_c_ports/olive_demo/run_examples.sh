@@ -28,7 +28,7 @@ for n in lines text squish; do
     "$C" "$D/examples/${n}_demo.c" --legacy-c --sanitize=none -std=c11 -I"$D" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=c+
   fi
   if [ "$built" = no ]; then
-    /usr/bin/clang -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$D/examples/${n}_demo.c" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=clang
+    /usr/bin/clang -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$D/examples/${n}_demo.cp" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=clang
   fi
   if [ "$built" = no ]; then
     check no "build-$n"; tail -5 "$OUT/${n}.build.log"; continue

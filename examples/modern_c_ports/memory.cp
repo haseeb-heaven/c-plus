@@ -4,11 +4,15 @@
 
 int main(void) {
     unsigned char *arena = (unsigned char *)malloc(256);
-    unsigned char *top = arena;
+    size_t used = 0;
     int i;
     if (!arena) return 1;
-    for (i = 0; i < 8; ++i) { int *p = (int *)top; *p = i * i; top += sizeof(int); }
-    CHECK("memory_bump", (size_t)(top - arena) == 8u * sizeof(int));
+    for (i = 0; i < 8; ++i) {
+        int *p = (int *)(arena + used);
+        *p = i * i;
+        used += sizeof(int);
+    }
+    CHECK("memory_bump", used == 8u * sizeof(int));
     printf("memory last %d\n", ((int *)arena)[7]);
     free(arena); report("MEMORY"); return fails;
 }

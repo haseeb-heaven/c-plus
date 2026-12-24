@@ -31,6 +31,7 @@
 #include "Sema/StlTemplateLowering.h"
 
 #include <cstdio>
+#include <functional>
 #include <algorithm>
 #include <map>
 #include <set>
@@ -6353,6 +6354,11 @@ static void collectAliasBoundsSites(
   // Call-site argument propagation: `sum(a, n)` gives parameter `p` the
   // extent of argument `a`.  Parameter names are recovered from definitions.
   std::map<std::string, std::vector<std::string>> params;
+  // Pointer parameters whose extent came from the companion count heuristic
+  // below rather than a declaration.  An unresolvable argument at any call
+  // site invalidates the guess (`render(fb, tasks, 3, ...)` must not borrow
+  // `n` as fb's length).
+  std::set<std::string> guessed;
   for (size_t si = 0; si < sig.size(); ++si) {
     if (!ts.isPunct(sig[si], "("))
       continue;
@@ -6387,6 +6393,7 @@ static void collectAliasBoundsSites(
         // to prime's parameter p, emitting __cplus_bounds_check(i, size)
         // where `size` is not in scope (real_apps/prime_sieve DEFECT).
         if (pn != cparam && facts.find(pn) == facts.end()) {
+          guessed.insert(pn);
           AliasExtent e{cparam, pn};
           // The guess is only valid inside the function body.  Scoping from
           // the parameter-list position resolved to whatever block preceded
@@ -6424,6 +6431,9 @@ static void collectAliasBoundsSites(
                                facts, members, rows, ptrAlias, ext)) {
           scopeExtent(ts, ar.first, ext);
           facts[p.second[a]] = ext;
+        } else if (guessed.count(p.second[a]) != 0) {
+          facts.erase(p.second[a]);
+          guessed.erase(p.second[a]);
         }
       }
     }
@@ -7099,6 +7109,114 @@ void checkLexicalPointerSafety(const std::vector<Token> &toks,
   checkUnprovenPointerDerefs(ts, diags, filename, pointerBytes);
 }
 
+/// Evaluate an integer constant expression between an array's brackets
+/// (1 << 16, 2 * N_CONST, ...).  Returns false for anything that is not a
+/// foldable literal expression so the caller skips the extent instead of
+/// recording a wrong bound.
+static bool evalArrayExtentTokens(const std::vector<Token> &toks,
+                                  const std::vector<size_t> &sig, size_t begin,
+                                  size_t end, size_t *out) {
+  size_t pos = begin;
+  bool ok = true;
+  auto precedence = [](const std::string &op) -> int {
+    if (op == "|") return 1;
+    if (op == "^") return 2;
+    if (op == "&") return 3;
+    if (op == "<<" || op == ">>") return 4;
+    if (op == "+" || op == "-") return 5;
+    if (op == "*" || op == "/" || op == "%") return 6;
+    return -1;
+  };
+  auto apply = [&](const std::string &op, long long lhs, long long rhs,
+                   bool *valid) -> long long {
+    if (op == "|") return lhs | rhs;
+    if (op == "^") return lhs ^ rhs;
+    if (op == "&") return lhs & rhs;
+    if (op == "<<") return lhs << rhs;
+    if (op == ">>") return lhs >> rhs;
+    if (op == "+") return lhs + rhs;
+    if (op == "-") return lhs - rhs;
+    if (op == "*") return lhs * rhs;
+    if (op == "/") { if (rhs == 0) { *valid = false; return 0; } return lhs / rhs; }
+    if (op == "%") { if (rhs == 0) { *valid = false; return 0; } return lhs % rhs; }
+    *valid = false;
+    return 0;
+  };
+  std::function<long long()> primary = [&]() -> long long {
+    if (pos >= end) {
+      ok = false;
+      return 0;
+    }
+    const Token &t = toks[sig[pos]];
+    if (t.kind == TokKind::Punct && t.text == "(") {
+      ++pos;
+      std::function<long long(int)> nested;
+      nested = [&](int minPrec) -> long long {
+        if (pos >= end) { ok = false; return 0; }
+        const Token &first = toks[sig[pos]];
+        long long lhs = 0;
+        if (first.kind == TokKind::Punct && first.text == "-") {
+          ++pos;
+          lhs = -primary();
+        } else if (first.kind == TokKind::Number) {
+          std::string text = first.text;
+          while (!text.empty() && (text.back() == 'u' || text.back() == 'U' ||
+                                   text.back() == 'l' || text.back() == 'L'))
+            text.pop_back();
+          char *endp = nullptr;
+          lhs = static_cast<long long>(strtoull(text.c_str(), &endp, 0));
+          if (endp == text.c_str() || *endp != '\0') ok = false;
+          ++pos;
+        } else if (first.kind == TokKind::Punct && first.text == "(") {
+          ++pos;
+          lhs = nested(1);
+          if (pos < end && toks[sig[pos]].text == ")") ++pos;
+          else ok = false;
+        } else {
+          ok = false;
+        }
+        while (ok && pos < end) {
+          const std::string &op = toks[sig[pos]].text;
+          int p = precedence(op);
+          if (p < minPrec) break;
+          ++pos;
+          long long rhs = nested(p + 1);
+          if (!ok) return 0;
+          lhs = apply(op, lhs, rhs, &ok);
+        }
+        return lhs;
+      };
+      long long value = nested(1);
+      if (pos < end && toks[sig[pos]].text == ")") ++pos;
+      else ok = false;
+      return value;
+    }
+    if (t.kind == TokKind::Punct && t.text == "-") {
+      ++pos;
+      return -primary();
+    }
+    if (t.kind == TokKind::Number) {
+      std::string text = t.text;
+      while (!text.empty() && (text.back() == 'u' || text.back() == 'U' ||
+                               text.back() == 'l' || text.back() == 'L'))
+        text.pop_back();
+      char *endp = nullptr;
+      unsigned long long value = strtoull(text.c_str(), &endp, 0);
+      if (endp == text.c_str() || *endp != '\0') {
+        ok = false;
+        return 0;
+      }
+      ++pos;
+      return static_cast<long long>(value);
+    }
+    ok = false;
+    return 0;
+  };
+  long long value = primary();
+  if (!ok || pos != end || value < 0) return false;
+  *out = static_cast<size_t>(value);
+  return true;
+}
 /// Fixed-size arrays in the lowered C with the byte span where each name is
 /// visible.  The rewriter exports a translation-unit-wide name -> extent map;
 /// a later declaration of the same name in an unrelated function overwrites
@@ -7122,9 +7240,17 @@ collectScopedArrayExtents(const std::string &source) {
       continue;
     size_t extent = 0;
     const size_t inner = si + 1;
-    if (inner < sig.size() && toks[sig[inner]].kind == TokKind::Number) {
-      extent = static_cast<size_t>(
-          strtoull(toks[sig[inner]].text.c_str(), nullptr, 0));
+    if (inner < sig.size() && toks[sig[inner]].text != "]") {
+      size_t close = inner;
+      while (close < sig.size() &&
+             !(toks[sig[close]].kind == TokKind::Punct &&
+               toks[sig[close]].text == "]"))
+        ++close;
+      if (close < sig.size()) {
+        size_t folded = 0;
+        if (evalArrayExtentTokens(toks, sig, inner, close, &folded))
+          extent = folded;
+      }
     } else if (inner < sig.size() && toks[sig[inner]].text == "]") {
       // Empty brackets: infer the extent from the initialiser.
       size_t eq = inner;
@@ -7265,6 +7391,7 @@ std::string instrumentDynamicArrayBounds(
     const std::vector<ScopedArrayExtent> scoped =
         collectScopedArrayExtents(source);
     std::vector<Token> toks = lexCPlus(source);
+    TokenStream fixedTs(toks);
     auto significant = [&](size_t i) -> bool {
       return toks[i].kind != TokKind::Whitespace &&
              toks[i].kind != TokKind::Comment;
@@ -7278,6 +7405,11 @@ std::string instrumentDynamicArrayBounds(
       if (toks[i].kind != TokKind::Identifier)
         continue;
       if (arrayLengths.find(toks[i].text) == arrayLengths.end())
+        continue;
+      // The array's own declarator (`static unsigned char buf[1 << 16];`)
+      // is not a subscript; wrapping its bound produced a non-constant array
+      // length at file scope.
+      if (hasDeclarationPrefix(fixedTs, i))
         continue;
       const ScopedArrayExtent *decl = nullptr;
       for (const ScopedArrayExtent &d : scoped)
@@ -7951,10 +8083,9 @@ std::string instrumentDynamicArrayBounds(
   // separator before the inner suffix used to skip the suffix entirely and
   // leave unbalanced parentheses in the generated C.
   auto insertionRank = [](int p) -> int {
-    if (p == 0) return 0; // prefix
-    if (p == 2) return 1; // arithmetic suffix
-    if (p == 3) return 3; // conversion suffix: outside the arithmetic
-    return 2;            // operator separator
+    if (p == 0) return 0;             // prefix
+    if (p == 2 || p == 3) return 1;   // suffixes: ordered by span below
+    return 2;                         // operator separator
   };
   std::stable_sort(insertions.begin(), insertions.end(),
                    [&](const SafetyInsertion &a, const SafetyInsertion &b) {
@@ -7964,10 +8095,18 @@ std::string instrumentDynamicArrayBounds(
                      const int rb = insertionRank(b.priority);
                      if (ra != rb)
                        return ra < rb;
+                     if (ra == 1) {
+                       // Both are suffixes: the inner site (smaller span) must
+                       // close first, regardless of arithmetic vs conversion.
+                       // `freq * (int)strlen(code)` ends both suffixes at the
+                       // same offset; emitting the arithmetic suffix first
+                       // split the cast's argument list.
+                       if (a.span != b.span)
+                         return a.span < b.span;
+                       return a.priority < b.priority;
+                     }
                      if (a.priority == 0 && b.priority == 0)
                        return a.span > b.span; // outer prefix first
-                     if (a.priority == 2 && b.priority == 2)
-                       return a.span < b.span; // inner suffix first
                      return false;
                    });
 

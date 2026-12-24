@@ -46,8 +46,8 @@ build_stb() {
 
 build_miniaudio() {
     [ -f "$OUT/miniaudio.o" ] && return 0
-    echo "  clang  third_party/miniaudio/miniaudio.c"
-    "$CC" -c "$ROOT/third_party/miniaudio/miniaudio.c" -o "$OUT/miniaudio.o" \
+    echo "  clang  third_party/miniaudio/miniaudio_impl.c"
+    "$CC" -c "$ROOT/third_party/miniaudio/miniaudio_impl.c" -o "$OUT/miniaudio.o" \
         -O2 -I"$ROOT/third_party/miniaudio"
 }
 
@@ -101,6 +101,7 @@ build_sdl_app() { # name source
 build_gui_app() { # name source
     build_miniaudio
     build_nuklear
+    build_stb
     have_pkg sdl3 || {
         echo "  skip   $1 (SDL3 development files missing)" >&2
         return 0
@@ -109,7 +110,7 @@ build_gui_app() { # name source
     "$CPLUS" "$HERE/$2" --default --no-werror --sanitize=none \
         -I"$ROOT" -I"$ROOT/third_party/miniaudio" -I"$ROOT/third_party/nuklear" \
         $(pkg --cflags sdl3) -o "$OUT/$1" -- "$OUT/miniaudio.o" \
-        "$OUT/nuklear_impl.o" $(pkg --libs sdl3) $SDL_LIBS \
+        "$OUT/nuklear_impl.o" "$OUT/stb_impl.o" $(pkg --libs sdl3) $SDL_LIBS \
         -Wno-unused-command-line-argument
 }
 

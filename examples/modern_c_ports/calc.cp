@@ -46,7 +46,7 @@ static double primary(Ctx *c) {
     if (ch == '*') { fail(c, "unexpected '*'"); return 0.0; }
     if (ch == '-') { ++c->p; return -unary(c); }
     if (isdigit((unsigned char)ch) || ch == '.') {
-        char *end;
+        char *end = (char *)c->p;
         double v = strtod(c->p, &end);
         if (end == c->p) { fail(c, "bad number"); return 0.0; }
         c->p = end;

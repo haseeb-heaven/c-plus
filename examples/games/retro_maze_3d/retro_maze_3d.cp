@@ -13,6 +13,8 @@
 #include "raymath.h"
 
 #include <math.h>       // Required for:
+#include <stdio.h>      // Proof mode output
+#include <stdlib.h>     // getenv()
 
 #if defined(PLATFORM_WEB)
     #include <emscripten/emscripten.h>
@@ -143,6 +145,8 @@ int main()
 {
     // Initialization
     //--------------------------------------------------------------------------------------
+    const int proof = getenv("RAYLIB_PROOF") != (char *)0;
+    int proofFrames = 0;
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_TRANSPARENT);
     InitWindow(screenWidth, screenHeight, "RETRO MAZE 3D [GGJ 2021]");
 
@@ -218,11 +222,28 @@ int main()
     SetTargetFPS(60);   // Set our game to run at 60 frames-per-second
     //--------------------------------------------------------------------------------------
 
+    if (proof)
+    {
+        // Proof mode skips the menu and renders deterministic gameplay frames.
+        currentScreen = GAMEPLAY;
+        camera.position = (Vector3){ 2.5f, 0.3f, 23.5f };
+        playerPosition = camera.position;
+        PlayMusicStream(musicGameplay);
+    }
+
     // Main game loop
     while (!WindowShouldClose() && !exitGame)    // Detect window close button or ESC key
     {
         UpdateDrawFrame();
+        if (proof)
+        {
+            proofFrames++;
+            if (proofFrames == 20) TakeScreenshot("screenshots/retro_maze_3d.png");
+            if (proofFrames >= 45) break;
+        }
     }
+    if (proof)
+        printf("RETRO_MAZE_3D frames=%d screen=%d\n", proofFrames, currentScreen);
 #endif
 
     // De-Initialization

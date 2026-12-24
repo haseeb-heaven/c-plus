@@ -32,6 +32,22 @@ function loadExamples() {
 
 const examples = loadExamples();
 const expectedOutputs = {
+  "tic-tac-toe-cli": "C+ CLI tic-tac-toe: you are X, computer is O.\n\n 1 | 2 | 3\n---+---+---\n 4 | 5 | 6\n---+---+---\n 7 | 8 | 9\n\nYour move (1-9, q to quit): \n O | 2 | 3\n---+---+---\n 4 | X | 6\n---+---+---\n 7 | 8 | 9\n\nYour move (1-9, q to quit): That cell is already taken.\n\n O | 2 | 3\n---+---+---\n 4 | X | 6\n---+---+---\n 7 | 8 | 9\n\nYour move (1-9, q to quit): \n O | O | 3\n---+---+---\n 4 | X | 6\n---+---+---\n 7 | 8 | X\n\nYour move (1-9, q to quit): bye\n",
+  "stdlib-001-print-scan": "Enter an integer (scan): scan read: 42\nread_int read: 7\n",
+  "stdlib-002-arrays": "Length is 5\nFirst is 10 and last is 0\nArray is [10, 20, 30, 0, 0]\n",
+  "stdlib-003-vectors": "Popped 30, remaining=[10, 20]\n",
+  "stdlib-004-strings": "Greeting: Hello, C+! (length 10)\n",
+  "stdlib-005-deque-list": "Deque: [10, 20, 30] (front=10, back=30)\nList len=2 front=50 back=100\n",
+  "stdlib-006-stack-queue": "Stack top=2 pop=2\nQueue front=10 pop=10\n",
+  "stdlib-007-maps-sets": "User 1=95, has tag 10=true, fast[7]=777\n",
+  "stdlib-008-try-catch": "Caught exception (code 101): STL container index out of bounds\nProgram continues, array is [10, 20, 30, 0, 0]\n",
+  "stdlib-009-raii-scope": "Inner scoped len=2\nInner scope cleaned up deterministically\n",
+  "stdlib-011-language-tour": "counter=15 twice=30\npoint=(3,4)\ncolor=green\nsum=12\ncaught code=101 message=STL container index out of bounds\ndone\nCounter drop value=15\n",
+  "safelib-001-alloc-s": "Allocated 4 ints (16 bytes)\nGrown to 24 bytes, last=60\n",
+  "safelib-002-memory-s": "dst[0]=1 dst[2]=1 dst[5]=4\n",
+  "safelib-003-string-s": "buf='Hello, SafeLibs!' len=16\n",
+  "safelib-004-format-s": "Formatted (19 bytes): item=widget count=7\n",
+  "safelib-006-safe-c-dropin": "buf='Drop-in safe C' tracked_bytes=32\n",
   hello: 'TEXT Hello, world SIZE 12\nSAME true FIND 7\n',
   array: 'COUNT 3 MIDDLE 20\nFIRST 10 LAST 30\n',
   vector: 'COUNT 3 MIDDLE 20\nFRONT 10 BACK 30\n',
@@ -54,7 +70,7 @@ function test(name, fn) {
 
 for (const example of examples) {
   test('wasm compiler runs playground example: ' + example.id, async () => {
-    const result = await compiler.run(example.code);
+    const result = await compiler.run(example.code, { stdin: example.stdin });
     assert.equal(result.success, true, 'expected success, stderr: ' + result.stderr);
     assert.equal(result.exitCode, 0);
     if (Object.prototype.hasOwnProperty.call(expectedOutputs, example.id)) {

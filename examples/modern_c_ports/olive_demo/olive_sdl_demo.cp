@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef CPLUS_NULLABLE
+#define CPLUS_NULLABLE
+#endif
+
 #define WIDTH 320
 #define HEIGHT 240
 #define SCALE 2
@@ -119,7 +123,7 @@ int main(int argc, char **argv)
         }
 
         render_frame(oc, cx, cy, color_idx, show_triangle);
-        void *dst = (void *)0;
+        void * CPLUS_NULLABLE dst = (void *)0;
         int pitch = 0;
         if (SDL_LockTexture(texture, (SDL_Rect *)0, &dst, &pitch)) {
             memcpy(dst, pixels, sizeof(pixels));

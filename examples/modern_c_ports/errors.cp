@@ -3,7 +3,7 @@
 #include "common.h"
 
 enum result { OK = 0, ERR_ZERO = 1, ERR_NULL = 2 };
-static enum result divide(int a, int b, int *out) {
+static enum result divide(int a, int b, int * CPLUS_NULLABLE out) {
     if (!out) return ERR_NULL;
     if (b == 0) return ERR_ZERO;
     *out = a / b; return OK;
