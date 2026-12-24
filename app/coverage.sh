@@ -20,7 +20,7 @@ if [ -z "$COV" ] || [ -z "$PROFDATA" ] || [ ! -x "$COV" ]; then
     exit 2
 fi
 mkdir -p "$COV_DIR/bin"
-for tool in bgrep bfd bdu; do
+for tool in cgrep cfd cdu; do
     rm -f "$COV_DIR/$tool.profraw" "$COV_DIR/$tool".*.profraw "$COV_DIR/$tool.profdata"
     nice -n 10 "$CPLUS" "$ROOT/app/$tool/$tool.cp" -E -o "$COV_DIR/$tool.i"
     nice -n 10 "$CC" -O0 -g -fprofile-instr-generate -fcoverage-mapping \
@@ -37,7 +37,7 @@ if ! CLI_BIN_DIR="$COV_DIR/bin" sh "$ROOT/app/tests/run_cli_tests.sh"; then
     echo "coverage.sh: test suite failed; coverage is incomplete" >&2
     exit 1
 fi
-for tool in bgrep bfd bdu; do
+for tool in cgrep cfd cdu; do
     "$PROFDATA" merge -sparse "$COV_DIR/$tool".*.profraw -o "$COV_DIR/$tool.profdata"
 done
 python3 "$ROOT/app/tests/coverage_report.py" "$ROOT" "$COV_DIR" "$COV"

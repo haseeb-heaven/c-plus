@@ -11,8 +11,8 @@ forward declarations and rewrites class method calls, so a pure line offset
 or `#line` arithmetic drifts).
 
 Usage:
-  python3 app/tests/coverage.py --source app/bawk/bawk.cp \
-      --test-script app/tests/bawk_test.py --env-var BAWK_BIN --scope app/bawk
+  python3 app/tests/coverage.py --source app/cawk/cawk.cp \
+      --test-script app/tests/cawk_test.py --env-var CAWK_BIN --scope app/cawk
 """
 import argparse
 import difflib

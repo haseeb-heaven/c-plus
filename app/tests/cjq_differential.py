@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Differential checks for the C+ bjq port against Blood bjq 0.1.2.
 
-Usage: BJQ_BIN=build/app/bjq-rel BJQ_BLOOD=/path/to/blood/bjq \\
-           python3 app/tests/bjq_differential.py
+Usage: CJQ_BIN=build/app/cjq-rel CJQ_BLOOD=/path/to/blood/bjq \\
+           python3 app/tests/cjq_differential.py
 
 Compares stdout bytes and exit codes for the supported query subset and
 CLI option surface. Stderr is checked for presence on error cases; exact
@@ -15,8 +15,8 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OURS = os.environ.get("BJQ_BIN") or os.path.join(ROOT, "build", "app", "bjq-rel")
-BLOOD = os.environ.get("BJQ_BLOOD") or os.path.expanduser(
+OURS = os.environ.get("CJQ_BIN") or os.path.join(ROOT, "build", "app", "cjq-rel")
+BLOOD = os.environ.get("CJQ_BLOOD") or os.path.expanduser(
     "~/.capy/work/blood-bin/bjq-0.1.2/bjq"
 )
 
@@ -161,7 +161,7 @@ def main():
         print(f"missing C+ binary: {OURS}")
         return 2
     if not os.path.isfile(BLOOD):
-        print(f"missing Blood binary: {BLOOD} (set BJQ_BLOOD)")
+        print(f"missing Blood binary: {BLOOD} (set CJQ_BLOOD)")
         return 2
     tmp = tempfile.mkdtemp(prefix="bjq-diff-")
     prepare(tmp)
