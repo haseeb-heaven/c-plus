@@ -60,7 +60,7 @@ Run from the repository root
 Build (exact required form, no output, exit 0):
 
 ```sh
-./build/c+ build tests/fuzz10k/containers/fuzz10k_containers.cp --strict --sanitize=none -I. -o tests/fuzz10k/containers/fuzz10k_containers
+./build/c+ tests/fuzz10k/containers/fuzz10k_containers.cp --strict --sanitize=none -I. -o tests/fuzz10k/containers/fuzz10k_containers
 ```
 
 Run (exit **0**, wall time ~1.5 s):

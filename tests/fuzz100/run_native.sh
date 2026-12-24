@@ -26,7 +26,7 @@ cd "$ROOT"
 # cplus_system() lives in the hardened libc archive.  Pass it after "--" so
 # the C+ driver forwards it to the linker only (a bare .a operand would be
 # treated as another source file by the backend).
-"$CPLUS" build "$SRC" --strict --sanitize=none \
+"$CPLUS" "$SRC" --strict --sanitize=none \
     -I"$ROOT/third_party/yyjson" -L"$ROOT/build/ext" -lyyjson \
     -o "$BIN" -- "$ROOT/build/libc/libcplus_hardened.a"
 

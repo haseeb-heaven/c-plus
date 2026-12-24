@@ -11,7 +11,7 @@
  * over-capacity write callback with CURLE_WRITE_ERROR, so the old ordering
  * reported a generic IO error and the BOUNDS branch was unreachable.
  *
- * Build:  ./build/c+ build tests/defense/fs_net2/fs_net2_hardening.cp \
+ * Build:  ./build/c+ tests/defense/fs_net2/fs_net2_hardening.cp \
  *           --default --sanitize=none -lcurl -I. -o <bin>
  * Run:    timeout 60 <bin> [log-path]
  * Prints: FS_NET2 <cases> <pass> <fail> <crashes> <canary_fail>

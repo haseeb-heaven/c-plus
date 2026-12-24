@@ -9,7 +9,7 @@ sh tests/edge100/containers/run.sh
 Build line (issued by the script from the repo root):
 
 ```sh
-./build/c+ build tests/edge100/containers/harness.cp \
+./build/c+ tests/edge100/containers/harness.cp \
   --default --sanitize=none -I. \
   -o tests/edge100/containers/out/harness
 ```

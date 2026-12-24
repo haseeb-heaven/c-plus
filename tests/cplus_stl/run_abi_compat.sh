@@ -227,7 +227,7 @@ audit_symbols() {
   done < "$WORK/syms.tmp"
 }
 
-if "$CPLUS_BIN" build --sanitize=none tests/abi/abi_compat_cplus_lib.cp \
+if "$CPLUS_BIN" --sanitize=none tests/abi/abi_compat_cplus_lib.cp \
      -c -o "$WORK/abi.o" -- "-I$ROOT/libc/install-include" \
      >"$WORK/abi.log" 2>&1; then
   ok "symbol_probe_compile"

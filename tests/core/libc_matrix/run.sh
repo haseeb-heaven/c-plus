@@ -24,7 +24,7 @@ emit strcpy_literal '#include <string.h>
 int main(void){char b[4];strcpy(b,"abcdefgh");return 0;}'
 
 for n in valid_malloc malloc_zero double_free_alias realloc_literal realloc_zero memcpy_overlap strcpy_literal; do
-  "$CC" build "$HERE/$n.c" -o "$OUT/$n" >"$OUT/$n.build.log" 2>&1
+  "$CC" "$HERE/$n.c" -o "$OUT/$n" >"$OUT/$n.build.log" 2>&1
   brc=$?
   if [ "$brc" -ne 0 ]; then
     printf '%-20s COMPILE_REJECT: %s\n' "$n" "$(grep -m1 'error:' "$OUT/$n.build.log" | sed 's/.*error: //')"

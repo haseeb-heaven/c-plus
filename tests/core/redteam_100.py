@@ -163,7 +163,7 @@ def run(case):
     results = {}
     for mode in ("--default", "--strict"):
         try:
-            p = subprocess.run([CC, "check", mode, str(path)],
+            p = subprocess.run([CC, "-fsyntax-only", mode, str(path)],
                                capture_output=True, text=True, timeout=60)
             results[mode] = (p.returncode != 0, p.stderr.strip().splitlines()[:1])
         except subprocess.TimeoutExpired:

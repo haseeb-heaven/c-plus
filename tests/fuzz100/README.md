@@ -65,7 +65,7 @@ Build selection is by extension:
 | Extension | Kind | Build command |
 |---|---|---|
 | `.c` | `c` | `/usr/bin/clang -std=c11 -O1 -g -DCPLUS_FUZZ_SMOKE_MAIN -I. -Ilibc -Ilibc/include -Ilibc/install-include -Istdlib/safe -Ithird_party/safeclib/include -Ithird_party/intel-safestringlib/include <src> [build/libc/libcplus_hardened.a] [build/safe/libcplus_safecrt.a] -pthread -lm [JSON_FLAGS] -o <bin>` |
-| `.cp` | `cplus` | `build/c+ build <src> --strict --sanitize=none [JSON_FLAGS] -o <bin>` |
+| `.cp` | `cplus` | `build/c+ <src> --strict --sanitize=none [JSON_FLAGS] -o <bin>` |
 | anything else | `unsupported` | Not built; reported `SKIPPED`. |
 
 The `-Ilibc/install-include` path is required for `cplus_libc.h`; the other

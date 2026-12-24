@@ -17,8 +17,8 @@ mkdir -p "$HERE/results"
 : > "$COMP_BUILD_LOG"
 
 echo "== build main (exact prescribed form) =="
-echo "./build/c+ build tests/fuzz10k/json_log/fuzz10k_json_log.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o $MAIN_BIN"
-./build/c+ build tests/fuzz10k/json_log/fuzz10k_json_log.cp --strict --sanitize=none \
+echo "./build/c+ tests/fuzz10k/json_log/fuzz10k_json_log.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o $MAIN_BIN"
+./build/c+ tests/fuzz10k/json_log/fuzz10k_json_log.cp --strict --sanitize=none \
   -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$MAIN_BIN" \
   >>"$MAIN_BUILD_LOG" 2>&1
 main_build_rc=$?
@@ -26,8 +26,8 @@ echo "main_build_exit=$main_build_rc"
 [ "$main_build_rc" -eq 0 ] || OK=0
 
 echo "== build compiled-symbol probe =="
-echo "./build/c+ build tests/fuzz10k/json_log/compiled_probe.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o $COMP_BIN -- build/safe/libcplus_safecrt.a"
-./build/c+ build tests/fuzz10k/json_log/compiled_probe.cp --strict --sanitize=none \
+echo "./build/c+ tests/fuzz10k/json_log/compiled_probe.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o $COMP_BIN -- build/safe/libcplus_safecrt.a"
+./build/c+ tests/fuzz10k/json_log/compiled_probe.cp --strict --sanitize=none \
   -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$COMP_BIN" \
   -- build/safe/libcplus_safecrt.a >>"$COMP_BUILD_LOG" 2>&1
 comp_build_rc=$?

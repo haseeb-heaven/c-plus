@@ -35,7 +35,7 @@ if [ ! -f build/ext/libyyjson.a ]; then
     fi
 fi
 
-if ! "$CPLUS" build tests/libc/validate_contracts.cp --strict --sanitize=none \
+if ! "$CPLUS" tests/libc/validate_contracts.cp --strict --sanitize=none \
         -Ithird_party/yyjson -Lbuild/ext -lyyjson -o "$OUT" \
         >"$OUT.build.log" 2>&1; then
     echo "error: native contract validator build failed; see $OUT.build.log" >&2

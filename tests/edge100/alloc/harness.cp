@@ -24,7 +24,7 @@
  *   - Global wall-clock bound is enforced by run.sh via `timeout 60`.
  *
  * BUILD (from repository root)
- *   ./build/c+ build tests/edge100/alloc/harness.cp --default --sanitize=none \
+ *   ./build/c+ tests/edge100/alloc/harness.cp --default --sanitize=none \
  *     -I. -o tests/edge100/alloc/out/harness -- build/libc/libcplus_hardened.a
  *
  * OUTPUT

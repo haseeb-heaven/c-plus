@@ -21,7 +21,7 @@ OUT="$HERE/run.stdout.log"
 ERR="$HERE/run.stderr.log"
 
 # Exact required build invocation.
-./build/c+ build "$SRC" --strict --sanitize=none \
+./build/c+ "$SRC" --strict --sanitize=none \
     -I/opt/homebrew/include -L/opt/homebrew/lib -luv -I. -o "$BIN"
 build_rc=$?
 if [ "$build_rc" -ne 0 ]; then

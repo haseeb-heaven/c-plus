@@ -77,12 +77,12 @@ Commands (from the repository root; `timeout 60` bound per harness run):
 
 ```
 # BEFORE: pre-fix headers (fixture) + identical harness
-cd <before-tree> && ./build/c+ build test_thread2.cp --strict --sanitize=none \
+cd <before-tree> && ./build/c+ test_thread2.cp --strict --sanitize=none \
    -I. -I/opt/homebrew/include -L/opt/homebrew/lib -luv -o thread2_before
 timeout 60 ./thread2_before
 
 # AFTER: current fixed headers + identical harness
-./build/c+ build tests/defense/thread2/test_thread2.cp --strict --sanitize=none \
+./build/c+ tests/defense/thread2/test_thread2.cp --strict --sanitize=none \
    -I. -I/opt/homebrew/include -L/opt/homebrew/lib -luv -o tests/defense/thread2/out/thread2_after
 timeout 60 tests/defense/thread2/out/thread2_after
 ```

@@ -27,12 +27,12 @@ cp "$ROOT"/stdlib/*.hp "$OUT/baseline_root/stdlib/"
 cp "$HERE/baseline/stdlib/http.hp" "$OUT/baseline_root/stdlib/http.hp"
 
 echo "[fs_net2] build BEFORE (pre-fix http.hp, baseline cwd)"
-( cd "$OUT/baseline_root" && timeout 180 "$CPLUS" build \
+( cd "$OUT/baseline_root" && timeout 180 "$CPLUS" \
     "$HERE/fs_net2_hardening.cp" $CFLAGS -I. \
     -o "$OUT/harness_before" ) >/dev/null 2>&1
 
 echo "[fs_net2] build AFTER (live stdlib/http.hp)"
-( cd "$ROOT" && timeout 180 "$CPLUS" build \
+( cd "$ROOT" && timeout 180 "$CPLUS" \
     "$HERE/fs_net2_hardening.cp" $CFLAGS -I"$ROOT" \
     -o "$OUT/harness_after" ) >/dev/null 2>&1
 

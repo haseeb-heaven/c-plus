@@ -18,7 +18,7 @@ FAILED=""
 
 run_case() { # file
   name=$(basename "$1" .c)
-  if ! "$CPLUS" build --no-werror "tests/crt/$1" -o "$OUT/$name.cplus" >"$OUT/$name.cplus.log" 2>&1; then
+  if ! "$CPLUS" --no-werror "tests/crt/$1" -o "$OUT/$name.cplus" >"$OUT/$name.cplus.log" 2>&1; then
     # A provable C+ safety rejection is stronger than the native runtime
     # behaviour this corpus compares; count it as a pass, but never mask an
     # ordinary build failure (missing header, syntax error, etc.).
@@ -57,7 +57,7 @@ for src in tests/crt/*.c; do
 done
 
 printf '\nNative facility probe\n'
-if "$CPLUS" build --no-werror tests/crt/probe_native.c -o "$OUT/probe.cplus" >/dev/null 2>&1; then
+if "$CPLUS" --no-werror tests/crt/probe_native.c -o "$OUT/probe.cplus" >/dev/null 2>&1; then
   printf '  C+ safe mode:\n'
   "$OUT/probe.cplus" | sed 's/^/    /'
 fi

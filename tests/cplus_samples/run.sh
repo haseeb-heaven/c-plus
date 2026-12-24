@@ -38,7 +38,7 @@ for src in "$SRC"/*.cp; do
     name=$(basename "$src" .cp)
     cases=$((cases + 1))
     build_log="$OUT/$name.build.log"
-    if ! timeout 180 "$CPLUS" build "$src" --default --sanitize=none \
+    if ! timeout 180 "$CPLUS" "$src" --default --sanitize=none \
             -I"$ROOT" -o "$OUT/$name" >"$build_log" 2>&1; then
         echo "CPLUS_SAMPLES FAIL build $name"; tail -5 "$build_log"
         fail=$((fail + 1)); continue

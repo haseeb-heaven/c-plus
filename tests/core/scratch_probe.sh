@@ -52,20 +52,20 @@ S
 cat > "$P/bad_ptr_arith.c" <<'S'
 int main(void){int a[4]={0}; int*p=a+8; return *p;}
 S
-run raii_order "$CC" build "$P/raii_order.cp" -o "$P/raii_order" &&
+run raii_order "$CC" "$P/raii_order.cp" -o "$P/raii_order" &&
   run raii_order_run "$P/raii_order"
-run early_return "$CC" build "$P/early_return.cp" -o "$P/early_return" &&
+run early_return "$CC" "$P/early_return.cp" -o "$P/early_return" &&
   run early_return_run "$P/early_return"
-run move_return "$CC" build "$P/move_return.cp" -o "$P/move_return" &&
+run move_return "$CC" "$P/move_return.cp" -o "$P/move_return" &&
   run move_return_run "$P/move_return"
-expect_fail reject_bounds "$CC" check "$P/bad_bounds.c"
-expect_fail reject_uninit "$CC" check "$P/bad_uninit.c"
-expect_fail reject_null "$CC" check "$P/bad_null.c"
-expect_fail reject_ptr_arith "$CC" check "$P/bad_ptr_arith.c"
-run double_free_build "$CC" build "$P/double_free.cp" -o "$P/double_free"
+expect_fail reject_bounds "$CC" -fsyntax-only "$P/bad_bounds.c"
+expect_fail reject_uninit "$CC" -fsyntax-only "$P/bad_uninit.c"
+expect_fail reject_null "$CC" -fsyntax-only "$P/bad_null.c"
+expect_fail reject_ptr_arith "$CC" -fsyntax-only "$P/bad_ptr_arith.c"
+run double_free_build "$CC" "$P/double_free.cp" -o "$P/double_free"
 "$P/double_free" >/dev/null 2>&1
 rc=$?; if [ "$rc" -eq 104 ]; then echo "PASS double_free_trap"; PASS=$((PASS+1)); else echo "FAIL double_free_trap rc=$rc"; FAIL=$((FAIL+1)); fi
-run freed_len_build "$CC" build "$P/freed_len.cp" -o "$P/freed_len"
+run freed_len_build "$CC" "$P/freed_len.cp" -o "$P/freed_len"
 "$P/freed_len" >/dev/null 2>&1
 rc=$?; if [ "$rc" -eq 105 ]; then echo "PASS freed_len_trap"; PASS=$((PASS+1)); else echo "FAIL freed_len_trap rc=$rc"; FAIL=$((FAIL+1)); fi
 echo

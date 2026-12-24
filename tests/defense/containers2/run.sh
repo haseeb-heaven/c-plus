@@ -14,7 +14,7 @@ mkdir -p "$OUT"
 rc=0
 
 echo "[build] repro_large_count"
-if ! "$CPLUS" build "$HERE/repro_large_count.cp" --strict --sanitize=none \
+if ! "$CPLUS" "$HERE/repro_large_count.cp" --strict --sanitize=none \
         -I. -o "$OUT/repro_large_count" >"$OUT/repro.build.log" 2>&1; then
     echo "FAIL repro_large_count BUILD"
     cat "$OUT/repro.build.log"
@@ -33,7 +33,7 @@ else
 fi
 
 echo "[build] test_containers2 (1200 scenarios)"
-if ! "$CPLUS" build "$HERE/test_containers2.cp" --strict --sanitize=none \
+if ! "$CPLUS" "$HERE/test_containers2.cp" --strict --sanitize=none \
         -I. -o "$OUT/test_containers2" >"$OUT/harness.build.log" 2>&1; then
     echo "FAIL test_containers2 BUILD"
     cat "$OUT/harness.build.log"

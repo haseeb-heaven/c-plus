@@ -19,9 +19,9 @@ check() {
   # warnings-as-errors policy. --no-werror is diagnostic-only: the warning is
   # still emitted and every C+ safety check is still applied.
   if [[ "$mode" == check ]]; then
-    "$CC" check --no-werror "$src" > "$log" 2>&1 || rc=$?
+    "$CC" -fsyntax-only --no-werror "$src" > "$log" 2>&1 || rc=$?
   else
-    "$CC" build --no-werror "$src" -o "$exe" > "$log" 2>&1 || rc=$?
+    "$CC" --no-werror "$src" -o "$exe" > "$log" 2>&1 || rc=$?
   fi
   if [[ "$expected" == reject ]]; then
     if ((rc == 1)); then

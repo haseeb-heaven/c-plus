@@ -4,7 +4,7 @@
 Generates thousands of parameterised and mutated programs, then verifies them
 along several independent dimensions:
 
-  1. STATIC REJECTION  - every unsafe program must be rejected by `c+ check`
+  1. STATIC REJECTION  - every unsafe program must be rejected by `c+ -fsyntax-only`
                          with the expected CPLUS-* diagnostic category.
   2. STATIC ACCEPTANCE - every positive program must be accepted.
   3. DIFFERENTIAL      - every positive program must also be accepted by the
@@ -254,7 +254,7 @@ def compile_case(case):
     fails = []
     stats = {"check": 1, "strict": 0, "clang": 0, "runtime": 0}
     try:
-        proc = subprocess.run([CC, "check", str(path)], capture_output=True,
+        proc = subprocess.run([CC, "-fsyntax-only", str(path)], capture_output=True,
                               text=True, timeout=60)
     except subprocess.TimeoutExpired:
         fails.append(f"TIMEOUT {name}")
@@ -268,7 +268,7 @@ def compile_case(case):
         # positive for these templates).
         stats["strict"] = 1
         try:
-            sp = subprocess.run([CC, "check", "--strict", str(path)],
+            sp = subprocess.run([CC, "-fsyntax-only", "--strict", str(path)],
                                 capture_output=True, text=True, timeout=60)
             if (sp.returncode != 0) != reject:
                 (FAILS / f"{name}.strict.c").write_text(body + "\n")
@@ -303,7 +303,7 @@ def compile_case(case):
                 stats["runtime"] = stats.get("runtime", 0) + 1
                 exe = OUT / f"{name}{optflag}.bin"
                 try:
-                    b = subprocess.run([CC, "build", optflag, str(path),
+                    b = subprocess.run([CC, optflag, str(path),
                                         "-o", str(exe)],
                                        capture_output=True, text=True,
                                        timeout=120)

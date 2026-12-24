@@ -23,7 +23,7 @@
  *    tests/edge100/containers/.
  *
  * Build (from repo root):
- *   ./build/c+ build tests/edge100/containers/harness.cp \
+ *   ./build/c+ tests/edge100/containers/harness.cp \
  *     --default --sanitize=none -I. \
  *     -o tests/edge100/containers/out/harness
  */

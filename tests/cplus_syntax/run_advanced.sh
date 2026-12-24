@@ -84,9 +84,9 @@ total=$((total + 1))
 src="$S/C+_009_CheckedArithmetic.cp"
 dlog="$TMP/009.default.log"
 slog="$TMP/009.strict.log"
-(cd "$R" && "$C" check --default "$src") >"$dlog" 2>&1
+(cd "$R" && "$C" -fsyntax-only --default "$src") >"$dlog" 2>&1
 drc=$?
-(cd "$R" && "$C" check --strict "$src") >"$slog" 2>&1
+(cd "$R" && "$C" -fsyntax-only --strict "$src") >"$slog" 2>&1
 src_rc=$?
 ok=1
 [ "$drc" -eq 1 ] || { note "009 default rc=$drc want 1"; ok=0; }

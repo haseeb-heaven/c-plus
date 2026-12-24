@@ -2,7 +2,7 @@
 """Cross-translation-unit fuzzing for C+.
 
 Generates hundreds of two-file programs and verifies them in several ways:
-  * each translation unit is accepted by `c+ check` in DEFAULT and STRICT;
+  * each translation unit is accepted by `c+ -fsyntax-only` in DEFAULT and STRICT;
   * the driver builds and links both TUs into one native executable;
   * the executable runs with the expected result;
   * the same sources are built and run with the host C compiler (differential).
@@ -76,7 +76,7 @@ def run_case(case):
         for mode in ("--default", "--strict"):
             stats["checks"] += 1
             try:
-                p = subprocess.run([CC, "check", mode, str(src)],
+                p = subprocess.run([CC, "-fsyntax-only", mode, str(src)],
                                    capture_output=True, text=True, timeout=60)
                 if p.returncode != 0:
                     save_fail(name, f"{tag}{mode}.c", main_src if tag == "main" else helper_src)
@@ -87,7 +87,7 @@ def run_case(case):
     stats["builds"] += 1
     exe = OUT / f"{name}.bin"
     try:
-        b = subprocess.run([CC, "build", str(main), str(helper), "-o", str(exe)],
+        b = subprocess.run([CC, str(main), str(helper), "-o", str(exe)],
                            capture_output=True, text=True, timeout=120)
         if b.returncode != 0:
             save_fail(name, "build.c", main_src + "\n/* --- */\n" + helper_src)

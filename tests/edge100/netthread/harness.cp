@@ -19,7 +19,7 @@
  * A signal, hang, short result or non-zero child exit also counts as FAIL.
  *
  * Build (from repo root, see run.sh):
- *   ./build/c+ build tests/edge100/netthread/harness.cp --default \
+ *   ./build/c+ tests/edge100/netthread/harness.cp --default \
  *     --sanitize=none -I. -lcurl -I/opt/homebrew/include \
  *     -L/opt/homebrew/lib -luv -o tests/edge100/netthread/out/harness
  */

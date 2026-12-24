@@ -11,7 +11,7 @@ NBATCH=$(( (TOTAL + BATCH - 1) / BATCH ))
 mkdir -p "$DIR/results"
 rm -f "$DIR/results"/batch_*.log
 
-./build/c+ build "$DIR/fuzz10k_containers.cp" --strict --sanitize=none \
+./build/c+ "$DIR/fuzz10k_containers.cp" --strict --sanitize=none \
   -I. -o "$DIR/fuzz10k_containers"
 
 set +e

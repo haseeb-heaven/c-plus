@@ -32,7 +32,7 @@ int main(void){char d[$n];char s[$idx]={0};memcpy(d,s,$idx);return d[0];}\n" ;;
     4|5|6|7) printf '%b\n' "$body" > "$OUT/case.c" ;;
     *) printf 'int main(void){%s}\n' "$body" > "$OUT/case.c" ;;
   esac
-  "$CC" check "$OUT/case.c" >"$OUT/case.log" 2>&1
+  "$CC" -fsyntax-only "$OUT/case.c" >"$OUT/case.log" 2>&1
   rc=$?
   if [ "$rc" -ge 128 ]; then
     echo "CRASH rc=$rc input: $body"; cp "$OUT/case.c" "$OUT/crash_$i.c"; crashes=$((crashes+1))

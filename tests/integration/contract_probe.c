@@ -5,7 +5,7 @@
  *
  *     values[9]   with   int values[4]
  *
- * `c+ check tests/integration/contract_probe.c` MUST reject this file.  The
+ * `c+ -fsyntax-only tests/integration/contract_probe.c` MUST reject this file.  The
  * matching substring of the real diagnostic lives in expected_diag.txt.
  */
 int main(void) {

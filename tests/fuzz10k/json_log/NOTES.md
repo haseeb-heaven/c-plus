@@ -66,13 +66,13 @@ performed by this task.
 Build primary (exact prescribed form):
 
 ```sh
-./build/c+ build tests/fuzz10k/json_log/fuzz10k_json_log.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/fuzz10k/json_log/results/fuzz10k_json_log
+./build/c+ tests/fuzz10k/json_log/fuzz10k_json_log.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/fuzz10k/json_log/results/fuzz10k_json_log
 ```
 
 Build compiled-symbol probe (same base flags plus the compiled archive):
 
 ```sh
-./build/c+ build tests/fuzz10k/json_log/compiled_probe.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/fuzz10k/json_log/results/compiled_probe -- build/safe/libcplus_safecrt.a
+./build/c+ tests/fuzz10k/json_log/compiled_probe.cp --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson -o tests/fuzz10k/json_log/results/compiled_probe -- build/safe/libcplus_safecrt.a
 ```
 
 Both builds exit 0. Compiler diagnostics are the expected harmless

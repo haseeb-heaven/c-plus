@@ -10,7 +10,7 @@
  * canaries around the work buffer. Same result protocol as the main harness.
  *
  * Exact build (from repo root):
- *   ./build/c+ build tests/fuzz10k/json_log/compiled_probe.cp \
+ *   ./build/c+ tests/fuzz10k/json_log/compiled_probe.cp \
  *     --strict --sanitize=none -I. -Ithird_party/yyjson -Lbuild/ext -lyyjson \
  *     -o tests/fuzz10k/json_log/results/compiled_probe \
  *     -- build/safe/libcplus_safecrt.a

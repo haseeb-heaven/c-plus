@@ -8,7 +8,7 @@
  * never through a raw pointer to freed memory.
  *
  * Build (from the repository root):
- *   ./build/c+ build tests/defense/lifetime/lifetime_hardening.cp \
+ *   ./build/c+ tests/defense/lifetime/lifetime_hardening.cp \
  *     --strict --sanitize=none -I. -o <out>
  */
 #include <stdint.h>
