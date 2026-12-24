@@ -344,6 +344,11 @@ def main():
         r = run(["init", "bash", "--only", "x" * 80])
         check("init-long-only", r.returncode == 2 and b"unknown tool" in r.stderr)
 
+
+        closed = subprocess.run(["sh", "-c", f"'{BIN}' --help 1>&-"],
+                                stderr=subprocess.PIPE)
+        check("closed-stdout", closed.returncode == 1)
+
         print(f"blood-tools tests: {passed[0]} passed, {failed[0]} failed")
         return 0 if failed[0] == 0 else 1
     finally:

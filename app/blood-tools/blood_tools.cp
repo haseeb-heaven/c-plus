@@ -643,7 +643,7 @@ static int cmd_status(int argc, char **argv) {
     return 0;
 }
 
-int main(int argc, char **argv) {
+static int bt_main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "blood-tools: missing command; usage: blood-tools <init|shim|unshim|status>\n");
         fprintf(stderr, "try: blood-tools --help\n");
@@ -669,4 +669,11 @@ int main(int argc, char **argv) {
     fprintf(stderr, "blood-tools: unknown command '%s'; try: blood-tools --help\n", cmd);
     fprintf(stderr, "try: blood-tools --help\n");
     return 2;
+}
+
+int main(int argc, char **argv) {
+    int rc = bt_main(argc, argv);
+    if (fflush(stdout) != 0 || ferror(stdout))
+        return 1;
+    return rc;
 }
