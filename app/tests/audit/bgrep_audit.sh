@@ -55,5 +55,15 @@ check_text "max-count 1" 0 "one" "$BG" -m 1 -e one "$F/plain.txt"
 check_text "symlink operand" 0 "one" "$BG" one "$F/link.txt"
 check_text "symlink operand no match" 1 "" "$BG" zzz "$F/link.txt"
 
+# Attached short-option values (-C1, -m1) are accepted like grep and Blood.
+check_text "attached -C1" 0 "1:1
+2:2
+3-match
+4:3
+5-match
+6:4
+7:5" "$BG" -n -C1 -e '^[0-9]$' "$F/ctx.txt"
+check_text "attached -m1" 0 "one" "$BG" -m1 -e one "$F/plain.txt"
+
 echo "BGREP_AUDIT $pass passed $fail failed"
 [ "$fail" -eq 0 ]

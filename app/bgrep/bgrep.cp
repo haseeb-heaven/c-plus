@@ -1225,7 +1225,14 @@ int main(int argc, char **argv) {
             char name[256];
             const char *eq = strchr(arg, '=');
             size_t nlen;
-            if (eq != (const char *)0) {
+            if (arg[1] != '-' && arg[2] != '\0' &&
+                strchr("efABCmtTg", arg[1]) != (char *)0) {
+                name[0] = '-';
+                name[1] = arg[1];
+                name[2] = '\0';
+                value = arg + 2;
+                has_value = 1;
+            } else if (eq != (const char *)0) {
                 nlen = (size_t)(eq - arg);
                 if (nlen >= sizeof(name)) {
                     parse_error = 1;
