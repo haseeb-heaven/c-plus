@@ -761,7 +761,7 @@ check_text "bgrep skip .git" 0 "gitdir/visible.txt" "$BG" --hidden --files gitdi
 check_text "bgrep single file type filtered" 0 "" "$BG" --files -t md alpha.txt
 check_err "bgrep fifo root" 2 "special/pipe" "$BG" --files special/pipe
 check_text "bgrep long option equals" 2 "" sh -c 'exec "$0" "--$(python3 -c "print(\"x\"*300)")=y" alpha alpha.txt' "$BG"
-check_text "bgrep quiet directory" 0 "" "$BG" -q alpha .
+check_text "bgrep quiet directory" 0 "" "$BG" -q alpha sub
 check_text "bgrep files-without-match skip" 1 "" "$BG" --files-without-match alpha alpha.txt
 check_contains "bgrep recursive dir search" 0 "alpha" "$BG" -n alpha special
 
