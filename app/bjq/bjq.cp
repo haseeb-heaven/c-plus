@@ -626,5 +626,13 @@ int main(int argc, char **argv) {
         else if (!last_truthy)
             rc = 1;
     }
+    errno = 0;
+    int flush_rc = fflush(stdout);
+    int write_err = errno;
+    if (flush_rc != 0 || ferror(stdout)) {
+        fprintf(stderr, "jq: error: writing output failed: %s\n",
+                strerror(write_err != 0 ? write_err : EIO));
+        rc = 2;
+    }
     return rc;
 }

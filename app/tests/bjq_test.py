@@ -406,6 +406,14 @@ def main():
         run_case("raw_output0_rejects_nul",
                  ["-r", "--raw-output0", "."], b'"a\\u0000b"', 5, b"", True,
                  tmp, passed, failed)
+        closed = subprocess.run(
+            ["sh", "-c", f"printf '1' | '{BIN}' . 1>&-"],
+            stderr=subprocess.PIPE)
+        if closed.returncode == 2 and b"writing output failed" in closed.stderr:
+            passed[0] += 1
+        else:
+            failed[0] += 1
+            print(f"FAIL closed_stdout\n  rc={closed.returncode} err={closed.stderr!r}")
         print(f"bjq tests: {passed[0]} passed, {failed[0]} failed")
         return 0 if failed[0] == 0 else 1
     finally:
