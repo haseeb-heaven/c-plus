@@ -79,7 +79,7 @@ by requirement id); the case column is the test under
 | Nested try and rethrow | — | Supported | EXC-4 | `s07/pass/exc_nested_rethrow.cp` |
 | Multiple catch clauses | `catch (…) { } catch (…) { }` | Unsupported (rejected) | EXC-2 | `s07/fail/exc_second_catch.cp` |
 | `throw` with a live owner | — | Rejected | EXC-3 | `s07/fail/exc_throw_past_owner.cp` |
-| Indirect / cross-TU call with live owner | `fp()` / `extern f()` in a try | Rejected (warning by default, error in STRICT) | EXC-3 | `s07/fail/exc_extern_call_past_owner.cp`, `s07/fail/exc_fnptr_call_past_owner.cp` |
+| Indirect / cross-TU call with live owner | `fp()` / `extern f()` in a try | Rejected in STRICT (DEFAULT permissive, issue #47) | EXC-3 | `s07/fail/exc_extern_call_past_owner.cp`, `s07/fail/exc_fnptr_call_past_owner.cp` |
 | Catch parameter type checking | `catch (int e)` | Rejected: `[CPLUS-EXC]` (#337) | EXC-6 | `s07/fail/exc_wrong_handler_type.cp` |
 | Catchable runtime violations | `--auto-runtime` | Supported | EXC-5 | `s07/pass/exc_auto_runtime.cp` |
 | Destructor unwinding on propagation | — | Unsupported (no unwinding) | EXC-3 | — |

@@ -537,14 +537,14 @@ Exception type; only the first handler runs`
 **EXC-3.** A `throw` that leaves a scope with a live resource owner is rejected:
 `'throw' bypasses C+ cleanup; destructors may not run` with the help `release
 live owners before throwing, or declare the owner outside the try region`.
-The same rejection applies, in SAFE and STRICT mode, to any call that can throw
-past a live owner: a direct call to a same-TU throwing helper (including a
-helper that reaches `throw` transitively), a function-pointer call (bound to a
-throwing helper or with an unresolved target), and a call to an `extern`
-function whose body is in another translation unit. The warning is fatal by
-default; `--strict` reports it as an error. C+ has no exception-driven
-destruction — `throw` is lowered to a setjmp/longjmp jump and never runs
-destructors — so a program MUST destroy owners before throwing
+The same rejection applies, in SAFE and STRICT mode, to a direct call to a
+same-TU throwing helper (including a helper that reaches `throw` transitively).
+A function-pointer call with an unresolved target or a call to an `extern`
+function whose body is in another translation unit is rejected in `--strict`
+(DEFAULT stays permissive for those unverifiable calls, matching issue #47).
+C+ has no exception-driven destruction — `throw` is lowered to a
+setjmp/longjmp jump and never runs destructors — so a program MUST destroy
+owners before throwing
 ([compiler/Sema/RaiiLowering.cpp](../../compiler/Sema/RaiiLowering.cpp)).
 
 *Enforcement:* `s07-exceptions/fail/exc_throw_past_owner.cp`,
