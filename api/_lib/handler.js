@@ -334,6 +334,15 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
       if (identity === null) throw problems.unauthenticated();
       const declared = Number(headers["content-length"]);
       const declaredBytes = Number.isFinite(declared) && declared > 0 ? declared : 0;
+      const encoding = String(headers["transfer-encoding"] ?? "").toLowerCase();
+      if (encoding.includes("chunked") && declaredBytes === 0) {
+        throw new ApiError({
+          status: 411,
+          slug: "length-required",
+          title: "Content-Length required",
+          detail: "Chunked request bodies are refused; send Content-Length so the request body cap can be enforced.",
+        });
+      }
       const bodyBytes = Math.max(Buffer.byteLength(body, "utf8"), declaredBytes);
       if (bodyBytes > MAX_BODY_BYTES) {
         throw problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes (received ${bodyBytes})`);

@@ -268,6 +268,21 @@ test("a declared content-length over the transport cap is refused even when the 
   assert.equal(JSON.parse(response.body).type, "urn:cplus:problem:payload-too-large");
 });
 
+test("a chunked request body without Content-Length is refused with 411", async () => {
+  const response = await handle({
+    method: "POST",
+    pathname: "/api/check",
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": "198.51.100.13",
+      "transfer-encoding": "chunked",
+    },
+    body: JSON.stringify({ source: { content: "int main(void){return 0;}\n" } }),
+  });
+  assert.equal(response.status, 411);
+  assert.equal(JSON.parse(response.body).type, "urn:cplus:problem:length-required");
+});
+
 test("admitted error responses carry rate-limit headers", async () => {
   const response = await call("/api/check", {
     body: JSON.stringify({ source: { content: HELLO } }),
