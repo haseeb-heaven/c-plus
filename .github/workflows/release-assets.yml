@@ -121,7 +121,8 @@ jobs:
                   want=$(( end - start + 1 ))
                   for attempt in 1 2 3 4 5; do
                     if curl -fsSL -r "$start-$end" --connect-timeout 30 \
-                         --max-time 600 -o "$archive.part$i" "$url" \
+                         --speed-limit 102400 --speed-time 30 --max-time 600 \
+                         -o "$archive.part$i" "$url" \
                        && [ "$(stat -c %s "$archive.part$i")" = "$want" ]; then
                       exit 0
                     fi
