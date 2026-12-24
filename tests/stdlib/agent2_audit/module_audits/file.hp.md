@@ -115,7 +115,7 @@ Status constants: `stdlib/error.hp:39-41`.
   second `close()` is a recoverable `FAIL/LIFECYCLE`; `drop()` is idempotent;
   `cplus_move` zeroes the source (`DEEP_FILE_CONTRACT.md:58-63,125-126`).
 - **[VERIFIED, compiler-level]** Copying or assigning an owning `file` is
-  rejected by `c+ check` in default and `--strict` modes with
+  rejected by `c+ -fsyntax-only` in default and `--strict` modes with
   `error: resource 'b' cannot be copied from 'a'`; `cplus_move` is accepted.
   This is verified by *separate one-shot compiler checks*, not by an in-process
   deep fixture (`DEEP_FILE_CONTRACT.md:130-134`).
@@ -166,7 +166,7 @@ uncovered Task 2 tests", 2026-11-23 04:11 IST;
 ### D-FILE-1 .. D-FILE-7 — seven `read_line` defects (commit `5fe387d`)
 
 Reproducer: `deep_file_lines.cp` with `deep_file_lines.stdin`, built
-`build/c+ build tests/stdlib/deep_file_lines.cp`; 7 failures before the fix,
+`build/c+ tests/stdlib/deep_file_lines.cp`; 7 failures before the fix,
 0 after (`DEEP_FILE_CONTRACT.md:72-87,119-120`).
 
 | # | Case | Observed (buggy) | Expected / fixed | Source |

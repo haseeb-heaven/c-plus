@@ -4,7 +4,7 @@
  * through views that stay inside the owner's lifetime, serialise a view and
  * release the returned buffer with json_free().  The builder is used the
  * same way: write, then json_free().  No ownership/lifetime diagnostic is
- * expected from c+ check --strict or c+ build --strict --sanitize=none.
+ * expected from c+ -fsyntax-only --strict or c+ --strict --sanitize=none.
  *
  * Build flags required by this header (see json.json):
  *   -Ithird_party/yyjson -Lbuild/ext -lyyjson

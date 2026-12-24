@@ -1,7 +1,7 @@
 {
   "suite": "agent1_handoff/uaf_double_free",
   "p0_item": "Complete UAF and double-free analysis",
-  "command_template": "./build/c+ check --strict <file>",
+  "command_template": "./build/c+ -fsyntax-only --strict <file>",
   "cwd": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib",
   "compiler": "./build/c+",
   "classification_rule": "Only 'REJECT' with a '[CPLUS-' token counts as tagged enforcement; exit 0 with no diagnostic is ACCEPT. These are compiler-responsibility gaps, not stdlib bugs.",

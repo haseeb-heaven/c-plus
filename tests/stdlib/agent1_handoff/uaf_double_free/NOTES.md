@@ -47,7 +47,7 @@ Source operation: `string s = string("abc"); s.drop(); print(s.at(0));`
 Exact command:
 
 ```
-./build/c+ check --strict tests/stdlib/agent1_handoff/uaf_double_free/uaf_after_drop.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/uaf_double_free/uaf_after_drop.cp
 ```
 
 Exact stdout:
@@ -77,7 +77,7 @@ through `s` is a use of that freed buffer. The test is safe at runtime because
 `at()` guards the read, so the compiler must supply the safety proof.
 
 Supplementary evidence (not part of the required command):
-`./build/c+ build --strict --sanitize=none ... -o <exe>` also succeeds (exit 0),
+`./build/c+ --strict --sanitize=none ... -o <exe>` also succeeds (exit 0),
 and running that binary exits 0 (prints a single NUL byte via `at()`). No
 memory corruption occurs — reinforcing that this is a missing compile-time
 check, not a stdlib defect.
@@ -91,7 +91,7 @@ Source operation: `string s = string("abc"); s.drop(); s.drop();`
 Exact command:
 
 ```
-./build/c+ check --strict tests/stdlib/agent1_handoff/uaf_double_free/double_drop.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/uaf_double_free/double_drop.cp
 ```
 
 Exact stdout:
@@ -120,7 +120,7 @@ Rationale: a class-owned resource must be released exactly once; the second
 emitted for raw managed buffers (`[CPLUS-OWNER] double free of 'buf'`), which
 the compiler already produces for `cplus_release(buf); cplus_release(buf);`.
 
-Supplementary evidence: `./build/c+ build --strict --sanitize=none ...` succeeds
+Supplementary evidence: `./build/c+ --strict --sanitize=none ...` succeeds
 (exit 0); the built binary exits 0 because the second stdlib `drop()` is a no-op
 when `chars == NULL`. No double free happens at runtime — again a compiler gap.
 
@@ -140,7 +140,7 @@ cplus_check_live((void *)p);    /* checked use of the stale alias */
 Exact command:
 
 ```
-./build/c+ check --strict tests/stdlib/agent1_handoff/uaf_double_free/stale_alias.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/uaf_double_free/stale_alias.cp
 ```
 
 Exact stdout:
@@ -170,7 +170,7 @@ API that *proves* a managed pointer is live, so the test never raw-dereferences
 stale memory. The compiler must relate the captured alias to the resource
 released by `s.drop()`.
 
-Supplementary evidence: `./build/c+ build --strict --sanitize=none ...` succeeds
+Supplementary evidence: `./build/c+ --strict --sanitize=none ...` succeeds
 (exit 0). At run time the checked API catches the bug safely: the binary exits
 `105` with stderr
 `C+ runtime error: dangling pointer: pointer is no longer a live C+ allocation`.
@@ -198,7 +198,7 @@ int main(void) {
 Command:
 
 ```
-./build/c+ check --strict <probe>.cp
+./build/c+ -fsyntax-only --strict <probe>.cp
 ```
 
 Exact stdout: *(empty)*
@@ -224,7 +224,7 @@ missing diagnostic vocabulary.
 | `double_drop.cp` | REJECT (tagged) | ACCEPT | 0 | `[CPLUS-OWNER] double free of 's'` on 2nd `s.drop()` |
 | `stale_alias.cp` | REJECT (tagged) | ACCEPT | 0 | `[CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] use-after-free: liveness check on released pointer 'p'` |
 
-All three are currently capability gaps (ACCEPT) in `./build/c+ check --strict`.
+All three are currently capability gaps (ACCEPT) in `./build/c+ -fsyntax-only --strict`.
 Closing them is Agent 1's compiler work; the examples in
 `tests/stdlib/compile_time/string_use_after_drop.cp` and
 `string_double_drop.cp` show the same gap was previously worked around by

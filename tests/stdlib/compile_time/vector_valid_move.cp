@@ -1,8 +1,8 @@
 /* EXPECT: ACCEPT (positive control for ownership transfer).
  *
  * Reason: cplus_move(a) transfers the owned buffer to b and a is never used
- * again; only the new owner b is read and dropped.  c+ check --strict and
- * c+ build --strict --sanitize=none must both succeed with no [CPLUS-
+ * again; only the new owner b is read and dropped.  c+ -fsyntax-only --strict and
+ * c+ --strict --sanitize=none must both succeed with no [CPLUS-
  * diagnostic, and the program must exit 0.
  */
 #include "cplus/cplus.h"

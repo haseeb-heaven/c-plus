@@ -9,8 +9,8 @@
     "note": "The installed ~/.local/bin/c+ carries a broken macOS SDK sysroot (arpa/inet.h not found); all results below use the repository's own build/c+ with the SDK-aware /usr/bin/clang backend, as required by tests/integration/README.md."
   },
   "commands": {
-    "check": "./build/c+ check --strict <file>",
-    "build": "./build/c+ build --strict --sanitize=none <file> -o /tmp/ct_net_probe"
+    "check": "./build/c+ -fsyntax-only --strict <file>",
+    "build": "./build/c+ --strict --sanitize=none <file> -o /tmp/ct_net_probe"
   },
   "diagnostic_policy": {
     "counted": "Only [CPLUS-...]-prefixed lines are counted as authoritative tagged C+ contract diagnostics; clang sysroot/warning and linker noise is not counted.",
@@ -88,7 +88,7 @@
       "kind": "RUNTIME",
       "case": "net_use_after_close.cp",
       "missing_capability": "Compile-time flow tracking of explicit drop() state on stdlib/net.hp class handles (connection/listener).",
-      "compiler_behavior": "c+ check --strict and c+ build --strict --sanitize=none both accept the use-after-close; no [CPLUS-] diagnostic.",
+      "compiler_behavior": "c+ -fsyntax-only --strict and c+ --strict --sanitize=none both accept the use-after-close; no [CPLUS-] diagnostic.",
       "runtime_mitigation": "drop() sets fd=-1 and owns=0, so is_valid() is false and subsequent read/write/bound_port/accept fail safely instead of touching a closed descriptor."
     },
     {
@@ -96,7 +96,7 @@
       "kind": "RUNTIME",
       "case": "net_double_close.cp",
       "missing_capability": "Compile-time recognition of a second class drop() as a double release (the [CPLUS-OWNER] double-free analysis only covers cplus_release()/managed pointers).",
-      "compiler_behavior": "c+ check --strict and c+ build --strict --sanitize=none both accept the double drop(); no [CPLUS-] diagnostic.",
+      "compiler_behavior": "c+ -fsyntax-only --strict and c+ --strict --sanitize=none both accept the double drop(); no [CPLUS-] diagnostic.",
       "runtime_mitigation": "The second drop() sees owns=0 and fd=-1 and performs no close(); the RAII scope-exit drop is likewise inert."
     },
     {

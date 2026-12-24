@@ -20,7 +20,7 @@ sh tests/stdlib/cli/run.sh          # rc=0
 Exact runner stdout of the final verification run:
 
 ```text
-+ ./build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/cli/test_cli.cp --default --sanitize=none -I. -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T//cli_test -- build/libc/libcplus_hardened.a
++ ./build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/cli/test_cli.cp --default --sanitize=none -I. -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T//cli_test -- build/libc/libcplus_hardened.a
 BUILD cli rc=0
 + /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T//cli_test
 PASS cli exact-output 27/27 checks

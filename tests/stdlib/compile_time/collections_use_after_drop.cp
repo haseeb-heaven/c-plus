@@ -8,7 +8,7 @@
  * produced here.  Calling drop() twice is likewise not diagnosed (the second
  * drop sees NULL and is a documented no-op).
  *
- * Exact observed outcome: c+ check --strict and c+ build --strict
+ * Exact observed outcome: c+ -fsyntax-only --strict and c+ --strict
  * --sanitize=none both SUCCEED with no [CPLUS- diagnostic.  At runtime the
  * checked accessors report the dead state (size() == 0, get() == -1, *out
  * untouched); a raw read of a stale internal pointer is silent.  This is a

@@ -19,12 +19,12 @@ stdout/stderr fixtures. No percentages are estimated or inferred.
 | Backend clang | `/usr/bin/clang` — Apple clang version 16.0.0 (clang-1600.0.26.6), target `arm64-apple-darwin...` |
 | Backend selection | `CPLUS_CLANG=/usr/bin/clang` exported for every invocation; the driver itself reports `/usr/bin/clang` as "the selected backend" in its rejection messages |
 | Time bounds | `timeout 30` on **every** build and **every** run (no timeout occurred) |
-| Driver capability | `build/c+ build --help` advertises `--sanitize=LIST` with `none\|address\|undefined\|memory\|thread\|leak\|cfi\|integer`; support on this host is decided by the driver's own compile-and-run probe (see §3), not by the help text |
+| Driver capability | `build/c+ --help` advertises `--sanitize=LIST` with `none\|address\|undefined\|memory\|thread\|leak\|cfi\|integer`; support on this host is decided by the driver's own compile-and-run probe (see §3), not by the help text |
 
 ### Driver and fixture conventions used for every command
 
 ```
-timeout 30 $CPLUS build $ROOT/tests/stdlib/<TEST>.cp --strict --sanitize=<NAME> [JSON_FLAGS] -o $OUT/<TEST>__<CFG>
+timeout 30 $CPLUS $ROOT/tests/stdlib/<TEST>.cp --strict --sanitize=<NAME> [JSON_FLAGS] -o $OUT/<TEST>__<CFG>
 timeout 30 $OUT/<TEST>__<CFG> < $STDIN
 ```
 
@@ -157,16 +157,16 @@ Baseline / UBSan / Integer — non-JSON, no-stdin example (`deep_collections_all
 `strict_none`):
 
 ```sh
-timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=none  -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__strict_none
+timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=none  -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__strict_none
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__strict_none < /dev/null
 ```
 
 Same test under UBSan and Integer (only `--sanitize` and the output name differ):
 
 ```sh
-timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__ubsan
+timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__ubsan
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__ubsan < /dev/null
-timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=integer -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__integer
+timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=integer -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__integer
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__integer < /dev/null
 ```
 
@@ -175,7 +175,7 @@ the other eight tests are the same command with the test name and `__asan`
 output changed):
 
 ```sh
-timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=address  -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__asan
+timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_collections_alloc.cp --strict --sanitize=address  -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_collections_alloc__asan
 # build exit 1; no run; stderr:
 # error: sanitizer 'address' is not supported by the selected backend (/usr/bin/clang); detected by a compile-and-run probe
 ```
@@ -185,14 +185,14 @@ JSON test with yyjson flags as separate argv operands (`deep_json_task5`,
 `asan`, `leak`, `thread`, `memory`, `cfi` attempts):
 
 ```sh
-timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_json_task5.cp --strict --sanitize=integer -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/third_party/yyjson -L/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/ext -lyyjson -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_json_task5__integer
+timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_json_task5.cp --strict --sanitize=integer -I/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/third_party/yyjson -L/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/ext -lyyjson -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_json_task5__integer
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_json_task5__integer < /dev/null
 ```
 
 stdin-fixtured test (`deep_io_task2`, `ubsan` shown):
 
 ```sh
-timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_io_task2.cp --strict --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_io_task2__ubsan
+timeout 30 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_io_task2.cp --strict --sanitize=undefined -o /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_io_task2__ubsan
 timeout 30 /private/var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/opencode/sanmatrix/bin/deep_io_task2__ubsan < /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/stdlib/deep_io_task2.stdin
 ```
 

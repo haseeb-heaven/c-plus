@@ -1,7 +1,7 @@
 // EXPECT: REJECT
 // Reason: cplus_move() zeroes the source file handle.  Any further use of the
 //         moved-from owner 'a' is use-after-move and must be rejected.
-// Observed: `c+ check --strict` and `c+ build --strict --sanitize=none` fail
+// Observed: `c+ -fsyntax-only --strict` and `c+ --strict --sanitize=none` fail
 //           with "error: use-after-move: use of moved-from resource 'a'".
 //           That diagnostic is untagged (no [CPLUS- prefix), so the strict
 //           harness reports PARTIAL rather than REJECT for this case.

@@ -1,7 +1,7 @@
 // CASE 3 / P1 "Thread-safety analysis — prevent data races".
 // Two threads call file::write on the same borrowed FILE* with no guard.
 //
-// EXPECT: ACCEPT under `c+ check --strict` (capability gap: C+ emits no
+// EXPECT: ACCEPT under `c+ -fsyntax-only --strict` (capability gap: C+ emits no
 // [CPLUS- diagnostic for concurrent writes through one borrowed stream).
 // This file is CHECK-ONLY. It is never built or run by this handoff: doing so
 // would execute a genuine data race on a single FILE stream.

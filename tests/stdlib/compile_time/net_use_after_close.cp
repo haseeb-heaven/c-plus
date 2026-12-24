@@ -1,7 +1,7 @@
 // EXPECT: RUNTIME
 // Negative: a connection is read after an explicit drop(). C+ does not track
 // explicit drop() state on class handles, so this is not provable statically:
-// both c+ check --strict and c+ build --strict --sanitize=none accept it.
+// both c+ -fsyntax-only --strict and c+ --strict --sanitize=none accept it.
 // The library's dropped handle is inert (fd = -1, owns = 0), so the real defect
 // is contained at run time, not rejected at compile time.
 // Compile-only probe: no socket is ever bound or connected.

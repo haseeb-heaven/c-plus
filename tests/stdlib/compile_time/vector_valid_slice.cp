@@ -1,8 +1,8 @@
 /* EXPECT: ACCEPT (positive control for borrowed slices).
  *
  * Reason: the slice (and its sub-slice) is consumed while the owning vector
- * is unchanged, so it is neither stale nor empty.  c+ check --strict and
- * c+ build --strict --sanitize=none must both succeed with no [CPLUS-
+ * is unchanged, so it is neither stale nor empty.  c+ -fsyntax-only --strict and
+ * c+ --strict --sanitize=none must both succeed with no [CPLUS-
  * diagnostic, and the program must exit 0.
  */
 #include "cplus/cplus.h"

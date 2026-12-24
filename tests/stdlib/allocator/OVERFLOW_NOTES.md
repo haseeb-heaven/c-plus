@@ -78,7 +78,7 @@ Working directory: repository root.  Compiler: `build/c+`.  All invocations
 bounded with `timeout 30`.  Build command shape (no sanitizer first):
 
 ```sh
-timeout 30 build/c+ build tests/stdlib/allocator/<name>.cp \
+timeout 30 build/c+ tests/stdlib/allocator/<name>.cp \
   --strict --sanitize=none -o build/<name>_strict
 timeout 30 build/<name>_strict
 ```
@@ -87,7 +87,7 @@ UBSan command shape (note the environment workaround for observation D2):
 
 ```sh
 CPLUS_INCLUDE=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/include \
-  timeout 30 build/c+ build tests/stdlib/allocator/<name>.cp \
+  timeout 30 build/c+ tests/stdlib/allocator/<name>.cp \
   --strict --sanitize=undefined -o build/<name>_ubsan
 timeout 30 build/<name>_ubsan
 ```
@@ -105,7 +105,7 @@ timeout 30 build/<name>_ubsan
 SafeCRT mode build (both sanitizer settings):
 
 ```sh
-timeout 30 build/c+ build tests/stdlib/allocator/overflow_alignment.cp \
+timeout 30 build/c+ tests/stdlib/allocator/overflow_alignment.cp \
   --strict --sanitize=none -DSTDLIB_OVERFLOW_SAFECRT -I. \
   -o build/overflow_alignment_safecrt_strict \
   -- build/safe/libcplus_safecrt.a -pthread
@@ -155,7 +155,7 @@ requires the compiler's strict arithmetic checker (see also
 Plain UBSan build fails at the instrumented-runtime compile step:
 
 ```
-$ timeout 30 build/c+ build tests/stdlib/allocator/overflow_count_size.cp \
+$ timeout 30 build/c+ tests/stdlib/allocator/overflow_count_size.cp \
     --strict --sanitize=undefined -o build/overflow_count_size_ubsan
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/runtime/cplus_runtime.c:129:23: error:
     use of undeclared identifier 'CPLUS_EXIT_ARITHMETIC'

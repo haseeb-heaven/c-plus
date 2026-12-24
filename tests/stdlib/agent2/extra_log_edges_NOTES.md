@@ -85,25 +85,25 @@ Run from the repository root. `OUT` is the session temp directory above.
 
 ```sh
 # 1. STRICT / no sanitizer (run FIRST)
-CPLUS_CLANG=/usr/bin/clang timeout 30 ./build/c+ build \
+CPLUS_CLANG=/usr/bin/clang timeout 30 ./build/c+ \
   tests/stdlib/agent2/extra_log_edges.cp --strict --sanitize=none \
   -o "$OUT/extra_log_edges__strict_none"
 timeout 30 "$OUT/extra_log_edges__strict_none" < /dev/null
 
 # 2. DEFAULT mode
-CPLUS_CLANG=/usr/bin/clang timeout 30 ./build/c+ build \
+CPLUS_CLANG=/usr/bin/clang timeout 30 ./build/c+ \
   tests/stdlib/agent2/extra_log_edges.cp --default --sanitize=none \
   -o "$OUT/extra_log_edges__default"
 timeout 30 "$OUT/extra_log_edges__default" < /dev/null
 
 # 3. STRICT / UBSan
-CPLUS_CLANG=/usr/bin/clang timeout 30 ./build/c+ build \
+CPLUS_CLANG=/usr/bin/clang timeout 30 ./build/c+ \
   tests/stdlib/agent2/extra_log_edges.cp --strict --sanitize=undefined \
   -o "$OUT/extra_log_edges__ubsan"
 timeout 30 "$OUT/extra_log_edges__ubsan" < /dev/null
 ```
 
-A fourth, implicit-default build (`./build/c+ build <file> -o ...`, no mode and
+A fourth, implicit-default build (`./build/c+ <file> -o ...`, no mode and
 no sanitizer flag) was also run as a control.
 
 | # | Mode | Build exit | Run exit | Checks | Failures | Final stdout line | Stderr |

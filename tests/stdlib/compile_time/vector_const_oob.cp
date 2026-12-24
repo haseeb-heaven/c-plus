@@ -7,7 +7,7 @@
  * vector::at_checked() takes the index through an ordinary method parameter,
  * which C+ does not analyse statically.
  *
- * Exact observed outcome: c+ check --strict and c+ build --strict
+ * Exact observed outcome: c+ -fsyntax-only --strict and c+ --strict
  * --sanitize=none both SUCCEED with no [CPLUS- diagnostic.  At runtime
  * vector::at_checked() refuses the access (returns -1, leaves *out untouched)
  * and records a STDLIB_CATEGORY_BOUNDS violation.  This is a compile-time

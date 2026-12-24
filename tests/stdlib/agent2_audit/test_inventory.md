@@ -45,7 +45,7 @@ Runner key used in the tables below: **deep** = `tests/stdlib/run_deep_tests.sh`
 | `tests/crt/unit/run_unit_tests.sh` | CRT unit set | n/a | n/a | yes (#3) | yes (line 23) |
 | `tests/crt/run_crt_tests.sh` | CRT corpus | n/a | n/a | yes (#4) | via `run_all_crt.sh` (line 24) |
 | **deep** | glob `tests/stdlib/deep_*.cp` only; 3 modes (default, strict-none, ubsan); `timeout` on build and run | byte-exact `<name>.expected` | byte-exact `<name>.stderr.expected` | yes (#5) | yes (line 31) |
-| **ct** | `sorted(compile_time/*.json)` → 52 `case["file"]` sources; `c+ check --strict` + `c+ build --strict --sanitize=none` | no fixture; declared `EXPECT` in JSON | tagged-diagnostic inspection | yes (#6) | yes (line 32) |
+| **ct** | `sorted(compile_time/*.json)` → 52 `case["file"]` sources; `c+ -fsyntax-only --strict` + `c+ --strict --sanitize=none` | no fixture; declared `EXPECT` in JSON | tagged-diagnostic inspection | yes (#6) | yes (line 32) |
 | **stdlib** | glob `tests/stdlib/*.cp` — **this includes all 28 `deep_*.cp`**; `bench_*` explicitly skipped; `video_test`/`sdl_test`/`gui_test`/`http_test`/`async_test` dependency-gated; plus `examples/*.cp`, optional `coverage`, `multi_tu`, `class_linkage` | `<name>.expected` only | **none** — `.stderr.expected` is never read | **no** | **no** |
 | **cov-exec** | hardcoded 4 tests: `foundation`, `io_edge_cases`, `log_test`, `collections_test` | discarded (`>/dev/null 2>&1`) | discarded; exit status ignored (`\|\| true`) | no | no |
 | **cov-static** | API-surface reachability parser; invoked by **stdlib** only when pattern `coverage` matches | no | no | no (only via stdlib pattern) | no |
@@ -159,7 +159,7 @@ No `.stdin`, `.expected` or `.stderr.expected` fixtures exist for compile-time
 cases. The expectation is the `EXPECT` field of the containing manifest
 (`collections.json`, `error.json`, `file.json`, `json.json`, `net.json`,
 `string.json`, `thread.json`, `vector.json`). Every case is executed by **ct**
-(which runs `c+ check --strict` and `c+ build --strict --sanitize=none`) and by
+(which runs `c+ -fsyntax-only --strict` and `c+ --strict --sanitize=none`) and by
 **evidence** line 32. None is executed by **deep**, **stdlib**, **compiler**,
 **runtime**, **safety** or **cov-exec**.
 

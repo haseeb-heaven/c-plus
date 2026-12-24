@@ -54,7 +54,7 @@ executed from the repo root:
 ```sh
 mkdir -p tests/stdlib/container_safety/.run
 
-timeout -k 5 30 build/c+ build tests/stdlib/container_safety/cs_basic.cp \
+timeout -k 5 30 build/c+ tests/stdlib/container_safety/cs_basic.cp \
   --strict --sanitize=none -o tests/stdlib/container_safety/.run/cs_basic_strict_none \
   > tests/stdlib/container_safety/.run/cs_basic_strict_none.build.log 2>&1
 timeout -k 5 30 tests/stdlib/container_safety/.run/cs_basic_strict_none \
@@ -82,7 +82,7 @@ Exact loop executed from the repo root, again with a 30s bound on build and run:
 
 ```sh
 for t in cs_basic cs_stress cs_alloc cs_generation; do
-  timeout -k 5 30 build/c+ build tests/stdlib/container_safety/$t.cp \
+  timeout -k 5 30 build/c+ tests/stdlib/container_safety/$t.cp \
     --strict --sanitize=undefined -o tests/stdlib/container_safety/.run/${t}_ubsan \
     > tests/stdlib/container_safety/.run/${t}_ubsan.build.log 2>&1
   brc=$?

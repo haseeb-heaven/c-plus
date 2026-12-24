@@ -48,7 +48,7 @@ fi
 
 mkdir -p "$ROOT/build/agent2" "$RESULTS" || exit 1
 if [ ! -x "$BIN" ] || [ "$SRC" -nt "$BIN" ]; then
-  "$CPLUS" build "$SRC" --strict --sanitize=none \
+  "$CPLUS" "$SRC" --strict --sanitize=none \
     -o "$BIN" -- build/libc/libcplus_hardened.a || exit 1
 fi
 

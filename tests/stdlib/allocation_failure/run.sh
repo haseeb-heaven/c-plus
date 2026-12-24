@@ -78,7 +78,7 @@ for _src in "$DIR"/af_*.cp; do
     rm -f "$_bin" "$_so" "$_se"
 
     # shellcheck disable=SC2086
-    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$_src" $_fl $_extra -o "$_bin" >"$_blog" 2>&1
+    timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$_src" $_fl $_extra -o "$_bin" >"$_blog" 2>&1
     _brc=$?
     # Environment workaround (not a test change): the UBSan backend compiles
     # c-plus-core/runtime/cplus_runtime.c against THIS repo's runtime/include,
@@ -89,7 +89,7 @@ for _src in "$DIR"/af_*.cp; do
        grep -q 'CPLUS_EXIT_ARITHMETIC' "$_blog" 2>/dev/null; then
       printf 'TOOLCHAIN-FALLBACK %s (ubsan): -DCPLUS_EXIT_ARITHMETIC=110 (external core/runtime header mismatch)\n' "$_name"
       # shellcheck disable=SC2086
-      timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" build "$_src" $_fl $_extra \
+      timeout -k "$KILL_AFTER" "$BUILD_TIMEOUT" "$CPLUS" "$_src" $_fl $_extra \
         -DCPLUS_EXIT_ARITHMETIC=110 -o "$_bin" >"$_blog" 2>&1
       _brc=$?
     fi

@@ -2,8 +2,8 @@
   "suite": "file",
   "header": "stdlib/file.hp",
   "commands": [
-    "c+ check --strict <case>",
-    "c+ build --strict --sanitize=none <case> -o <exe>"
+    "c+ -fsyntax-only --strict <case>",
+    "c+ --strict --sanitize=none <case> -o <exe>"
   ],
   "summary": {
     "total": 8,

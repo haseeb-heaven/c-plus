@@ -1,8 +1,8 @@
 {
   "header": "stdlib/collections.hp",
   "commands": {
-    "check": "c+ check --strict <file>",
-    "build": "c+ build --strict --sanitize=none <file> -o <out>"
+    "check": "c+ -fsyntax-only --strict <file>",
+    "build": "c+ --strict --sanitize=none <file> -o <out>"
   },
   "cases": [
     {

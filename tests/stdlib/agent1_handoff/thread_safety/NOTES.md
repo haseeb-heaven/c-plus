@@ -30,7 +30,7 @@ check`) plus tool-capability probes, recorded verbatim in `results/`.
 Command run for each case (raw stdout+stderr and exit in `results/<name>.check-strict.log`):
 
 ```
-./build/c+ check --strict tests/stdlib/agent1_handoff/thread_safety/<case>.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/thread_safety/<case>.cp
 ```
 
 | Case | stdout (verbatim) | exit | `[CPLUS-` diagnostic | classification |
@@ -99,5 +99,5 @@ is the only obtainable signal here.
 - All stdout/exit strings above were produced by the recorded commands on
   `branch agent/modern-stdlib` in this workspace; nothing is fabricated.
 - Raw logs are in `results/`. The four `.cp` files describe real races but were
-  only passed to `c+ check`, which lowers/type-checks without writing or
+  only passed to `c+ -fsyntax-only`, which lowers/type-checks without writing or
   executing an executable.

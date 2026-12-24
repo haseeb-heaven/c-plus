@@ -2,7 +2,7 @@
 // Reason: writing through a file after close() uses a cleared handle.  Both
 //         file::write() and file::write_bytes() detect it and fail safely at
 //         run time, but the compiler cannot prove the handle state, so no
-//         [CPLUS- diagnostic is produced by `c+ check --strict`.
+//         [CPLUS- diagnostic is produced by `c+ -fsyntax-only --strict`.
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/file.hp"

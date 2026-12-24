@@ -36,13 +36,13 @@ STRICT `--sanitize=none` was run **first**, then default, then UBSan. Every
 build and every run was wrapped in `timeout 30` from the repository root:
 
 ```sh
-build/c+ build tests/stdlib/agent2/extra_fs_edges.cp --strict --sanitize=none -o "$TD/extra_fs_edges_strict"
+build/c+ tests/stdlib/agent2/extra_fs_edges.cp --strict --sanitize=none -o "$TD/extra_fs_edges_strict"
 timeout 30 "$TD/extra_fs_edges_strict" >"$TD/strict.stdout" 2>"$TD/strict.stderr"
 
-build/c+ build tests/stdlib/agent2/extra_fs_edges.cp --default -o "$TD/extra_fs_edges_default"
+build/c+ tests/stdlib/agent2/extra_fs_edges.cp --default -o "$TD/extra_fs_edges_default"
 timeout 30 "$TD/extra_fs_edges_default" >"$TD/default.stdout" 2>"$TD/default.stderr"
 
-build/c+ build tests/stdlib/agent2/extra_fs_edges.cp --sanitize=undefined -o "$TD/extra_fs_edges_ubsan"
+build/c+ tests/stdlib/agent2/extra_fs_edges.cp --sanitize=undefined -o "$TD/extra_fs_edges_ubsan"
 timeout 30 "$TD/extra_fs_edges_ubsan" >"$TD/ubsan.stdout" 2>"$TD/ubsan.stderr"
 ```
 

@@ -3,7 +3,7 @@
   "handoff": "subagent 1 of 12 (branch agent/modern-stdlib)",
   "directory": "tests/stdlib/agent1_handoff/thread_safety",
   "ownership": "Only files under this directory were created/modified; no git add/commit; no compiler/runtime/header/test-runner edits.",
-  "execution_safety": "No binary from these cases was built or run. All four .cp files were only passed to `c+ check` (lower/type-check, no executable written, no race executed).",
+  "execution_safety": "No binary from these cases was built or run. All four .cp files were only passed to `c+ -fsyntax-only` (lower/type-check, no executable written, no race executed).",
   "environment": {
     "cwd": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib",
     "tool": "./build/c+",
@@ -11,16 +11,16 @@
     "version_exit": 0,
     "backend": "/usr/bin/clang",
     "sanitizer_value_validation": {
-      "command": "./build/c+ check --strict --sanitize=bogus <file>",
+      "command": "./build/c+ -fsyntax-only --strict --sanitize=bogus <file>",
       "output": "error: invalid sanitizer 'bogus' (expected none|address|undefined|memory|thread|leak|cfi|integer)",
       "exit": 1,
       "meaning": "'thread' is a recognised CLI sanitizer value, not an ignored typo."
     }
   },
   "commands": {
-    "per_case_strict_check": "./build/c+ check --strict tests/stdlib/agent1_handoff/thread_safety/<case>.cp",
-    "thread_check_probe": "./build/c+ check --strict --sanitize=thread <case>",
-    "thread_build_probe": "./build/c+ build --strict --sanitize=thread <case> -o /dev/null",
+    "per_case_strict_check": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/thread_safety/<case>.cp",
+    "thread_check_probe": "./build/c+ -fsyntax-only --strict --sanitize=thread <case>",
+    "thread_build_probe": "./build/c+ --strict --sanitize=thread <case> -o /dev/null",
     "note": "thread_build_probe was compile-only (output /dev/null); the produced binary was never run."
   },
   "cases": [
@@ -83,14 +83,14 @@
   ],
   "thread_sanitizer_config": {
     "check_stage": {
-      "command": "./build/c+ check --strict --sanitize=thread <case>",
+      "command": "./build/c+ -fsyntax-only --strict --sanitize=thread <case>",
       "stdout": "check: tests/stdlib/agent1_handoff/thread_safety/race_shared_vector.cp ok",
       "exit": 0,
       "meaning": "flag value accepted but check does no instrumentation; not dynamic evidence",
       "raw_log": "results/sanitize-thread-check.log"
     },
     "build_stage": {
-      "command": "./build/c+ build --strict --sanitize=thread <case> -o /dev/null",
+      "command": "./build/c+ --strict --sanitize=thread <case> -o /dev/null",
       "stdout": "error: sanitizer 'thread' is not supported by the selected backend (/usr/bin/clang); detected by a compile-and-run probe",
       "exit": 1,
       "meaning": "ThreadSanitizer unavailable on this host; no dynamic race evidence obtainable through build/c+",

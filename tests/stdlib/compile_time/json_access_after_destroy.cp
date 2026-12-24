@@ -10,8 +10,8 @@
  * unit (a null dereference in the same TU is also not diagnosed), so this
  * file cannot produce a [CPLUS-LIFETIME] diagnostic.
  *
- * Observed with the required build flags: c+ check --strict rc=0 and
- * c+ build --strict --sanitize=none rc=0, no [CPLUS- diagnostic.  At run
+ * Observed with the required build flags: c+ -fsyntax-only --strict rc=0 and
+ * c+ --strict --sanitize=none rc=0, no [CPLUS- diagnostic.  At run
  * time the dropped handle is inert (document == NULL), so root() returns an
  * invalid view instead of crashing.  Use a runtime test to assert the
  * post-drop contract; do not claim a compile-time guarantee here.

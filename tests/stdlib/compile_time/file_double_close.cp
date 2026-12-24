@@ -2,7 +2,7 @@
 // Reason: the second close() observes an already-cleared handle and fails with
 //         STDLIB_CATEGORY_LIFECYCLE at run time.  The checked close() wrapper
 //         makes double-close recoverable; the compiler does not prove it, so
-//         no [CPLUS- diagnostic is produced by `c+ check --strict`.
+//         no [CPLUS- diagnostic is produced by `c+ -fsyntax-only --strict`.
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"
 #include "stdlib/file.hp"

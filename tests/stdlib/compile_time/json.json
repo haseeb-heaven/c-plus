@@ -1,8 +1,8 @@
 {
   "header": "stdlib/json.hp",
   "commands": {
-    "check": "c+ check --strict -Ithird_party/yyjson <file>",
-    "build": "c+ build --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson <file> -o <out>"
+    "check": "c+ -fsyntax-only --strict -Ithird_party/yyjson <file>",
+    "build": "c+ --strict --sanitize=none -Ithird_party/yyjson -Lbuild/ext -lyyjson <file> -o <out>"
   },
   "build_flags_reason": "stdlib/json.hp includes \"yyjson.h\" from third_party/yyjson; the compile_time runner passes no -I/-L flags, so without them every case fails with a clang 'yyjson.h file not found' fatal error (no [CPLUS- diagnostic) and is classified PARTIAL. Point CPLUS_BIN at a wrapper that injects -Ithird_party/yyjson -Lbuild/ext -lyyjson, or add per-manifest flags to the runner.",
   "compiler_gap": "Including stdlib/json.hp (which includes third_party/yyjson/yyjson.h) suppresses the AST safety pass entirely: a plain null dereference or malloc/free use-after-free in the same translation unit is accepted with no [CPLUS- diagnostic. Only the lexer/RAII passes still fire, and their errors are untagged. Therefore no json case can be a counted REJECT under the '[CPLUS- only' rule.",
