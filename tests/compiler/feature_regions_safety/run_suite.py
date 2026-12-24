@@ -14,7 +14,7 @@
       is reclaimed at its own close without disturbing live outer allocations,
       and a live outer allocation keeps a stable address across inner scopes.
 
-Negative cases must be rejected by `c+ check --strict`.  Positive cases must
+Negative cases must be rejected by `c+ -fsyntax-only --strict`.  Positive cases must
 build, run with exact stdout, and satisfy an emitted-C inspection.  No case
 is skipped and no failure is suppressed.
 
@@ -666,7 +666,7 @@ def main():
         path = os.path.join(CASES, name + ".cp")
         with open(path, "w") as f:
             f.write(src)
-        step = run([BIN, "check", "--strict", "--sanitize=none", path])
+        step = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path])
         ok = step["rc"] not in (0, None) and diag in step["stderr"]
         rows.append({"case": name, "status": "PASS" if ok else "FAIL",
                      "expected": diag, "steps": [step]})
@@ -694,7 +694,7 @@ def main():
         # diagnostic-only: no STRICT negative or safety check is relaxed.
         NO_WERROR_CASES = ("pos_region_line_location", "pos_goto_owner_drops")
         werror_opt = ["--no-werror"] if name in NO_WERROR_CASES else []
-        b = run([BIN, "build", "--default", "--sanitize=none"] + werror_opt +
+        b = run([BIN, "--default", "--sanitize=none"] + werror_opt +
                 [path, "--emit-c", emitted, "-o", exe])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(exe) and os.path.exists(emitted)
@@ -756,7 +756,7 @@ def main():
             f.write(src)
         exe = os.path.join(OUT, name + ".bin")
         emitted = os.path.join(OUT, name + ".lowered.c")
-        b = run([BIN, "build", "--default", "--sanitize=none", path,
+        b = run([BIN, "--default", "--sanitize=none", path,
                  "--emit-c", emitted, "-o", exe])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(exe)

@@ -19,7 +19,7 @@ The runner regenerates nothing by hand: `python3 generate.py` is deterministic
   **compile-time** c+ rejection is asserted exactly;
 * `generated/manifest.json` and per-shard `.scenarios.json` metadata.
 
-`run_e2e.py` builds each shard with `c+ build --default --sanitize=none`, runs
+`run_e2e.py` builds each shard with `c+ --default --sanitize=none`, runs
 the safe scenarios (`mode 0`) and trap scenarios (`mode 1`), and cross-checks
 every plain-C-safe scenario with `/usr/bin/clang -std=c11 -O2` (`mode 2`).
 Each rejection case is compiled in its own forked child process with a hard

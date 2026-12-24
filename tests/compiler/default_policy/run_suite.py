@@ -80,9 +80,9 @@ def main():
             os.unlink(exe)
         cmd = c["mode"] + (["--sanitize=none"] if c.get("cmd") == "check" else [])
         if c.get("cmd") == "check":
-            argv = [BIN, "check", *cmd, src]
+            argv = [BIN, "-fsyntax-only", *cmd, src]
         else:
-            argv = [BIN, "build", *cmd, src, "-o", exe]
+            argv = [BIN, *cmd, src, "-o", exe]
         step = run(argv)
         ok = (step["rc"] == c["expect"] and not step["timed_out"] and
               c.get("diag", "") in (step["stdout"] + step["stderr"]))

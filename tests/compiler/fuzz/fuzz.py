@@ -361,7 +361,7 @@ def build_and_run(src_path, exe_path, compiler, is_cplus, opt_args, timeout):
     # -w keeps diagnostics out of the comparison; correctness is judged from
     # compile success/failure and from program stdout + exit status only.
     if is_cplus:
-        argv = [compiler, "build", "--legacy-c", "-w"] + list(opt_args) + [str(src_path), "-o", str(exe_path)]
+        argv = [compiler, "--legacy-c", "-w"] + list(opt_args) + [str(src_path), "-o", str(exe_path)]
     else:
         sdk_args = ["-isysroot", SDK] if SDK else []
         argv = [compiler] + sdk_args + ["-w"] + list(opt_args) + [str(src_path), "-o", str(exe_path)]

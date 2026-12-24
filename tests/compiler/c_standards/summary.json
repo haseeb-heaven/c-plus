@@ -126,7 +126,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__arithmetic -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__arithmetic -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -231,7 +231,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__control_flow -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__control_flow -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -336,7 +336,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__structs_arrays -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__structs_arrays -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -441,7 +441,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__strings -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__strings -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -546,7 +546,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__preprocessor -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__preprocessor -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -651,7 +651,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__io_formatting -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__io_formatting -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -756,7 +756,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__exit_status -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__exit_status -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -861,7 +861,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__std_version -- -std=c89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c89__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c89__std_version -- -std=c89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -933,7 +933,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__arithmetic -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__arithmetic -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1038,7 +1038,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__control_flow -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__control_flow -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1143,7 +1143,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__structs_arrays -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__structs_arrays -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1248,7 +1248,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__strings -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__strings -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1353,7 +1353,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__preprocessor -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__preprocessor -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1458,7 +1458,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__io_formatting -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__io_formatting -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1563,7 +1563,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__exit_status -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__exit_status -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1668,7 +1668,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__std_version -- -std=gnu89",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/gnu89__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__gnu89__std_version -- -std=gnu89",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1740,7 +1740,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__arithmetic -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__arithmetic -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1845,7 +1845,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__control_flow -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__control_flow -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -1950,7 +1950,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__structs_arrays -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__structs_arrays -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2055,7 +2055,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__strings -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__strings -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2160,7 +2160,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__preprocessor -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__preprocessor -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2265,7 +2265,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__io_formatting -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__io_formatting -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2370,7 +2370,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__exit_status -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__exit_status -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2475,7 +2475,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__std_version -- -std=c99",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c99__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c99__std_version -- -std=c99",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2547,7 +2547,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__arithmetic -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__arithmetic -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2652,7 +2652,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__control_flow -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__control_flow -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2757,7 +2757,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__structs_arrays -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__structs_arrays -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2862,7 +2862,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__strings -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__strings -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -2967,7 +2967,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__preprocessor -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__preprocessor -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3072,7 +3072,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__io_formatting -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__io_formatting -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3177,7 +3177,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__exit_status -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__exit_status -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3282,7 +3282,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__std_version -- -std=c11",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c11__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c11__std_version -- -std=c11",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3354,7 +3354,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__arithmetic -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__arithmetic -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3459,7 +3459,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__control_flow -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__control_flow -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3564,7 +3564,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__structs_arrays -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__structs_arrays -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3669,7 +3669,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__strings -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__strings -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3774,7 +3774,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__preprocessor -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__preprocessor -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3879,7 +3879,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__io_formatting -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__io_formatting -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -3984,7 +3984,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__exit_status -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__exit_status -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4089,7 +4089,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__std_version -- -std=c17",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c17__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c17__std_version -- -std=c17",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4161,7 +4161,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__arithmetic -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__arithmetic -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4266,7 +4266,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__control_flow -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__control_flow -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4371,7 +4371,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__structs_arrays -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__structs_arrays -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4476,7 +4476,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__strings -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__strings -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4581,7 +4581,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__preprocessor -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__preprocessor -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4686,7 +4686,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__io_formatting -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__io_formatting -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4791,7 +4791,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__exit_status -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__exit_status -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4896,7 +4896,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__std_version -- -std=c2x",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c2x__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c2x__std_version -- -std=c2x",
           "exit": 0,
           "stdout": "",
           "stderr": "",
@@ -4968,7 +4968,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__arithmetic -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__arithmetic.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/arithmetic.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__arithmetic -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",
@@ -5038,7 +5038,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__control_flow -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__control_flow.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/control_flow.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__control_flow -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",
@@ -5108,7 +5108,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__structs_arrays -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__structs_arrays.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/structs_arrays.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__structs_arrays -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",
@@ -5178,7 +5178,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__strings -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__strings.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/strings.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__strings -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",
@@ -5248,7 +5248,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__preprocessor -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__preprocessor.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/preprocessor.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__preprocessor -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",
@@ -5318,7 +5318,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__io_formatting -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__io_formatting.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/io_formatting.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__io_formatting -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",
@@ -5388,7 +5388,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__exit_status -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__exit_status.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/exit_status.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__exit_status -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",
@@ -5458,7 +5458,7 @@
       },
       "cplus": {
         "build": {
-          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__std_version -- -std=c23",
+          "command": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none --emit-c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/results/generated/c23__std_version.c /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/tests/compiler/c_standards/fixtures/std_version.c -o /var/folders/q0/rj0k1xgn28x14thfz4gnbm5c0000gn/T/cplus_c_standards_wyx9ij4d/cplus__c23__std_version -- -std=c23",
           "exit": 1,
           "stdout": "",
           "stderr": "error: invalid value 'c23' in '-std=c23'\nnote: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard\nnote: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard\nnote: use 'gnu89' or 'gnu90' for 'ISO C 1990 with GNU extensions' standard\nnote: use 'c99' or 'iso9899:1999' for 'ISO C 1999' standard\nnote: use 'gnu99' for 'ISO C 1999 with GNU extensions' standard\nnote: use 'c11' or 'iso9899:2011' for 'ISO C 2011' standard\nnote: use 'gnu11' for 'ISO C 2011 with GNU extensions' standard\nnote: use 'c17', 'iso9899:2017', 'c18', or 'iso9899:2018' for 'ISO C 2017' standard\nnote: use 'gnu17' or 'gnu18' for 'ISO C 2017 with GNU extensions' standard\nnote: use 'c2x' for 'Working Draft for ISO C2x' standard\nnote: use 'gnu2x' for 'Working Draft for ISO C2x with GNU extensions' standard\n",

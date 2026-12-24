@@ -25,9 +25,9 @@ only as a local default. Generated C, binaries, scratch files and caches are
 ignored by `.gitignore`. Hard timeouts: 300 s per compile and per binary run,
 10 s SIGALRM watchdog per scenario child.
 
-All scenarios are built and run with `c+ build --legacy-c --sanitize=none`.
+All scenarios are built and run with `c+ --legacy-c --sanitize=none`.
 The representative app file `app_board.c` is additionally built and run with
-`c+ build --default --sanitize=none`. `--strict` was attempted and is **not
+`c+ --default --sanitize=none`. `--strict` was attempted and is **not
 applicable** to this fork/capture harness: this c+ version reports
 `[CPLUS-ANALYSIS] cannot build the C+ safety AST for this translation unit`
 for the runner. No scenarios are skipped: a failed build, signal exit, summary

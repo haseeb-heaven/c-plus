@@ -1,6 +1,6 @@
 {
   "compiler_reference": "/usr/bin/clang -std=c11 -O2",
-  "compiler_under_test": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none",
+  "compiler_under_test": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none",
   "secondary_modes": [
     "--default on app_board.c"
   ],

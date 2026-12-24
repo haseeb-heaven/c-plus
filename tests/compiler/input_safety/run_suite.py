@@ -24,7 +24,7 @@ int main(void) {
 
 
 def run(data):
-    return subprocess.run([BIN, "build", "--default", "--sanitize=none", SRC,
+    return subprocess.run([BIN, "--default", "--sanitize=none", SRC,
                            "-o", os.path.join(OUT, "scan_short.bin")],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           timeout=60), data

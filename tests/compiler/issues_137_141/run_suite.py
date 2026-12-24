@@ -205,14 +205,14 @@ def main():
                 path = os.path.join(td, f"{issue}_{name}.c")
                 with open(path, "w") as f:
                     f.write(source(name, text))
-                args = [BIN, "check", "--sanitize=none", path]
+                args = [BIN, "-fsyntax-only", "--sanitize=none", path]
                 if issue == 137:
                     if name == "missing_x_value":
                         args = [BIN, "-x"]
                     elif name == "missing_emit_c_value":
                         args = [BIN, "--emit-c"]
                     else:
-                        args = [BIN, "check", "--sanitize=none", *flags, path]
+                        args = [BIN, "-fsyntax-only", "--sanitize=none", *flags, path]
                 result = run(args)
                 output = (result.stdout + result.stderr).decode(errors="replace")
                 ok = result.returncode != 0 if reject else result.returncode == 0

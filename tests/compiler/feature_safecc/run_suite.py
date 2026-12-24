@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic regressions for issue #180 (SafeCC-style CFG dataflow).
 
-Every case is checked with `c+ check --sanitize=none` only -- no build, no
+Every case is checked with `c+ -fsyntax-only --sanitize=none` only -- no build, no
 run, no network, no game assets.  A `neg_*` case must be rejected with the
 asserted `[CPLUS-SAFECC]` diagnostic; a `pos_*` case must compile cleanly.
 
@@ -58,7 +58,7 @@ CASES = [
 def run_case(name, reject, diagnostic):
     path = os.path.join(CASES_DIR, name)
     result = subprocess.run(
-        [BIN, "check", "--sanitize=none", "--no-werror", path],
+        [BIN, "-fsyntax-only", "--sanitize=none", "--no-werror", path],
         capture_output=True, check=False, timeout=60)
     output = (result.stdout + result.stderr).decode(errors="replace")
     ok = result.returncode != 0 if reject else result.returncode == 0

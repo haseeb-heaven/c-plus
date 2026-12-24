@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static structural regressions for issue #245 (no c+ build required).
+"""Static structural regressions for issue #245 (no c+ required).
 
 Guards the three root causes that cannot be exercised without a sanitizer
 runtime or a shared /tmp attacker:

@@ -17,13 +17,13 @@ fail() {
 expect_reject() {
   src=$1
   for mode in --default --strict; do
-    if "$CPLUS" check "$mode" --sanitize=none "$src" >"$OUT" 2>&1; then
+    if "$CPLUS" -fsyntax-only "$mode" --sanitize=none "$src" >"$OUT" 2>&1; then
       fail "$src accepted under $mode"
     fi
     grep -qF "[CPLUS-NONNULL]" "$OUT" ||
       fail "$src missing [CPLUS-NONNULL] under $mode"
   done
-  "$CPLUS" check --legacy-c "$src" >"$OUT" 2>&1 || :
+  "$CPLUS" -fsyntax-only --legacy-c "$src" >"$OUT" 2>&1 || :
   if grep -qF "[CPLUS-NONNULL]" "$OUT"; then
     fail "$src produced a new diagnostic under --legacy-c"
   fi
@@ -32,7 +32,7 @@ expect_reject() {
 expect_accept() {
   src=$1
   for mode in --default --strict; do
-    if ! "$CPLUS" check "$mode" --sanitize=none "$src" >"$OUT" 2>&1; then
+    if ! "$CPLUS" -fsyntax-only "$mode" --sanitize=none "$src" >"$OUT" 2>&1; then
       cat "$OUT" >&2
       fail "$src rejected under $mode"
     fi

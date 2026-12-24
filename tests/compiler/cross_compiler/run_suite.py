@@ -15,8 +15,8 @@ RES = os.path.join(OUT, "results")
 os.makedirs(RES, exist_ok=True)
 BIN = os.environ.get("CPLUS_BIN", os.path.join(ROOT, "build", "c+"))
 C = {
-    "cplus_strict": [BIN, "build", "--strict", "--sanitize=none"],
-    "cplus_default": [BIN, "build", "--default", "--sanitize=none"],
+    "cplus_strict": [BIN, "--strict", "--sanitize=none"],
+    "cplus_default": [BIN, "--default", "--sanitize=none"],
     "clang": [shutil.which("clang") or "/usr/bin/clang", "-std=gnu17", "-O2"],
 }
 # GCC lives in different places per host; probe it and record TOOLCHAIN_UNAVAILABLE

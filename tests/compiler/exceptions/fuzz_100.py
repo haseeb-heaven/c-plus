@@ -2,7 +2,7 @@
 """100 deterministic C+ exception variants: compile, run, verify exact output.
 
 Ten templates x ten value variations. Each case is built with
-`c+ build --default --sanitize=none` and executed. A case passes only when the
+`c+ --default --sanitize=none` and executed. A case passes only when the
 process exit code AND stdout (and, for the negative template, stderr marker)
 match the expected outcome. No `|| true`, hard 60s timeouts.
 """
@@ -61,7 +61,7 @@ def main():
         path = os.path.join(WORK, name + ".cp")
         exe = os.path.join(WORK, name + ".bin")
         open(path, "w").write(src)
-        b = subprocess.run([BIN, "build", "--default", "--sanitize=none", path,
+        b = subprocess.run([BIN, "--default", "--sanitize=none", path,
                             "-o", exe], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, timeout=60)
         rec = {"id": name, "build_rc": b.returncode,

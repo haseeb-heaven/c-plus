@@ -90,8 +90,8 @@ def main():
         np = os.path.join(CASE_DIR, name + ".neg.c")
         open(pp, "w").write(pos)
         open(np, "w").write(neg)
-        a = run([BIN, "check", "--default", "--sanitize=none", pp])
-        b = run([BIN, "check", "--default", "--sanitize=none", np])
+        a = run([BIN, "-fsyntax-only", "--default", "--sanitize=none", pp])
+        b = run([BIN, "-fsyntax-only", "--default", "--sanitize=none", np])
         ok = a["rc"] == 0 and b["rc"] not in (0, None) and diag in b["stderr"]
         rows.append({"contract": name, "status": "PASS" if ok else "FAIL",
                      "kind": "assert", "expected": diag, "steps": [a, b]})
