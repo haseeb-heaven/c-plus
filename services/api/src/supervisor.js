@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 
 const PS = "/bin/ps";
-const GROUP_TABLE = ["-A", "-o", "pgid=,rss="];
+const GROUP_TABLE = process.platform === "linux" ? ["-A", "-L", "-o", "pgid=,rss="] : ["-A", "-o", "pgid=,rss="];
 const UID_TABLE = ["-A", "-o", "uid="];
 const MAX_TABLE_BYTES = 8 * 1024 * 1024;
 

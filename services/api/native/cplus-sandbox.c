@@ -144,6 +144,10 @@ static void build_root(const char *workspace) {
     mkdir_in(root, "/tmp", 0777);
     mkdir_in(root, "/dev", 0755);
     mkdir_in(root, "/proc", 0555);
+    mkdir_in(root, "/proc/self", 0555);
+    char exe_link[512];
+    if (snprintf(exe_link, sizeof(exe_link), "%s/proc/self/exe", root) >= (int)sizeof(exe_link)) die("path too long");
+    if (symlink("/work/program", exe_link) < 0 && errno != EEXIST) die("symlink /proc/self/exe");
     mkdir_in(root, "/lib", 0755);
     mkdir_in(root, "/lib64", 0755);
     mkdir_in(root, "/usr", 0755);
@@ -410,14 +414,41 @@ static void install_seccomp(void) {
     if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) < 0) die("seccomp filter");
 }
 
+static int wait_status(int status) {
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) {
+        int sig = WTERMSIG(status);
+        signal(sig, SIG_DFL);
+        kill(getpid(), sig);
+        return 128 + sig;
+    }
+    return 125;
+}
+
 static int run_child(int probe, const char *program, char **exec_argv) {
     drop_capabilities();
-    install_seccomp();
-    if (probe) _exit(0);
-    if (chdir("/work") < 0) die("chdir /work");
-    execv(program, exec_argv);
-    die("execv");
-    return 125;
+    if (probe) {
+        install_seccomp();
+        _exit(0);
+    }
+    pid_t program_pid = fork();
+    if (program_pid < 0) die("fork program");
+    if (program_pid == 0) {
+        install_seccomp();
+        if (chdir("/work") < 0) die("chdir /work");
+        execv(program, exec_argv);
+        die("execv");
+    }
+    int status = 0;
+    for (;;) {
+        pid_t done = waitpid(-1, &status, 0);
+        if (done < 0) {
+            if (errno == EINTR) continue;
+            die("waitpid program");
+        }
+        if (done == program_pid) break;
+    }
+    return wait_status(status);
 }
 
 static int enter_sandbox(const char *workspace, long cpu_sec, long mem_kb, long file_bytes, long nproc, int probe,

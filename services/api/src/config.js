@@ -67,7 +67,7 @@ function resolveExecution({ explicit, loopback, authMode, sandbox }) {
           "CPLUS_API_EXECUTION=disabled. Unsandboxed local execution is never a public default.",
       );
     }
-    mode = sandbox.available ? "sandboxed" : authMode === "dev" ? "local" : "disabled";
+    mode = authMode === "dev" ? (sandbox.available ? "sandboxed" : "local") : "disabled";
   }
   if (mode === "sandboxed" && !sandbox.available) {
     throw new Error(

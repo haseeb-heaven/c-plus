@@ -110,7 +110,7 @@ test("configuration gates refuse unknown execution modes and non-loopback defaul
 
     delete process.env.CPLUS_API_KEYS;
     const loopback = loadConfig({ port: 0 });
-    assert.equal(loopback.executionMode, "local");
+    assert.equal(loopback.executionMode, loopback.sandbox.available ? "sandboxed" : "local");
     assert.equal(loadConfig({ port: 0, execution: "disabled" }).executionEnabled, false);
 
     process.env.CPLUS_API_EXECUTION = "disabled";

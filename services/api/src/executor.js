@@ -175,14 +175,15 @@ export async function executeProgram({
       signal,
       stdin,
       // The helper applies rlimits to the program's process. The supervisor
-      // counts the helper process too, so its budget carries one extra slot.
+      // counts the helper and its PID-1 reaper too, so the budget carries two
+      // extra slots.
       cpuTimeSec: null,
       fileSizeBlocks: null,
       addressSpaceKb: null,
       processCount: null,
       supervise: {
         memoryBytes,
-        processCount: processCount === null ? null : processCount + 1,
+        processCount: processCount === null ? null : processCount + 2,
         intervalMs: sampleIntervalMs,
       },
       combinedOutput: true,
