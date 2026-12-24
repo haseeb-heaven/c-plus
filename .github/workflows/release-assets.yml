@@ -139,9 +139,19 @@ jobs:
                 { echo "LLVM archive incomplete: $size != $expected" >&2; exit 1; }
             fi
             dist="$work/llvm-dist"
-            rm -rf "$dist"
-            mkdir -p "$dist"
-            /c/Windows/System32/tar.exe -xf "$archive" -C "$dist"
+            rm -rf "$dist" "$work/llvm-extract"
+            mkdir -p "$dist" "$work/llvm-extract"
+            sevenzip="/c/Program Files/7-Zip/7z.exe"
+            if [ -x "$sevenzip" ]; then
+              # 7-Zip decompresses the .tar.xz far faster than bsdtar on the
+              # Windows runner; fall back to the system tar if it is absent.
+              "$sevenzip" x -y -o"$work/llvm-extract" "$archive" >/dev/null
+              "$sevenzip" x -y -o"$dist" \
+                "$work/llvm-extract/$(basename "${archive%.xz}")" >/dev/null
+              rm -rf "$work/llvm-extract"
+            else
+              /c/Windows/System32/tar.exe -xf "$archive" -C "$dist"
+            fi
             llvm_root="$dist/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc"
           fi
           test -f "$llvm_root/lib/cmake/llvm/LLVMConfig.cmake"
