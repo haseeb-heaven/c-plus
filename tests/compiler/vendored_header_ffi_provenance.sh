@@ -27,7 +27,7 @@ cat > "$WORK/include_only.c" <<'EOF'
 int main(void) { return 0; }
 EOF
 for mode in default strict; do
-  if $RUN "$CPLUS" build --$mode --sanitize=none \
+  if $RUN "$CPLUS" --$mode --sanitize=none \
       -I"$ROOT/third_party/yyjson" "$WORK/include_only.c" \
       -o "$WORK/include_only.$mode" >"$WORK/include.$mode.log" 2>&1 &&
      ! grep -qE 'error:|warning:' "$WORK/include.$mode.log"; then
@@ -49,7 +49,7 @@ MSGS='division by zero cannot be excluded
 pointer parameter '\''p'\'' has unverifiable extent
 null pointer argument 0 passed to '\''user_deref'\'''
 for mode in default strict; do
-  if $RUN "$CPLUS" build --$mode --sanitize=none "$WORK/user_constructs.c" \
+  if $RUN "$CPLUS" --$mode --sanitize=none "$WORK/user_constructs.c" \
       -o "$WORK/user.$mode" >"$WORK/user.$mode.log" 2>&1; then
     cat "$WORK/user.$mode.log" >&2
     fail "build --$mode accepted user-code safety violations"

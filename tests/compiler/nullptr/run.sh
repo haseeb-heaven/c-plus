@@ -39,7 +39,7 @@ for src in "$HERE"/0[1-5]_*.c "$HERE"/0[1-5]_*.cp; do
   expected="$HERE/$name.expected"
   [ -f "$expected" ] || fail "$name: missing .expected file"
 
-  $CP "$CPLUS" build --no-werror --sanitize=none "$src" \
+  $CP "$CPLUS" --no-werror --sanitize=none "$src" \
       -o "$WORK/$name.modern" >"$WORK/$name.modern.build.log" 2>&1 ||
       { cat "$WORK/$name.modern.build.log" >&2; fail "$name: modern build failed"; }
   "$WORK/$name.modern" >"$WORK/$name.modern.out" 2>"$WORK/$name.modern.err" ||
@@ -47,7 +47,7 @@ for src in "$HERE"/0[1-5]_*.c "$HERE"/0[1-5]_*.cp; do
   diff -u "$expected" "$WORK/$name.modern.out" >"$WORK/$name.modern.diff" 2>&1 ||
       fail "$name: modern stdout mismatch"
 
-  $CP "$CPLUS" build --legacy-c --sanitize=none "$src" \
+  $CP "$CPLUS" --legacy-c --sanitize=none "$src" \
       -o "$WORK/$name.legacy" >"$WORK/$name.legacy.build.log" 2>&1 ||
       { cat "$WORK/$name.legacy.build.log" >&2; fail "$name: --legacy-C build failed"; }
   "$WORK/$name.legacy" >"$WORK/$name.legacy.out" 2>"$WORK/$name.legacy.err" ||
@@ -58,7 +58,7 @@ for src in "$HERE"/0[1-5]_*.c "$HERE"/0[1-5]_*.cp; do
 done
 
 # --- lowering: nullptr -> C null pointer constant, NULL untouched ---------
-$CP "$CPLUS" build --no-werror --sanitize=none --emit-c "$WORK/lowered.c" \
+$CP "$CPLUS" --no-werror --sanitize=none --emit-c "$WORK/lowered.c" \
     "$HERE/01_decl_nullptr.c" -o "$WORK/lowered.bin" \
     >"$WORK/lowered.build.log" 2>&1 ||
     { cat "$WORK/lowered.build.log" >&2; fail "lowering build failed"; }
@@ -74,7 +74,7 @@ echo "  ok   lowering emits ((void*)0) and preserves NULL"
 
 # --- exact task probe ------------------------------------------------------
 PROBE="$HERE/07_probe.c"
-$CP "$CPLUS" build --no-werror --sanitize=none "$PROBE" \
+$CP "$CPLUS" --no-werror --sanitize=none "$PROBE" \
     -o "$WORK/probe.bin" >"$WORK/probe.build.log" 2>&1 ||
     { cat "$WORK/probe.build.log" >&2; fail "probe build failed"; }
 "$WORK/probe.bin" || fail "probe returned non-zero"
@@ -82,7 +82,7 @@ echo "  ok   nullptr/NULL probe builds and runs"
 
 # --- null-assignment diagnostics are still available ----------------------
 NEG="$HERE/06_null_deref.c"
-if $CP "$CPLUS" check --strict "$NEG" >"$WORK/neg.log" 2>&1; then
+if $CP "$CPLUS" -fsyntax-only --strict "$NEG" >"$WORK/neg.log" 2>&1; then
   cat "$WORK/neg.log" >&2
   fail "null assignment / dereference fixture was accepted"
 fi

@@ -48,11 +48,11 @@ def main():
         gen = os.path.join(OUT, os.path.basename(src) + ".c")
         cbin = os.path.join(OUT, os.path.basename(src) + ".cplus")
         rbin = os.path.join(OUT, os.path.basename(src) + ".ref")
-        cb = subprocess.run([CPLUS, "build", "--legacy-c", "--sanitize=none",
+        cb = subprocess.run([CPLUS, "--legacy-c", "--sanitize=none",
                              "--emit-c", gen, src, "-o", cbin],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if cb.returncode != 0:
-            fails.append({"case": rel, "reason": "c+ build failed: " + cb.stderr.decode()[:200]})
+            fails.append({"case": rel, "reason": "c+ failed: " + cb.stderr.decode()[:200]})
             continue
         generated = open(gen, "rb").read().decode()
         prefix = re.match(r"^#line \d+ \"[^\"]*\"\n", generated)

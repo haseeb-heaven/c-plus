@@ -12,7 +12,7 @@ Deterministic regressions for three `compiler/Sema/RaiiLowering.cpp` bugs:
   silently discarding edits emitted inside the expression; `__typeof__(expr)`
   also broke array returns.
 
-Every case builds with `c+ build --default --sanitize=none`, runs the produced
+Every case builds with `c+ --default --sanitize=none`, runs the produced
 binary and checks exact stdout. Cases with a `text` assertion also inspect the
 lowered C from `--emit-c`, because an idempotent destructor can hide a lost
 zeroing guard at runtime.

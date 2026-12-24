@@ -159,8 +159,8 @@ def main():
         exe = os.path.join(OUT, name + ".bin")
         if os.path.exists(exe):
             os.unlink(exe)
-        c = run([BIN, "check", "--strict", "--sanitize=none", path])
-        b = run([BIN, "build", "--strict", "--sanitize=none", path, "-o", exe])
+        c = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path])
+        b = run([BIN, "--strict", "--sanitize=none", path, "-o", exe])
         ok = (c["rc"] not in (0, None) and diag in c["stderr"] and
               b["rc"] not in (0, None) and not os.path.exists(exe))
         rows.append({"case": name, "status": "PASS" if ok else "FAIL",
@@ -173,7 +173,7 @@ def main():
         with open(path, "w") as f:
             f.write(src)
         exe = os.path.join(OUT, name + ".bin")
-        b = run([BIN, "build", "--strict", "--sanitize=none", path, "-o", exe])
+        b = run([BIN, "--strict", "--sanitize=none", path, "-o", exe])
         steps = [b]
         ok = b["rc"] == 0 and os.path.exists(exe)
         if ok:

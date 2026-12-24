@@ -2,7 +2,7 @@
 """Real-world C behavioural comparison harness.
 
 Downloads unmodified single-file C programs from pinned URLs, builds each one
-with ``c+ build --legacy-c --sanitize=none --emit-c`` and with
+with ``c+ --legacy-c --sanitize=none --emit-c`` and with
 ``/usr/bin/clang -std=gnu89 -O2``, requires the emitted C to equal the
 downloaded original modulo a single leading ``#line`` directive, runs both
 binaries with identical deterministic args/stdin/env/cwd and a hard timeout,
@@ -157,13 +157,13 @@ def run_case(case: dict) -> dict:
     env.update({"TZ": "UTC", "LC_ALL": "C", "LANG": "C"})
     workdir = RESULTS.resolve()
 
-    cb = invoke([CPLUS, "build", "--legacy-c", "--sanitize=none",
+    cb = invoke([CPLUS, "--legacy-c", "--sanitize=none",
                  "--emit-c", str(genpath), str(srcpath.resolve()),
                  "-o", str(cbin)], cwd=workdir, env=env, timeout=TIMEOUT)
     result["steps"]["cplus_build"] = cb
     write_log(LOGS / (name + ".cplus_build.txt"), name, cb)
     if cb["timed_out"] or cb["rc"] != 0:
-        failures.append("c+ build failed (rc=%s, timed_out=%s): %s"
+        failures.append("c+ failed (rc=%s, timed_out=%s): %s"
                         % (cb["rc"], cb["timed_out"], cb["stderr"][:400]))
 
     rb = invoke([REF_CC, "-std=gnu89", "-O2", str(srcpath.resolve()),

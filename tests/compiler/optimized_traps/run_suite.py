@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove that native safety traps SURVIVE optimizer settings.
 
-Every case is compiled with `c+ build --default/--strict --sanitize=none`
+Every case is compiled with `c+ --default/--strict --sanitize=none`
 plus `-O0`, `-O2` and `-O3`, then RUN. A case passes only when the process
 exits with the exact expected C+ code and diagnostic. Compiling is never
 proof; no sanitizer is used, so the trap must come from C+ instrumentation.
@@ -36,7 +36,7 @@ def main():
             f.write(src + "\n")
         for cname, mode, opt in CONFIGS:
             exe = os.path.join(OUTDIR, cid + "_" + cname + ".bin")
-            cmd = [BIN, "build", mode, "--sanitize=none", opt, path, "-o", exe]
+            cmd = [BIN, mode, "--sanitize=none", opt, path, "-o", exe]
             b = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
             rec = {"case": cid, "config": cname, "mode": mode, "opt": opt,
                    "source": path, "expected_rc": want_rc,

@@ -19,8 +19,8 @@ and verbatim command/output evidence is written to `results/`.
 ## Cases
 
 - `neg_*`: each qualified/multi-token pointer spelling MUST be rejected by
-  `c+ check --strict` with `borrow 'p' ... used after that resource was moved`,
-  and `c+ build` MUST also reject it.
+  `c+ -fsyntax-only --strict` with `borrow 'p' ... used after that resource was moved`,
+  and `c+` MUST also reject it.
 - `pos_*`: valid qualified borrows MUST build and run with exact stdout;
   `pos_non_pointer_const_copy` is a false-positive guard proving a qualified
   non-pointer declaration is not entered into the borrow map.

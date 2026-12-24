@@ -2,7 +2,7 @@
 """Build and run the generated safe-C API coverage suite under two compilers.
 
 Reference:  /usr/bin/clang -std=c11 -O2
-Under test: c+ build --legacy-c --sanitize=none
+Under test: c+ --legacy-c --sanitize=none
 
 Both builds use the same generated C files, headers and link archives from
 STDLIB_ROOT (accepted from the environment; the sibling repo is used only as a
@@ -72,7 +72,7 @@ def compile_one(src, out, kind, inc, libs):
     if kind == "clang":
         cmd = [CLANG, "-std=c11", "-O2"] + WARN + COMPAT + inc + [src] + libs + ["-o", out]
     else:
-        cmd = [CPLUS, "build", "--legacy-c", "--sanitize=none", "-o", out,
+        cmd = [CPLUS, "--legacy-c", "--sanitize=none", "-o", out,
                src, "--"] + COMPAT + inc + libs
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        timeout=300, text=True)

@@ -300,7 +300,7 @@ def main():
             for config in CONFIGS:
                 env = env_for(config)
                 exe = os.path.join(tmpdir, "%s__%s" % (case["id"], config["id"]))
-                compile_cmd = [BIN, "check" if config["mode"] == "check" else "build"]
+                compile_cmd = [BIN, "-fsyntax-only" if config["mode"] == "check" else "build"]
                 compile_cmd += config["flags"] + [src]
                 if config["mode"] == "run":
                     compile_cmd += ["-o", exe]

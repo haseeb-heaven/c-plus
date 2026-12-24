@@ -59,7 +59,7 @@ def make_src(name, params, body):
     return prefix + "\n" + body + "\nint main(void){" + call + "return 0;}\n", ok
 
 def check(path, mode):
-    r = subprocess.run([CC, "check", mode, str(path)], capture_output=True,
+    r = subprocess.run([CC, "-fsyntax-only", mode, str(path)], capture_output=True,
                        text=True, timeout=60)
     diag = r.stderr + r.stdout
     return r.returncode != 0, [l for l in diag.splitlines()

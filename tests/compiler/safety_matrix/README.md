@@ -21,12 +21,12 @@ failure. Each subprocess has a hard timeout (`CPLUS_MATRIX_TIMEOUT`, default
 
 | id | command | backend |
 |----|---------|---------|
-| `DEFAULT_NONE` | `c+ check --default --sanitize=none` | Apple clang 16 (`/usr/bin/clang`) |
-| `STRICT_NONE` | `c+ check --strict --sanitize=none` | Apple clang 16 |
-| `DEFAULT_SAN` | `c+ build --default --sanitize=address,undefined ... && ./exe` | Homebrew clang + installed SDK |
-| `STRICT_SAN` | `c+ build --strict --sanitize=address,undefined ... && ./exe` | Homebrew clang + installed SDK |
-| `DEBUG_NONE` | `c+ build --debug --sanitize=none ... && ./exe` | Apple clang 16 |
-| `RELEASE_NONE` | `c+ build --release --sanitize=none ... && ./exe` | Apple clang 16 |
+| `DEFAULT_NONE` | `c+ -fsyntax-only --default --sanitize=none` | Apple clang 16 (`/usr/bin/clang`) |
+| `STRICT_NONE` | `c+ -fsyntax-only --strict --sanitize=none` | Apple clang 16 |
+| `DEFAULT_SAN` | `c+ --default --sanitize=address,undefined ... && ./exe` | Homebrew clang + installed SDK |
+| `STRICT_SAN` | `c+ --strict --sanitize=address,undefined ... && ./exe` | Homebrew clang + installed SDK |
+| `DEBUG_NONE` | `c+ --debug --sanitize=none ... && ./exe` | Apple clang 16 |
+| `RELEASE_NONE` | `c+ --release --sanitize=none ... && ./exe` | Apple clang 16 |
 
 The two static configs use `check` (pure static analysis). The four runtime
 configs use `build` followed by execution of the produced binary. Sanitizer

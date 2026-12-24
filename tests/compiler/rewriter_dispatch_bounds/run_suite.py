@@ -58,7 +58,7 @@ def main():
         exe = os.path.join(td, "dispatch.bin")
         with open(src, "w") as f:
             f.write(SOURCE)
-        rc, _, err = run([BIN, "build", "--strict", "--no-sanitize",
+        rc, _, err = run([BIN, "--strict", "--no-sanitize",
                           "--no-werror", "--emit-c", low, src, "-o", exe])
         check("build", rc == 0, "rc=%d %s" % (rc, err[:300]))
         if rc != 0:

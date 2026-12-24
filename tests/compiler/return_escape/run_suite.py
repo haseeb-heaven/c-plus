@@ -32,7 +32,7 @@ def run(argv, timeout=60):
 def main():
     rows,fails=[],[]
     for name,rel in NEG:
-        c=run([BIN,"check","--strict","--sanitize=none",os.path.join(ROOT,rel)])
+        c=run([BIN,"-fsyntax-only","--strict","--sanitize=none",os.path.join(ROOT,rel)])
         ok=c["rc"] not in (0,None) and "CPLUS-LIFETIME" in c["stderr"]
         rows.append({"case":name,"status":"PASS" if ok else "FAIL","expected":"CPLUS-LIFETIME","steps":[c]})
         if not ok: fails.append(name)
@@ -40,7 +40,7 @@ def main():
     for name,src in POS_SRC.items():
         p=os.path.join(HERE,name+".c"); open(p,"w").write(src)
         exe=os.path.join(OUT,name+".bin")
-        b=run([BIN,"build","--strict","--sanitize=none",p,"-o",exe]); steps=[b]
+        b=run([BIN,"--strict","--sanitize=none",p,"-o",exe]); steps=[b]
         ok=b["rc"]==0 and os.path.exists(exe)
         if ok:
             r=run([exe]); steps.append(r); ok=r["rc"]==0 and r["stdout"]=="7\n"

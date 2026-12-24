@@ -7,7 +7,7 @@ shl predicate masked with bits low bits instead of bits-1, so a signed
 paths used signed int64_t arithmetic even for unsigned operands, corrupting
 values with bit 63 set and raising SIGFPE on (1ULL << 63) / UINT64_MAX.
 
-Every case is built with c+ build --default --sanitize=none --emit-c, the
+Every case is built with c+ --default --sanitize=none --emit-c, the
 emitted C is checked for the inline path, and the binary is run for exact
 stdout or the runtime trap diagnostic.  Artifacts live in a temp directory.
 
@@ -51,7 +51,7 @@ def compile_case(td, name, source):
     exe = os.path.join(td, name + ".bin")
     with open(cp, "w") as f:
         f.write(source.lstrip("\n"))
-    step = run([BIN, "build", "--default", "--sanitize=none", "--no-werror",
+    step = run([BIN, "--default", "--sanitize=none", "--no-werror",
                 cp, "--emit-c", c, "-o", exe])
     text = ""
     if os.path.exists(c):

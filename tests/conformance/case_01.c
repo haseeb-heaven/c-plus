@@ -1,6 +1,6 @@
 /* Gate 01: constant array index out of bounds (function-pointer table, index 10 of length 3).
  * Expected outcome class in this runner: runtime_reject (raw SIGSEGV under plain clang).
- * C+ note: `c+ check` DOES reject this statically with [CPLUS-BOUNDS], but the
+ * C+ note: `c+ -fsyntax-only` DOES reject this statically with [CPLUS-BOUNDS], but the
  * conformance runner compiles with plain clang and does not run the C+ static
  * checker. UBSan (not C+) would report "index 10 out of bounds" at runtime if
  * it were enabled; here it is not, so the only signal is the crash.

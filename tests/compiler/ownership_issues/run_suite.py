@@ -5,7 +5,7 @@
 observed directly through cplus::libcEffect() / hasVerifiedEffectDeclaration()
 with an EMPTY v2 contract file, so the compiled-in fallback summaries -- the
 code this suite pins -- are actually exercised.  #200 (uninitialized-variable
-suppression) is observed end to end with `c+ check --strict`.
+suppression) is observed end to end with `c+ -fsyntax-only --strict`.
 
 The probe is compiled from the current OwnershipAnalysis.cpp with the flags in
 build/compile_commands.json and linked ahead of libcplus_core.a, mirroring
@@ -320,7 +320,7 @@ def main():
             path = os.path.join(td, name + ".c")
             with open(path, "w") as f:
                 f.write(source)
-            step = run([BIN, "check", "--strict", "--sanitize=none", path],
+            step = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", path],
                        CHECK_TIMEOUT)
             output = step["stdout"] + step["stderr"]
             ok = (step["rc"] != 0) if must_reject else (step["rc"] == 0)

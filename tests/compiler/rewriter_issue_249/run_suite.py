@@ -147,7 +147,7 @@ def check_case(td, name, source, flags, bounds, contain, absent, stdout):
     exe = os.path.join(td, name + ".bin")
     with open(cp, "w") as f:
         f.write(source.lstrip("\n"))
-    rc, _, err = run([BIN, "build", cp] + flags +
+    rc, _, err = run([BIN, cp] + flags +
                      ["--no-sanitize", "--no-werror", "--emit-c", c, "-o", exe])
     check(name + " build", rc == 0, "rc=%d %s" % (rc, err[:400]))
     if rc != 0:

@@ -1,6 +1,6 @@
 {
   "compiler_reference": "/usr/bin/clang -std=c11 -O2",
-  "compiler_under_test": "c+ build --legacy-c --sanitize=none",
+  "compiler_under_test": "c+ --legacy-c --sanitize=none",
   "stdlib_root": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib",
   "apis_discovered": 209,
   "apis_with_scenarios": 209,

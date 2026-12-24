@@ -5,8 +5,8 @@
   "rustc_version": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
   "timeout_seconds": 45,
   "commands": {
-    "c_check": "c+ check --strict --sanitize=none <c>",
-    "c_build": "c+ build --strict --sanitize=none <c> -o <bin>",
+    "c_check": "c+ -fsyntax-only --strict --sanitize=none <c>",
+    "c_build": "c+ --strict --sanitize=none <c> -o <bin>",
     "c_runtime": "<c-bin>",
     "rust_compile": "rustc --edition 2021 -C overflow-checks=on <rs> -o <bin>",
     "rust_runtime": "<rs-bin>"

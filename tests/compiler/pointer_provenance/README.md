@@ -6,7 +6,7 @@ Run:
 CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/pointer_provenance/run_suite.py
 ```
 
-Negative cases must be rejected by `c+ check --strict` and `c+ build --strict`
+Negative cases must be rejected by `c+ -fsyntax-only --strict` and `c+ --strict`
 with the asserted diagnostic; positive cases must build and run with exact
 stdout. The suite covers struct and nested-struct pointer fields, field plus
 arithmetic, union integer-to-pointer punning, conditional aliases, integer

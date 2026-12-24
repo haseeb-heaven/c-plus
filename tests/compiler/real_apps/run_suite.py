@@ -341,7 +341,7 @@ def build_cplus(row: dict, case: dict, std: str, src: pathlib.Path,
     binary.unlink(missing_ok=True)
     if generated is not None:
         generated.unlink(missing_ok=True)
-    cmd = [CPLUS, "build", row["mode"], "--sanitize=none"]
+    cmd = [CPLUS, row["mode"], "--sanitize=none"]
     if generated is not None:
         cmd += ["--emit-c", str(generated)]
     cmd += [str(src), "-o", str(binary), "--", "-std=" + std]

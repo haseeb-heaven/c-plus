@@ -344,7 +344,7 @@ def build_and_emit(case, config, src_path):
     bin_path = BINS / ("%s.%s.bin" % (case.name, config))
     if bin_path.exists():
         bin_path.unlink()
-    argv = [BIN, "build", str(src_path), *CONFIGS[config],
+    argv = [BIN, str(src_path), *CONFIGS[config],
             "--emit-c", str(emit_path), "-o", str(bin_path)]
     res = run_cmd(argv)
     (LOGS / ("%s.%s.build.txt" % (case.name, config))).write_text(
@@ -543,7 +543,7 @@ def write_summary(records):
         "workers": WORKERS,
         "configs": [
             {"name": c, "flags": CONFIGS[c], "purpose": CONFIG_PURPOSE[c],
-             "command_template": "c+ build <src> %s --emit-c <out.c> -o <bin>"
+             "command_template": "c+ <src> %s --emit-c <out.c> -o <bin>"
                                  % " ".join(CONFIGS[c])}
             for c in CONFIG_ORDER
         ],
@@ -646,7 +646,7 @@ def main():
     print("optimizer_mode_equivalence: %d cases x %d configs, binary=%s"
           % (len(CASES), len(CONFIG_ORDER), BIN))
     for cfg in CONFIG_ORDER:
-        print("  %-10s c+ build <src> %s --emit-c <out.c> -o <bin>"
+        print("  %-10s c+ <src> %s --emit-c <out.c> -o <bin>"
               % (cfg, " ".join(CONFIGS[cfg])))
 
     records = []

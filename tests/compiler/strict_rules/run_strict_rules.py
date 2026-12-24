@@ -68,14 +68,14 @@ def execute_fixture(spec, tmpdir):
         base["fail_reason"] = "fixture file is missing"
         return base
     if spec["mode"] == "check":
-        cmd = [BIN, "check", "--strict", "--sanitize=none", src]
+        cmd = [BIN, "-fsyntax-only", "--strict", "--sanitize=none", src]
         result = run(cmd)
         base["run"] = result
         base["combined_output"] = result["stdout"] + result["stderr"]
         base["timed_out"] = result["timed_out"]
     elif spec["mode"] == "build_run":
         binary = os.path.join(tmpdir, os.path.basename(src).replace(".c", ".bin"))
-        build_cmd = [BIN, "build", "--strict", "--sanitize=none", src, "-o", binary]
+        build_cmd = [BIN, "--strict", "--sanitize=none", src, "-o", binary]
         build = run(build_cmd)
         base["build"] = build
         base["timed_out"] = build["timed_out"]

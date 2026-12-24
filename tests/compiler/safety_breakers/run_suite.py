@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Permanent regression suite for the 8 published safety breakers.
 
-For each breaker, `c+ check` must reject in BOTH --default and --strict with a
+For each breaker, `c+ -fsyntax-only` must reject in BOTH --default and --strict with a
 named diagnostic. A clean rc=0 is a failure; a raw crash is also a failure.
 Nothing is merged or suppressed, hard 60s timeouts.
 """
@@ -28,7 +28,7 @@ def main():
     for name, tag in CASES:
         src = os.path.join(OUT, "cases", name + ".cp")
         for mode in MODES:
-            p = subprocess.run([BIN, "check", mode, "--sanitize=none", src],
+            p = subprocess.run([BIN, "-fsyntax-only", mode, "--sanitize=none", src],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                timeout=60)
             out = (p.stdout + p.stderr).decode(errors="replace")

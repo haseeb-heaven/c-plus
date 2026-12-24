@@ -6,8 +6,8 @@ sources and exact expectations.  `--write-fixtures` materialises cases/*.c;
 normal runs verify that the on-disk fixtures still match the manifest.
 
 Two assertion kinds only (no skips, no WARN_ONLY, no `|| true`):
-  reject: c+ check --strict must exit non-zero with an exact diagnostic substring.
-  run:    c+ build --strict must succeed AND the executable must print exact
+  reject: c+ -fsyntax-only --strict must exit non-zero with an exact diagnostic substring.
+  run:    c+ --strict must succeed AND the executable must print exact
           stdout and exit with the exact expected code.
 Every process has a hard wall-clock timeout; a timeout is a FAIL.
 """
@@ -442,8 +442,8 @@ def main():
     for cid, group, _src, kind, want in CASES:
         src = fixture_path(cid)
         exe = os.path.join(BINDIR, cid)
-        check_cmd = [BIN, "check"] + STRICT + [src]
-        build_cmd = [BIN, "build"] + STRICT + [src, "-o", exe]
+        check_cmd = [BIN, "-fsyntax-only"] + STRICT + [src]
+        build_cmd = [BIN, ] + STRICT + [src, "-o", exe]
         row = {
             "id": cid, "group": group, "fixture": src, "expectation": kind,
             "expected": want if kind == "reject" else {"stdout": want[0], "exit": want[1]},

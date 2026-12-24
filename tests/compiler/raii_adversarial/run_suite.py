@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic adversarial RAII cleanup-order suite.
 
-Every case is compiled with `c+ build --default --sanitize=none`, executed under
+Every case is compiled with `c+ --default --sanitize=none`, executed under
 a hard timeout, and checked against exact stdout and rc == 0.  Destructors are
 non-idempotent and print a unique id (D<n>) on every call, so a duplicated,
 missing or wrongly ordered cleanup is observable.  Each case also verifies zero
@@ -43,7 +43,7 @@ RUN_TIMEOUT = 10
 
 # Per-pointer liveness query from cplus.h.  The global
 # cplus_alloc_live_count() lives in the hardened libc and is not linked into a
-# default `c+ build` executable, so the ledger below uses the exported public
+# default `c+` executable, so the ledger below uses the exported public
 # query cplus_allocation_generation() instead: 0 means no live allocation.
 PRELUDE = r'''#include <stdio.h>
 #include "cplus/cplus.h"
@@ -88,7 +88,7 @@ def run(argv, timeout):
 
 
 def build_args(case, path, exe, sanitizer=None):
-    args = [BIN, "build", "--default", "--sanitize=" + (sanitizer or "none")]
+    args = [BIN, "--default", "--sanitize=" + (sanitizer or "none")]
     if case.get("no_werror"):
         args.append("--no-werror")
     args += [path, "-o", exe]
@@ -104,7 +104,7 @@ def probe_sanitizer(kind):
                 'int main(void){ volatile int v = 3; printf("probe=%d\\n", v); '
                 'return 0; }\n')
     steps = []
-    build = run([BIN, "build", "--default", "--sanitize=" + kind, src,
+    build = run([BIN, "--default", "--sanitize=" + kind, src,
                  "-o", exe], BUILD_TIMEOUT)
     steps.append(build)
     ok = (build["rc"] == 0 and not build["timed_out"] and os.path.exists(exe))

@@ -42,7 +42,7 @@ def main():
         for mode, want_side_table in (("fast", False), ("strict", True)):
             lowered = os.path.join(d, mode + ".c")
             exe = os.path.join(d, mode + ".bin")
-            rc, out = run([BIN, "build", "--safety=" + mode,
+            rc, out = run([BIN, "--safety=" + mode,
                            "--sanitize=none", src, "--emit-c", lowered,
                            "-o", exe])
             ok = rc == 0 and os.path.exists(lowered)

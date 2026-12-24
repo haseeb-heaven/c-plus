@@ -16,7 +16,7 @@ def main():
  for h in HEADERS:
   p=os.path.join(HERE,'include_'+h+'.cp')
   open(p,'w').write('#include "stdlib/%s.hp"\nint main(void){ return 0; }\n'%h)
-  c=run([BIN,'check','--strict','--sanitize=none',p])
+  c=run([BIN,'-fsyntax-only','--strict','--sanitize=none',p])
   ok=c['rc']==0 and not c['timed_out']
   rows.append({'header':h,'status':'PASS' if ok else 'FAIL','steps':[c]})
   if not ok: fails.append(h)

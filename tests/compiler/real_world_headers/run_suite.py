@@ -63,7 +63,7 @@ def main():
             exe = os.path.join(d, name + ".bin")
             with open(src, "w") as f:
                 f.write(source)
-            rc, out = run([BIN, "build", "--legacy-c", "--sanitize=none", src,
+            rc, out = run([BIN, "--legacy-c", "--sanitize=none", src,
                            "--emit-c", lowered, "-o", exe] + includes)
             ok = rc == 0 and os.path.exists(lowered)
             detail = "build_rc=%s %s" % (rc, out[:400])
