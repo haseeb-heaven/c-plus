@@ -4,7 +4,6 @@
 //   GL_PROBE available version=<GL_VERSION>
 //   GL_PROBE unavailable reason=<why>
 // Exit status 0 means an OpenGL context can be created on this host.
-#define GL_SILENCE_DEPRECATION 1
 #import <Cocoa/Cocoa.h>
 #import <OpenGL/OpenGL.h>
 #import <OpenGL/gl3.h>
