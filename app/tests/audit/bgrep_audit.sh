@@ -1,0 +1,51 @@
+#!/bin/sh
+# Independent functional audit suite for the C+ bgrep port.
+# Usage: BIN_DIR=build/app sh app/tests/audit/bgrep_audit.sh
+set -u
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+BIN=${BIN_DIR:-"$ROOT/build/app"}
+BG="$BIN/bgrep"
+WORK=${AUDIT_WORK:-"$ROOT/build/app/audit"}
+pass=0
+fail=0
+
+ok() { pass=$((pass + 1)); }
+bad() { fail=$((fail + 1)); echo "FAIL $1: $2" >&2; }
+
+check_text() {
+    name=$1; want_rc=$2; want=$3; shift 3
+    "$@" >"$WORK/out" 2>"$WORK/err"
+    rc=$?
+    got=$(cat "$WORK/out")
+    if [ "$rc" -ne "$want_rc" ]; then
+        bad "$name" "exit $rc, want $want_rc ($(cat "$WORK/err"))"
+    elif [ "$got" != "$want" ]; then
+        bad "$name" "stdout differs: $(printf '%s' "$got" | head -c 200)"
+    else
+        ok
+    fi
+}
+
+if [ ! -x "$BG" ]; then
+    echo "bgrep_audit: $BG missing" >&2
+    exit 2
+fi
+rm -rf "$WORK"
+mkdir -p "$WORK/fx"
+F="$WORK/fx"
+printf '1\n2\nmatch\n3\nmatch\n4\n5\n' > "$F/ctx.txt"
+printf 'one\ntwo\n' > "$F/plain.txt"
+printf 'Alpha\n' > "$F/case.txt"
+ln -s plain.txt "$F/link.txt"
+
+# Overlapping -C context must print each line once, as grep and Blood do.
+check_text "context overlap" 0 "1:1
+2:2
+3-match
+4:3
+5-match
+6:4
+7:5" "$BG" -n -C 1 -e '^[0-9]$' "$F/ctx.txt"
+
+echo "BGREP_AUDIT $pass passed $fail failed"
+[ "$fail" -eq 0 ]

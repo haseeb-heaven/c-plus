@@ -950,11 +950,10 @@ class GrepRunner {
             if (selected.size() == 0u)
                 return;
             if (this->opts->before > 0u || this->opts->after > 0u) {
-                size_t lo = 0;
-                size_t k;
+                size_t k = 0;
                 size_t mi = 0;
                 this->out.begin_file();
-                for (k = 0; k < selected.size(); k++) {
+                while (k < selected.size()) {
                     size_t mline = selected.at(k);
                     size_t start = mline > this->opts->before
                                        ? mline - this->opts->before
@@ -963,10 +962,23 @@ class GrepRunner {
                     size_t j;
                     if (end >= n)
                         end = n == 0u ? 0u : n - 1u;
-                    if (k == 0u)
-                        lo = start;
-                    else if (start > lo)
-                        this->out.gap((long)(start + 1u));
+                    k++;
+                    while (k < selected.size()) {
+                        size_t next = selected.at(k);
+                        size_t next_start = next > this->opts->before
+                                                ? next - this->opts->before
+                                                : 0;
+                        size_t next_end;
+                        if (next_start > end + 1u)
+                            break;
+                        next_end = next + this->opts->after;
+                        if (next_end >= n)
+                            next_end = n - 1u;
+                        if (next_end > end)
+                            end = next_end;
+                        k++;
+                    }
+                    this->out.gap((long)(start + 1u));
                     for (j = start; j <= end; j++) {
                         int is_match = 0;
                         size_t col = 1;
@@ -978,14 +990,12 @@ class GrepRunner {
                             is_match = 1;
                             (void)this->selected_line(fd->line(j),
                                                       fd->line_len(j), &col);
-                            mi++;
                         }
                         this->out.print_line(filename, j + 1u, col,
                                              fd->line(j), fd->line_len(j),
                                              is_match ? 0 : 1);
                         this->any_match = 1;
                     }
-                    lo = end + 1u;
                 }
             } else {
                 size_t k;
