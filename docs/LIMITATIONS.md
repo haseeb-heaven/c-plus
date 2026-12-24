@@ -21,11 +21,11 @@ use the section names below, not those stale line numbers.
 | Target | Compile | Runtime | Status / evidence |
 | --- | --- | --- | --- |
 | macOS arm64 | yes | yes | Locally executed and in CI (`macos-arm64-cplus`, `macos-arm64` portability). System `/usr/bin/clang` (Apple clang 16.0.0) remains the default local backend; SDK `MacOSX.sdk` 15.2. See [PR32 evidence](abi/PR32_LIBC_PORTABILITY.md). |
-| macOS x86-64 | CI release/packaging jobs exist | not runtime-claimed here | Release packaging targets this platform, but this limitations page does not upgrade it to a locally executed runtime claim. |
+| macOS x86-64 | yes (CI release) | yes (CI release smoke) | The release workflow builds, packages and runs a packaged plain-C and C+ program on `macos-15-intel` (release dry run 51681272179); the job uses the runner's Homebrew `llvm@22`. |
 | Linux x86-64 | yes (CI) | yes (CI) | `compiler` (`linux-x86-64-cplus`), `libc-crt` (`linux-crt`, `asan-libc-crt`, `stdlib-deep-family-integration`) and `libc-portability` Linux jobs are the evidence. |
 | Linux arm64 | yes (CI release/compiler jobs) | yes (CI compiler job) | `linux-arm64-cplus` in the compiler workflow and the release matrix cover it; treat unsupported modules/sanitizers per §2 rather than assuming parity with x86-64. |
-| Windows x86-64 | yes (release workflow) | SDK smoke-tested (release workflow) | `release.yml` / `release-assets.yml` `windows-x86_64` builds `c+` against the official clang+llvm 20.1.8 archive and runs the SDK smoke step (plain-C and C+ programs compiled and executed); a Windows `.zip` is published only from a green job. `windows-compile-only` in `libc-portability.yml` remains a compile-only PE probe with no runtime claim. See §3. |
-| Windows arm64 | yes (release workflow) | SDK smoke-tested (release workflow) | Same pipeline on `windows-11-arm`; the `.zip` is published only from a green job. |
+| Windows x86-64 | yes (release workflow) | yes (release workflow smoke) | `release.yml` / `release-assets.yml` `windows-x86_64` builds `c+` against the official clang+llvm 20.1.8 archive, runs the SDK smoke step and executed the packaged plain-C and C+ programs on `windows-2022` (release dry run 51681272179); a Windows `.zip` is published only from a green job. `windows-compile-only` in `libc-portability.yml` remains a compile-only PE probe with no runtime claim. See §3. |
+| Windows arm64 | yes (release workflow) | yes (release workflow smoke) | Same pipeline on `windows-11-arm`, using the runner's preinstalled LLVM 22.1.8; the packaged plain-C and C+ programs ran in the same dry run. The `.zip` is published only from a green job. |
 | Windows x86 (32-bit DLL) | script only | unverified | DLL build script exists; no ABI/live-game proof. See [STATUS](STATUS.md). |
 
 The backend is resolved by `findClangBinary()` in
@@ -68,6 +68,12 @@ On this host (macOS arm64, selected backend `/usr/bin/clang`, Apple clang 16):
   only on Linux x86-64. **LSan** and **CFI** are unsupported by the selected
   backend. **UBSan** and `integer` work and are the only sanitizer backstops
   claimed locally.
+- On Windows the driver's implicit UBSan default is off: the official LLVM
+  Windows packages ship no linkable UBSan runtime (the x64 archive's runtime
+  misses its `dbghelp` imports; the arm64 package omits
+  `clang_rt.ubsan_standalone.lib`). An explicit `--sanitize=` still goes
+  through the compile-and-run capability probe and is rejected when the
+  backend cannot provide it.
 - The Agent 2 sanitizer matrix recorded 72 builds attempted, 27 executed,
   23 PASS, 4 FAIL (`--sanitize=integer` unsigned overflow in runtime hashing),
   45 rejected as UNSUPPORTED; 0 of 9 selected tests ran under ASan. See
@@ -86,7 +92,8 @@ UBSan run is not a memory-safety proof.
   never invokes the game or Wine. The full release workflows
   (`release.yml`, `release-assets.yml`) have separate `windows-x86_64` /
   `windows-arm64` jobs that build `c+`, compile and execute the SDK smoke
-  programs and publish the `.zip` only from a green job.
+  programs and publish the `.zip` only from a green job; both executed the
+  packaged C and C+ smoke programs in release dry run 51681272179.
 - Local MinGW GCC 16.2.0 produces a PE `.exe` (compile PASS), but the libc+
   headers do not compile under MinGW (`sigset_t` errors), so a Windows libc+
   link is not available. See [PR32](abi/PR32_LIBC_PORTABILITY.md) §2–3.

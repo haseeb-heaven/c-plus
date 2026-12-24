@@ -1102,6 +1102,15 @@ static std::string runtimeSourcePath() {
 static Sanitizer effectiveSanitizer(const DriverOptions &opts) {
   if (!opts.sanitizerExplicit && opts.mode == Mode::LegacyC)
     return Sanitizer::None;
+#if defined(_WIN32)
+  // The official LLVM Windows packages ship no usable UBSan runtime (the x64
+  // archive's runtime misses its dbghelp dependencies and the arm64 package
+  // omits the library), so the implicit default is off on Windows.  An
+  // explicit --sanitize= still goes through the compile-and-run capability
+  // probe and is rejected when the backend cannot provide it.
+  if (!opts.sanitizerExplicit)
+    return Sanitizer::None;
+#endif
   return opts.sanitizer;
 }
 
@@ -1160,7 +1169,9 @@ static void addSanitizerFlags(std::vector<std::string> &args, Sanitizer san) {
     args.push_back("-fsanitize=memory");
   if (wants(san, Sanitizer::Thread)) {
     args.push_back("-fsanitize=thread");
+#ifndef _WIN32
     args.push_back("-pthread");
+#endif
   }
   if (wants(san, Sanitizer::Leak))
     args.push_back("-fsanitize=leak");
@@ -1773,7 +1784,11 @@ static std::vector<std::string> backendArgs(const DriverOptions &opts) {
     args.push_back("-g");
   }
   if (opts.mode == Mode::Safe) {
+#ifndef _WIN32
+    // The MSVC/clang-cl target has no -pthread flag and rejects it as an
+    // unused argument under the warnings-as-errors policy.
     args.push_back("-pthread");
+#endif
     // Issue #34: these gates are unconditional in Safe mode. `-w` is consumed
     // by the driver for gcc compatibility but is deliberately NOT forwarded:
     // it would inhibit even -Werror=... diagnostics and defeat the C+ warning

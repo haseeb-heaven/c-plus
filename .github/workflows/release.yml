@@ -62,14 +62,41 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
-        # zstd writes the Arch .pkg.tar.zst; the packaging step skips that
-        # artifact (and says so) rather than fabricating one when it is absent.
+        # The hosted macOS images already ship cmake, ninja, zstd and a Homebrew
+        # LLVM with CMake package configs.  Installing Homebrew's `llvm` on
+        # macos-15-intel has no bottle and builds LLVM, z3 and cmake from
+        # source, which exhausted the job timeout before the build began, so
+        # use the preinstalled LLVM when it is present.
         run: |
-          brew install llvm cmake ninja
-          brew install zstd || echo "zstd unavailable; Arch package will be skipped"
+          set -eu
+          prefix=""
+          for formula in llvm llvm@22 llvm@21 llvm@20 llvm@19 llvm@18; do
+            candidate="$(brew --prefix "$formula" 2>/dev/null || true)"
+            if [ -n "$candidate" ] \
+               && [ -f "$candidate/lib/cmake/llvm/LLVMConfig.cmake" ] \
+               && [ -f "$candidate/lib/cmake/clang/ClangConfig.cmake" ]; then
+              prefix="$candidate"
+              break
+            fi
+          done
+          if [ -z "$prefix" ]; then
+            brew install llvm cmake ninja
+            prefix="$(brew --prefix llvm)"
+          fi
+          echo "Using Homebrew LLVM at $prefix"
+          echo "CPLUS_LLVM_PREFIX=$prefix" >> "$GITHUB_ENV"
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build libprotobuf-dev protobuf-compiler-grpc libgrpc++-dev libabsl-dev libzstd-dev
+      - name: Cache LLVM archive (Windows x86_64)
+        # The x64 image's LLVM omits LLVMConfig.cmake, so the official archive is
+        # fetched once and cached for later runs.
+        id: llvm-cache
+        if: runner.os == 'Windows' && matrix.target == 'windows-x86_64'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/llvm-archive
+          key: llvm-20.1.8-x86_64-pc-windows-msvc.tar.xz
       - name: Install LLVM toolchain (Windows)
         if: runner.os == 'Windows'
         shell: bash
@@ -77,31 +104,116 @@ jobs:
           LLVM_VERSION: 20.1.8
         run: |
           set -eu
-          # The official clang+llvm archive carries LLVMConfig.cmake,
-          # ClangConfig.cmake and the LLVM/Clang import libraries the compiler
-          # links against.  Neither the choco llvm package nor the LLVM-*.exe
-          # installer provides those development files.
+          # Both Windows images ship LLVM under C:\Program Files\LLVM.  The
+          # arm64 image's copy carries LLVMConfig.cmake and ClangConfig.cmake;
+          # the x64 image's installer does not, so fetch the official
+          # clang+llvm archive for that target.  The exported LLVM targets name
+          # a DIA SDK import library at the path the archive was built against;
+          # when that path is absent (different VS edition or generation),
+          # provision it from the DIA SDK installed on the image.
           case "${{ matrix.target }}" in
-            windows-x86_64) LLVM_ARCH=x86_64 ;;
-            windows-arm64)  LLVM_ARCH=aarch64 ;;
+            windows-x86_64) LLVM_ARCH=x86_64; DIA_ARCH=amd64 ;;
+            windows-arm64)  LLVM_ARCH=aarch64; DIA_ARCH=arm64 ;;
             *) echo "unknown Windows target: ${{ matrix.target }}" >&2; exit 1 ;;
           esac
           work=$(cygpath -u "$RUNNER_TEMP")
-          dist="$work/llvm-dist"
-          rm -rf "$dist"
-          mkdir -p "$dist"
-          archive="$work/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
-          curl -fsSL --retry 3 -o "$archive" \
-            "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
-          # Windows' bsdtar reads .tar.xz without extra tooling from Git Bash.
-          tar_exe=/c/Windows/System32/tar.exe
-          [ -x "$tar_exe" ] || tar_exe=tar
-          "$tar_exe" -xf "$archive" -C "$dist"
-          rm -f "$archive"
-          llvm_root="$dist/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc"
+          preinstalled="/c/Program Files/LLVM"
+          if [ -f "$preinstalled/lib/cmake/llvm/LLVMConfig.cmake" ] \
+             && [ -f "$preinstalled/lib/cmake/clang/ClangConfig.cmake" ]; then
+            llvm_root="$preinstalled"
+            echo "Using preinstalled LLVM at $llvm_root"
+          else
+            mkdir -p "$work/llvm-archive"
+            archive="$work/llvm-archive/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+            expected=939541912
+            if [ -f "$archive" ] && [ "$(stat -c %s "$archive")" = "$expected" ]; then
+              echo "LLVM archive restored from cache ($expected bytes)"
+            else
+              url="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
+              rm -f "$archive" "$archive".part*
+              # Fetch the archive as 8 MiB byte ranges over eight parallel
+              # workers: a single connection from the Windows runner stalled
+              # past the job timeout while small ranged requests finish in
+              # about a second each.  Every chunk is retried independently.
+              chunk=8388608
+              nchunks=$(( (expected + chunk - 1) / chunk ))
+              rm -f "$archive".chunk*
+              pids=""
+              for w in 0 1 2 3 4 5 6 7; do
+                (
+                  i=$w
+                  while [ "$i" -lt "$nchunks" ]; do
+                    start=$(( i * chunk ))
+                    end=$(( start + chunk - 1 ))
+                    [ "$end" -ge "$expected" ] && end=$(( expected - 1 ))
+                    want=$(( end - start + 1 ))
+                    part="$archive.chunk$(printf '%04d' "$i")"
+                    ok=0
+                    for attempt in 1 2 3 4 5; do
+                      if curl -fsSL -r "$start-$end" --connect-timeout 30 \
+                           --speed-limit 51200 --speed-time 20 --max-time 300 \
+                           -o "$part" "$url" \
+                         && [ "$(stat -c %s "$part")" = "$want" ]; then
+                        ok=1
+                        break
+                      fi
+                      echo "chunk $i attempt $attempt failed; retrying"
+                      sleep 2
+                    done
+                    [ "$ok" = 1 ] || exit 1
+                    i=$(( i + 8 ))
+                  done
+                ) &
+                pids="$pids $!"
+              done
+              for pid in $pids; do
+                wait "$pid" || { echo "LLVM range download failed" >&2; exit 1; }
+              done
+              for ((i=0; i<nchunks; i++)); do
+                cat "$archive.chunk$(printf '%04d' "$i")"
+              done > "$archive"
+              rm -f "$archive".chunk*
+              size=$(stat -c %s "$archive" 2>/dev/null || echo 0)
+              [ "$size" = "$expected" ] ||
+                { echo "LLVM archive incomplete: $size != $expected" >&2; exit 1; }
+            fi
+            dist="$work/llvm-dist"
+            rm -rf "$dist" "$work/llvm-extract"
+            mkdir -p "$dist" "$work/llvm-extract"
+            sevenzip="/c/Program Files/7-Zip/7z.exe"
+            if [ -x "$sevenzip" ]; then
+              # 7-Zip decompresses the .tar.xz far faster than bsdtar on the
+              # Windows runner; fall back to the system tar if it is absent.
+              "$sevenzip" x -y -o"$work/llvm-extract" "$archive" >/dev/null
+              "$sevenzip" x -y -o"$dist" \
+                "$work/llvm-extract/$(basename "${archive%.xz}")" >/dev/null
+              rm -rf "$work/llvm-extract"
+            else
+              /c/Windows/System32/tar.exe -xf "$archive" -C "$dist"
+            fi
+            llvm_root="$dist/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc"
+          fi
           test -f "$llvm_root/lib/cmake/llvm/LLVMConfig.cmake"
           test -f "$llvm_root/lib/cmake/clang/ClangConfig.cmake"
           test -x "$llvm_root/bin/clang-cl.exe"
+          dia_found=$(find "/c/Program Files/Microsoft Visual Studio" \
+            -path "*DIA SDK/lib/${DIA_ARCH}/diaguids.lib" 2>/dev/null | head -1 || true)
+          dia_refs=$(grep -rhoE '[A-Za-z]:[^";]*diaguids\.lib' \
+            "$llvm_root/lib/cmake/llvm/" | sort -u || true)
+          if [ -n "$dia_refs" ]; then
+            while IFS= read -r p; do
+              [ -n "$p" ] || continue
+              if [ ! -f "$p" ]; then
+                [ -n "$dia_found" ] ||
+                  { echo "no DIA SDK diaguids.lib for ${DIA_ARCH}" >&2; exit 1; }
+                mkdir -p "$(dirname "$p")"
+                cp "$dia_found" "$p"
+                echo "Provisioned $p from $dia_found"
+              fi
+            done <<EOF
+          $dia_refs
+          EOF
+          fi
           echo "CPLUS_LLVM_ROOT=$(cygpath -w "$llvm_root")" >> "$GITHUB_ENV"
           cygpath -w "$llvm_root/bin" >> "$GITHUB_PATH"
           "$llvm_root/bin/clang-cl.exe" --version
@@ -111,7 +223,7 @@ jobs:
         run: |
           set -eu
           if [ "${{ runner.os }}" = macOS ]; then
-            PREFIX="$(brew --prefix llvm)"
+            PREFIX="$CPLUS_LLVM_PREFIX"
             cmake -S . -B build -G Ninja \
               -DLLVM_DIR="$PREFIX/lib/cmake/llvm" \
               -DClang_DIR="$PREFIX/lib/cmake/clang"
@@ -151,7 +263,7 @@ jobs:
           #include <stdio.h>
           int main(void) { printf("plain-ok\n"); return 0; }
           EOF
-          "$SDK/bin/c+.exe" build --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
+          "$SDK/bin/c+.exe" --legacy-c "$SDK/smoke_plain.c" -o "$SDK/smoke_plain.exe"
           test "$("$SDK/smoke_plain.exe" | tr -d '\r')" = "plain-ok"
           echo "Windows SDK unchanged-C smoke: ok"
           cat > "$SDK/smoke_cplus.cp" <<'EOF'
@@ -166,7 +278,7 @@ jobs:
             return 0;
           }
           EOF
-          "$SDK/bin/c+.exe" build "$SDK/smoke_cplus.cp" -I"$SDK/include" -o "$SDK/smoke_cplus.exe"
+          "$SDK/bin/c+.exe" -I"$SDK/include" "$SDK/smoke_cplus.cp" -o "$SDK/smoke_cplus.exe"
           test "$("$SDK/smoke_cplus.exe" | tr -d '\r')" = "cplus-ok"
           echo "Windows SDK C+ smoke: ok"
           "$SDK/bin/c+.exe" --version
@@ -286,6 +398,49 @@ jobs:
           assert any(n.endswith(want) for n in names), f"{archive} has no {want}"
           print(f"SDK archive contains {want}: {archive}")
           PY
+
+      - name: Smoke test packaged compiler (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          # Runtime evidence for this target: extract the archive that will be
+          # published and compile and run a C and a C+ program with it.
+          root="$RUNNER_TEMP/cplus-smoke-$TARGET"
+          rm -rf "$root"
+          mkdir -p "$root"
+          archive="cplus-${RELEASE_TAG}-${TARGET}.tar.gz"
+          # macOS packaging writes into dist/, Linux writes to the workdir.
+          [ -f "$archive" ] || archive="dist/$archive"
+          tar -xzf "$archive" -C "$root"
+          test -x "$root/bin/c+"
+          run_env="env -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u LD_LIBRARY_PATH"
+          $run_env "$root/bin/c+" --version
+          cat > "$root/smoke_plain.c" <<'EOF'
+          #include <stdio.h>
+          int main(void) { printf("plain-ok\n"); return 0; }
+          EOF
+          $run_env "$root/bin/c+" "$root/smoke_plain.c" -o "$root/smoke_plain"
+          test "$("$root/smoke_plain")" = "plain-ok"
+          echo "Packaged $TARGET unchanged-C smoke: ok"
+          cat > "$root/smoke_cplus.cp" <<'EOF'
+          #include <stdio.h>
+          #include "cplus/cplus.h"
+          int main(void) {
+            int a[4] = {0};
+            int *p = cplus_new_array(int, 5);
+            if (a.len != 4 || p.len != 5) return 1;
+            cplus_release(p);
+            printf("cplus-ok\n");
+            return 0;
+          }
+          EOF
+          $run_env "$root/bin/c+" -I"$root/include" "$root/smoke_cplus.cp" -o "$root/smoke_cplus"
+          test "$("$root/smoke_cplus")" = "cplus-ok"
+          echo "Packaged $TARGET C+ smoke: ok"
+          echo "CPLUS_RELEASE_STATUS ${TARGET}: VERIFIED (packaged compiler built and executed)"
 
       - uses: actions/upload-artifact@v4
         with:
