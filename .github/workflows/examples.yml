@@ -2,7 +2,16 @@ name: examples
 
 # End-to-end verification for every demo, app and game under examples/.
 # Builds the current C+ compiler and runs tests/examples/run_all.sh, which
-# builds and executes each suite and checks its proof marker.
+# validates every referenced source path, builds and executes each suite and
+# checks its proof marker.
+#
+# Runner matrix: the hosted macos-15 runner is headless and has no OpenGL 3.2
+# core context. CPU/offscreen suites must PASS there; OpenGL GUI suites
+# (sokol-demos, games, maze3d_gui) report an explicit SKIP carrying the probe
+# reason from tests/examples/gl_probe.sh, and are never counted as PASS.
+# Their positive test is tests/examples/run_gui.sh, run by the manual
+# examples-gui job via workflow_dispatch on a GUI-capable self-hosted runner
+# labelled [self-hosted, macOS, cplus-gui].
 
 on:
   push:
@@ -18,6 +27,7 @@ on:
       - "stdlib/**"
       - "runtime/**"
       - "scripts/build_safecrt.sh"
+      - "scripts/portable_timeout.sh"
       - "tests/libc/build_libc.sh"
       - ".github/workflows/examples.yml"
   pull_request:
@@ -33,8 +43,10 @@ on:
       - "stdlib/**"
       - "runtime/**"
       - "scripts/build_safecrt.sh"
+      - "scripts/portable_timeout.sh"
       - "tests/libc/build_libc.sh"
       - ".github/workflows/examples.yml"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
@@ -71,3 +83,60 @@ jobs:
       - name: Run every example suite end to end
         timeout-minutes: 45
         run: CPLUS_BIN="$PWD/build/c+" sh tests/examples/run_all.sh
+
+      - name: Upload example logs and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples-e2e-results
+          path: |
+            build/examples_all
+            build/cplus_stl_allgates
+            build/stdlib_migration
+            tests/stdlib_migration/out
+            examples/**/out
+            examples/**/screenshots
+            examples/**/bin
+          if-no-files-found: warn
+          retention-days: 14
+
+  examples-gui:
+    # Positive test for the OpenGL suites on a runner with a real GUI/OpenGL
+    # session. Manual only: the hosted macos-15 runner has no OpenGL context.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, macOS, cplus-gui]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install llvm cmake ninja sdl3 raylib ffmpeg
+
+      - name: Expose Homebrew LLVM tools on PATH
+        run: echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
+      - name: Configure
+        run: |
+          PREFIX="$(brew --prefix llvm)"
+          cmake -S . -B build -G Ninja \
+            -DLLVM_DIR="$PREFIX/lib/cmake/llvm" \
+            -DClang_DIR="$PREFIX/lib/cmake/clang"
+
+      - name: Build c+
+        run: cmake --build build --target c+ --parallel 2
+
+      - name: Run the OpenGL GUI suites
+        timeout-minutes: 30
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/examples/run_gui.sh
+
+      - name: Upload GUI logs and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples-gui-results
+          path: |
+            build/examples_gui
+            examples/**/out
+            examples/**/screenshots
+          if-no-files-found: warn
+          retention-days: 14
