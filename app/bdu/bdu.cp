@@ -918,12 +918,18 @@ static void bdu_print_json(BduOptions *o, BduScanner *s) {
             total_entries++;
     }
     printf("{\"root\":");
-    for (i = 0; i < t->size(); i++) {
-        bdu_entry *r = t->at(i);
-        if (r->depth == 0) {
-            bdu_json_string(stdout, r->path);
-            break;
+    {
+        int have_root = 0;
+        for (i = 0; i < t->size(); i++) {
+            bdu_entry *r = t->at(i);
+            if (r->depth == 0) {
+                bdu_json_string(stdout, r->path);
+                have_root = 1;
+                break;
+            }
         }
+        if (!have_root)
+            printf("null");
     }
     if (t->size() > 0u) {
         bdu_entry *root = t->at(0);

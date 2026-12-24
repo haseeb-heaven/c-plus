@@ -1,0 +1,61 @@
+#!/bin/sh
+# Independent functional audit suite for the C+ bdu port.
+# Usage: BIN_DIR=build/app sh app/tests/audit/bdu_audit.sh
+set -u
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+BIN=${BIN_DIR:-"$ROOT/build/app"}
+BD="$BIN/bdu"
+WORK=${AUDIT_WORK:-"$ROOT/build/app/audit"}
+pass=0
+fail=0
+
+ok() { pass=$((pass + 1)); }
+bad() { fail=$((fail + 1)); echo "FAIL $1: $2" >&2; }
+
+check_rc() {
+    name=$1; want_rc=$2; shift 2
+    "$@" >"$WORK/out" 2>"$WORK/err"
+    rc=$?
+    if [ "$rc" -ne "$want_rc" ]; then
+        bad "$name" "exit $rc, want $want_rc ($(cat "$WORK/err"))"
+    else
+        ok
+    fi
+}
+
+check_contains() {
+    name=$1; want_rc=$2; needle=$3; shift 3
+    "$@" >"$WORK/out" 2>"$WORK/err"
+    rc=$?
+    if [ "$rc" -ne "$want_rc" ]; then
+        bad "$name" "exit $rc, want $want_rc ($(cat "$WORK/err"))"
+    elif ! grep -F -- "$needle" "$WORK/out" >/dev/null; then
+        bad "$name" "stdout missing '$needle'"
+    else
+        ok
+    fi
+}
+
+if [ ! -x "$BD" ]; then
+    echo "bdu_audit: $BD missing" >&2
+    exit 2
+fi
+rm -rf "$WORK"
+mkdir -p "$WORK/fx/cache" "$WORK/fx/fakecache" "$WORK/fx/plain"
+printf 'data\n' > "$WORK/fx/cache/a.txt"
+printf 'Signature: 8a477f597d28d172789f06886806bc55\n' > "$WORK/fx/cache/CACHEDIR.TAG"
+printf 'not a cache tag\n' > "$WORK/fx/fakecache/CACHEDIR.TAG"
+printf 'keep\n' > "$WORK/fx/fakecache/f.txt"
+printf '1234567890' > "$WORK/fx/f.txt"
+F="$WORK/fx"
+
+# JSON must stay syntactically valid when no root exists.
+check_rc "json missing root rc" 1 "$BD" --json /nonexistent/audit-path
+if ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$WORK/out" 2>/dev/null; then
+    bad "json missing root valid" "stdout is not valid JSON: $(cat "$WORK/out")"
+else
+    ok
+fi
+
+echo "BDU_AUDIT $pass passed $fail failed"
+[ "$fail" -eq 0 ]
