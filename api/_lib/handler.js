@@ -115,8 +115,8 @@ ${endpoint("POST", "/api/run", "Compile, then run the module in WASI and return 
 `;
 }
 
-function sendProblem(error, requestId) {
-  const headers = jsonHeaders({ "x-request-id": requestId });
+function sendProblem(error, requestId, extra = {}) {
+  const headers = jsonHeaders({ "x-request-id": requestId, ...extra });
   if (error.retryAfterSeconds) headers["retry-after"] = String(error.retryAfterSeconds);
   return { status: error.status, headers: { ...headers, "content-type": "application/problem+json; charset=utf-8" }, body: JSON.stringify(error.toJSON(requestId)) };
 }
@@ -322,6 +322,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
     };
   }
 
+  let rateHeaders = {};
   try {
     if (method === "GET" && LANDING_PATHS.has(pathname)) return sendHtml(landingPage(), id);
     if (method === "GET" && pathname === "/api/version") return send(200, versionBody(), id);
@@ -331,7 +332,9 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
     if (mutating[pathname] && method === "POST") {
       const identity = caller(headers);
       if (identity === null) throw problems.unauthenticated();
-      const bodyBytes = Buffer.byteLength(body, "utf8");
+      const declared = Number(headers["content-length"]);
+      const declaredBytes = Number.isFinite(declared) && declared > 0 ? declared : 0;
+      const bodyBytes = Math.max(Buffer.byteLength(body, "utf8"), declaredBytes);
       if (bodyBytes > MAX_BODY_BYTES) {
         throw problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes (received ${bodyBytes})`);
       }
@@ -352,7 +355,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
           decision.retryAfterSeconds,
         );
       }
-      const rateHeaders = {
+      rateHeaders = {
         "x-ratelimit-limit": String(decision.limit),
         "x-ratelimit-remaining": String(decision.remaining),
         "x-ratelimit-reset": String(decision.resetSeconds),
@@ -406,10 +409,11 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
       detail: `${pathname} is not part of the /api contract.`,
     });
   } catch (error) {
-    if (error instanceof ApiError) return sendProblem(error, id);
+    if (error instanceof ApiError) return sendProblem(error, id, rateHeaders);
     return sendProblem(
       problems.internal(String(error?.message ?? error).slice(0, 300)),
       id,
+      rateHeaders,
     );
   }
 }
