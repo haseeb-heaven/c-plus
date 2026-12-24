@@ -845,17 +845,21 @@ public:
     if (uo && uo->getOpcode() == UO_AddrOf) {
       sub = uo->getSubExpr()->IgnoreParenCasts();
       while (true) {
-        if (const auto *me = dyn_cast<MemberExpr>(sub))
-          sub = me->getBase()->IgnoreParenCasts();
-        else if (const auto *ase = dyn_cast<ArraySubscriptExpr>(sub))
-          sub = ase->getBase()->IgnoreParenCasts();
-        else if (const auto *du = dyn_cast<UnaryOperator>(sub))
-          if (du->getOpcode() == UO_Deref)
-            sub = du->getSubExpr()->IgnoreParenCasts();
-          else
+        if (const auto *me = dyn_cast<MemberExpr>(sub)) {
+          // `&local.field` is still inside the local object, but `&p->field`
+          // addresses the object p points at, not the local binding.
+          if (me->isArrow())
             break;
-        else
+          sub = me->getBase()->IgnoreParenCasts();
+        } else if (const auto *ase = dyn_cast<ArraySubscriptExpr>(sub)) {
+          // Only an array subscript on a local array stays inside it; an
+          // index through a pointer addresses that pointer's pointee.
+          if (!ase->getBase()->getType()->isArrayType())
+            break;
+          sub = ase->getBase()->IgnoreParenCasts();
+        } else {
           break;
+        }
       }
     } else if (x->getType()->isArrayType()) {
       sub = x;
