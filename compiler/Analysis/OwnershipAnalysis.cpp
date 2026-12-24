@@ -2350,6 +2350,196 @@ freedParameterSlots(const std::string &source,
   return effect;
 }
 
+std::map<std::string, OwnershipSummary>
+extractOwnershipSummaries(const std::string &source,
+                          const std::vector<std::string> &args,
+                          const std::string &fileName) {
+  std::map<std::string, OwnershipSummary> out;
+  clang::IgnoringDiagConsumer ignore;
+  std::unique_ptr<clang::ASTUnit> ast =
+      clang::tooling::buildASTFromCodeWithArgs(
+          source, safetyParseArgs(args), fileName + ".csummary.c",
+          "cplus-ast-ownership-summary",
+          std::make_shared<clang::PCHContainerOperations>(),
+          clang::tooling::getClangStripDependencyFileAdjuster(), {}, &ignore);
+  if (!ast || ast->getDiagnostics().hasErrorOccurred())
+    return out;
+  clang::ASTContext &ctx = ast->getASTContext();
+  clang::SourceManager &sm = ctx.getSourceManager();
+
+  struct Collector : clang::RecursiveASTVisitor<Collector> {
+    clang::SourceManager &sm;
+    std::map<std::string, OwnershipSummary> &out;
+    Collector(clang::SourceManager &s,
+              std::map<std::string, OwnershipSummary> &o)
+        : sm(s), out(o) {}
+
+    static bool isAllocator(const std::string &n) {
+      return n == "malloc" || n == "calloc" || n == "realloc" ||
+             n == "strdup" || n == "strndup" || n == "aligned_alloc" ||
+             n == "cplus_alloc" || n == "cplus_zalloc" ||
+             n == "cplus_new" || n == "cplus_new_array" ||
+             n == "cplus_alloc_array";
+    }
+    static bool isRelease(const std::string &n) {
+      return n == "free" || n == "cplus_release";
+    }
+
+    struct FnState {
+      std::map<std::string, int> slotOf; // name -> pointer parameter slot
+      std::set<std::string> ownedLocals;
+      OwnershipSummary summary;
+    };
+
+    static const clang::VarDecl *declOf(const clang::Expr *e) {
+      if (!e)
+        return nullptr;
+      const auto *ref = llvm::dyn_cast<clang::DeclRefExpr>(
+          e->IgnoreParenImpCasts());
+      return ref ? llvm::dyn_cast<clang::VarDecl>(ref->getDecl()) : nullptr;
+    }
+
+    int slotOfExpr(const clang::Expr *e, const FnState &st) const {
+      const clang::VarDecl *vd = declOf(e);
+      if (!vd)
+        return -1;
+      auto it = st.slotOf.find(vd->getNameAsString());
+      return it == st.slotOf.end() ? -1 : it->second;
+    }
+
+    static const clang::CallExpr *allocCallOf(const clang::Expr *e) {
+      if (!e)
+        return nullptr;
+      const auto *call = llvm::dyn_cast<clang::CallExpr>(e->IgnoreParenCasts());
+      if (!call || !call->getDirectCallee())
+        return nullptr;
+      return isAllocator(call->getDirectCallee()->getNameAsString()) ? call
+                                                                     : nullptr;
+    }
+
+    static bool isGlobalDecl(const clang::VarDecl *vd) {
+      return vd && vd->getDeclContext() &&
+             llvm::isa<clang::TranslationUnitDecl>(vd->getDeclContext());
+    }
+
+    void scan(const clang::Stmt *st, FnState &fs) {
+      if (!st)
+        return;
+      if (const auto *cs = llvm::dyn_cast<clang::CompoundStmt>(st)) {
+        for (const clang::Stmt *child : cs->body())
+          scan(child, fs);
+        return;
+      }
+      if (const auto *ds = llvm::dyn_cast<clang::DeclStmt>(st)) {
+        for (const clang::Decl *d : ds->decls()) {
+          const auto *vd = llvm::dyn_cast<clang::VarDecl>(d);
+          if (!vd || !vd->getInit())
+            continue;
+          std::string name = vd->getNameAsString();
+          int slot = slotOfExpr(vd->getInit(), fs);
+          if (slot >= 0)
+            fs.slotOf[name] = slot;
+          else if (allocCallOf(vd->getInit()))
+            fs.ownedLocals.insert(name);
+        }
+        return;
+      }
+      if (const auto *call = llvm::dyn_cast<clang::CallExpr>(st)) {
+        if (call->getNumArgs() >= 1 && call->getDirectCallee()) {
+          const std::string cn =
+              call->getDirectCallee()->getNameAsString();
+          if (isRelease(cn)) {
+            int slot = slotOfExpr(call->getArg(0), fs);
+            if (slot >= 0)
+              fs.summary.freesArgs.insert(slot);
+          }
+        }
+        return;
+      }
+      if (const auto *bo = llvm::dyn_cast<clang::BinaryOperator>(st)) {
+        if (!bo->isAssignmentOp())
+          return;
+        const clang::Expr *lhs = bo->getLHS()->IgnoreParenImpCasts();
+        const clang::Expr *rhs = bo->getRHS();
+        if (const clang::VarDecl *lvd = declOf(lhs)) {
+          std::string lname = lvd->getNameAsString();
+          if (isGlobalDecl(lvd)) {
+            int slot = slotOfExpr(rhs, fs);
+            if (slot >= 0)
+              fs.summary.takesOwnershipArgs.insert(slot);
+            return;
+          }
+          int slot = slotOfExpr(rhs, fs);
+          if (slot >= 0)
+            fs.slotOf[lname] = slot;
+          else {
+            fs.slotOf.erase(lname);
+            if (allocCallOf(rhs))
+              fs.ownedLocals.insert(lname);
+            else
+              fs.ownedLocals.erase(lname);
+          }
+        } else if (llvm::isa<clang::MemberExpr>(lhs) ||
+                   llvm::isa<clang::ArraySubscriptExpr>(lhs)) {
+          // Storing a parameter pointer through another pointer/field escapes
+          // it to memory the callee does not own locally.
+          int slot = slotOfExpr(rhs, fs);
+          if (slot >= 0)
+            fs.summary.takesOwnershipArgs.insert(slot);
+        }
+        return;
+      }
+      if (const auto *ret = llvm::dyn_cast<clang::ReturnStmt>(st)) {
+        const clang::Expr *rv = ret->getRetValue();
+        if (!rv)
+          return;
+        int slot = slotOfExpr(rv, fs);
+        if (slot >= 0) {
+          fs.summary.takesOwnershipArgs.insert(slot);
+          return;
+        }
+        if (allocCallOf(rv)) {
+          fs.summary.returnsOwned = true;
+          return;
+        }
+        const clang::VarDecl *vd = declOf(rv);
+        if (vd && fs.ownedLocals.count(vd->getNameAsString()))
+          fs.summary.returnsOwned = true;
+        return;
+      }
+    }
+
+    bool VisitFunctionDecl(clang::FunctionDecl *fd) {
+      if (fd->isImplicit() || !fd->getBody() ||
+          fd->getStorageClass() == clang::SC_Static)
+        return true;
+      clang::SourceLocation loc = fd->getLocation();
+      if (loc.isValid() && sm.isInSystemHeader(loc))
+        return true;
+      FnState fs;
+      for (const clang::ParmVarDecl *p : fd->parameters()) {
+        if (!p->getType()->isPointerType())
+          continue;
+        fs.slotOf[p->getNameAsString()] =
+            static_cast<int>(p->getFunctionScopeIndex());
+      }
+      scan(fd->getBody(), fs);
+      OwnershipSummary sum = fs.summary;
+      for (const clang::ParmVarDecl *p : fd->parameters()) {
+        if (!p->getType()->isPointerType())
+          continue;
+        int slot = static_cast<int>(p->getFunctionScopeIndex());
+        if (!sum.freesArgs.count(slot) && !sum.takesOwnershipArgs.count(slot))
+          sum.borrowsArgs.insert(slot);
+      }
+      out[fd->getNameAsString()] = sum;
+      return true;
+    }
+  } collector(sm, out);
+  collector.TraverseDecl(ctx.getTranslationUnitDecl());
+  return out;
+}
+
 /// True for symbols owned by C+ instrumentation / the runtime ABI. A user
 /// declaration or definition of one of these can interpose the generated guard
 /// at link time (e.g. defining __cplus_checked_add_i64 silently wraps overflow).
