@@ -93,6 +93,12 @@ NEG = [
      "int main(void){ void (*fp)(void)=g; try { R a={1}; fp(); } "
      "catch (Exception e) { printf(\"C\\n\"); } return 0; }\n",
      "function pointer 'fp' may throw and bypass C+ cleanup"),
+    ("neg_transitive_throw_helper",
+     PRE + "static void g(void){ throw \"x\"; }\n"
+     "static void h(void){ g(); }\n"
+     "int main(void){ try { R a={1}; h(); } catch (Exception e) { "
+     "printf(\"C\\n\"); } return 0; }\n",
+     "call through 'h' may throw and bypass C+ cleanup"),
     ("neg_cross_tu_throw_call",
      PRE + "extern void ext(void);\n"
      "int main(void){ try { R a={1}; ext(); } catch (Exception e) { "
