@@ -8,7 +8,7 @@ input.
 ## Build
 
 ```sh
-./build/c+ build app/bjq/bjq.cp --release --default --no-werror \
+./build/c+ app/bjq/bjq.cp --release --default --no-werror \
     --sanitize=none -I. -o build/app/bjq-rel
 ```
 

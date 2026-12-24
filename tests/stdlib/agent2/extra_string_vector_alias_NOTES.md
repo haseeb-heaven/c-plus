@@ -55,7 +55,7 @@ out explicitly (a zsh loop with `$FLAGS` does not word-split and would pass
 STRICT `--sanitize=none` (run FIRST):
 
 ```sh
-timeout 30 "$ROOT/build/c+" build \
+timeout 30 "$ROOT/build/c+" \
   "$ROOT/tests/stdlib/agent2/extra_string_vector_alias.cp" \
   --strict --sanitize=none -o "$TMPD/sva_strict_none"
 timeout 30 "$TMPD/sva_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_none.err"
@@ -64,7 +64,7 @@ timeout 30 "$TMPD/sva_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_no
 Default:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build \
+timeout 30 "$ROOT/build/c+" \
   "$ROOT/tests/stdlib/agent2/extra_string_vector_alias.cp" \
   -o "$TMPD/sva_default"
 timeout 30 "$TMPD/sva_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
@@ -73,7 +73,7 @@ timeout 30 "$TMPD/sva_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
 UBSan:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build \
+timeout 30 "$ROOT/build/c+" \
   "$ROOT/tests/stdlib/agent2/extra_string_vector_alias.cp" \
   --strict --sanitize=undefined -o "$TMPD/sva_ubsan"
 timeout 30 "$TMPD/sva_ubsan" > "$TMPD/ubsan.out" 2> "$TMPD/ubsan.err"

@@ -167,14 +167,14 @@ check_absent no_cxx_mangling "$OUT/nm_libc_to_cp.txt" ' T _+Z'
 #    STRICT, and the expected compile-step "linker input unused" diagnostic is
 #    a backend warning, not a C+ safety diagnostic.
 # ---------------------------------------------------------------------------
-step Cplus_probe_link - - 180 "$ROOT/build/c+" build --strict --sanitize=none \
+step Cplus_probe_link - - 180 "$ROOT/build/c+" --strict --sanitize=none \
     "$LAB/c_to_cp_caller.cp" -o "$OUT/caller_direct" -- \
     -L"$OUT" -lc_to_cp
 
 # ---------------------------------------------------------------------------
 # 4. Production C+ build (second STRICT configuration: -O2) and run.
 # ---------------------------------------------------------------------------
-step Cplus_build - - 180 "$ROOT/build/c+" build --strict --sanitize=none -O2 \
+step Cplus_build - - 180 "$ROOT/build/c+" --strict --sanitize=none -O2 \
     "$LAB/c_to_cp_caller.cp" -o "$OUT/c_to_cp_caller" -- \
     -L"$OUT" -lc_to_cp
 step Cplus_run "$OUT/caller.stdout" "$OUT/caller.stderr" 60 "$OUT/c_to_cp_caller"

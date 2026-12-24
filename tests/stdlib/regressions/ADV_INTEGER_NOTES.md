@@ -88,22 +88,22 @@ cd "$ROOT"
 **STRICT / SANITIZE=NONE — run FIRST for both targets**, then default, then UBSan:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/regressions/adv_integer_bounds.cp" --strict --sanitize=none -o "$TD/aib_strict_none"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/regressions/adv_integer_bounds.cp" --strict --sanitize=none -o "$TD/aib_strict_none"
 timeout 30 "$TD/aib_strict_none" > "$TD/aib_strict_none.out" 2> "$TD/aib_strict_none.err"
 
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/regressions/adv_long_input.cp" --strict --sanitize=none -o "$TD/ali_strict_none"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/regressions/adv_long_input.cp" --strict --sanitize=none -o "$TD/ali_strict_none"
 timeout 30 "$TD/ali_strict_none" > "$TD/ali_strict_none.out" 2> "$TD/ali_strict_none.err"
 
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/regressions/adv_integer_bounds.cp" -o "$TD/aib_default"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/regressions/adv_integer_bounds.cp" -o "$TD/aib_default"
 timeout 30 "$TD/aib_default" > "$TD/aib_default.out" 2> "$TD/aib_default.err"
 
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/regressions/adv_long_input.cp" -o "$TD/ali_default"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/regressions/adv_long_input.cp" -o "$TD/ali_default"
 timeout 30 "$TD/ali_default" > "$TD/ali_default.out" 2> "$TD/ali_default.err"
 
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/regressions/adv_integer_bounds.cp" --strict --sanitize=undefined -o "$TD/aib_ubsan"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/regressions/adv_integer_bounds.cp" --strict --sanitize=undefined -o "$TD/aib_ubsan"
 timeout 30 "$TD/aib_ubsan" > "$TD/aib_ubsan.out" 2> "$TD/aib_ubsan.err"
 
-timeout 30 "$ROOT/build/c+" build "$ROOT/tests/stdlib/regressions/adv_long_input.cp" --strict --sanitize=undefined -o "$TD/ali_ubsan"
+timeout 30 "$ROOT/build/c+" "$ROOT/tests/stdlib/regressions/adv_long_input.cp" --strict --sanitize=undefined -o "$TD/ali_ubsan"
 timeout 30 "$TD/ali_ubsan" > "$TD/ali_ubsan.out" 2> "$TD/ali_ubsan.err"
 ```
 

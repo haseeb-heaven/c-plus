@@ -8,7 +8,7 @@ and cleanup model instead of wrapping C code.
 ## Build
 
 ```sh
-./build/c+ build app/bawk/bawk.cp --release --default --no-werror \
+./build/c+ app/bawk/bawk.cp --release --default --no-werror \
     --sanitize=none -I. -o build/app/bawk-rel
 ```
 

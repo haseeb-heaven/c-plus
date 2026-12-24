@@ -1738,7 +1738,7 @@ withoutLinkerFlags(const std::vector<std::string> &args) {
       continue;
     // Linker inputs passed as plain file paths (static archives, shared
     // objects and object files) must not reach a -c compile step. Otherwise
-    // a c+ build invocation hands a multi-megabyte archive to Clang as C
+    // a c+ invocation hands a multi-megabyte archive to Clang as C
     // source, which parses it for minutes.
     auto isLinkInput = [](llvm::StringRef s) {
       return s.ends_with(".a") || s.ends_with(".so") || s.ends_with(".dylib") ||
@@ -2608,7 +2608,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     linkArgs.push_back(obj);
   // Link the C+ runtime AFTER the user's inputs.  A static linker resolves
   // left to right, so an archive that is listed before the archive that
-  // defines its symbols never picks them up: `c+ build main.c libuser.a`
+  // defines its symbols never picks them up: `c+ main.c libuser.a`
   // failed with "undefined reference to __cplus_checked_mul_i64" for any
   // instrumented arithmetic inside libuser.a, even though libcplus_runtime.a
   // defines it.

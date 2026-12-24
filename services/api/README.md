@@ -98,7 +98,7 @@ mode and **refuses to start** unless it is bound to loopback.
 
 | Control | How |
 | --- | --- |
-| No execution inside the server process | `/v1/check` and `/v1/compile` run `c+ check` / `c+ build` only. `/v1/run` executes a *copy* of the artifact in a fresh workspace, as a child process. |
+| No execution inside the server process | `/v1/check` and `/v1/compile` run `c+ -fsyntax-only` / `c+` only. `/v1/run` executes a *copy* of the artifact in a fresh workspace, as a child process. |
 | Compiler crash containment | Every request is one child process in its own process group; a crash is reported as `UNKNOWN`/`analyzer_crashed`, not as `FAIL`. |
 | Wall clock | Timer kills the process group (SIGTERM, then SIGKILL after 250 ms), so the backend compiler it spawned dies too. |
 | Output size | stdout/stderr are capped at `limits.output_bytes`; exceeding the cap kills the group and flags truncation. |

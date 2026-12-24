@@ -18,7 +18,7 @@ if [[ ! -f "$ARCHIVE" ]]; then
 fi
 
 rm -f "$BIN" "$OUT/build.stderr"
-timeout 60 "$ROOT/build/c+" build "$HERE/harness.cp" \
+timeout 60 "$ROOT/build/c+" "$HERE/harness.cp" \
     --default --no-werror --sanitize=none -I"$ROOT" \
     -o "$BIN" -- "$ARCHIVE" 2> "$OUT/build.stderr" || {
         cat "$OUT/build.stderr" >&2

@@ -38,7 +38,7 @@ and expects `1970-01-02T00:00:00Z`. Both are fixed constants.
 STRICT --sanitize=none (run FIRST):
 
 ```sh
-timeout 30 "$ROOT/build/c+" build \
+timeout 30 "$ROOT/build/c+" \
   "$ROOT/tests/stdlib/agent2/extra_time_boundaries.cp" \
   --strict --sanitize=none -o "$TMPD/etb_strict_none"
 timeout 30 "$TMPD/etb_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_none.err"
@@ -47,7 +47,7 @@ timeout 30 "$TMPD/etb_strict_none" > "$TMPD/strict_none.out" 2> "$TMPD/strict_no
 Default:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build \
+timeout 30 "$ROOT/build/c+" \
   "$ROOT/tests/stdlib/agent2/extra_time_boundaries.cp" \
   -o "$TMPD/etb_default"
 timeout 30 "$TMPD/etb_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
@@ -56,7 +56,7 @@ timeout 30 "$TMPD/etb_default" > "$TMPD/default.out" 2> "$TMPD/default.err"
 UBSan:
 
 ```sh
-timeout 30 "$ROOT/build/c+" build \
+timeout 30 "$ROOT/build/c+" \
   "$ROOT/tests/stdlib/agent2/extra_time_boundaries.cp" \
   --strict --sanitize=undefined -o "$TMPD/etb_ubsan"
 timeout 30 "$TMPD/etb_ubsan" > "$TMPD/ubsan.out" 2> "$TMPD/ubsan.err"

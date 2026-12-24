@@ -574,7 +574,7 @@ int main(int argc, char **argv) {
   if (opts.command == "run" && !opts.diagnosticsFormat.empty()) {
     errs() << "error: --diagnostics-format cannot be combined with `run`: the "
               "program's own stdout would be interleaved with the record; use "
-              "`c+ build` and execute the artifact separately\n";
+              "`c+` and execute the artifact separately\n";
     return 1;
   }
 

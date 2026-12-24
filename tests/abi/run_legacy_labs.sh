@@ -525,7 +525,7 @@ execute_lab() {
                 if [ ! -x "$ROOT/build/c+" ]; then
                     STATUS=BLOCKED; REASON="missing build/c+ driver for .cp source"
                 else
-                    "$ROOT/build/c+" build --sanitize=none "$target" -o "$bin" \
+                    "$ROOT/build/c+" --sanitize=none "$target" -o "$bin" \
                         >"$bstdout" 2>"$bstderr"
                     brc=$?
                     if [ "$brc" -ne 0 ]; then

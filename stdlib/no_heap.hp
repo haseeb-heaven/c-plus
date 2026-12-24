@@ -4,7 +4,7 @@
  * stdlib/scoped_mem.hp. Ordinary C ABI/ABI-compatible headers are NOT changed:
  * malloc/free remain available to precompiled C libraries and legacy C mode.
  *
- * Usage: ./build/c+ build app.cp -DCPLUS_NO_HEAP -include stdlib/no_heap.hp ...
+ * Usage: ./build/c+ app.cp -DCPLUS_NO_HEAP -include stdlib/no_heap.hp ...
  * (or include this header first in the .cp source).
  */
 #ifndef CPLUS_STD_NO_HEAP_HP

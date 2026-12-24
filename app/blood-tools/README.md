@@ -7,7 +7,7 @@ CLI suite and keeps the same fallback contract as the original.
 ## Build
 
 ```sh
-./build/c+ build app/blood-tools/blood_tools.cp --release --default \
+./build/c+ app/blood-tools/blood_tools.cp --release --default \
     --no-werror --sanitize=none -I. -Iapp/blood-tools \
     -o build/app/blood-tools-rel
 ```
