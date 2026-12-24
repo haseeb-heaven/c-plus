@@ -1,0 +1,7 @@
+drop 1
+drop 2
+r=7
+drop 1
+try
+after
+r=0
