@@ -1052,10 +1052,13 @@ where the model cannot prove freedom.
 **NIM-10.** No WASM safety claim (§14, TGT-4), no Windows runtime claim, and no
 clean-check-is-safety claim (§1, GEN-6).
 
-**NIM-11.** Not guaranteed to catch: a missing string terminator, macro double
-evaluation, flexible-array copies, a leak on pointer reassignment, a signed/
-unsigned comparison hazard, and cross-TU ABI mismatch. These are the classes the
-tree documents as `tests/known_gaps/` and they are outside this document.
+**NIM-11.** Not guaranteed to catch: non-constant or non-literal copy lengths,
+a flexible-array destination whose dynamic extent is unknown (UNKNOWN in
+non-STRICT, rejected in STRICT), signed/unsigned comparisons whose signed
+operand is not provably negative, objects without a C+ interface manifest in
+non-STRICT (UNKNOWN; STRICT rejects them), and general races beyond the static
+lockset model. Regression suites: `tests/compiler/raw_extent/`,
+`tests/compiler/abi_manifest/`, `tests/compiler/concurrency/`.
 
 ## 18. Known divergences
 

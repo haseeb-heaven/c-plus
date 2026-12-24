@@ -4,6 +4,7 @@
 #include "Driver/TempSupport.h"
 
 #include "Analysis/OwnershipAnalysis.h"
+#include "Analysis/InterfaceManifest.h"
 #include "Sema/CPlusRewriter.h"
 #include "Sema/NonNullCheck.h"
 #include "Sema/RaiiLowering.h"
@@ -2089,8 +2090,12 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     }
   }
 
+  std::vector<std::pair<std::string, InterfaceManifest>> tuManifests;
   for (size_t fileIndex = 0; fileIndex < inputs.size(); ++fileIndex) {
     const std::string &input = inputs[fileIndex];
+    bool haveLocalManifest = false;
+    InterfaceManifest localManifest;
+    std::string localManifestErr;
     clearExternalClasses();
     DiagnosticEngine diags;
     std::string err;
@@ -2235,6 +2240,18 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
         }
         for (const auto &kv : loaded)
           mergeSummary(kv.first, kv.second);
+      }
+      if (extractInterfaceManifest(loweredText, astArgs, input,
+                                   localManifest, &localManifestErr)) {
+        haveLocalManifest = true;
+        tuManifests.emplace_back(input, localManifest);
+      } else if (opts.strict) {
+        Diag d;
+        d.level = DiagLevel::Error;
+        d.message = "[CPLUS-ABI] cannot extract interface manifest for '" +
+                    input + "': " + localManifestErr;
+        d.file = input;
+        diags.report(std::move(d));
       }
       checkAstSafety(loweredText, input, astArgs, diags, opts.strict,
                      siblingSummaries);
@@ -2489,9 +2506,76 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
         errs << "error: cannot write ownership summary: " << serr << "\n";
         return json.finish(1, os);
       }
+      if (haveLocalManifest) {
+        std::string ierr;
+        if (!writeInterfaceManifestFile(
+                interfaceManifestPathForObject(output), localManifest, &ierr)) {
+          errs << "error: cannot write interface manifest: " << ierr << "\n";
+          return json.finish(1, os);
+        }
+      }
     }
     if (opts.command == "check")
       human << "check: " << input << " ok\n";
+  }
+
+  if (opts.mode == Mode::Safe) {
+    std::vector<std::pair<std::string, InterfaceManifest>> manifests =
+        tuManifests;
+    auto isTrustedObject = [&](const std::string &path) {
+      const char *trusted = std::getenv("CPLUS_TRUSTED_ABI_OBJECTS");
+      if (!trusted || !*trusted)
+        return false;
+      llvm::StringRef list(trusted);
+      llvm::StringRef base = llvm::sys::path::filename(path);
+      while (!list.empty()) {
+        auto [item, rest] = list.split(',');
+        item = item.trim();
+        if (!item.empty() && (item == path || item == base))
+          return true;
+        list = rest;
+      }
+      return false;
+    };
+    for (const auto &a : opts.extraArgs) {
+      if (!(llvm::StringRef(a).ends_with(".o") ||
+            llvm::StringRef(a).ends_with(".obj")))
+        continue;
+      std::string ipath = interfaceManifestPathForObject(a);
+      if (!llvm::sys::fs::exists(ipath)) {
+        if (isTrustedObject(a)) {
+          if (opts.verbose)
+            human << "note: trusted legacy object without manifest: " << a
+                  << "\n";
+          continue;
+        }
+        if (opts.strict) {
+          errs << "error: [CPLUS-ABI] UNKNOWN: object '" << a
+               << "' has no C+ interface manifest; STRICT cannot establish "
+                  "cross-TU ABI compatibility (set CPLUS_TRUSTED_ABI_OBJECTS="
+               << a << " for a legacy or trusted object)\n";
+          return json.finish(1, os);
+        }
+        errs << "note: [CPLUS-ABI] UNKNOWN: object '" << a
+             << "' has no C+ interface manifest; cross-TU ABI compatibility "
+                "with it is not established\n";
+        continue;
+      }
+      InterfaceManifest om;
+      std::string oerr;
+      if (!readInterfaceManifestFile(ipath, om, &oerr)) {
+        errs << "error: [CPLUS-ABI] " << oerr << "\n";
+        return json.finish(1, os);
+      }
+      manifests.emplace_back(a, om);
+    }
+    std::vector<std::string> abiIssues;
+    compareInterfaceManifests(manifests, abiIssues);
+    if (!abiIssues.empty()) {
+      for (const auto &issue : abiIssues)
+        errs << "error: [CPLUS-ABI] " << issue << "\n";
+      return json.finish(1, os);
+    }
   }
 
   if (opts.command == "check" || opts.compileOnly || opts.preprocessOnly ||

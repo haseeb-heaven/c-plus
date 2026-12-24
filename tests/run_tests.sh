@@ -249,6 +249,32 @@ if matches "arithmetic"; then
   fi
 fi
 
+# --- raw-C string / object-extent gaps (issue #382) ------------------------
+
+if matches "raw_extent"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/raw_extent/run_suite.py" \
+      >"$OUT/raw_extent.suite.log" 2>&1; then
+    pass "raw_extent"
+  else
+    cat "$OUT/raw_extent.suite.log" >&2
+    fail "raw_extent" "see tests/out/raw_extent.suite.log"
+  fi
+fi
+
+# --- cross-TU interface / ABI manifests (issue #385) -----------------------
+
+if matches "abi_manifest"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/abi_manifest/run_suite.py" \
+      >"$OUT/abi_manifest.suite.log" 2>&1; then
+    pass "abi_manifest"
+  else
+    cat "$OUT/abi_manifest.suite.log" >&2
+    fail "abi_manifest" "see tests/out/abi_manifest.suite.log"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do

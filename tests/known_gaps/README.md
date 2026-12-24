@@ -13,16 +13,19 @@ They are kept here as evidence of the limitation, not as verified safety tests.
   `cplus_check_live()` (see `classic_bug2_uaf`) when an explicit
   dangling-pointer check is wanted.
 - `missing_terminator.c` — `strncpy` into a buffer with no room for `'\0'`.
-  C+ does not check string termination; reserve `strlen + 1` bytes as in
-  `classic_bug8_terminator`.
+  **Now rejected** by the #382 check: `[CPLUS-FFI] strncpy does not
+  NUL-terminate 'word': count 5 fills the whole destination of 5 bytes`,
+  `c+ check` exit 1 (`tests/compiler/raw_extent/`); kept as a fixture.
 - `macro_double_eval.c` — `SQUARE(i++)` expands to `((i++) * (i++))`.
   **Caught by the backend:** `multiple unsequenced modifications to 'i'
   [-Werror,-Wunsequenced]`, `c+ check` exit 1, because warnings are fatal by
   default. `--no-werror` lets it through, so this is a backend warning rather
   than a C+ rule; an inline function avoids it.
 - `abi_mismatch/file1.c` + `file2.c` — cross-translation-unit declaration
-  mismatch (`int` vs `double`) links cleanly in C. C+ compiles one TU at a
-  time and has no whole-program ABI check, so this remains undetected.
+  mismatch (`int` vs `double`). **Now rejected** in Safe builds by the #385
+  interface-manifest comparison (`[CPLUS-ABI] declaration mismatch ...`,
+  `tests/compiler/abi_manifest/`); separately compiled legacy objects with no
+  manifest are UNKNOWN (STRICT fails closed; non-STRICT prints a UNKNOWN note).
 - `heuristics/classic_bug10_reassign_leak.c` — **now rejected** by the flow
   check: `[CPLUS-SAFECC] memory leak: allocation held by 'buf' is overwritten
   without being released`, `c+ check` exit 1. The old token heuristic that
@@ -32,9 +35,10 @@ They are kept here as evidence of the limitation, not as verified safety tests.
   code is valid C). It still fails the default check through the backend's
   `-Wsingle-bit-bitfield-constant-conversion` warning-as-error; `--no-werror`
   compiles it.
-- `heuristics/classic_bug20_signconvert.c` — signed/unsigned comparison needs
-  real type information; the token heuristic produced false positives on valid
-  C and was removed. Clang's `-Wsign-compare` remains as a warning.
+- `heuristics/classic_bug20_signconvert.c` — **now rejected** when the signed
+  operand is provably negative: `[CPLUS-ARITH] signed/unsigned comparison:
+  'index' is converted to unsigned ...`; non-negative loop idioms stay
+  accepted (`tests/compiler/raw_extent/`).
 - `heuristics/classic_bug13_literal_write.c` — **now rejected**:
   `[CPLUS-FFI] write to string literal 'str'`, `c+ check` exit 1 in both
   modes. The earlier concern (breaking valid legacy C such as `c4.c`) no
