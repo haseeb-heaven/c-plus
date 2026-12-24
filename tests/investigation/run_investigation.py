@@ -3,9 +3,9 @@
 
 Runs every case in manifest.json against four local backends:
   1. wasm_api        -- api/_lib/handler.js + local WebAssembly bundle
-  2. native_check    -- `c+ check --default --sanitize=none`
-  3. local_cli       -- `c+ build` + execute
-  4. strict_pipeline -- `c+ check --strict` + `c+ verify` availability
+  2. native_check    -- `c+ -fsyntax-only --default --sanitize=none`
+  3. local_cli       -- `c+` + execute
+  4. strict_pipeline -- `c+ -fsyntax-only --strict` + `c+ verify` availability
 
 Writes tests/investigation/report.json (or --out) and exits non-zero when any
 backend result disagrees with the manifest expectation, except where the
@@ -123,9 +123,9 @@ def run_local_cli(case):
     with tempfile.TemporaryDirectory(prefix="cplus-inv-") as tmp:
         exe = os.path.join(tmp, "prog")
         sanitize = "address" if kind == "sanitizer" else "none"
-        build_cmd = [CPLUS, "build", "--sanitize=" + sanitize, path, "-o", exe]
+        build_cmd = [CPLUS, "--sanitize=" + sanitize, path, "-o", exe]
         if want["result"] != "reject":
-            build_cmd.insert(2, "--no-werror")
+            build_cmd.insert(1, "--no-werror")
         build = run(build_cmd, timeout=120)
         bout = (build.get("stdout") or "") + (build.get("stderr") or "")
         if want["result"] == "reject":
@@ -170,12 +170,12 @@ def run_native_check(case):
     path = os.path.join(INV, case["file"])
     kind = case["kind"]
     if kind == "strict_divergence":
-        default_res = run([CPLUS, "check", "--default", "--no-werror", "--sanitize=none", path], timeout=60)
+        default_res = run([CPLUS, "-fsyntax-only", "--default", "--no-werror", "--sanitize=none", path], timeout=60)
         dout = (default_res.get("stdout") or "") + (default_res.get("stderr") or "")
         if default_res["returncode"] != 0:
             return {"status": "FAIL", "detail": {"note": "default --no-werror check rejected the program", "exit_code": default_res["returncode"], "output": preview(dout)}}
         return {"status": "PASS", "detail": {"default_no_werror": "accepted", "output": preview(dout)}}
-    status, detail = check_expectation(case, run([CPLUS, "check", "--default", "--sanitize=none", path], timeout=60), kind)
+    status, detail = check_expectation(case, run([CPLUS, "-fsyntax-only", "--default", "--sanitize=none", path], timeout=60), kind)
     return {"status": status, "detail": detail}
 
 
@@ -183,7 +183,7 @@ def run_strict_pipeline(case):
     path = os.path.join(INV, case["file"])
     if case.get("strict_expect", {}).get("result") == "skip":
         return {"status": "SKIPPED", "detail": {"note": case["strict_expect"].get("reason", "environment-dependent")}}
-    res = run([CPLUS, "check", "--strict", "--sanitize=none", path], timeout=60)
+    res = run([CPLUS, "-fsyntax-only", "--strict", "--sanitize=none", path], timeout=60)
     if "strict_expect" in case:
         effective = {**case, "expect": case["strict_expect"]}
         status, detail = check_expectation(effective, res, "check")
@@ -383,9 +383,9 @@ def main():
         "parity": {
             "backends": [
                 {"id": "wasm_api", "description": "api/_lib/handler.js + local WebAssembly bundle (same handler and bundle as cplus-api.vercel.app)"},
-                {"id": "native_check", "description": "c+ check --default --sanitize=none"},
-                {"id": "local_cli", "description": "c+ build --sanitize=none (+ --no-werror for accepted cases) and execute"},
-                {"id": "strict_pipeline", "description": "c+ check --strict --sanitize=none, plus c+ verify backend availability"},
+                {"id": "native_check", "description": "c+ -fsyntax-only --default --sanitize=none"},
+                {"id": "local_cli", "description": "c+ --sanitize=none (+ --no-werror for accepted cases) and execute"},
+                {"id": "strict_pipeline", "description": "c+ -fsyntax-only --strict --sanitize=none, plus c+ verify backend availability"},
             ],
             "summary": summary,
             "cases": results,
