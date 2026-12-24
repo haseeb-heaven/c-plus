@@ -64,6 +64,17 @@ Generated shims match Blood 0.2.1:
 - `BLOOD_SHIM_OFF=1` bypasses the Blood binary and runs the real tool.
 - Exit 127 with a clear message when neither binary can be found.
 
+## Limits and hardening
+
+- `status --json` escapes `"` and `\` (and control characters) in the `dir`
+  and `log` paths so unusual directory names still produce valid JSON.
+- Missing/empty shim directories (`--dir=` or no `HOME`) report
+  `no shim dir; set HOME or pass --dir` and exit 2, matching Blood; `unshim`
+  on a non-directory reports `Not a directory`.
+- `shim` replaces an existing symlink at the target name instead of writing
+  through it, and rejects paths that would overflow `PATH_MAX`.
+- A stdout write failure (`blood-tools --help 1>&-`) exits 1 like Blood.
+
 ## C+ features exercised
 
 - Multi-file layout: `blood_tools.cp` plus an embedded template header

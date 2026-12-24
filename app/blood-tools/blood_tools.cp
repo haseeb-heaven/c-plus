@@ -45,6 +45,37 @@ static void print_unknown_tool(const char *name) {
     fprintf(stderr, "  known: rg fd du jq awk (or bgrep bfd bdu bjq bawk)\n");
 }
 
+static void print_unknown_tool_len(const char *name, size_t len) {
+    fprintf(stderr, "blood-tools: unknown tool '%.*s'\n", (int)len, name);
+    fprintf(stderr, "  known: rg fd du jq awk (or bgrep bfd bdu bjq bawk)\n");
+}
+
+static void print_json_str(const char *s) {
+    fputc('"', stdout);
+    for (size_t i = 0; s[i] != 0; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '"')
+            fputs("\\\"", stdout);
+        else if (c == '\\')
+            fputs("\\\\", stdout);
+        else if (c == '\b')
+            fputs("\\b", stdout);
+        else if (c == '\f')
+            fputs("\\f", stdout);
+        else if (c == '\n')
+            fputs("\\n", stdout);
+        else if (c == '\r')
+            fputs("\\r", stdout);
+        else if (c == '\t')
+            fputs("\\t", stdout);
+        else if (c < 0x20u)
+            printf("\\u%04x", (unsigned)c);
+        else
+            fputc((int)c, stdout);
+    }
+    fputc('"', stdout);
+}
+
 static int select_only(const char *list, int sel[5]) {
     int any = 0;
     size_t base = 0;
@@ -56,12 +87,7 @@ static int select_only(const char *list, int sel[5]) {
         if (n > 0u) {
             char buf[64];
             if (n >= sizeof(buf)) {
-                char bad[64];
-                size_t k;
-                for (k = 0; k < 63u && k < n; k++)
-                    bad[k] = list[base + k];
-                bad[63] = 0;
-                print_unknown_tool(bad);
+                print_unknown_tool_len(list + base, n);
                 return -1;
             }
             memcpy(buf, list + base, n);
@@ -175,7 +201,14 @@ static int shim_write_fail(const char *path) {
 
 static int write_shim(const char *dir, int idx, int no_fallback) {
     char path[PATH_MAX];
-    snprintf(path, sizeof(path), "%s/%s", dir, TOOLS[idx].standard);
+    if (snprintf(path, sizeof(path), "%s/%s", dir, TOOLS[idx].standard) >=
+        (int)sizeof(path)) {
+        errno = ENAMETOOLONG;
+        return shim_write_fail(path);
+    }
+    struct stat lst;
+    if (lstat(path, &lst) == 0 && S_ISLNK(lst.st_mode))
+        unlink(path);
     FILE *fp = fopen(path, "w");
     if (fp == (FILE *)0) return shim_write_fail(path);
     const char *tpl;
@@ -205,7 +238,7 @@ static int cmd_init(int argc, char **argv) {
             all = 1;
         } else if (strcmp(arg, "--only") == 0) {
             if (i + 1 >= argc) {
-                fprintf(stderr, "blood-tools: init: --only needs a list\n");
+                fprintf(stderr, "blood-tools: init: --only needs a value\n");
                 fprintf(stderr, "try: blood-tools --help\n");
                 return 2;
             }
@@ -249,7 +282,7 @@ static int cmd_init(int argc, char **argv) {
         if (r < 0)
             return 2;
         if (r == 0) {
-            fprintf(stderr, "blood-tools: init: --only list is empty\n");
+            fprintf(stderr, "blood-tools: init: --only needs at least one tool\n");
             fprintf(stderr, "try: blood-tools --help\n");
             return 2;
         }
@@ -330,10 +363,18 @@ static int cmd_shim(int argc, char **argv) {
     char default_dir[PATH_MAX];
     if (dir_arg == nullptr) {
         const char *home = getenv("HOME");
-        if (home == nullptr) home = ".";
+        if (home == nullptr || home[0] == 0) {
+            fprintf(stderr, "blood-tools: shim: no shim dir; set HOME or pass --dir\n");
+            fprintf(stderr, "try: blood-tools --help\n");
+            return 2;
+        }
         snprintf(home_dir, sizeof(home_dir), "%s", home);
         snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims", home_dir);
         dir_arg = default_dir;
+    } else if (dir_arg[0] == 0) {
+        fprintf(stderr, "blood-tools: shim: no shim dir; set HOME or pass --dir\n");
+        fprintf(stderr, "try: blood-tools --help\n");
+        return 2;
     }
     if (ensure_dir(dir_arg) != 0) {
         char fail_dir[PATH_MAX];
@@ -411,16 +452,29 @@ static int cmd_unshim(int argc, char **argv) {
     char default_dir[PATH_MAX];
     if (dir_arg == nullptr) {
         const char *home = getenv("HOME");
-        if (home == nullptr) home = ".";
+        if (home == nullptr || home[0] == 0) {
+            fprintf(stderr, "blood-tools: unshim: no shim dir; set HOME or pass --dir\n");
+            fprintf(stderr, "try: blood-tools --help\n");
+            return 2;
+        }
         snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims", home);
         dir_arg = default_dir;
+    } else if (dir_arg[0] == 0) {
+        fprintf(stderr, "blood-tools: unshim: no shim dir; set HOME or pass --dir\n");
+        fprintf(stderr, "try: blood-tools --help\n");
+        return 2;
     }
     struct stat st;
     char dir[PATH_MAX];
     canonical_dir(dir_arg, dir, sizeof(dir));
-    if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) {
+    if (stat(dir, &st) != 0) {
         fprintf(stderr, "blood-tools: no shim dir %s (%s)\n", dir,
                 strerror(errno));
+        return 0;
+    }
+    if (!S_ISDIR(st.st_mode)) {
+        fprintf(stderr, "blood-tools: no shim dir %s (%s)\n", dir,
+                strerror(ENOTDIR));
         return 0;
     }
     int removed = 0;
@@ -513,25 +567,34 @@ static int cmd_status(int argc, char **argv) {
         } else if (strncmp(arg, "--log=", 6) == 0) {
             log_arg = arg + 6;
         } else {
-            fprintf(stderr, "blood-tools: status: unknown option '%s'\n", arg);
+            fprintf(stderr, "blood-tools: status: unexpected argument '%s'\n", arg);
             fprintf(stderr, "try: blood-tools --help\n");
             return 2;
         }
     }
     char home_dir[PATH_MAX];
     const char *home = getenv("HOME");
-    if (home == nullptr) home = ".";
+    if (home == nullptr || home[0] == 0) home = "";
     snprintf(home_dir, sizeof(home_dir), "%s", home);
     char default_dir[PATH_MAX];
     char default_log[PATH_MAX];
     if (dir_arg == nullptr) {
-        snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims", home_dir);
-        dir_arg = default_dir;
+        if (home_dir[0] == 0)
+            dir_arg = "";
+        else {
+            snprintf(default_dir, sizeof(default_dir), "%s/.blood/shims",
+                     home_dir);
+            dir_arg = default_dir;
+        }
     }
     if (log_arg == nullptr) {
-        snprintf(default_log, sizeof(default_log),
-                 "%s/.local/state/blood/shim-fallback.log", home_dir);
-        log_arg = default_log;
+        if (home_dir[0] == 0)
+            log_arg = "";
+        else {
+            snprintf(default_log, sizeof(default_log),
+                     "%s/.local/state/blood/shim-fallback.log", home_dir);
+            log_arg = default_log;
+        }
     }
     char dir[PATH_MAX];
     canonical_dir(dir_arg, dir, sizeof(dir));
@@ -541,15 +604,24 @@ static int cmd_status(int argc, char **argv) {
     for (i = 0; i < 5; i++) {
         installed[i] = executable_in_path(TOOLS[i].blood, dir);
         char path[PATH_MAX];
-        snprintf(path, sizeof(path), "%s/%s", dir, TOOLS[i].standard);
-        shimmed[i] = access(path, F_OK) == 0 ? 1 : 0;
+        int wrote = snprintf(path, sizeof(path), "%s/%s", dir,
+                             TOOLS[i].standard);
+        shimmed[i] = (dir[0] != 0 && wrote >= 0 &&
+                      (size_t)wrote < sizeof(path) &&
+                      access(path, F_OK) == 0)
+                         ? 1
+                         : 0;
         fallbacks[i] = count_fallbacks(log_arg, TOOLS[i].standard);
     }
     if (json) {
         printf("{\n");
         printf("  \"version\": \"0.2.1\",\n");
-        printf("  \"dir\": \"%s\",\n", dir);
-        printf("  \"log\": \"%s\",\n", log_arg);
+        printf("  \"dir\": ");
+        print_json_str(dir);
+        printf(",\n");
+        printf("  \"log\": ");
+        print_json_str(log_arg);
+        printf(",\n");
         printf("  \"tools\": [\n");
         for (i = 0; i < 5; i++) {
             printf("    { \"standard\": \"%s\", \"blood\": \"%s\", \"tier\": \"%s\", \"installed\": %s, \"shimmed\": %s, \"fallbacks\": %d }%s\n",
@@ -571,7 +643,7 @@ static int cmd_status(int argc, char **argv) {
     return 0;
 }
 
-int main(int argc, char **argv) {
+static int bt_main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "blood-tools: missing command; usage: blood-tools <init|shim|unshim|status>\n");
         fprintf(stderr, "try: blood-tools --help\n");
@@ -597,4 +669,11 @@ int main(int argc, char **argv) {
     fprintf(stderr, "blood-tools: unknown command '%s'; try: blood-tools --help\n", cmd);
     fprintf(stderr, "try: blood-tools --help\n");
     return 2;
+}
+
+int main(int argc, char **argv) {
+    int rc = bt_main(argc, argv);
+    if (fflush(stdout) != 0 || ferror(stdout))
+        return 1;
+    return rc;
 }

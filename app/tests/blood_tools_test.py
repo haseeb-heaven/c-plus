@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """End-to-end tests for the C+ blood-tools port, including fallback shims."""
+import json
 import os
 import shutil
 import stat
@@ -219,7 +220,7 @@ def main():
         r = run(["init", "bash", "zsh"])
         check("init-extra-arg", r.returncode == 2 and b"unexpected argument" in r.stderr)
         r = run(["init", "bash", "--only", ""])
-        check("init-empty-only", r.returncode == 2 and b"--only list is empty" in r.stderr)
+        check("init-empty-only", r.returncode == 2 and b"--only needs at least one tool" in r.stderr)
         r = run(["shim", "--dir"])
         check("shim-dir-missing", r.returncode == 2 and b"--dir needs" in r.stderr)
         r = run(["shim", "--dir=" + os.path.join(extra_tmp, "eq"), "rg"])
@@ -242,7 +243,7 @@ def main():
         r = run(["status", "--log=" + log])
         check("status-log-equals", r.returncode == 0 and b"FALLBACKS" in r.stdout)
         r = run(["status", "--bogus"])
-        check("status-unknown-opt", r.returncode == 2 and b"unknown option" in r.stderr)
+        check("status-unknown-opt", r.returncode == 2 and b"unexpected argument" in r.stderr)
 
         # default HOME paths for shim/unshim/status
         fake_home = os.path.join(tmp, "home")
@@ -273,7 +274,7 @@ def main():
         r = run(["shim", "rg", "--dir", nested])
         check("shim-nested-dir", r.returncode == 0)
         r = run(["shim", "rg", "--dir", ""])
-        check("shim-empty-dir", r.returncode == 1 and b"cannot write" in r.stderr)
+        check("shim-empty-dir", r.returncode == 2 and b"no shim dir" in r.stderr)
         deep = os.path.join(blocker, "child", "grand")
         r = run(["shim", "rg", "--dir", deep])
         check("shim-deep-fail", r.returncode == 1 and b"cannot write" in r.stderr)
@@ -294,22 +295,59 @@ def main():
             r = run(["shim", "rg", "--dir", full_dir])
             check("shim-write-error", r.returncode == 1 and b"cannot write" in r.stderr)
 
-        # no HOME env falls back to relative default paths
+        # quoted/backslash directory path must stay valid JSON in status --json
+        quote_dir = os.path.join(tmp, 'dir"quote\\back')
+        os.makedirs(quote_dir)
+        r = run(["shim", "rg", "--dir", quote_dir])
+        check("shim-quote-dir", r.returncode == 0)
+        r = run(["status", "--json", "--dir", quote_dir])
+        try:
+            decoded = json.loads(r.stdout.decode())
+            json_ok = decoded["dir"].endswith('dir"quote\\back')
+        except ValueError:
+            json_ok = False
+        check("status-json-escapes-path", r.returncode == 0 and json_ok)
+
+        # shim writes replace symlinks instead of following them
+        symlink_dir = os.path.join(tmp, "symlink-dir")
+        os.makedirs(symlink_dir)
+        symlink_target = os.path.join(tmp, "symlink-target")
+        with open(symlink_target, "w") as fh:
+            fh.write("original\n")
+        os.symlink(symlink_target, os.path.join(symlink_dir, "rg"))
+        r = run(["shim", "rg", "--dir", symlink_dir])
+        check("shim-replaces-symlink", r.returncode == 0 and
+              not os.path.islink(os.path.join(symlink_dir, "rg")) and
+              open(symlink_target).read() == "original\n")
+
+        # no HOME env reports the missing shim dir like Blood
         clean_env = {"PATH": os.environ.get("PATH", "")}
         r = subprocess.run([BIN, "shim", "rg"], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
-        check("shim-no-home", r.returncode == 0 and
-              os.path.isfile(os.path.join(tmp, ".blood", "shims", "rg")))
+        check("shim-no-home", r.returncode == 2 and b"no shim dir" in r.stderr)
         r = subprocess.run([BIN, "unshim", "rg"], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
-        check("unshim-no-home", r.returncode == 0 and b"removed 1" in r.stdout)
+        check("unshim-no-home", r.returncode == 2 and b"no shim dir" in r.stderr)
         r = subprocess.run([BIN, "status"], stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
         check("status-no-home-cwd", r.returncode == 0 and b"FALLBACKS" in r.stdout)
+        r = subprocess.run([BIN, "status", "--json"], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, env=clean_env, cwd=tmp)
+        try:
+            j = json.loads(r.stdout.decode())
+            json_ok = j["dir"] == "" and j["log"] == ""
+        except ValueError:
+            json_ok = False
+        check("status-no-home-json", r.returncode == 0 and json_ok)
 
         # long --only token longer than local buffer
         r = run(["init", "bash", "--only", "x" * 80])
         check("init-long-only", r.returncode == 2 and b"unknown tool" in r.stderr)
+
+
+        closed = subprocess.run(["sh", "-c", f"'{BIN}' --help 1>&-"],
+                                stderr=subprocess.PIPE)
+        check("closed-stdout", closed.returncode == 1)
 
         print(f"blood-tools tests: {passed[0]} passed, {failed[0]} failed")
         return 0 if failed[0] == 0 else 1
