@@ -49,8 +49,10 @@ check_text "explicit file exclude" 0 "" "$BF" -E a.txt a.txt "$F/a.txt"
 # -L follows a symlinked root directory.
 check_text "follow root symlink dir" 0 "$F/dirlink/inside.txt" "$BF" -L inside "$F/dirlink"
 
-# Malformed size specs are rejected with exit 2.
+# Malformed size and time specs are rejected with exit 2.
 check_text "reject malformed size" 2 "" "$BF" -S 5x a "$F"
+check_text "reject negative when" 2 "" "$BF" --changed-within -1d a "$F"
+check_text "reject overflow when" 2 "" "$BF" --changed-within 99999999999999999999y a "$F"
 
 echo "BFD_AUDIT $pass passed $fail failed"
 [ "$fail" -eq 0 ]

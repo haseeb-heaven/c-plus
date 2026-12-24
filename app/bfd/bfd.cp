@@ -191,27 +191,32 @@ class BfdOptions {
 static int bfd_parse_when(const char *text, long long *seconds) {
     char *end = (char *)text;
     unsigned long long value = 0;
-    if (text == (const char *)0 || *text == '\0')
+    unsigned long long factor = 0;
+    if (text == (const char *)0 || *text < '0' || *text > '9')
         return -1;
+    errno = 0;
     value = strtoull(text, &end, 10);
-    if (end == text || *end == '\0')
+    if (errno != 0 || end == text || *end == '\0')
         return -1;
     if (strcmp(end, "s") == 0)
-        *seconds = (long long)value;
+        factor = 1ull;
     else if (strcmp(end, "min") == 0)
-        *seconds = (long long)value * 60ll;
+        factor = 60ull;
     else if (strcmp(end, "h") == 0)
-        *seconds = (long long)value * 3600ll;
+        factor = 3600ull;
     else if (strcmp(end, "d") == 0)
-        *seconds = (long long)value * 86400ll;
+        factor = 86400ull;
     else if (strcmp(end, "w") == 0)
-        *seconds = (long long)value * 604800ll;
+        factor = 604800ull;
     else if (strcmp(end, "mo") == 0)
-        *seconds = (long long)value * 2592000ll;
+        factor = 2592000ull;
     else if (strcmp(end, "y") == 0)
-        *seconds = (long long)value * 31536000ll;
+        factor = 31536000ull;
     else
         return -1;
+    if (factor == 0ull || value > (unsigned long long)LLONG_MAX / factor)
+        return -1;
+    *seconds = (long long)(value * factor);
     return 0;
 }
 
