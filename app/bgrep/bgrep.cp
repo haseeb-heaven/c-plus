@@ -556,6 +556,7 @@ class GrepOptions {
     int type_list_mode;
     int read_stdin;
     unsigned long max_count;
+    int max_count_set;
     unsigned long before;
     unsigned long after;
     StrVec paths;
@@ -589,6 +590,7 @@ class GrepOptions {
         this->type_list_mode = 0;
         this->read_stdin = 0;
         this->max_count = 0;
+        this->max_count_set = 0;
         this->before = 0;
         this->after = 0;
         this->paths.init();
@@ -840,9 +842,11 @@ class GrepRunner {
         size_t i;
         size_t n = fd->line_count();
         size_t dummy = 0;
+        int zero_limit = this->opts->max_count_set &&
+                         this->opts->max_count == 0u;
         if (this->opts->list_files_without) {
             int matched = 0;
-            for (i = 0; i < n && !matched; i++) {
+            for (i = 0; i < n && !matched && !zero_limit; i++) {
                 if (this->selected_line(fd->line(i), fd->line_len(i),
                                         &dummy))
                     matched = 1;
@@ -855,7 +859,7 @@ class GrepRunner {
         }
         if (this->opts->list_files_with) {
             int matched = 0;
-            for (i = 0; i < n && !matched; i++) {
+            for (i = 0; i < n && !matched && !zero_limit; i++) {
                 if (this->selected_line(fd->line(i), fd->line_len(i),
                                         &dummy))
                     matched = 1;
@@ -868,7 +872,7 @@ class GrepRunner {
         }
         if (this->opts->count_mode) {
             unsigned long count = 0;
-            for (i = 0; i < n; i++) {
+            for (i = 0; i < n && !zero_limit; i++) {
                 if (this->selected_line(fd->line(i), fd->line_len(i),
                                         &dummy)) {
                     count++;
@@ -896,7 +900,7 @@ class GrepRunner {
         }
         if (this->opts->only_matching || this->opts->vimgrep) {
             unsigned long selected = 0;
-            for (i = 0; i < n; i++) {
+            for (i = 0; i < n && !zero_limit; i++) {
                 const char *line = fd->line(i);
                 size_t len = fd->line_len(i);
                 size_t from = 0;
@@ -936,7 +940,7 @@ class GrepRunner {
         {
             SizeVec selected = SizeVec();
             unsigned long count = 0;
-            for (i = 0; i < n; i++) {
+            for (i = 0; i < n && !zero_limit; i++) {
                 if (this->selected_line(fd->line(i), fd->line_len(i),
                                         &dummy)) {
                     (void)selected.push(i);
@@ -1425,6 +1429,7 @@ int main(int argc, char **argv) {
                         parse_error = 1;
                     } else {
                         opts.max_count = num;
+                        opts.max_count_set = 1;
                     }
                 } else if (strcmp(name, "-t") == 0 || strcmp(name, "--type") == 0) {
                     if (!bgrep_type_known(value)) {

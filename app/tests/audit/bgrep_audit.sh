@@ -47,5 +47,9 @@ check_text "context overlap" 0 "1:1
 6:4
 7:5" "$BG" -n -C 1 -e '^[0-9]$' "$F/ctx.txt"
 
+# -m 0 selects nothing (matches rg and Blood; GNU grep prints but exits 1).
+check_text "max-count 0" 1 "" "$BG" -m 0 one "$F/plain.txt"
+check_text "max-count 1" 0 "one" "$BG" -m 1 -e one "$F/plain.txt"
+
 echo "BGREP_AUDIT $pass passed $fail failed"
 [ "$fail" -eq 0 ]
