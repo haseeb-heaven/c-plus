@@ -145,7 +145,7 @@ if [ -z "$SOURCE" ]; then
 fi
 
 JSON_BACKENDS=""; AVAILABLE=0; MISSING=0
-OVERALL=""; WORST_RANK=0; WORST_EXIT=0
+OVERALL=""; WORST_RANK=-1; WORST_EXIT=0
 
 emit_json() {
     printf '{"schema":"cplus.verify/1","source":"%s","mode":"%s","runtime":%s,"unwind":%s,"lowered":%s,\n' \
@@ -191,13 +191,13 @@ WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/cplus-verify.XXXXXX") || exit 2
 # honestly instead of failing on c+ setup.
 AVAIL_LIST=""
 for b in $REQUESTED; do
-    if discover "$b"; then
+    if discover "$b" && [ -f "$BACKENDS_DIR/$b.sh" ]; then
         AVAILABLE=$((AVAILABLE + 1))
         AVAIL_LIST="$AVAIL_LIST $b"
         log "backend $b: $VERSION ($BIN)"
     else
         MISSING=$((MISSING + 1))
-        log "backend $b: unavailable (not found on PATH; set ESBMC_BIN/FRAMAC_BIN)"
+        log "backend $b: unavailable (tool or adapter missing; see tools/verify/backends/)"
     fi
 done
 
@@ -238,12 +238,6 @@ log "verify $SOURCE ($MODE_NAME mode, unwind $UNWIND$_rtnote)"
 
 for b in $AVAIL_LIST; do
     adapter="$BACKENDS_DIR/$b.sh"
-    if [ ! -f "$adapter" ]; then
-        JSON_BACKENDS="$JSON_BACKENDS{\"backend\":\"$b\",\"available\":true,\"version\":\"$VERSION\",\"status\":\"ERROR\",\"properties\":\"-\",\"detail\":\"adapter $adapter is missing\"},"
-        log "  $b  ERROR  adapter $adapter is missing"
-        record ERROR
-        continue
-    fi
     set -- --lowered "$LOWERED" --mode "$MODE_NAME" --unwind "$UNWIND" --timeout "$LIMIT"
     [ -f "$MODEL" ] && set -- "$@" --model "$MODEL"
     [ "$RUNTIME" = "1" ] && set -- "$@" --runtime
@@ -284,7 +278,7 @@ for b in $REQUESTED; do
         *" $b "*) continue ;;
     esac
     if [ "$b" = "esbmc" ]; then _env="ESBMC_BIN"; else _env="FRAMAC_BIN"; fi
-    add_unavailable "$b" "$b not found on PATH (set $_env or install it)"
+    add_unavailable "$b" "$b unavailable: tool not on PATH (set $_env) or no adapter integrated"
 done
 JSON_BACKENDS=${JSON_BACKENDS%,}
 
