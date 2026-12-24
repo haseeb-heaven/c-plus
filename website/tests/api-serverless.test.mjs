@@ -19,6 +19,7 @@ const assert = (await import("node:assert/strict")).default;
 const http = await import("node:http");
 const { serve } = await import("../../api/_lib/node.js");
 const { handle } = await import("../../api/_lib/handler.js");
+const { default: landingHandler } = await import("../../api/index.js");
 const { shutdown } = await import("../../api/_lib/executor.js");
 const { resetLimitState } = await import("../../api/_lib/limits.js");
 
@@ -43,8 +44,9 @@ async function withLimitEnv(values, run) {
 }
 
 const routes = new Map(
-  ["/", "/api/version", "/api/health", "/api/check", "/api/compile", "/api/run"].map((path) => [path, serve(path)]),
+  ["/api/version", "/api/health", "/api/check", "/api/compile", "/api/run"].map((path) => [path, serve(path)]),
 );
+routes.set("/", landingHandler);
 
 const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
@@ -382,4 +384,101 @@ test("a configured key is required, and a wrong one is refused", async () => {
   } finally {
     delete process.env.CPLUS_API_KEYS;
   }
+});
+
+test("OPTIONS preflight succeeds without touching the compiler", async () => {
+  const response = await call("/api/check", { method: "OPTIONS", headers: { "x-request-id": "req-options-0001" } });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("x-request-id"), "req-options-0001");
+  assert.equal(response.headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
+  assert.match(response.headers.get("access-control-allow-headers"), /x-request-id/);
+  assert.equal(response.text, "");
+});
+
+test("an invalid X-Request-Id is rejected and a valid one is echoed back", async () => {
+  const bad = await call("/api/version", { method: "GET", headers: { "x-request-id": "bad id!" } });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.type, "urn:cplus:problem:invalid-request-id");
+  assert.match(bad.json.request_id, /^req_[0-9a-f]{26}$/);
+
+  const good = await call("/api/version", { method: "GET", headers: { "x-request-id": "client-req_01.2" } });
+  assert.equal(good.status, 200);
+  assert.equal(good.headers.get("x-request-id"), "client-req_01.2");
+  assert.equal(good.json.request_id, undefined);
+});
+
+test("the handler itself answers 404 for an unknown path", async () => {
+  const result = await handle({ method: "GET", pathname: "/api/does-not-exist", headers: {} });
+  assert.equal(result.status, 404);
+  assert.equal(result.headers["content-type"], "application/problem+json; charset=utf-8");
+  const body = JSON.parse(result.body);
+  assert.equal(body.type, "urn:cplus:problem:not-found");
+  assert.match(body.detail, /\/api\/does-not-exist/);
+});
+
+test("an unexpected exception becomes a 500 problem instead of a crash", async () => {
+  const throwingHeaders = {
+    "content-type": "application/json",
+    get "x-forwarded-for"() {
+      throw new Error("header lookup exploded");
+    },
+  };
+  const result = await handle({
+    method: "POST",
+    pathname: "/api/check",
+    headers: throwingHeaders,
+    body: JSON.stringify({ source: { content: HELLO } }),
+  });
+  assert.equal(result.status, 500);
+  const body = JSON.parse(result.body);
+  assert.equal(body.type, "urn:cplus:problem:internal-error");
+  assert.match(body.detail, /header lookup exploded/);
+});
+
+test("health reports unavailable assets when the bundle is missing", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { pathToFileURL, fileURLToPath } = await import("node:url");
+  const repo = fileURLToPath(new URL("../..", import.meta.url));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cplus-api-health-"));
+  try {
+    fs.cpSync(path.join(repo, "api"), path.join(tmp, "api"), { recursive: true });
+    fs.cpSync(path.join(repo, "services", "api", "src"), path.join(tmp, "services", "api", "src"), { recursive: true });
+    const handlerUrl = pathToFileURL(path.join(tmp, "api", "_lib", "handler.js")).href;
+    const { handle: degradedHandle } = await import(handlerUrl);
+    const result = await degradedHandle({ method: "GET", pathname: "/api/health", headers: {} });
+    assert.equal(result.status, 200);
+    const body = JSON.parse(result.body);
+    assert.equal(body.status, "unavailable");
+    assert.ok(body.checks.some((check) => check.name === "asset:sysroot.tar" && check.status === "unavailable"));
+    assert.ok(body.checks.some((check) => check.name === "asset:cplus-frontend.wasm" && check.status === "unavailable"));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("runWasm reports unreadable wasm bytes as a stderr diagnostic", async () => {
+  const { runWasm } = await import("../../website/playground/cplus-wasm/run-wasm.js");
+  const result = await runWasm(new Uint8Array([0, 1, 2, 3]), "", {});
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /^\[wasm\] /);
+  assert.equal(result.stdoutTruncated, false);
+  assert.equal(result.stderrTruncated, false);
+  assert.equal(result.outputExceeded, false);
+});
+
+test("runWasm caps stdout and stderr together and flags both truncations", async () => {
+  const { runPipeline } = await import("../../website/playground/cplus-wasm/pipeline.js");
+  const { runWasm } = await import("../../website/playground/cplus-wasm/run-wasm.js");
+  const source = '#include <stdio.h>\nint main(void){fputs("err\\n", stderr); printf("out\\n"); return 0;}\n';
+  const compiled = await runPipeline({ source, action: "compile", filename: "main.cp" });
+  assert.equal(compiled.success, true);
+  const result = await runWasm(compiled.wasm, "", { maxOutputBytes: 1 });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.outputExceeded, true);
+  assert.equal(result.stdoutTruncated, true);
+  assert.equal(result.stderrTruncated, true);
+  assert.ok(result.stdout.length <= 1);
+  assert.ok(result.stderr.length <= 1);
 });
