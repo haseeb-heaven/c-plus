@@ -10,12 +10,36 @@ process.env.CPLUS_API_RUN_BUDGET_MS = "2500";
 process.env.CPLUS_API_COMPILE_BUDGET_MS = "6000";
 delete process.env.CPLUS_API_KEYS;
 delete process.env.CPLUS_API_GIT_SHA;
+delete process.env.CPLUS_API_RATE_LIMIT_REQUESTS;
+delete process.env.CPLUS_API_RATE_LIMIT_WINDOW_MS;
+delete process.env.CPLUS_API_DAILY_QUOTA;
 
-const { test, after } = await import("node:test");
+const { test, after, beforeEach } = await import("node:test");
 const assert = (await import("node:assert/strict")).default;
 const http = await import("node:http");
 const { serve } = await import("../../api/_lib/node.js");
 const { shutdown } = await import("../../api/_lib/executor.js");
+const { resetLimitState } = await import("../../api/_lib/limits.js");
+
+beforeEach(() => resetLimitState());
+
+async function withLimitEnv(values, run) {
+  const saved = {};
+  for (const [name, value] of Object.entries(values)) {
+    saved[name] = process.env[name];
+    process.env[name] = String(value);
+  }
+  resetLimitState();
+  try {
+    await run();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    resetLimitState();
+  }
+}
 
 const routes = new Map(
   ["/api/version", "/api/health", "/api/check", "/api/compile", "/api/run"].map((path) => [path, serve(path)]),
@@ -69,6 +93,20 @@ test("version reports a wasm target and an open deployment", async () => {
   assert.deepEqual(response.json.capabilities.targets, ["wasm32_wasi"]);
   assert.equal(response.json.capabilities.execution.sandbox.network, "denied");
   assert.equal(response.json.auth, "none");
+});
+
+test("version reports the rate limit, quota, body cap and retention policy in force", async () => {
+  const response = await call("/api/version", { method: "GET" });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.rate_limit.requests, 10);
+  assert.equal(response.json.rate_limit.window_seconds, 60);
+  assert.equal(response.json.rate_limit.scope, "per_api_key_or_client_ip");
+  assert.equal(response.json.quota.requests_per_day, 100);
+  assert.equal(response.json.quota.reset, "utc_midnight");
+  assert.equal(response.json.limits.max_body_bytes, 1024 * 1024 + 256 * 1024);
+  assert.equal(response.json.retention.source, "request_only");
+  assert.equal(response.json.retention.artifacts, "response_only");
+  assert.equal(response.json.retention.request_logs, "no_source_or_output");
 });
 
 test("health names every bundled asset it needs", async () => {
@@ -176,6 +214,73 @@ test("an oversized body is refused before it reaches the compiler", async () => 
   const response = await call("/api/check", { body: { source: { content: "x".repeat(1024 * 1024 + 1) } } });
   assert.equal(response.status, 413);
   assert.equal(response.json.type, "urn:cplus:problem:payload-too-large");
+});
+
+test("a request body over the transport cap is refused with 413 before parsing", async () => {
+  const padded = JSON.stringify({
+    source: { content: "int main(void){return 0;}\n" },
+    pad: "x".repeat(1024 * 1024 + 256 * 1024),
+  });
+  const response = await call("/api/check", { body: padded });
+  assert.equal(response.status, 413);
+  assert.equal(response.json.type, "urn:cplus:problem:payload-too-large");
+  assert.match(response.json.detail, /request body exceeds/);
+});
+
+test("a caller is rate-limited after the per-minute allowance and told when to retry", async () => {
+  await withLimitEnv(
+    { CPLUS_API_RATE_LIMIT_REQUESTS: 2, CPLUS_API_RATE_LIMIT_WINDOW_MS: 60000, CPLUS_API_DAILY_QUOTA: 100 },
+    async () => {
+      const headers = { "x-forwarded-for": "198.51.100.7" };
+      const body = { source: { content: BOUNDS } };
+      assert.equal((await call("/api/check", { body, headers })).status, 200);
+      const second = await call("/api/check", { body, headers });
+      assert.equal(second.status, 200);
+      assert.equal(second.headers.get("x-ratelimit-limit"), "2");
+      assert.equal(second.headers.get("x-ratelimit-remaining"), "0");
+      const third = await call("/api/check", { body, headers });
+      assert.equal(third.status, 429);
+      assert.equal(third.json.type, "urn:cplus:problem:rate-limited");
+      assert.equal(third.json.retryable, true);
+      const retryAfter = Number(third.headers.get("retry-after"));
+      assert.ok(retryAfter >= 1 && retryAfter <= 60);
+      const other = await call("/api/check", { body, headers: { "x-forwarded-for": "198.51.100.8" } });
+      assert.equal(other.status, 200);
+    },
+  );
+});
+
+test("a caller that exhausts the daily quota gets 429 quota-exceeded with a reset time", async () => {
+  await withLimitEnv(
+    { CPLUS_API_RATE_LIMIT_REQUESTS: 100, CPLUS_API_RATE_LIMIT_WINDOW_MS: 60000, CPLUS_API_DAILY_QUOTA: 1 },
+    async () => {
+      const headers = { "x-forwarded-for": "198.51.100.20" };
+      const body = { source: { content: BOUNDS } };
+      assert.equal((await call("/api/check", { body, headers })).status, 200);
+      const second = await call("/api/check", { body, headers });
+      assert.equal(second.status, 429);
+      assert.equal(second.json.type, "urn:cplus:problem:quota-exceeded");
+      assert.equal(second.json.retryable, true);
+      const retryAfter = Number(second.headers.get("retry-after"));
+      assert.ok(retryAfter >= 1 && retryAfter <= 86400);
+    },
+  );
+});
+
+test("each configured key has its own rate-limit bucket", async () => {
+  process.env.CPLUS_API_KEYS = "key-one-0123456789,key-two-0123456789";
+  try {
+    await withLimitEnv({ CPLUS_API_RATE_LIMIT_REQUESTS: 1, CPLUS_API_DAILY_QUOTA: 100 }, async () => {
+      const body = { source: { content: BOUNDS } };
+      const one = { authorization: "Bearer key-one-0123456789", "x-forwarded-for": "198.51.100.30" };
+      const two = { authorization: "Bearer key-two-0123456789", "x-forwarded-for": "198.51.100.30" };
+      assert.equal((await call("/api/check", { body, headers: one })).status, 200);
+      assert.equal((await call("/api/check", { body, headers: one })).status, 429);
+      assert.equal((await call("/api/check", { body, headers: two })).status, 200);
+    });
+  } finally {
+    delete process.env.CPLUS_API_KEYS;
+  }
 });
 
 test("a wrong media type is 415 and malformed JSON is 400", async () => {
