@@ -97,10 +97,12 @@ static int bj_read_path(BjBuf *buf, const char *path, char *err,
         return -1;
     }
     int rc = bj_read_stream(buf, fp);
+    int read_err = errno;
     if (fp != stdin)
         fclose(fp);
     if (rc != 0) {
-        snprintf(err, errcap, "Could not read file %s", path);
+        snprintf(err, errcap, "Could not open file %s: %s", path,
+                 strerror(read_err != 0 ? read_err : EIO));
         return -1;
     }
     return 0;

@@ -213,7 +213,8 @@ CASES = [
     ('json_leading_zero', ['.'], b'01\n', 5, b'', True),
     ('json_fraction_missing', ['.'], b'1.\n', 5, b'', True),
     ('json_exponent_missing', ['.'], b'1e\n', 5, b'', True),
-    ('json_number_range', ['.'], b'1e9999\n', 5, b'', True),
+    ('json_number_large_exponent', ['.'], b'1e9999\n', 0, b'1E+9999\n', False),
+    ('json_number_huge_exponent', ['.'], b'1e999\n', 0, b'1E+999\n', False),
     ('json_invalid_literal_true', ['.'], b'tru\n', 5, b'', True),
     ('json_array_item_fail', ['.'], b'[x]\n', 5, b'', True),
     ('json_array_unterminated', ['.'], b'[1,2\n', 5, b'', True),
@@ -414,6 +415,8 @@ def main():
         else:
             failed[0] += 1
             print(f"FAIL closed_stdout\n  rc={closed.returncode} err={closed.stderr!r}")
+        run_case("directory_file_error", [".", "{DIR}"], b"", 2, b"", True,
+                 tmp, passed, failed)
         print(f"bjq tests: {passed[0]} passed, {failed[0]} failed")
         return 0 if failed[0] == 0 else 1
     finally:
