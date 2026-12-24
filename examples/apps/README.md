@@ -1,7 +1,8 @@
-# C+ example apps — proof-backed demos
+# C+ example apps
 
-Ten self-contained apps that build with the C+ compiler and print a
-machine-readable proof line. GUI apps also write a screenshot.
+Ten self-contained apps that build with the C+ compiler and run end to end.
+Each app prints a machine-readable result line; GUI apps also write a
+screenshot.
 
 | App | Kind | C+ libraries exercised | Proof line |
 | --- | --- | --- | --- |
@@ -29,7 +30,7 @@ exactly as their upstreams document; no library is pasted into a `.hp` header.
 SDL3, raylib and FFmpeg are system packages discovered with `pkg-config`; a
 missing package makes that target `skip`, never silently pass.
 
-## Run the proofs and capture screenshots
+## Run the apps and capture screenshots
 
 ```sh
 sh examples/apps/run.sh
@@ -40,11 +41,11 @@ This runs every app in deterministic proof mode, writes
 
 | Screenshot | What it shows |
 | --- | --- |
-| `out/calculator_gui.png` | Nuklear calculator after `2+3*4 = 14` |
-| `out/snake_gui.png` | SDL3 snake after 150 frames |
-| `out/maze3d_gui.png` | raylib first-person maze corridor + exit cube |
-| `out/text_proof.png` | TrueType text rasterised by `stdlib/text.hp` |
-| `out/image_proof.png` | 64×64 gradient round-tripped through PNG |
+| `calculator/screenshots/calculator_gui.png` | Nuklear calculator after `2+3*4 = 14` |
+| `games/screenshots/snake_gui.png` | SDL3 snake after 150 frames |
+| `games/screenshots/maze3d_gui.png` | raylib first-person maze corridor + exit cube |
+| `media/screenshots/text_proof.png` | TrueType text rasterised by `stdlib/text.hp` |
+| `media/screenshots/image_proof.png` | 64×64 gradient round-tripped through PNG |
 
 GUI apps accept `GUI_PROOF=1 SDL_VIDEODRIVER=dummy` (SDL3) or
 `RAYLIB_PROOF=1` (raylib) to run headless and screenshot on exit.
