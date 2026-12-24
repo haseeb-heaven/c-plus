@@ -10,30 +10,30 @@ $ /usr/bin/clang -std=c89 -pedantic-errors hello89.c -o hello89.ref
 RESULT reference clang -std=c89 -pedantic-errors hello89.c exit=0
 
 --- 2. C+ driver: hello89.c, -std spelling variants ---
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=c89 --sanitize=none -o hello89.cplus.c89
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=c89 --sanitize=none -o hello89.cplus.c89
 [exit=0]
 RESULT spelling=c89 source=hello89.c build_exit=0
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=c90 --sanitize=none -o hello89.cplus.c90
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=c90 --sanitize=none -o hello89.cplus.c90
 [exit=0]
 RESULT spelling=c90 source=hello89.c build_exit=0
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=iso9899:1990 --sanitize=none -o hello89.cplus.iso9899:1990
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=iso9899:1990 --sanitize=none -o hello89.cplus.iso9899:1990
 [exit=0]
 RESULT spelling=iso9899:1990 source=hello89.c build_exit=0
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=gnu89 --sanitize=none -o hello89.cplus.gnu89
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=gnu89 --sanitize=none -o hello89.cplus.gnu89
 [exit=0]
 RESULT spelling=gnu89 source=hello89.c build_exit=0
 
 --- 3. C+ driver: hello89.c, -std spelling variants + -pedantic-errors ---
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=c89 -pedantic-errors --sanitize=none -o hello89.ped.c89
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=c89 -pedantic-errors --sanitize=none -o hello89.ped.c89
 [exit=0]
 RESULT spelling=c89 source=hello89.c pedantic=1 build_exit=0
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=c90 -pedantic-errors --sanitize=none -o hello89.ped.c90
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=c90 -pedantic-errors --sanitize=none -o hello89.ped.c90
 [exit=0]
 RESULT spelling=c90 source=hello89.c pedantic=1 build_exit=0
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=iso9899:1990 -pedantic-errors --sanitize=none -o hello89.ped.iso9899:1990
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=iso9899:1990 -pedantic-errors --sanitize=none -o hello89.ped.iso9899:1990
 [exit=0]
 RESULT spelling=iso9899:1990 source=hello89.c pedantic=1 build_exit=0
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=gnu89 -pedantic-errors --sanitize=none -o hello89.ped.gnu89
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=gnu89 -pedantic-errors --sanitize=none -o hello89.ped.gnu89
 [exit=0]
 RESULT spelling=gnu89 source=hello89.c pedantic=1 build_exit=0
 
@@ -45,10 +45,10 @@ probe_c99.c:11:9: error: mixing declarations and code is a C99 extension [-Werro
 1 error generated.
 [exit=1]
 RESULT reference probe_c99.c c89 pedantic exit=1 (expected nonzero)
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ probe_c99.c -std=c89 --sanitize=none -o probe.cplus.c89
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build probe_c99.c -std=c89 --sanitize=none -o probe.cplus.c89
 [exit=0]
 RESULT c+ probe_c99.c -std=c89 (no pedantic) exit=0
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ probe_c99.c -std=c89 -pedantic-errors --sanitize=none -o probe.cplus.ped
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build probe_c99.c -std=c89 -pedantic-errors --sanitize=none -o probe.cplus.ped
 probe_c99.c:11:9: error: mixing declarations and code is a C99 extension [-Werror,-Wdeclaration-after-statement]
    11 |     int j = 2; /* C99 mixed declaration: illegal in C90 */
       |         ^
@@ -146,7 +146,7 @@ $ /usr/bin/clang -std=c89 -pedantic-errors -fsyntax-only /Users/haseeb-mir/Docum
 6 warnings and 10 errors generated.
 [exit=1]
 RESULT clang_ref -std=c89 -pedantic-errors game_a/original/snake.c exit=1
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_a/original/snake.c -std=c89 --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-snake.cplus
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_a/original/snake.c -std=c89 --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-snake.cplus
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_a/original/snake.c:44:39: error: [CPLUS-BOUNDS] [CPLUS-SAFE-BOUNDS] negative array index on 'sx'
           for(int i=len;i>0;i--){ sx[i]=sx[i-1]; sy[i]=sy[i-1]; }
                                         ^~
@@ -197,7 +197,7 @@ $ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/
                       ^
 [exit=1]
 RESULT c+ default(Safe) -std=c89 game_a/original/snake.c exit=1
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_a/original/snake.c --legacy-c -std=c89 -pedantic-errors --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-snake.legacy
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_a/original/snake.c --legacy-c -std=c89 -pedantic-errors --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-snake.legacy
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_a/original/snake.c:16:40: error: mixing declarations and code is a C99 extension [-Werror,-Wdeclaration-after-statement]
    16 |     tcgetattr(0,&orig); struct termios t=orig;
       |                                        ^
@@ -357,7 +357,7 @@ fatal error: too many errors emitted, stopping now [-ferror-limit=]
 20 errors generated.
 [exit=1]
 RESULT clang_ref -std=c89 -pedantic-errors game_b/original/2048.c exit=1
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_b/original/2048.c -std=c89 --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-2048.cplus
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_b/original/2048.c -std=c89 --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-2048.cplus
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_b/original/2048.c:72:23: warning: [CPLUS-FFI] shift count cannot be proven within the left operand's width
   				uint32_t number = 1 << board[x][y];
                         ^
@@ -423,7 +423,7 @@ $ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/
                                          ^~
 [exit=1]
 RESULT c+ default(Safe) -std=c89 game_b/original/2048.c exit=1
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_b/original/2048.c --legacy-c -std=c89 -pedantic-errors --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-2048.legacy
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_b/original/2048.c --legacy-c -std=c89 -pedantic-errors --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-2048.legacy
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/game_b/original/2048.c:11:27: error: // comments are not allowed in this language [-Werror,-Wcomment]
    11 | #define _XOPEN_SOURCE 500 // for: usleep
       |                           ^
@@ -576,7 +576,7 @@ $ /usr/bin/clang -std=c89 -pedantic-errors -fsyntax-only /Users/haseeb-mir/Docum
 3 warnings and 9 errors generated.
 [exit=1]
 RESULT clang_ref -std=c89 -pedantic-errors cli_app/original/xdump.c exit=1
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/cli_app/original/xdump.c -std=c89 --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-xdump.cplus
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/cli_app/original/xdump.c -std=c89 --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-xdump.cplus
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/cli_app/original/xdump.c:198:13: warning: [CPLUS-FFI] 'strtok' keeps static state; a second call invalidates earlier results
       token = strtok(format, ";");
               ^~~~~~
@@ -602,7 +602,7 @@ help: use C+ managed allocations and cplus_* helpers
                               ^~~~~~
 [exit=1]
 RESULT c+ default(Safe) -std=c89 cli_app/original/xdump.c exit=1
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/cli_app/original/xdump.c --legacy-c -std=c89 -pedantic-errors --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-xdump.legacy
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/cli_app/original/xdump.c --legacy-c -std=c89 -pedantic-errors --sanitize=none -o /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/tests/c_standards/c89/c89-xdump.legacy
 /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/external_projects/cli_app/original/xdump.c:14:21: error: variadic macros are a C99 feature [-Werror,-Wvariadic-macros]
    14 | #define print_error(...) fprintf(stderr, "xdump: " __VA_ARGS__);
       |                     ^
@@ -646,7 +646,7 @@ $ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ /Users/haseeb-mir/
 RESULT c+ --legacy-c -std=c89 -pedantic-errors cli_app/original/xdump.c exit=1
 
 --- 7. Unknown -std spelling ---
-$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ hello89.c -std=bogus --sanitize=none -o hello89.bogus
+$ /Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build hello89.c -std=bogus --sanitize=none -o hello89.bogus
 error: invalid value 'bogus' in '-std=bogus'
 note: use 'c89', 'c90', or 'iso9899:1990' for 'ISO C 1990' standard
 note: use 'iso9899:199409' for 'ISO C 1990 with amendment 1' standard

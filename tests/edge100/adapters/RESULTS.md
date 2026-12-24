@@ -34,7 +34,7 @@ See `API_MANIFEST.md` for the full per-API enumeration and edge dimensions.
 ```sh
 sh tests/edge100/adapters/run.sh
 # equivalent manual form:
-./build/c+ tests/edge100/adapters/harness.cp \
+./build/c+ build tests/edge100/adapters/harness.cp \
     --default --sanitize=none -I. \
     -o tests/edge100/adapters/out/adapters_harness \
     -- build/libc/libcplus_hardened.a

@@ -4,7 +4,7 @@
   "directory": "tests/stdlib/agent1_handoff/pointer_bounds",
   "scope": "Minimal reproducers only. No compiler/runtime/header edits; no git add/commit.",
   "compiler_binary": "./build/c+",
-  "command": "./build/c+ -fsyntax-only --strict <file>",
+  "command": "./build/c+ check --strict <file>",
   "cwd": "repository root",
   "classification_rule": "Only diagnostics containing a literal '[CPLUS-' token count as tagged enforcement. tagged REJECT = nonzero exit with [CPLUS-; untagged REJECT = nonzero exit with no [CPLUS-; ACCEPT = exit 0 with no diagnostic.",
   "control_note": "The control is the fixed local int[3] literal OOB, which the current compiler already rejects with tagged [CPLUS-BOUNDS] [CPLUS-SAFE-BOUNDS]. All other cases are class-owned/stdlib buffer accesses that are currently accepted.",

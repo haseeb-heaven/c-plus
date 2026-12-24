@@ -13,7 +13,7 @@ Raw capture files are in `tests/c_standards/c23/logs/`.
 
 - macOS 27.2.0, arm64 (`Darwin Haseebs-MacBook-Pro.local 27.2.0 ... RELEASE_ARM64_T8112`).
 - `/usr/bin/clang` = **Apple clang version 16.0.0 (clang-1600.0.26.6)**.
-- C+ driver: `build/c+` (invoked as `./build/c+ <file> -std=<val> --sanitize=none -o <bin>`).
+- C+ driver: `build/c+` (invoked as `./build/c+ build <file> -std=<val> --sanitize=none -o <bin>`).
 - C23 library archive: `build/libc/libcplus_hardened.a` (present).
 
 ## 1. Feature probe — what actually compiles with plain clang `-std=c2x`

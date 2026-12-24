@@ -10,9 +10,9 @@
     "regression_threshold": 2.0,
     "regression_baseline": "legacy_c_release",
     "configs": {
-      "safe_release": "c+ <src> --release --sanitize=none",
-      "safe_debug": "c+ <src> --debug --sanitize=none",
-      "legacy_c_release": "c+ <src> --legacy-c --release"
+      "safe_release": "c+ build <src> --release --sanitize=none",
+      "safe_debug": "c+ build <src> --debug --sanitize=none",
+      "legacy_c_release": "c+ build <src> --legacy-c --release"
     },
     "assertions": {
       "all_runs_exit_zero": true,

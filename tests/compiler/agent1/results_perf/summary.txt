@@ -4,9 +4,9 @@ version:  C+ 0.1.0
 date:     2026-11-23T07:05:19Z
 host:     Darwin 27.2.0 arm64
 method:   /usr/bin/time -l; best (min real) of 3 timed runs after 1 warm-up
-configs:  safe_release     = c+ <src> --release --sanitize=none
-          safe_debug       = c+ <src> --debug --sanitize=none
-          legacy_c_release = c+ <src> --legacy-c --release
+configs:  safe_release     = c+ build <src> --release --sanitize=none
+          safe_debug       = c+ build <src> --debug --sanitize=none
+          legacy_c_release = c+ build <src> --legacy-c --release
 regression = safe_release real > 2.0x legacy_c_release real
 
 PROGRAM     CONFIG            REAL_S   USER_S   SYS_S    RSS_BYTES   RC   

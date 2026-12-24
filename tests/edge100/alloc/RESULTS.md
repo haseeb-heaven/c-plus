@@ -18,7 +18,7 @@ EDGE100 alloc 117 1053 1053 0
   signal is isolated to that child and classified as a failure.
 - Each child sets a 32-byte global canary and an 8-byte stack canary
   around the operation; a modified canary fails the case.
-- Build: `./build/c+ tests/edge100/alloc/harness.cp --default
+- Build: `./build/c+ build tests/edge100/alloc/harness.cp --default
   --sanitize=none -I. -o <bin> -- build/libc/libcplus_hardened.a`.
 - Run: `timeout 60 <bin>` (bounded wall clock).
 - Child verdicts: PASS (0) / FAIL -- reason codes in `out/results.tsv`:

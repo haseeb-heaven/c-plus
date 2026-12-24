@@ -1,4 +1,4 @@
-PHASE 3 audit runner: compiler=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+<=30s run<=30s
+PHASE 3 audit runner: compiler=/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib/build/c+ build<=30s run<=30s
 tests/audit_phase3/run_all.sh: line 141: 41829 Abort trap: 6              timeout -k "$KILL_AFTER" "$RUN_TIMEOUT" "$bin" < "$stdin" > "$stdout" 2> "$stderr"
 tests/audit_phase3/run_all.sh: line 141: 49853 Abort trap: 6              timeout -k "$KILL_AFTER" "$RUN_TIMEOUT" "$bin" < "$stdin" > "$stdout" 2> "$stderr"
 

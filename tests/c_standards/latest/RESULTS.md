@@ -133,7 +133,7 @@ Note: all five rejected values produce the same note list; the only difference i
 `source.c` uses only C23 features both toolchains accept (`bool`/`true`, `0b1011`, `typeof`) and prints `__STDC_VERSION__`. C+ invocation used exactly:
 
 ```sh
-./build/c+ tests/c_standards/latest/source.c -std=<VALUE> \
+./build/c+ build tests/c_standards/latest/source.c -std=<VALUE> \
   --sanitize=none -o <bin>
 ```
 | std | clang build rc | clang run rc | C+ build rc | C+ run rc | clang stdout SHA-256 | C+ stdout SHA-256 | byte-identical stdout + rc |

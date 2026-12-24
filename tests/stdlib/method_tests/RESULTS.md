@@ -74,7 +74,7 @@ results verified at runtime.
 - Discovers a group by its `<group>/RUN_NOTES.md`.
 - Uses the group's `run.sh`/`run_all.sh`/`compare.sh` when present (str_vec,
   net_http, multimedia); otherwise it **rebuilds and runs every non-helper
-  `*.cp`** in the group (`./build/c+ … --strict --sanitize=none`, with
+  `*.cp`** in the group (`./build/c+ build … --strict --sanitize=none`, with
   `-Ithird_party/yyjson -Lbuild/ext -lyyjson` for json sources and
   `-I/opt/homebrew/include -L/opt/homebrew/lib -luv` for async sources), then
   derives the counts from the programs' own `PASS`/`FAIL` lines. No count is

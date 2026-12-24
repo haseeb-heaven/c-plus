@@ -24,7 +24,7 @@ newlines to the two sources).
   Consequence: unsupported spellings are rejected by Clang, not normalized by
   the C+ driver.
 * The driver does **not** pass `-pedantic-errors` by default.  The required
-  command form in this task (`c+ <file> -std=<val> --sanitize=none -o <bin>`)
+  command form in this task (`c+ build <file> -std=<val> --sanitize=none -o <bin>`)
   therefore permits C99 extensions as warnings in C94 mode.  A separate
   `+pedantic` probe (extra `-pedantic-errors`) was added to expose this.
 
@@ -55,13 +55,13 @@ Reference (per source `S`, spelling `V`):
 Driver, exact required form:
 
 ```
-./build/c+ tests/c_standards/c99/S.c -std=V --sanitize=none -o tests/c_standards/c99/.work/S_V_cp
+./build/c+ build tests/c_standards/c99/S.c -std=V --sanitize=none -o tests/c_standards/c99/.work/S_V_cp
 ```
 
 Extra parity probe:
 
 ```
-./build/c+ tests/c_standards/c99/S.c -std=V -pedantic-errors --sanitize=none -o tests/c_standards/c99/.work/S_V_cpped
+./build/c+ build tests/c_standards/c99/S.c -std=V -pedantic-errors --sanitize=none -o tests/c_standards/c99/.work/S_V_cpped
 ```
 
 Every case has `logs/<case>.cmd` (exact `%q`-quoted argv), `.stdout`, `.stderr`,
@@ -132,11 +132,11 @@ original output byte-for-byte; every failure is documented below.
 Representative exact commands/evidence (full set in logs):
 
 ```
-./build/c+ external_projects/game_a/original/snake.c -std=c99 --sanitize=none -o tests/c_standards/c99/.work/snake_c99_legacy   # + --legacy-c; exit 0
+./build/c+ build external_projects/game_a/original/snake.c -std=c99 --sanitize=none -o tests/c_standards/c99/.work/snake_c99_legacy   # + --legacy-c; exit 0
 /usr/bin/timeout 30 tests/c_standards/c99/.work/snake_c99_legacy < .work/q.in                                                          # exit 0, MATCH
-./build/c+ external_projects/game_b/original/2048.c -std=c99 --sanitize=none --legacy-c -o .work/2048_c99_legacy               # exit 0
+./build/c+ build external_projects/game_b/original/2048.c -std=c99 --sanitize=none --legacy-c -o .work/2048_c99_legacy               # exit 0
 /usr/bin/timeout 30 .work/2048_c99_legacy test                                                                                          # exit 0, MATCH
-./build/c+ external_projects/cli_app/original/xdump.c -std=c99 --sanitize=none --legacy-c -o .work/xdump_c99_legacy            # exit 0
+./build/c+ build external_projects/cli_app/original/xdump.c -std=c99 --sanitize=none --legacy-c -o .work/xdump_c99_legacy            # exit 0
 /usr/bin/timeout 30 .work/xdump_c99_legacy .work/sample.bin                                                                            # exit 0, MATCH
 ```
 

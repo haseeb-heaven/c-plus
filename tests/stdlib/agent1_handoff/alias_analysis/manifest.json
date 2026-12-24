@@ -11,9 +11,9 @@
   ],
   "compiler": "build/c+ (C+ 0.1.0, host Clang backend)",
   "commands": {
-    "classified": "./build/c+ -fsyntax-only --strict <file>",
-    "supplementary_build": "./build/c+ --strict --sanitize=none <file> -o <tmp>/<name>.exe",
-    "supplementary_default_sanitizer_build": "./build/c+ <file> -o <tmp>/<name>.ubsan.exe"
+    "classified": "./build/c+ check --strict <file>",
+    "supplementary_build": "./build/c+ build --strict --sanitize=none <file> -o <tmp>/<name>.exe",
+    "supplementary_default_sanitizer_build": "./build/c+ build <file> -o <tmp>/<name>.ubsan.exe"
   },
   "classification_rule": "Only diagnostics containing a literal '[CPLUS-' token count as tagged C+ enforcement. REJECT = check exits nonzero with a [CPLUS- token naming the invalid operation; ACCEPT = check exits 0; PARTIAL = nonzero without a [CPLUS- token. Runtime aborts (UBSan, SIGSEGV) and untagged lowering/type errors are never enforcement.",
   "requested_vs_runtime": {
@@ -35,7 +35,7 @@
       "invalid_operation": "overlapping mutable borrows 'left' and 'right' of owner 'v'",
       "observed": {
         "check": {
-          "command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/two_mutable_aliases.cp",
+          "command": "./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/two_mutable_aliases.cp",
           "exit": 0,
           "stdout": "check: tests/stdlib/agent1_handoff/alias_analysis/two_mutable_aliases.cp ok\n",
           "stderr": "",
@@ -58,7 +58,7 @@
       "invalid_operation": "read through 'borrow' in the argument overlapping the mutating push_back receiver on the same owner in one expression",
       "observed": {
         "check": {
-          "command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/borrow_mutate_same_expression.cp",
+          "command": "./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/borrow_mutate_same_expression.cp",
           "exit": 0,
           "stdout": "check: tests/stdlib/agent1_handoff/alias_analysis/borrow_mutate_same_expression.cp ok\n",
           "stderr": "",
@@ -81,7 +81,7 @@
       "invalid_operation": "'p' (from string::c_str()) used after append() may reallocate the owned buffer",
       "observed": {
         "check": {
-          "command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/interior_ptr_before_mutation.cp",
+          "command": "./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/interior_ptr_before_mutation.cp",
           "exit": 0,
           "stdout": "check: tests/stdlib/agent1_handoff/alias_analysis/interior_ptr_before_mutation.cp ok\n",
           "stderr": "",
@@ -118,7 +118,7 @@
       "invalid_operation": "subscript dispatch[cmd] with index not statically provable in [0,3) must get a C+ guard before the function-pointer load",
       "observed": {
         "check": {
-          "command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/funcptr_dispatch_dynamic.cp",
+          "command": "./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/funcptr_dispatch_dynamic.cp",
           "exit": 0,
           "stdout": "check: tests/stdlib/agent1_handoff/alias_analysis/funcptr_dispatch_dynamic.cp ok\n",
           "stderr": "",
@@ -150,7 +150,7 @@
       "invalid_operation": "parameters 'a' and 'b' are two mutable aliases of the same owner passed from main()",
       "observed": {
         "check": {
-          "command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/alias_through_parameter.cp",
+          "command": "./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/alias_through_parameter.cp",
           "exit": 0,
           "stdout": "check: tests/stdlib/agent1_handoff/alias_analysis/alias_through_parameter.cp ok\n",
           "stderr": "",
@@ -173,5 +173,5 @@
     "tests/stdlib/compile_time/string_valid_basic.cp",
     "tests/stdlib/compile_time/string_valid_view.cp"
   ],
-  "definition_of_done": "All five cases exit nonzero from `c+ -fsyntax-only --strict` with the named [CPLUS- tag describing the invalid operation; the positive controls remain ACCEPT with no [CPLUS- line. UBSan aborts and untagged diagnostics are not counted."
+  "definition_of_done": "All five cases exit nonzero from `c+ check --strict` with the named [CPLUS- tag describing the invalid operation; the positive controls remain ACCEPT with no [CPLUS- line. UBSan aborts and untagged diagnostics are not counted."
 }

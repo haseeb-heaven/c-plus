@@ -1,5 +1,5 @@
 compiler_reference: /usr/bin/clang -std=c11 -O2
-compiler_under_test: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ --legacy-c --sanitize=none
+compiler_under_test: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/build/c+ build --legacy-c --sanitize=none
 secondary_modes: ["--default on app_board.c"]
 strict_mode_note: c+ --strict cannot build a safety AST for the forked fork/capture runner (CPLUS-ANALYSIS); strict is not applicable to this harness, verified by build attempt.
 stdlib_root: /Users/haseeb-mir/Documents/Code/Cpp/c-plus-core/../c-plus-stdlib

@@ -10,7 +10,7 @@
       "expected_rust": "compile_reject",
       "mechanism_c": "C+ static checker",
       "mechanism_rust": "bounds check",
-      "note": "c+ -fsyntax-only rejects this constant OOB statically, but this runner uses plain clang and only sees a raw SIGSEGV; UBSan would also report it if enabled."
+      "note": "c+ check rejects this constant OOB statically, but this runner uses plain clang and only sees a raw SIGSEGV; UBSan would also report it if enabled."
     },
     {
       "id": 2,

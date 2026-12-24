@@ -56,7 +56,7 @@
       "case_count": 98,
       "case_count_kind": "hand-written source files (97 .c + 1 .cp), each with a .err substring",
       "seed": null,
-      "measures": "c+ -fsyntax-only must reject; log must contain golden diagnostic substring",
+      "measures": "c+ check must reject; log must contain golden diagnostic substring",
       "compiler_differential": false,
       "evidence": ["tests/run_tests.sh:84-112"]
     },
@@ -73,7 +73,7 @@
         "compiles_clean": 40,
         "declared_gaps": 27
       },
-      "measures": "c+ -fsyntax-only --strict and c+ --strict --sanitize=none; only [CPLUS- tagged rejections count as enforcement",
+      "measures": "c+ check --strict and c+ build --strict --sanitize=none; only [CPLUS- tagged rejections count as enforcement",
       "compiler_differential": "partial_front_end_vs_backend_no_clang_reference",
       "evidence": ["tests/stdlib/compile_time/run_compile_time.sh:13-83", "docs/libc/COMPILE_TIME_GAPS.md:9-20", "docs/libc/COMPILE_TIME_GAPS.md:133-158"]
     },
@@ -95,7 +95,7 @@
   ],
   "missing": [
     "seeded generator emitting .cp translation units whose compile-time acceptance is the observable",
-    "c+ -fsyntax-only vs clang -fsyntax-only accept/reject differential on the emitted lowered C",
+    "c+ check vs clang -fsyntax-only accept/reject differential on the emitted lowered C",
     "diagnostic-equivalence expectation: tagged diagnostic must name the seeded invalid operation, and SAFE controls must be tag-free",
     "false-negative count and rate with explicit N_unsafe denominator",
     "false-positive count and rate with explicit N_safe denominator",
