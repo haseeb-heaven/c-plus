@@ -6,6 +6,7 @@ on:
     paths:
       - "api/**"
       - "website/**"
+      - "examples/**"
       # build.sh --check hashes the lowering sources and the SDK headers, so a
       # compiler-only change can stale the committed bundle without this run.
       - "compiler/**"
@@ -42,6 +43,9 @@ jobs:
 
       - name: Run website playground tests
         run: node website/tests/playground.test.mjs
+
+      - name: Run demos gallery tests
+        run: node website/tests/demos.test.mjs
 
       - name: Run wasm compiler tests
         run: node website/tests/compiler-wasm.test.mjs
