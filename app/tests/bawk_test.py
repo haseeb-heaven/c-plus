@@ -61,6 +61,7 @@ def run_case(name, args, rc=0, out=b"", err_contains=None, stdin=b"",
 
 
 def main():
+    global passed, failed
     if not os.path.isfile(BIN):
         print(f"bawk binary not found: {BIN}", file=sys.stderr)
         return 2
