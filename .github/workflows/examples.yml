@@ -1,0 +1,73 @@
+name: examples
+
+# End-to-end verification for every demo, app and game under examples/.
+# Builds the current C+ compiler and runs tests/examples/run_all.sh, which
+# builds and executes each suite and checks its proof marker.
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "examples/**"
+      - "tests/examples/**"
+      - "tests/cplus_stl/**"
+      - "tests/stdlib_migration/**"
+      - "website/demos/**"
+      - "website/playground/examples.js"
+      - "compiler/**"
+      - "stdlib/**"
+      - "runtime/**"
+      - "scripts/build_safecrt.sh"
+      - "tests/libc/build_libc.sh"
+      - ".github/workflows/examples.yml"
+  pull_request:
+    branches: [develop]
+    paths:
+      - "examples/**"
+      - "tests/examples/**"
+      - "tests/cplus_stl/**"
+      - "tests/stdlib_migration/**"
+      - "website/demos/**"
+      - "website/playground/examples.js"
+      - "compiler/**"
+      - "stdlib/**"
+      - "runtime/**"
+      - "scripts/build_safecrt.sh"
+      - "tests/libc/build_libc.sh"
+      - ".github/workflows/examples.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  examples-e2e:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        # SDL3, raylib and FFmpeg back the GUI/media demo suites; the C+
+        # compiler itself needs LLVM, CMake and Ninja.
+        run: brew install llvm cmake ninja sdl3 raylib ffmpeg
+
+      - name: Expose Homebrew LLVM tools on PATH
+        run: echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
+      - name: Configure
+        run: |
+          PREFIX="$(brew --prefix llvm)"
+          cmake -S . -B build -G Ninja \
+            -DLLVM_DIR="$PREFIX/lib/cmake/llvm" \
+            -DClang_DIR="$PREFIX/lib/cmake/clang"
+
+      - name: Build c+
+        run: cmake --build build --target c+ --parallel 2
+
+      - name: Run every example suite end to end
+        timeout-minutes: 45
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/examples/run_all.sh
