@@ -12,7 +12,7 @@
  * never yields. `hooks.onStage('compiled', ...)` tells the host when compilation
  * has finished, which is when the execution watchdog takes over.
  */
-import createFrontend from './cplus-frontend.js?v=20261224b';
+import createFrontend from './cplus-frontend.js?v=20261224c';
 import { Clang, LLD, setUpSysroot } from './vendor/browsercc/index.js';
 import { CC1_ARGS, LINK_ARGS } from './compiler-flags.js';
 import { formatDiagnostics, lowerSource } from './cplus-lowering.js';
