@@ -1047,29 +1047,6 @@ class GrepOutput {
         this->any_output = 1;
     }
 
-    /* Fast-path output: append the match prefix to a caller buffer and write
-     * the accumulated block in one call. */
-    void append_prefix(ByteBuf *buf, const char *filename, size_t lineno,
-                       size_t col) {
-        char tmp[64];
-        int n;
-        if (this->show_filename) {
-            (void)buf->append(filename, strlen(filename));
-            (void)buf->append(":", 1);
-        }
-        if (this->show_line) {
-            n = snprintf(tmp, sizeof(tmp), "%lu", (unsigned long)lineno);
-            if (n > 0)
-                (void)buf->append(tmp, (size_t)n);
-            (void)buf->append(":", 1);
-        }
-        if (this->show_column) {
-            n = snprintf(tmp, sizeof(tmp), "%lu:", (unsigned long)col);
-            if (n > 0)
-                (void)buf->append(tmp, (size_t)n);
-        }
-    }
-
     void write_block(const char *data, size_t len) {
         if (len == 0u)
             return;
