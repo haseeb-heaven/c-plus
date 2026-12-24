@@ -7314,9 +7314,22 @@ std::string instrumentDynamicArrayBounds(
   // multidim row pointers, interior pointers, typedef aliases, ...).  Wrap
   // the index expression in place so it is evaluated exactly once; the helper
   // returns the checked index.
+  const auto &ptrSitesForBounds = checkedPointerSites();
   for (const CheckedBoundsSite &site : bounds) {
     if (guardedIndexOffsets.count(site.indexBegin))
       continue; // same access already guarded by the token-level pass
+    // A pointer-formation site (`*(p + i)`) already checks the offset against
+    // the same extent; adding a bounds guard inside its index argument would
+    // run first and change the diagnostic and exit code.
+    bool insidePointerSite = false;
+    for (const CheckedPointerSite &psite : ptrSitesForBounds) {
+      if (site.indexBegin >= psite.begin && site.indexBegin < psite.end) {
+        insidePointerSite = true;
+        break;
+      }
+    }
+    if (insidePointerSite)
+      continue;
     // Clamp malformed producer offsets instead of dropping the site: a
     // recorded site must never be silently skipped.
     size_t idxBegin = site.indexBegin;
@@ -7695,7 +7708,11 @@ std::string instrumentDynamicArrayBounds(
         opPos = site.begin; // never skip a recorded site
       insertions.push_back({site.begin, span, 0, macro, 0});
       insertions.push_back({opPos, span, 1, ", ", opLen});
-      insertions.push_back({site.end, span, 2, tail, 0});
+      // The pointer check wraps the whole index expression, so any bounds
+      // guard on the index (inserted with a kNPos span) is lexically inside
+      // it and must close first at a shared offset.  Priority 3 places this
+      // suffix after the bounds suffix instead of before it.
+      insertions.push_back({site.end, span, 3, tail, 0});
     }
     havePtrFormation = true;
   }

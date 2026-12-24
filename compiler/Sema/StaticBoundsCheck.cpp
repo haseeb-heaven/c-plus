@@ -14,6 +14,8 @@
 #include <climits>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <sstream>
 #include <set>
 #include <string>
@@ -111,6 +113,7 @@ public:
     // These run before the token loop so every subscript site can consult the
     // constant, recursion and out-param facts collected here.
     collectLocalConstants();
+    collectStaticInitConstants(); // read-only static initializers for alias checks
     collectConstantVlaExtents(); // foldable VLA counts become static extents
     collectPhiConstants(); // folded `c ? a : b` index values
     collectCallGraph();
@@ -1150,6 +1153,93 @@ private:
       if (count == 1 && single)
         returnConstants_[entry.first] = v;
     }
+  }
+
+  /// File-scope `static` variables with a constant initializer that the TU
+  /// never writes.  A translator-internal object that is never modified keeps
+  /// its initial value even when declared `volatile`, so pointer-alias bounds
+  /// checks can use it to prove an out-of-bounds subscript while direct array
+  /// guards remain conservative for runtime-instrumented cases.
+  std::map<std::string, long> staticInitConsts_;
+
+  void collectStaticInitConstants() {
+    struct Candidate {
+      std::string name;
+      long value;
+      size_t declTok;
+    };
+    std::vector<Candidate> candidates;
+    int depth = 0;
+    for (size_t i = 0; i < toks_.size(); ++i) {
+      if (isPunct(i, "{")) { ++depth; continue; }
+      if (isPunct(i, "}")) { --depth; continue; }
+      if (depth != 0 || !isIdent(i, "static"))
+        continue;
+      size_t stop = i + 1;
+      while (stop < toks_.size() && !isPunct(stop, ";")) ++stop;
+      for (size_t k = i + 1; k < stop; ++k) {
+        if (!isPunct(k, "="))
+          continue;
+        size_t nameTok = prevSig(k);
+        if (nameTok == kNPos ||
+            toks_[nameTok].kind != TokKind::Identifier ||
+            isTypeWord(toks_[nameTok].text))
+          continue;
+        size_t v = nextSig(k);
+        long value = 0;
+        bool neg = false;
+        if (v < stop && (isPunct(v, "-") || isPunct(v, "+"))) {
+          neg = isPunct(v, "-");
+          v = nextSig(v);
+        }
+        if (v >= stop || toks_[v].kind != TokKind::Number ||
+            !number(toks_[v], &value))
+          continue;
+        candidates.push_back({toks_[nameTok].text, neg ? -value : value,
+                              nameTok});
+      }
+    }
+    for (const Candidate &c : candidates) {
+      bool mutated = false;
+      for (size_t k = 0; k < toks_.size() && !mutated; ++k) {
+        if (k == c.declTok || toks_[k].kind != TokKind::Identifier ||
+            toks_[k].text != c.name)
+          continue;
+        size_t n = nextSig(k);
+        if (n < toks_.size() &&
+            (isPunct(n, "=") || isPunct(n, "++") || isPunct(n, "--") ||
+             isPunct(n, "+=") || isPunct(n, "-=") || isPunct(n, "*=") ||
+             isPunct(n, "/=") || isPunct(n, "%=") || isPunct(n, "&=") ||
+             isPunct(n, "|=") || isPunct(n, "^=") ||
+             isPunct(n, "<<=") || isPunct(n, ">>=")))
+          mutated = true;
+        if (mutated)
+          break;
+        size_t p = prevSig(k);
+        if (p != kNPos && isPunct(p, "&"))
+          mutated = true; // address escapes: another pointer could write it
+      }
+      if (!mutated)
+        staticInitConsts_[c.name] = c.value;
+    }
+  }
+
+  /// Index value for a tracked aliased pointer.  Besides the ordinary constant
+  /// folding this consults read-only file-scope static initializers, so a
+  /// cast-laundered pointer subscript such as `p[idx]` with `static volatile
+  /// int idx = 6;` is still proved out of bounds.
+  bool aliasIndexAt(size_t from, size_t to, long *out) const {
+    if (constantIndexAt(from, to, out))
+      return true;
+    size_t f = from, t = to;
+    trim(&f, &t);
+    if (f + 1 != t || toks_[f].kind != TokKind::Identifier)
+      return false;
+    auto it = staticInitConsts_.find(toks_[f].text);
+    if (it == staticInitConsts_.end())
+      return false;
+    *out = it->second;
+    return true;
   }
 
   /// Integer locals whose value is chosen by a conditional expression.  The
@@ -4022,7 +4112,7 @@ private:
           size_t rb = match(cursor, "[", "]");
           if (rb == kNPos) break;
           long idx = 0;
-          if (constantIndexAt(cursor + 1, rb, &idx)) {
+          if (aliasIndexAt(cursor + 1, rb, &idx)) {
             // `int (*r)[W] = &a[K]` selects row K; the first subscript must
             // be added to K before comparing with the row count.
             long absolute = idx + (d == 0 ? tp.offset : 0);
@@ -4042,7 +4132,7 @@ private:
         if (rb == kNPos)
           return;
         long idx = 0;
-        if (!constantIndexAt(lb + 1, rb, &idx))
+        if (!aliasIndexAt(lb + 1, rb, &idx))
           return;
         // `&p[0]` only forms a pointer; do not treat it as an access.
         if (isPunct(prevSig(i), "&"))
