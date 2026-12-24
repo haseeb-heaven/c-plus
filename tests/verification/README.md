@@ -35,10 +35,21 @@ unzip esbmc-macos.zip            # release/bin/esbmc
 ESBMC_BIN=$PWD/release/bin/esbmc sh tests/verification/run_esbmc.sh
 ```
 
-Frama-C is **not** available on this machine and is not wired up: Homebrew has
-no `frama-c` formula, and the only supported install path is an opam switch that
-builds OCaml and Frama-C from source (opam is not installed here either). See
-the feasibility notes in issue #285 for the versioned install recipe.
+Frama-C is **not** installed on the macOS development machine (no Homebrew
+formula; the x86_64 Nix build hangs under Rosetta). The Frama-C Eva backend is
+verified on the `linux-x86-64-cplus` GitHub Actions runner with the pinned
+Ubuntu 24.04 package:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y frama-c-base=20220511-manganese-5build7
+CPLUS_BIN="$PWD/build/c+" sh tests/verification/run_frama_c.sh --require 1
+```
+
+`tests/verification/run_frama_c.sh` uses
+[tools/verify/backends/frama-c.sh](../../tools/verify/backends/frama-c.sh) and
+the manifest [framac_manifest.txt](framac_manifest.txt). WP and E-ACSL are not
+delivered and not claimed (see below).
 
 ## Running it
 
@@ -117,15 +128,18 @@ It discovers installed backends (`esbmc`, `frama-c`), lowers with
 `c+ -c --emit-c`, requires both the tool and its adapter in
 `tools/verify/backends/`, and reports `UNAVAILABLE` with exit code `3` when
 nothing is installed. The ESBMC adapter is `tools/verify/backends/esbmc.sh`;
-the **Frama-C backend is NOT AVAILABLE in this environment** — no adapter is
-shipped, so Frama-C is discovered but always reported `UNAVAILABLE`.
+the Frama-C Eva adapter is `tools/verify/backends/frama-c.sh` (verified on
+Linux CI; `UNAVAILABLE` on macOS where Frama-C is not installed). On any host
+without Frama-C, `c+ verify --backend frama-c` reports `UNAVAILABLE` and exits
+3.
 
 ## Known limitations
 
-* No Frama-C Eva/WP/E-ACSL backend, no ACSL contract mapping, and no runtime
-  instrumentation builds. Only the ESBMC half of issue #285 is implemented;
-  `c+ verify --backend frama-c` reports `UNAVAILABLE`, and `--runtime` reports
-  `UNSUPPORTED` from the ESBMC adapter.
+* Frama-C Eva is implemented. Frama-C WP is not invoked because C+ has no ACSL
+  contract syntax and the lowered C carries no contracts to translate. E-ACSL
+  is not delivered: `--runtime` reports `UNSUPPORTED` from the Frama-C adapter
+  (the pinned Ubuntu package ships no `e-acsl-gcc.sh` runtime driver, and C+
+  has no source annotation mapping), and from the ESBMC adapter.
 * The model covers `__cplus_bounds_check`, `cplus_check_nonnull`, the
   allocation registry passthroughs, `__cplus_checked_size_mul` and the checked
   signed add/sub/mul helpers. `cplus_check_bounds`,
