@@ -531,6 +531,12 @@ def main():
         run_case("field_out_of_range",
                  ["{ print $1e300 }"], stdin=b"a\n", rc=2,
                  err_contains="trying to access out of range field")
+        run_case("deep_parens",
+                 ["BEGIN { print " + "(" * 600 + "1" + ")" * 600 + " }"],
+                 rc=2, err_contains="expression nesting too deep")
+        run_case("deep_unary",
+                 ["BEGIN { print " + "!" * 600 + "1 }"],
+                 rc=2, err_contains="expression nesting too deep")
         print(f"bawk tests: {passed} passed, {failed} failed")
         return 0 if failed == 0 else 1
     finally:
