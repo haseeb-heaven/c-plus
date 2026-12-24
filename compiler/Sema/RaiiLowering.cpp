@@ -686,10 +686,12 @@ private:
       // Skip it rather than reporting a false positive.
       if (isPunct(k, "{")) {
         size_t close = matchingBrace(k);
-        if (close >= to)
-          break;
-        k = close;
-        continue;
+        if (close != kNPos && close < to) {
+          k = close;
+          continue;
+        }
+        // A block that encloses the label (the jump lands inside it) cannot
+        // hide the owners declared inside it before the label.
       }
       if (toks_[k].kind == TokKind::Comment) {
         if (startsWith(toks_[k].text, kOwnPrefix) ||
@@ -714,24 +716,16 @@ private:
   }
 
   /// Resolve the label of a `goto` and report whether the skipped region
-  /// declares an owner that is live at the label.  Issue #238: the `}` that
-  /// closes the goto's own block must not stop the scan: the label may
-  /// be in the enclosing scope just after it, and an owner declared there
-  /// would be reached with an uninitialised handle.  Balanced inner blocks
-  /// are skipped so owners confined to a scope that closes before the label
-  /// are not blamed.
+  /// declares an owner that is live at the label.  Issue #238: the label may
+  /// be in the enclosing scope just after a closing `}`, or inside a block the
+  /// jump enters; an owner declared along the way is reached with an
+  /// uninitialised handle.  Inner blocks that close before the label are
+  /// skipped so owners confined to them are not blamed.
   bool gotoSkipsOwner(size_t i) const {
     size_t lbl = nextSig(i);
     if (lbl >= toks_.size() || toks_[lbl].kind != TokKind::Identifier)
       return false;
     for (size_t k = lbl + 1; k < toks_.size(); ++k) {
-      if (isPunct(k, "{")) {
-        size_t close = matchingBrace(k);
-        if (close == kNPos)
-          return false;
-        k = close;
-        continue;
-      }
       if (toks_[k].kind == TokKind::Identifier &&
           toks_[k].text == toks_[lbl].text && isPunct(nextSig(k), ":"))
         return jumpSkipsOwnerInit(lbl + 1, k);
@@ -2502,11 +2496,39 @@ private:
     return out;
   }
 
-  /// Collect the names of functions that contain `longjmp` or a process
-  /// terminator (`exit`/`_Exit`/`abort`).  These helpers bypass the destructors
-  /// of live owners in their *callers*, which a purely local scan cannot see.
-  /// The scan is deliberately token-level and conservative: a helper is only
-  /// recorded when its definition is visible in this translation unit.
+  /// True when the call at `tok` is lexically inside a `try { ... }` body
+  /// (rather than a catch handler or unprotected code), so an exception it
+  /// raises is handled within the same function.
+  bool insideTryBody(size_t tok) const {
+    int depth = 0;
+    for (size_t k = tok; k > 0;) {
+      size_t p = prevSig(k);
+      if (p == kNPos)
+        break;
+      if (isPunct(p, "}")) {
+        ++depth;
+      } else if (isPunct(p, "{")) {
+        if (depth > 0) {
+          --depth;
+        } else {
+          size_t before = prevSig(p);
+          if (before != kNPos && isIdent(before, "try"))
+            return true;
+        }
+      }
+      k = p;
+    }
+    return false;
+  }
+
+  /// Collect the names of functions that contain `longjmp`, `throw` or a
+  /// process terminator (`exit`/`_Exit`/`abort`), directly or through a call
+  /// to another such helper.  These helpers bypass the destructors of live
+  /// owners in their *callers*, which a purely local scan cannot see.  The
+  /// scan is deliberately token-level and conservative: a helper is only
+  /// recorded when its definition is visible in this translation unit, and a
+  /// throwing call made inside a `try` body is treated as handled there unless
+  /// the function also throws or calls such a helper outside a try.
   /// LIMITATION: a terminator helper defined in another TU is invisible here.
   /// A call to such a helper is reported by the driver's per-TU (MULTITU)
   /// disclosure, which is a warning; STRICT cannot prove it is `noreturn`
@@ -2516,6 +2538,12 @@ private:
   void collectControlFlowHelpers() {
     if (mode_ == Mode::LegacyC)
       return;
+    struct FnDef {
+      std::string name;
+      size_t bodyOpen = 0;
+      size_t bodyClose = 0;
+    };
+    std::vector<FnDef> fns;
     for (size_t i = 0; i < toks_.size(); ++i) {
       if (!isPunct(i, "{"))
         continue;
@@ -2532,8 +2560,25 @@ private:
         if (nm != kNPos && toks_[nm].kind == TokKind::Identifier)
           name = toks_[nm].text;
       }
+      if (!name.empty())
+        fns.push_back(FnDef{name, i, end});
+      i = end;
+    }
+    auto callsHelper = [&](const FnDef &fn,
+                           const std::set<std::string> &helpers) {
+      for (size_t k = fn.bodyOpen + 1; k < fn.bodyClose; ++k) {
+        if (toks_[k].kind != TokKind::Identifier ||
+            helpers.count(toks_[k].text) == 0 ||
+            !isPunct(nextSig(k), "("))
+          continue;
+        if (!insideTryBody(k))
+          return true;
+      }
+      return false;
+    };
+    for (const FnDef &fn : fns) {
       bool jumps = false, terminates = false, throws = false;
-      for (size_t k = i + 1; k < end; ++k) {
+      for (size_t k = fn.bodyOpen + 1; k < fn.bodyClose; ++k) {
         if (toks_[k].kind != TokKind::Identifier)
           continue;
         if (toks_[k].text == "longjmp")
@@ -2547,15 +2592,32 @@ private:
             toks_[k].text == "_exit")
           terminates = true;
       }
-      if (!name.empty()) {
-        if (jumps)
-          longjmpHelpers_.insert(name);
-        if (throws)
-          throwHelpers_.insert(name);
-        if (terminates)
-          terminationHelpers_.insert(name);
+      if (jumps)
+        longjmpHelpers_.insert(fn.name);
+      if (throws)
+        throwHelpers_.insert(fn.name);
+      if (terminates)
+        terminationHelpers_.insert(fn.name);
+    }
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (const FnDef &fn : fns) {
+        if (!longjmpHelpers_.count(fn.name) &&
+            callsHelper(fn, longjmpHelpers_)) {
+          longjmpHelpers_.insert(fn.name);
+          changed = true;
+        }
+        if (!throwHelpers_.count(fn.name) && callsHelper(fn, throwHelpers_)) {
+          throwHelpers_.insert(fn.name);
+          changed = true;
+        }
+        if (!terminationHelpers_.count(fn.name) &&
+            callsHelper(fn, terminationHelpers_)) {
+          terminationHelpers_.insert(fn.name);
+          changed = true;
+        }
       }
-      i = end;
     }
   }
 
