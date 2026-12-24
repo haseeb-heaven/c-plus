@@ -115,6 +115,17 @@ def main():
     check_case("escape_out_field_legacy",
                ["--legacy-c", "-fsyntax-only"] + c("escape_out_field.cp"), 0,
                classification="UNSUPPORTED")
+    for case in ("escape_out_alias", "escape_out_cast", "escape_out_cond",
+                 "escape_out_array_decay", "escape_out_field_addr",
+                 "escape_out_local_copy"):
+        check_case(case + "_default", ["check"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
+        check_case(case + "_strict",
+                   ["check", "--strict"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
+    check_case("escape_out_indirect_array_accepted",
+               ["check", "--strict"] + c("escape_out_indirect_array.cp"), 0,
+               classification="UNSUPPORTED")
     check_case("escape_out_ok_strict", ["check", "--strict"] + c("escape_out_ok.cp"), 0)
     build_and_run("escape_out_ok_run", c("escape_out_ok.cp"), "7\n")
     check_case("escape_global_strict", ["check", "--strict"] + c("escape_global.cp"),

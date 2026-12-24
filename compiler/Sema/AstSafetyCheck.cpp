@@ -823,17 +823,42 @@ public:
     }
   }
 
-  /// `&local` where `local` is an automatic variable of the current function
-  /// (a static local, global, parameter or `&local.field` does not qualify).
-  /// Returning/storing such an address outlives the variable's frame.
+  /// `&local`, `&local.field`, `&local[i]` or a decayed local array, where
+  /// `local` is an automatic variable of the current function (a static local,
+  /// global or parameter does not qualify). Casts and a conditional selecting
+  /// such an address are looked through. Returning/storing it outlives the
+  /// variable's frame.
   const VarDecl *automaticLocalOfAddress(const Expr *e) const {
     if (!e)
       return nullptr;
-    const Expr *x = e->IgnoreParenImpCasts();
+    const Expr *x = e->IgnoreParenCasts();
+    if (const auto *co = dyn_cast<ConditionalOperator>(x)) {
+      if (const VarDecl *l = automaticLocalOfAddress(co->getTrueExpr()))
+        return l;
+      return automaticLocalOfAddress(co->getFalseExpr());
+    }
     const auto *uo = dyn_cast<UnaryOperator>(x);
-    if (!uo || uo->getOpcode() != UO_AddrOf)
+    const Expr *sub = nullptr;
+    if (uo && uo->getOpcode() == UO_AddrOf) {
+      sub = uo->getSubExpr()->IgnoreParenCasts();
+      while (true) {
+        if (const auto *me = dyn_cast<MemberExpr>(sub))
+          sub = me->getBase()->IgnoreParenCasts();
+        else if (const auto *ase = dyn_cast<ArraySubscriptExpr>(sub))
+          sub = ase->getBase()->IgnoreParenCasts();
+        else if (const auto *du = dyn_cast<UnaryOperator>(sub))
+          if (du->getOpcode() == UO_Deref)
+            sub = du->getSubExpr()->IgnoreParenCasts();
+          else
+            break;
+        else
+          break;
+      }
+    } else if (x->getType()->isArrayType()) {
+      sub = x;
+    } else {
       return nullptr;
-    const Expr *sub = uo->getSubExpr()->IgnoreParenCasts();
+    }
     const auto *ref = dyn_cast<DeclRefExpr>(sub);
     const auto *vd = ref ? dyn_cast<VarDecl>(ref->getDecl()) : nullptr;
     if (!vd || isa<ParmVarDecl>(vd) || !vd->hasLocalStorage())
@@ -4697,6 +4722,7 @@ public:
     stringPtrs_.clear(); // names are function-scoped, not TU-scoped
     stringPtrLens_.clear();
     localParamAliases_.clear(); // per-function alias -> parameter slot map
+    localAddrVars_.clear();      // locals holding `&local` / decayed local array
     forgedUnionVars_.clear();    // compile-time union-punning provenance
     forgedPointerVars_.clear();  // locals copied from a forged union pointer
     structLocalAddrVars_.clear(); // structs initialized with `&local`
@@ -5674,6 +5700,17 @@ public:
           r.Val.getInt().isSigned() && r.Val.getInt().isNegative())
         negativeSignedVars_.insert(vd->getNameAsString());
     }
+    if (report_ && vd->getInit() && vd->hasLocalStorage() &&
+        vd->getType()->isPointerType()) {
+      const VarDecl *l = automaticLocalOfAddress(vd->getInit());
+      if (l)
+        localAddrVars_[vd->getNameAsString()] = l;
+      else
+        localAddrVars_.erase(vd->getNameAsString());
+      int slot = paramIndexOf(vd->getInit());
+      if (slot >= 0)
+        localParamAliases_[vd->getNameAsString()] = slot;
+    }
     if (!report_ && vd->getInit()) {
       // `int (*fn)(const char*, ...) = printf;` — calling through fn must
       // still enforce the literal-format rule.
@@ -6432,6 +6469,18 @@ public:
           nonZeroVars_.erase(vd);
           loopLowerBound_.erase(vd);
           invalidatedNonZero_.insert(vd);
+          if (vd->hasLocalStorage() && vd->getType()->isPointerType()) {
+            const VarDecl *l = automaticLocalOfAddress(op->getRHS());
+            if (l)
+              localAddrVars_[vd->getNameAsString()] = l;
+            else
+              localAddrVars_.erase(vd->getNameAsString());
+            int slot = paramIndexOf(op->getRHS());
+            if (slot >= 0)
+              localParamAliases_[vd->getNameAsString()] = slot;
+            else
+              localParamAliases_.erase(vd->getNameAsString());
+          }
         }
     }
     if (!report_) {
@@ -6534,8 +6583,18 @@ public:
           break;
         }
       }
+      const VarDecl *local = automaticLocalOfAddress(op->getRHS());
+      if (!local) {
+        const Expr *rhs = op->getRHS()->IgnoreParenCasts();
+        if (const auto *rr = dyn_cast<DeclRefExpr>(rhs))
+          if (const auto *rvd = dyn_cast<VarDecl>(rr->getDecl())) {
+            auto it = localAddrVars_.find(rvd->getNameAsString());
+            if (it != localAddrVars_.end())
+              local = it->second;
+          }
+      }
       if (throughOutParam)
-          if (const VarDecl *local = automaticLocalOfAddress(op->getRHS()))
+          if (local)
             reportNamed(local->getBeginLoc(), "CPLUS-LIFETIME",
                         "address of local escapes through out-parameter",
                         "suggested correction: do not store the address of a "
@@ -9775,6 +9834,9 @@ private:
   // Local name -> parameter slot of the current function, so a free/deref on
   // `int *q = p;` is attributed to p (one-level `free(p)` only missed this).
   std::map<std::string, int> localParamAliases_;
+  // Local pointer variables holding the address of a frame-local, so a store
+  // through an out-parameter cannot launder the escape through a local copy.
+  std::map<std::string, const VarDecl *> localAddrVars_;
   // Function-pointer variable / struct-field name -> resolved callee name.
   std::map<std::string, std::string> fnPtrVarTargets_;
   // Callee name -> function-pointer parameter slot -> possible target names
