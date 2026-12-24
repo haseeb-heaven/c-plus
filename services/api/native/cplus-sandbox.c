@@ -180,15 +180,19 @@ static void build_root(const char *workspace) {
     }
 }
 
-static void set_limit(int resource, rlim_t value, const char *name) {
-    if (value == (rlim_t)-1) return;
-    struct rlimit limit = {value, value};
+static void set_limit_range(int resource, rlim_t soft, rlim_t hard, const char *name) {
+    if (soft == (rlim_t)-1) return;
+    struct rlimit limit = {soft, hard};
     if (setrlimit(resource, &limit) < 0) die(name);
+}
+
+static void set_limit(int resource, rlim_t value, const char *name) {
+    set_limit_range(resource, value, value, name);
 }
 
 static void apply_limits(long cpu_sec, long mem_kb, long file_bytes, long nproc) {
     set_limit(RLIMIT_CORE, 0, "RLIMIT_CORE");
-    if (cpu_sec > 0) set_limit(RLIMIT_CPU, (rlim_t)cpu_sec, "RLIMIT_CPU");
+    if (cpu_sec > 0) set_limit_range(RLIMIT_CPU, (rlim_t)cpu_sec, (rlim_t)cpu_sec + 2, "RLIMIT_CPU");
     if (mem_kb > 0) set_limit(RLIMIT_AS, (rlim_t)mem_kb * 1024, "RLIMIT_AS");
     if (file_bytes > 0) set_limit(RLIMIT_FSIZE, (rlim_t)file_bytes, "RLIMIT_FSIZE");
     if (nproc > 0) set_limit(RLIMIT_NPROC, (rlim_t)nproc + 4, "RLIMIT_NPROC");
@@ -414,18 +418,18 @@ static void install_seccomp(void) {
     if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) < 0) die("seccomp filter");
 }
 
+struct outcome {
+    int kind;
+    int value;
+};
+
 static int wait_status(int status) {
     if (WIFEXITED(status)) return WEXITSTATUS(status);
-    if (WIFSIGNALED(status)) {
-        int sig = WTERMSIG(status);
-        signal(sig, SIG_DFL);
-        kill(getpid(), sig);
-        return 128 + sig;
-    }
+    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
     return 125;
 }
 
-static int run_child(int probe, const char *program, char **exec_argv) {
+static int run_child(int probe, const char *program, char **exec_argv, int report_fd) {
     drop_capabilities();
     if (probe) {
         install_seccomp();
@@ -434,6 +438,7 @@ static int run_child(int probe, const char *program, char **exec_argv) {
     pid_t program_pid = fork();
     if (program_pid < 0) die("fork program");
     if (program_pid == 0) {
+        if (report_fd >= 0) close(report_fd);
         install_seccomp();
         if (chdir("/work") < 0) die("chdir /work");
         execv(program, exec_argv);
@@ -448,7 +453,19 @@ static int run_child(int probe, const char *program, char **exec_argv) {
         }
         if (done == program_pid) break;
     }
-    return wait_status(status);
+    struct outcome result = {0, 0};
+    if (WIFEXITED(status)) {
+        result.kind = 0;
+        result.value = WEXITSTATUS(status);
+    } else if (WIFSIGNALED(status)) {
+        result.kind = 1;
+        result.value = WTERMSIG(status);
+    } else {
+        result.kind = 0;
+        result.value = 125;
+    }
+    if (report_fd >= 0) write_all(report_fd, (const char *)&result, sizeof(result));
+    _exit(0);
 }
 
 static int enter_sandbox(const char *workspace, long cpu_sec, long mem_kb, long file_bytes, long nproc, int probe,
@@ -456,21 +473,39 @@ static int enter_sandbox(const char *workspace, long cpu_sec, long mem_kb, long 
     enter_user_namespace();
     build_root(workspace);
     apply_limits(cpu_sec, mem_kb, file_bytes, nproc);
+    int report[2];
+    if (pipe(report) < 0) die("pipe outcome");
+    if (fcntl(report[0], F_SETFD, FD_CLOEXEC) < 0 || fcntl(report[1], F_SETFD, FD_CLOEXEC) < 0)
+        die("fcntl outcome");
     pid_t pid = fork();
     if (pid < 0) die("fork");
-    if (pid == 0) return run_child(probe, program, exec_argv);
+    if (pid == 0) {
+        close(report[0]);
+        return run_child(probe, program, exec_argv, report[1]);
+    }
+    close(report[1]);
     int status = 0;
     while (waitpid(pid, &status, 0) < 0) {
         if (errno != EINTR) die("waitpid");
     }
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    struct outcome result;
+    ssize_t got = read(report[0], &result, sizeof(result));
+    close(report[0]);
+    if (got == (ssize_t)sizeof(result)) {
+        if (result.kind == 1) {
+            signal(result.value, SIG_DFL);
+            kill(getpid(), result.value);
+            return 128 + result.value;
+        }
+        return result.value;
+    }
     if (WIFSIGNALED(status)) {
         int sig = WTERMSIG(status);
         signal(sig, SIG_DFL);
         kill(getpid(), sig);
         return 128 + sig;
     }
-    return 125;
+    return wait_status(status);
 }
 
 static long parse_long(const char *value, long fallback) {
