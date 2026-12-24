@@ -1,0 +1,28 @@
+{
+  "name": "cross-tu-sibling-leak",
+  "subsystem": "cross-tu",
+  "seed": 1592594996,
+  "files": {
+    "lib.cp": "#include <stdlib.h>\nvoid freeit_6a2d(void *p) { free(p); }\nvoid *mk_7025(void) { return malloc(sizeof(int)); }\nint shared_afd8(void) { return 9; }\n",
+    "main.cp": "#include <stdlib.h>\nvoid *mk_7025(void);\nint main(void) {\n  int *p = (int *)mk_7025();\n  *p = 9;\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp",
+        "lib.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "ownership leaked"
+      ],
+      "deterministic": false
+    }
+  ],
+  "note": "sibling-leak"
+}

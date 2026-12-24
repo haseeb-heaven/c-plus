@@ -140,17 +140,88 @@ without Frama-C, `c+ verify --backend frama-c` reports `UNAVAILABLE` and exits
   is not delivered: `--runtime` reports `UNSUPPORTED` from the Frama-C adapter
   (the pinned Ubuntu package ships no `e-acsl-gcc.sh` runtime driver, and C+
   has no source annotation mapping), and from the ESBMC adapter.
-* The model covers `__cplus_bounds_check`, `cplus_check_nonnull`, the
-  allocation registry passthroughs, `__cplus_checked_size_mul` and the checked
-  signed add/sub/mul helpers. `cplus_check_bounds`,
-  `cplus_check_ptr_formation`, the checked div/rem/shift/narrow helpers and the
-  float-to-int conversions are **not** modelled; a program needing them reports
-  `UNSUPPORTED` (see `pointer_arithmetic.cp`).
+* The model covers `__cplus_bounds_check`, `cplus_check_bounds`,
+  `cplus_check_ptr_formation`, `cplus_check_nonnull`, the allocation registry
+  passthroughs, `__cplus_checked_size_mul` and the checked signed add/sub/mul
+  helpers. The checked div/rem/shift/narrow helpers, the float-to-int helper
+  and the exception-runtime entry points are **not** modelled; a program
+  needing them reports `UNSUPPORTED` (see `narrow_runtime.cp`).
 * The checked-arithmetic helpers appear in the emitted prelude but the current
   rewriter does not route ordinary expressions through them, so overflow in
   safe mode is a front-end diagnostic rather than a runtime check.
-* Nine rows over small programs say nothing about C+ as a whole, and nothing
-  here verifies the C+ compiler itself.
+* Eighteen rows over small programs say nothing about C+ as a whole, and
+  nothing here verifies the C+ compiler itself.
+
+## Frama-C Eva coverage review (issue #383 round 2)
+
+The manifest is a regression harness for the adapter plus a small corpus of
+alarm classes, not a verification of C+.
+
+**Alarm classes the corpus exercises:**
+
+| Alarm class | Rows |
+| --- | --- |
+| C+ array-bounds assertion (`__cplus_bounds_check`) | `arrays_oob.cp`, `multi_function_oob.cp` |
+| C+ non-null assertion (`cplus_check_nonnull`) | `pointer_null.cp`, `struct_pointer_null.cp` |
+| C+ pointer-formation assertion (`cplus_check_ptr_formation`) | `pointer_arithmetic.cp` (pass), `pointer_oob.cp` (alarm) |
+| C+ front-end rejection (no Eva run) | `heap_uaf.cp` safe |
+| Dangling pointer / use-after-free (legacy C) | `heap_uaf.cp` legacy |
+| Signed integer overflow (legacy C) | `signed_overflow.cp` |
+| Uninitialized read (legacy C) | `uninitialized_read.cp` |
+| Division by zero (legacy C) | `division_by_zero.cp` |
+| Out-of-range / NaN float-to-int conversion | `float_to_int.cp` |
+| In-bounds and defined-behaviour controls | `arrays_safe.cp`, `heap_lifetime.cp`, `struct_array.cp`, `multi_function.cp`, `unsigned_wrap.cp` |
+| Unmodelled runtime entry point (must be `UNSUPPORTED`) | `narrow_runtime.cp` |
+
+**What the rows prove:** Eva raises (or does not raise) an alarm of the named
+class for these 18 small programs under the pinned Frama-C 25.0-beta and the
+modelled C+ runtime checks, including interprocedural bounds propagation into a
+callee (`multi_function_oob.cp`). It also proves the adapter maps each Eva
+outcome (PASS / FAIL / REJECTED / UNSUPPORTED) to the manifest expectation.
+
+**What the rows do not prove:**
+* They are alarms about *possible* errors, not counterexamples or proofs; a
+  `PASS` is absence of an alarm in Eva's analyzed scope under
+  `-eva-no-alloc-returns-null` and unconstrained external calls.
+* Alarm classes that no row exercises: signed overflow in safe mode, invalid
+  shifts, floating-point overflow, pointer arithmetic through struct/array
+  members, leaks, termination, data races, and anything in the C+ compiler
+  itself.
+* Programs that reuse a C+ runtime entry point without a model report
+  `UNSUPPORTED`; the row count of such helpers is not exhaustive.
+* Pointer bounds inside callees that receive a plain pointer parameter are not
+  runtime-checked by the current lowering (the length is unknown), so those
+  rows say nothing about dynamic pointers.
+* Only single-TU programs with one `main` are checked; multi-TU linking,
+  function pointers and libraries without models are outside the corpus.
+* The model asserts the abort condition of each entry point but does not verify
+  that C+'s check itself matches the language specification.
+
+## Frama-C WP evaluation (decision: not implemented)
+
+WP proves ACSL contracts. The lowered C+ output carries **no contracts**, and
+C+ has no source-level contract or annotation syntax. A sound WP integration
+would need all of the following, none of which exists today:
+
+1. A C+ contract surface (pre/postconditions, loop invariants, assigns/frame
+   clauses, memory-separation predicates) with a defined semantics relative to
+   C+ ownership and bounds checks.
+2. A translation that preserves contracts across the rewriter: any contract
+   must be restated over the lowered C+ runtime checks (`__cplus_bounds_check`,
+   `cplus_check_nonnull`, pointer formation) and the modelled runtime, and the
+   ownership/RAII transformations must keep their proof obligations.
+3. Loop invariants and termination measures for every loop WP must analyze,
+   plus a memory model for the heap (WP's typed memory model vs. C+ malloc
+   tracking).
+4. Contracts on the C+ runtime helper model and a trusted specification for
+   any unmodelled helper. Synthesising postconditions from the lowered
+   implementation would be tautological and prove nothing about C+ safety.
+
+That is a language-feature effort (explicitly out of scope under `AGENTS.md`'s
+stabilization guardrail), not a backend wiring change. **Decision: do not
+implement WP in this round or speculatively; keep Eva as the delivered Frama-C
+backend, report WP as not delivered, and revisit only if a C+ contract syntax
+is specified first.**
 
 ## CI
 

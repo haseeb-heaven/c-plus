@@ -1,0 +1,21 @@
+{
+  "name": "exceptions-throw-in-callee",
+  "subsystem": "exceptions",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include \"cplus/cplus.h\"\nstatic void fail(int c) { throw c; }\nint main(void) {\n  try { fail(26); printf(\"unreachable\\n\"); }\n  catch (Exception e) { printf(\"caught %d\\n\", e.code); }\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "caught 26\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "throw-in-callee"
+}

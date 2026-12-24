@@ -20,9 +20,9 @@ disagreement, an invariant violation, or a corpus regression.
 | Harness | Kind | What it exercises |
 |---|---|---|
 | `fuzz.py` | black-box differential | generated legacy-C programs: `c+ --legacy-c` vs the host C compiler (compile outcome, stdout, exit status) |
-| `frontend_fuzz.cpp` → `cplus_frontend_fuzz` | in-process invariant | lexer, the lowering pipeline (rewrite → bounds → non-null → RAII → exceptions), and isolated `bounds`, `nonnull`, `raii`, `exceptions` targets |
+| `frontend_fuzz.cpp` → `cplus_frontend_fuzz` | in-process invariant | lexer, the lowering pipeline (rewrite → bounds → non-null → RAII → exceptions), isolated `bounds`, `nonnull`, `raii`, `exceptions` targets and the `helpers` declaration invariant |
 | `typechecker_fuzz.cpp` → `cplus_typechecker_fuzz` | in-process Clang-AST invariant | `TypeChecker::run()` classification and resource-destructor rule over generated annotation fixtures |
-| `semantic_fuzz.py` | black-box semantic oracle | `AstSafetyCheck`, RAII/ownership, nullability, static bounds, exception lowering/runtime, cross-TU ownership summaries and ABI manifests |
+| `semantic_fuzz.py` | black-box semantic oracle | `AstSafetyCheck`, RAII/ownership, nullability, static bounds, exception lowering/runtime, cross-TU ownership summaries and ABI manifests, plus C+ type rules |
 | `sanitizer_fuzz.py` | sanitizer oracle | generated well-defined C+ programs under `--sanitize=address,undefined`, platform support probes, ASan negative control, optional ASan/UBSan-instrumented compiler run |
 | `check_corpus.sh` | retained corpus replay | every file under `corpus/` must terminate with the compiler's own verdict (0 or 1) |
 | `inject_defects.py` | mutation test (not in CI) | patches one compiler pass, rebuilds, asserts the owning harness fails, restores the file |
@@ -38,17 +38,18 @@ an exact expected stdout.
 |---|---|---|---|---|
 | Lexer / token stream | `frontend_fuzz` target `lexer` | byte coverage, spelling, offsets, line/column, EOF, per-input timeout | `CPlusLexer.cpp` EOF offset off-by-one → `FUZZ-INVARIANT-VIOLATION target=lexer invariant=coverage` | 1000 iterations/seed 1 |
 | Lowering pipeline | `frontend_fuzz` targets `pipeline`, `pipeline-strict` | determinism, no silent drop, cleanup/exception marker idempotence, LEGACY never inserts exception scaffolding | `RaiiLowering.cpp` extra `_drop(&...)` → `FUZZ-INVARIANT-VIOLATION` | 1000 each |
-| Nullability | `frontend_fuzz` target `nonnull`; `semantic_fuzz --subsystems nullability` | non-null diagnostic determinism; NULL assigned/arg/return rejected; `CPLUS_NULLABLE` and valid pointers accepted | `NonNullCheck.cpp` body disabled → semantic `nullability` case accepts a forbidden NULL write | 1000 + 8 cases |
-| Static bounds | `frontend_fuzz` target `bounds`; `semantic_fuzz --subsystems static-bounds` | bounds diagnostic determinism; constant/negative/loop OOB rejected; in-bounds accepted | `StaticBoundsCheck.cpp` emits a diagnostic every second call → `FUZZ-INVARIANT-VIOLATION target=bounds invariant=determinism` (note: disabling `StaticBoundsCheck` outright is still caught by `AstSafetyCheck`'s duplicate bounds check, so the defect is injected as nondeterminism) | 1000 + 8 cases |
-| RAII / ownership | `frontend_fuzz` target `raii` (determinism, no cleanup without owner syntax, idempotence); `semantic_fuzz --subsystems raii-ownership` | use-after-drop, double drop, goto/throw cleanup bypass, move-after-drop rejected; scope cleanup stdout exact | `RaiiLowering.cpp` returns input → runtime `raii-scope-cleanup-order` fails its exact stdout | 1000 + 8 cases |
-| Exception lowering | `frontend_fuzz` target `exceptions` (no-op without syntax, determinism, marker idempotence); `semantic_fuzz --subsystems exceptions` | try/throw/catch runtime stdout exact; throw over live resource rejected | `lowerExceptionsImpl` returns source → exception runtime case fails to build/run | 1000 + 8 cases |
-| Type checking | `cplus_typechecker_fuzz` | registry classification matches exact `cplus_class`/`cplus_resource` annotations; resource without destructor yields exactly one diagnostic; determinism | `TypeChecker.cpp` destructor rule disabled → `invariant=destructor-rule` | 400 iterations |
-| AST safety (`AstSafetyCheck`) | `semantic_fuzz --subsystems ast-safety` | use-after-free, double free, invalid free, heap out-of-bounds rejected; in-bounds/free accepted | `checkAstSafety` early-returns → `ast-safety` use-after-free accepted | 8 cases |
-| Cross-TU analysis | `semantic_fuzz --subsystems cross-tu` | compiled `.o` + `.cplus-summary` sidecar: UAF/double-free/leak rejected, borrow+release accepted; ABI manifest mismatch rejected, match accepted; sibling-source summary UAF rejected | `writeOwnershipSummarySidecar` no-op → cross-TU UAF consumer accepted | 8 cases |
+| Runtime helper declarations | `frontend_fuzz` target `helpers` | deterministic lowering; every referenced C+ runtime helper has an `extern` declaration; LEGACY mode references no C+ safety helper | declaration / legacy-helper invariant violation (no injected defect; checked on every corpus mutation) | 1000 iterations |
+| Nullability | `frontend_fuzz` target `nonnull`; `semantic_fuzz --subsystems nullability` | non-null diagnostic determinism; NULL assigned/arg/return rejected; `CPLUS_NULLABLE` and valid pointers accepted | `NonNullCheck.cpp` body disabled → semantic `nullability` case accepts a forbidden NULL write | 1000 + 12 cases |
+| Static bounds | `frontend_fuzz` target `bounds`; `semantic_fuzz --subsystems static-bounds` | bounds diagnostic determinism; constant/negative/loop/struct-field/matrix OOB rejected; in-bounds and matrix in-bounds accepted | `StaticBoundsCheck.cpp` emits a diagnostic every second call → `FUZZ-INVARIANT-VIOLATION target=bounds invariant=determinism` (note: disabling `StaticBoundsCheck` outright is still caught by `AstSafetyCheck`'s duplicate bounds check, so the defect is injected as nondeterminism) | 1000 + 12 cases |
+| RAII / ownership | `frontend_fuzz` target `raii` (determinism, no cleanup without owner syntax, idempotence); `semantic_fuzz --subsystems raii-ownership` | use-after-drop, double drop, goto/throw cleanup bypass, move-after-drop, out-parameter escape and non-heap release rejected; scope cleanup stdout exact | `RaiiLowering.cpp` returns input → runtime `raii-scope-cleanup-order` fails its exact stdout | 1000 + 12 cases |
+| Exception lowering | `frontend_fuzz` target `exceptions` (no-op without syntax, determinism, marker idempotence); `semantic_fuzz --subsystems exceptions` | try/throw/catch runtime stdout exact; throw from a callee caught in the caller; throw over live resource rejected | `lowerExceptionsImpl` returns source → exception runtime case fails to build/run | 1000 + 12 cases |
+| Type checking | `cplus_typechecker_fuzz`; `semantic_fuzz --subsystems types` | registry classification matches exact `cplus_class`/`cplus_resource` annotations; resource without destructor yields exactly one diagnostic; determinism; CLI rejects resource-without-destructor, constant overflow/narrowing/div-by-zero and accepts resource-with-destructor and defined unsigned wrap | `TypeChecker.cpp` destructor rule disabled → `invariant=destructor-rule` | 400 iterations + 12 cases |
+| AST safety (`AstSafetyCheck`) | `semantic_fuzz --subsystems ast-safety` | use-after-free, double free (including aliased pointers), invalid free, heap out-of-bounds rejected; in-bounds/free accepted | `checkAstSafety` early-returns → `ast-safety` use-after-free accepted | 12 cases |
+| Cross-TU analysis | `semantic_fuzz --subsystems cross-tu` | compiled `.o` + `.cplus-summary` sidecar: UAF/double-free/leak rejected, borrow+release accepted; ABI manifest and parameter-type mismatch rejected, match accepted; sibling-source summary UAF/leak rejected | `writeOwnershipSummarySidecar` no-op → cross-TU UAF consumer accepted | 12 cases |
 | Legacy-C differential | `fuzz.py` | compile outcome, stdout and exit status vs host compiler; mismatch must reproduce | `Driver.cpp` legacy mode rewrites `1`→`2` → `FUZZ_STRICT: 12 reproducible mismatch(es)` | 3 seeds × 60 cases |
 | Mutation through driver | `semantic_fuzz --mutations 30` | no crash/hang, exit in {0,1}, diagnostics deterministic across two runs | exercised by the driver-level defects above | 30 mutations |
 | Sanitizers | `sanitizer_fuzz.py` | generated well-defined programs build/run clean with ASan+UBSan and no banner; ASan negative control must be DETECTED; optional sanitized compiler run | negative control heap overflow reported by ASan | 4 runtime cases + 3 targets × 150 iterations |
-| Retained corpora | `check_corpus.sh`, `semantic_fuzz --replay-corpus semantic_corpus` | old hang corpus terminates; 14 semantic regressions keep their exact verdicts | injected defects above fail their replay oracles | 2 + 14 files |
+| Retained corpora | `check_corpus.sh`, `semantic_fuzz --replay-corpus semantic_corpus` | old hang corpus terminates; 29 semantic regressions keep their exact verdicts | injected defects above fail their replay oracles | 2 + 29 files |
 
 ## Reproduce
 
@@ -71,11 +72,15 @@ SAN_FUZZ_BIN="$PWD/build-fuzz-asan/cplus_frontend_fuzz" \
 sh tests/compiler/fuzz/run_ci.sh
 
 # individual harnesses
-python3 tests/compiler/fuzz/semantic_fuzz.py --cases 8 --seed 0x5EED1234 --strict
+python3 tests/compiler/fuzz/semantic_fuzz.py --cases 12 --seed 0x5EED1234 --strict
+python3 tests/compiler/fuzz/semantic_fuzz.py --subsystems types --cases 6 --strict
 python3 tests/compiler/fuzz/semantic_fuzz.py \
   --replay-corpus tests/compiler/fuzz/semantic_corpus --strict
 python3 tests/compiler/fuzz/sanitizer_fuzz.py --cases 4 --strict
 ./build/cplus_frontend_fuzz --target raii \
+  --corpus tests/compiler/fuzz/seeds --corpus tests/compiler/fuzz/corpus \
+  --iterations 1000 --seed 1 --max-seconds 100000 --input-timeout 5
+./build/cplus_frontend_fuzz --target helpers \
   --corpus tests/compiler/fuzz/seeds --corpus tests/compiler/fuzz/corpus \
   --iterations 1000 --seed 1 --max-seconds 100000 --input-timeout 5
 ./build/cplus_typechecker_fuzz --corpus tests/compiler/fuzz/typechecker_seeds \
@@ -137,6 +142,17 @@ the result in `results/sanitizers/summary.json`:
 * **Templates, regions, concurrency/data-race analysis, optimizer-level
   miscompilation, MSan/TSan runtime program suites**, and Windows builds are
   outside this harness.
+* **Conditional and `realloc` ownership flows** are not diagnosed by the
+  current front end: `if (cond) free(p);` returning with `p` unreleased and
+  `q = realloc(p, ...); return *p;` both pass the strict check, so the harness
+  records them as gaps rather than asserting a reject they cannot satisfy.
+* **Known unsupported/uncovered verification paths:** Frama-C Eva rows cover
+  single-TU programs only; C+ exception lowering, pointer arithmetic inside
+  callees with unknown lengths, and unmodelled runtime helpers such as
+  narrowing are outside the Eva corpus. Fuzz coverage excludes templates,
+  concurrency, cross-TU function pointers, optimizer-level miscompilation and
+  Windows; the `sanitizer_fuzz.py` probe records MSan as UNSUPPORTED on macOS
+  arm64.
 * **LeakSanitizer effectiveness on macOS** is only probed by a clean run; a
   genuine leak report on macOS is not used as an oracle (the probe records
   compile/run support, not leak detection).

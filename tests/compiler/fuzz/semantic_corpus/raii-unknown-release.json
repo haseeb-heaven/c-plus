@@ -1,0 +1,25 @@
+{
+  "name": "raii-unknown-release",
+  "subsystem": "raii-ownership",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include \"cplus/cplus.h\"\nint main(void) {\n  int x = 25;\n  cplus_release(&x);\n  return x;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "invalid free"
+      ]
+    }
+  ],
+  "note": "unknown-release"
+}

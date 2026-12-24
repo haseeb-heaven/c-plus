@@ -1,0 +1,36 @@
+{
+  "name": "cross-tu-abi-param-mismatch",
+  "subsystem": "cross-tu",
+  "seed": 1592594996,
+  "files": {
+    "lib.cp": "#include <stdlib.h>\nvoid freeit_6a2d(void *p) { free(p); }\nvoid *mk_7025(void) { return malloc(sizeof(int)); }\nint shared_afd8(void) { return 9; }\n",
+    "main.cp": "int shared_afd8(long a, long b);\nint main(void) { return shared_afd8(1, 2); }\n"
+  },
+  "actions": [
+    {
+      "op": "compile_obj",
+      "args": [
+        "-c",
+        "lib.cp",
+        "-o",
+        "lib.o"
+      ]
+    },
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp",
+        "lib.o"
+      ],
+      "expect": "reject",
+      "contains": [
+        "CPLUS-ABI",
+        "declaration mismatch"
+      ]
+    }
+  ],
+  "note": "abi-param-mismatch"
+}

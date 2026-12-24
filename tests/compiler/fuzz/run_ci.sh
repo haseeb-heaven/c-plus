@@ -31,7 +31,7 @@
 #   FUZZ_CASES       differential cases per seed (default 60)
 #   FUZZ_SEEDS       base seeds (default: 0x5EED1234 0xC0FFEE 0x1BADB002)
 #   FUZZ_ITERATIONS  iterations per frontend target (default 1000)
-#   FUZZ_SEMANTIC_CASES  cases per semantic subsystem (default 8)
+#   FUZZ_SEMANTIC_CASES  cases per semantic subsystem (default 12)
 #   FUZZ_MUTATIONS   mutated semantics inputs through the driver (default 30)
 #   FUZZ_RESULTS_DIR results directory (default tests/compiler/fuzz/results/ci)
 set -u
@@ -46,7 +46,7 @@ WORKERS=${FUZZ_WORKERS:-4}
 CASES=${FUZZ_CASES:-60}
 SEEDS=${FUZZ_SEEDS:-"0x5EED1234 0xC0FFEE 0x1BADB002"}
 ITERATIONS=${FUZZ_ITERATIONS:-1000}
-SEMANTIC_CASES=${FUZZ_SEMANTIC_CASES:-8}
+SEMANTIC_CASES=${FUZZ_SEMANTIC_CASES:-12}
 MUTATIONS=${FUZZ_MUTATIONS:-30}
 RESULTS=${FUZZ_RESULTS_DIR:-"$HERE/results/ci"}
 
@@ -82,7 +82,7 @@ if [ ! -x "$FUZZ_BIN" ]; then
   echo "  build it with: cmake --build build --target cplus_frontend_fuzz" >&2
   rc=1
 else
-  for target in lexer pipeline pipeline-strict bounds nonnull raii exceptions; do
+  for target in lexer pipeline pipeline-strict bounds nonnull raii exceptions helpers; do
     echo "-- target $target, $ITERATIONS iterations"
     # --max-seconds is set out of reach on purpose: the iteration count, not
     # the clock, decides how much of the input space is covered.
@@ -107,7 +107,7 @@ else
 fi
 
 echo ""
-echo "== semantic fuzzing (ast-safety, raii, nullability, bounds, exceptions, cross-TU)"
+echo "== semantic fuzzing (ast-safety, raii, nullability, bounds, exceptions, cross-TU, types)"
 FUZZ_STRICT=1 \
   python3 "$HERE/semantic_fuzz.py" \
     --cplus-bin "$CPLUS" \

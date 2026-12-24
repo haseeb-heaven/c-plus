@@ -1,0 +1,25 @@
+{
+  "name": "types-const-narrow",
+  "subsystem": "types",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "int main(void) { signed char c = 1578; return c; }\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "implicit conversion"
+      ]
+    }
+  ],
+  "note": "const-narrow"
+}

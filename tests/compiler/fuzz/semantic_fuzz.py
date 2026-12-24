@@ -10,6 +10,8 @@ semantic paths the in-process dependency-free harness cannot reach:
   * static-bounds    StaticBoundsCheck (constant/negative/loop bounds)
   * exceptions       try/catch/throw lowering plus cleanup-bypass negatives
   * cross-tu         ownership summary sidecars and interface manifests
+  * types            C+ type rules: resource destructor, constant conversions,
+                     overflow and division-by-zero front-end rejection
 
 Every generated case has a *sound* oracle, chosen so undefined C behaviour is
 never used as a differential oracle:
@@ -53,6 +55,7 @@ SUBSYSTEMS = [
     "static-bounds",
     "exceptions",
     "cross-tu",
+    "types",
 ]
 
 CHECK_FLAGS = ["-fsyntax-only", "--strict", "--sanitize=none",
@@ -81,6 +84,8 @@ def make_case(subsystem, index, seed):
         return gen_exceptions(rng, index, seed)
     if subsystem == "cross-tu":
         return gen_cross_tu(rng, index, seed)
+    if subsystem == "types":
+        return gen_types(rng, index, seed)
     raise ValueError("unknown subsystem: " + subsystem)
 
 
@@ -97,7 +102,7 @@ def base_case(subsystem, index, seed, files, actions, note=""):
 
 def gen_ast_safety(rng, index, seed):
     cats = ["uaf", "double-free", "invalid-free", "heap-oob", "heap-ok",
-            "free-ok"]
+            "free-ok", "alias-double-free"]
     cat = cats[index % len(cats)]
     p = ident(rng, "p")
     val = rng.randrange(1, 99)
@@ -163,7 +168,7 @@ def gen_ast_safety(rng, index, seed):
             "}\n" % (p, p, p, val, p, p, val))
         act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
                "expect": "accept"}
-    else:  # free-ok
+    elif cat == "free-ok":
         src = (
             "#include <stdlib.h>\n"
             "int main(void) {\n"
@@ -175,6 +180,21 @@ def gen_ast_safety(rng, index, seed):
             "}\n" % (p, p, p, val, p))
         act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
                "expect": "accept"}
+    else:  # alias-double-free: both names refer to the same allocation
+        q = ident(rng, "q")
+        src = (
+            "#include <stdlib.h>\n"
+            "int main(void) {\n"
+            "  int *%s = (int *)malloc(sizeof(int));\n"
+            "  if (!%s) return 1;\n"
+            "  int *%s = %s;\n"
+            "  *%s = %d;\n"
+            "  free(%s);\n"
+            "  free(%s);\n"
+            "  return 0;\n"
+            "}\n" % (p, p, q, p, p, val, p, q))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject", "contains": ["double free"]}
     return base_case("ast-safety", index, seed, {"main.cp": src}, [act], cat)
 
 
@@ -187,7 +207,8 @@ RAII_PRE = (
 
 def gen_raii(rng, index, seed):
     cats = ["use-after-drop", "double-drop", "goto-bypass", "throw-bypass",
-            "move-after-drop", "positive-scope"]
+            "move-after-drop", "positive-scope", "out-param-escape",
+            "unknown-release"]
     cat = cats[index % len(cats)]
     r = ident(rng, "R")
     v = rng.randrange(1, 50)
@@ -243,6 +264,31 @@ def gen_raii(rng, index, seed):
         act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
                "expect": "reject",
                "contains": ["move of destroyed resource"]}
+    elif cat == "out-param-escape":
+        src = (
+            "static void give(int **out) {\n"
+            "  int local = %d;\n"
+            "  *out = &local;\n"
+            "}\n"
+            "int main(void) {\n"
+            "  int slot = 0;\n"
+            "  int *p = &slot;\n"
+            "  give(&p);\n"
+            "  return *p;\n"
+            "}\n" % v)
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["address of local escapes through out-parameter"]}
+    elif cat == "unknown-release":
+        src = (
+            '#include "cplus/cplus.h"\n'
+            "int main(void) {\n"
+            "  int x = %d;\n"
+            "  cplus_release(&x);\n"
+            "  return x;\n"
+            "}\n" % v)
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject", "contains": ["invalid free"]}
     else:  # positive-scope
         src = pre + (
             "int main(void) {\n"
@@ -320,7 +366,8 @@ def gen_nullability(rng, index, seed):
 
 
 def gen_bounds(rng, index, seed):
-    cats = ["const-oob", "negative-index", "for-oob", "in-bounds", "for-ok"]
+    cats = ["const-oob", "negative-index", "for-oob", "in-bounds", "for-ok",
+            "struct-field-oob", "matrix-oob", "matrix-ok"]
     cat = cats[index % len(cats)]
     a = ident(rng, "a")
     n = 4 + rng.randrange(0, 4)
@@ -362,7 +409,7 @@ def gen_bounds(rng, index, seed):
             "}\n" % (a, n, n - 1, a, a))
         act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
                "expect": "accept"}
-    else:  # for-ok
+    elif cat == "for-ok":
         src = (
             "int main(void) {\n"
             "  int %s[%d] = {0};\n"
@@ -372,11 +419,39 @@ def gen_bounds(rng, index, seed):
             "}\n" % (a, n, n, a))
         act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
                "expect": "accept"}
+    elif cat == "struct-field-oob":
+        s_name = ident(rng, "S")
+        src = (
+            "struct %s { int %s[%d]; };\n"
+            "int main(void) {\n"
+            "  struct %s s = {{0}};\n"
+            "  return s.%s[%d];\n"
+            "}\n" % (s_name, a, n, s_name, a, oob))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject", "contains": ["outside the bounds"]}
+    elif cat == "matrix-oob":
+        src = (
+            "int main(void) {\n"
+            "  int %s[2][%d] = {{0}};\n"
+            "  return %s[1][%d];\n"
+            "}\n" % (a, n, a, n + 1))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject", "contains": ["outside the bounds"]}
+    else:  # matrix-ok
+        src = (
+            "int main(void) {\n"
+            "  int %s[2][%d] = {{0}};\n"
+            "  %s[1][%d] = 1;\n"
+            "  return %s[1][%d];\n"
+            "}\n" % (a, n, a, n - 1, a, n - 1))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "accept"}
     return base_case("static-bounds", index, seed, {"main.cp": src}, [act], cat)
 
 
 def gen_exceptions(rng, index, seed):
-    cats = ["catch-runtime", "nested-runtime", "cleanup-bypass"]
+    cats = ["catch-runtime", "nested-runtime", "cleanup-bypass",
+            "throw-in-callee"]
     cat = cats[index % len(cats)]
     msg = "boom-%x" % rng.randrange(0x10, 0xFFFF)
     code = rng.randrange(2, 60)
@@ -411,7 +486,7 @@ def gen_exceptions(rng, index, seed):
                "args": ["--default", "--sanitize=none", "main.cp"],
                "expect_stdout": "inner %d\nmiddle\nend\n" % code,
                "expect_rc": 0}
-    else:  # cleanup-bypass
+    elif cat == "cleanup-bypass":
         r = ident(rng, "R")
         v = rng.randrange(1, 99)
         src = RAII_PRE % (r, r, r) + (
@@ -424,12 +499,25 @@ def gen_exceptions(rng, index, seed):
                "args": ["-fsyntax-only", "--sanitize=none",
                         "--diagnostics-format=json", "main.cp"],
                "expect": "reject", "contains": ["bypasses C+ cleanup"]}
+    else:  # throw-in-callee: unwind from a callee into the caller's handler
+        src = (
+            '#include <stdio.h>\n'
+            '#include "cplus/cplus.h"\n'
+            "static void fail(int c) { throw c; }\n"
+            "int main(void) {\n"
+            '  try { fail(%d); printf("unreachable\\n"); }\n'
+            '  catch (Exception e) { printf("caught %%d\\n", e.code); }\n'
+            "  return 0;\n"
+            "}\n" % code)
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "caught %d\n" % code, "expect_rc": 0}
     return base_case("exceptions", index, seed, {"main.cp": src}, [act], cat)
 
 
 def gen_cross_tu(rng, index, seed):
     cats = ["uaf", "double-free", "leak", "borrow-ok", "abi-mismatch",
-            "abi-ok", "sibling-uaf"]
+            "abi-ok", "sibling-uaf", "abi-param-mismatch", "sibling-leak"]
     cat = cats[index % len(cats)]
     f = ident(rng, "freeit")
     m = ident(rng, "mk")
@@ -534,6 +622,32 @@ def gen_cross_tu(rng, index, seed):
                         "args": ["--default", "--sanitize=none", "main.cp",
                                  "lib.o"],
                         "expect_stdout": "%d\n" % v, "expect_rc": 0})
+    elif cat == "abi-param-mismatch":
+        files["main.cp"] = (
+            "int %s(long a, long b);\n"
+            "int main(void) { return %s(1, 2); }\n" % (s, s))
+        actions.append({"op": "compile_obj",
+                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+        actions.append({"op": "check",
+                        "args": ["-fsyntax-only", "--sanitize=none",
+                                 "--diagnostics-format=json", "main.cp",
+                                 "lib.o"],
+                        "expect": "reject",
+                        "contains": ["CPLUS-ABI", "declaration mismatch"]})
+    elif cat == "sibling-leak":
+        files["main.cp"] = (
+            "#include <stdlib.h>\n"
+            "void *%s(void);\n"
+            "int main(void) {\n"
+            "  int *p = (int *)%s();\n"
+            "  *p = %d;\n"
+            "  return 0;\n"
+            "}\n" % (m, m, v))
+        actions.append({"op": "check",
+                        "args": CHECK_FLAGS + ["main.cp", "lib.cp"],
+                        "expect": "reject",
+                        "contains": ["ownership leaked"],
+                        "deterministic": False})
     else:  # sibling-uaf (summaries extracted from the sibling source)
         files["main.cp"] = (
             "#include <stdlib.h>\n"
@@ -549,6 +663,54 @@ def gen_cross_tu(rng, index, seed):
                         "expect": "reject", "contains": ["use-after-free"],
                         "deterministic": False})
     return base_case("cross-tu", index, seed, files, actions, cat)
+
+
+def gen_types(rng, index, seed):
+    cats = ["resource-no-destructor", "resource-ok", "const-overflow",
+            "const-narrow", "const-divzero", "unsigned-wrap-ok"]
+    cat = cats[index % len(cats)]
+    r = ident(rng, "R")
+    v = rng.randrange(1, 99)
+    if cat == "resource-no-destructor":
+        src = (
+            '#include "cplus/cplus.h"\n'
+            "resource struct %s { int id; };\n"
+            "int main(void) { %s r = {%d}; return r.id; }\n" % (r, r, v))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["cannot extract interface manifest"]}
+    elif cat == "resource-ok":
+        src = (
+            '#include "cplus/cplus.h"\n'
+            "resource struct %s { int id; };\n"
+            "void %s_drop(%s *r) { r->id = 0; }\n"
+            "int main(void) { %s r = {%d}; return r.id; }\n"
+            % (r, r, r, r, v))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "accept"}
+    elif cat == "const-overflow":
+        src = (
+            "int main(void) { int x = 2147483647 + %d; return x; }\n"
+            % rng.randrange(1, 999))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject", "contains": ["signed integer overflow"]}
+    elif cat == "const-narrow":
+        src = (
+            "int main(void) { signed char c = %d; return c; }\n"
+            % rng.randrange(300, 2000))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject", "contains": ["implicit conversion"]}
+    elif cat == "const-divzero":
+        src = "int main(void) { return 10 / 0; }\n"
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject", "contains": ["division by zero"]}
+    else:  # unsigned-wrap-ok: defined wraparound must be accepted
+        src = (
+            "int main(void) { unsigned u = 4294967295u + 1u; "
+            "return u == 0u ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "accept"}
+    return base_case("types", index, seed, {"main.cp": src}, [act], cat)
 
 
 # ---------------------------------------------------------------------------

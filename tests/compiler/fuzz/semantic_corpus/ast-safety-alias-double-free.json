@@ -1,0 +1,25 @@
+{
+  "name": "ast-safety-alias-double-free",
+  "subsystem": "ast-safety",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdlib.h>\nint main(void) {\n  int *p_6a2d = (int *)malloc(sizeof(int));\n  if (!p_6a2d) return 1;\n  int *q_afd8 = p_6a2d;\n  *p_6a2d = 49;\n  free(p_6a2d);\n  free(q_afd8);\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "double free"
+      ]
+    }
+  ],
+  "note": "alias-double-free"
+}

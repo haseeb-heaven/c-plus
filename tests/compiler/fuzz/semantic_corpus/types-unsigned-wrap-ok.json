@@ -1,0 +1,22 @@
+{
+  "name": "types-unsigned-wrap-ok",
+  "subsystem": "types",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "int main(void) { unsigned u = 4294967295u + 1u; return u == 0u ? 0 : 1; }\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "accept"
+    }
+  ],
+  "note": "unsigned-wrap-ok"
+}
