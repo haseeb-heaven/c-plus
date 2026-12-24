@@ -32,6 +32,9 @@ printf 'hardlink\n' > hard1.txt
 ln hard1.txt hard2.txt
 printf '#!/bin/sh\necho hi\n' > script.sh
 chmod +x script.sh
+mkdir -p "$TMP/jsondirs/sub1" "$TMP/jsondirs/sub2" "$TMP/gdepth/a/b" "$TMP/countorder/b"
+: > "$TMP/countorder/a.txt"
+printf 'x\n' > "$TMP/wrong.yml"
 printf 'alpha\nexact\n' > exact.txt
 printf 'Alpha\n' > smart.txt
 mkdir -p cache
@@ -550,6 +553,241 @@ check_err "bdu bad --min-bytes" 2 "invalid option value" "$BD" --min-bytes abc b
 check_err "bdu bad -B" 2 "invalid option value" "$BD" -B abc bdu_t
 check_err "bdu bad -t" 2 "invalid option value" "$BD" -t abc bdu_t
 check_err "bdu bad --block-size" 2 "invalid option value" "$BD" --block-size=abc bdu_t
+
+# ---------------- edge-case coverage ----------------
+mkdir -p perm nopermdir dangdir many jsonx bigsizes cachetree/cache ign/dironly ign/sub/deep mtime_tree/sub oldtree walker/nopermdir
+printf 'alpha line\n' > perm/file.txt
+printf 'alpha line\n' > special/noperm.txt
+chmod 000 special/noperm.txt
+printf 'inside\n' > nopermdir/inside.txt
+chmod 000 nopermdir
+ln -sf no_such_target dangdir/dangling
+ln -sf no_such_target walker/dangling
+printf 'inside\n' > walker/nopermdir/inside.txt
+chmod 000 walker/nopermdir
+printf 'first\n2\n3\n4\n5\nlast\n' > gapctx.txt
+ln -sf no_such_target oldtree/dangling
+ln -sf /dev/null special/char_link
+ln -sf /dev/disk0 special/block_link
+printf 'x\n' > cachetree/top.txt
+printf 'Signature: 8a477f597d28d172789f06886806bc55\n' > cachetree/cache/CACHEDIR.TAG
+printf 'x\n' > cachetree/cache/x.txt
+printf 'Alpha\n' > oldtree/upper.txt
+printf 'alpha\n' > oldtree/old.txt
+touch -t 200001010000 oldtree/old.txt
+printf 'first alpha\nsecond\nthird\nalpha last\n' > longctx.txt
+python3 - <<'PY2'
+import os
+with open('longline.txt','w') as f:
+    f.write('x'*8000 + 'alpha\n')
+with open('crlf.txt','wb') as f:
+    f.write(b'alpha one\r\nbeta\r\n')
+os.makedirs('many', exist_ok=True)
+for i in range(200):
+    with open('many/f%03d' % i, 'wb') as f: f.write(b'x')
+os.makedirs('jsonx', exist_ok=True)
+for name in ['q"uote', 'back\\slash', 'new\nline', 'tab\tchar', 'ctrl\x01char']:
+    with open(os.path.join('jsonx', name), 'wb') as f: f.write(b'x')
+for name, size in [('k2', 2048), ('k20', 20480), ('m', 2*1024**2), ('g', 2*1024**3), ('t', 2*1024**4), ('p', 2*1024**5)]:
+    with open('bigsizes/'+name, 'wb') as f: f.truncate(size)
+os.makedirs('bigsizes/e_many', exist_ok=True)
+for i in range(512):
+    with open('bigsizes/e_many/f%03d' % i, 'wb') as f: f.truncate(2*1024**5)
+os.makedirs('mtime_tree/sub', exist_ok=True)
+with open('mtime_tree/sub/file','w') as f: f.write('x')
+PY2
+touch -t 200001010000 mtime_tree/sub
+printf '# comment\n*.log\n*.txt\n!keep.txt\n/rootonly.md\ndironly/\nsub/deep/*\n' > ign/.gitignore
+python3 - <<'PY2'
+open('ign/.gitignore','a').write('x'*3000 + '\n')
+PY2
+printf 'ignored_by_ignore.txt\n' > ign/.ignore
+printf 'ignored_by_fdignore.txt\n' > ign/.fdignore
+for f in ignored.txt keep.txt rootonly.md ignored_by_ignore.txt ignored_by_fdignore.txt a.log; do printf 'x\n' > "ign/$f"; done
+printf 'x\n' > ign/sub/rootonly.md
+printf 'x\n' > ign/sub/deep/x.txt
+printf 'x\n' > ign/dironly/inner.txt
+
+# bgrep edge cases
+check_err "bgrep unreadable file" 2 "Permission denied" "$BG" alpha special/noperm.txt
+check_err "bgrep unreadable dir" 2 "Permission denied" "$BG" alpha nopermdir
+check_text "bgrep empty stdin" 1 "" sh -c "printf '' | '$BG' -n alpha"
+check_contains "bgrep long line" 0 "alpha" "$BG" alpha longline.txt
+check_text "bgrep crlf" 0 "1:alpha one" "$BG" -n alpha crlf.txt
+check_text "bgrep regex path" 0 "1:alpha one
+3:alpha alpha
+5:last alpha" "$BG" -n 'a.*a' alpha.txt
+check_sorted "bgrep -c multi" 0 "alpha.txt:3
+exact.txt:1" "$BG" -c alpha alpha.txt exact.txt
+check_contains "bgrep context gap" 0 "--" "$BG" -n -C 1 -e first -e last gapctx.txt
+check_err "bgrep --files missing root" 2 "No such file or directory" "$BG" --files /nonexistent
+check_err "bgrep too many patterns" 2 "too many patterns" sh -c 'set --; i=0; while [ $i -lt 65 ]; do set -- "$@" -e "pat$i"; i=$((i+1)); done; exec "$0" "$@" alpha.txt' "$BG"
+check_text "bgrep --regexp= equals" 0 "1:alpha one" "$BG" --regexp=alpha --max-count=1 -n alpha.txt
+check_text "bgrep --after-context= equals" 0 "1:alpha one
+2-two ALPHA" "$BG" --regexp=alpha --after-context=1 --max-count=1 -n alpha.txt
+check_text "bgrep -B bad numeric" 2 "" "$BG" -B x alpha alpha.txt
+check_text "bgrep -C bad numeric" 2 "" "$BG" -C x alpha alpha.txt
+check_err "bgrep -f missing value" 2 "needs a value" "$BG" -f
+check_text "bgrep long option" 2 "" sh -c 'exec "$0" "--$(python3 -c "print(\"x\"*300)")" alpha alpha.txt' "$BG"
+check_sorted "bgrep ignore rules" 0 "ign/keep.txt
+ign/sub/rootonly.md" "$BG" --files ign
+
+# bfd edge cases
+check_contains "bfd char type symlink" 0 "special/char_link" "$BF" -L '' special -t c
+check_contains "bfd block type symlink" 0 "special/block_link" "$BF" -L '' special -t b
+check_contains "bfd char-device alias" 0 "special/char_link" "$BF" -L '' special -t char-device
+check_contains "bfd block-device alias" 0 "special/block_link" "$BF" -L '' special -t block-device
+check_text "bfd old within" 0 "" "$BF" old oldtree -t f --changed-within 1d
+check_text "bfd old before" 0 "oldtree/old.txt" "$BF" old oldtree -t f --changed-before 1d
+check_text "bfd empty extension" 2 "" "$BF" -e '' -t f
+check_text "bfd empty when" 2 "" "$BF" --changed-within '' -t f
+check_text "bfd bad when" 2 "" "$BF" --changed-within 5x -t f
+check_text "bfd nine sizes" 2 "" "$BF" -S 1 -S 2 -S 3 -S 4 -S 5 -S 6 -S 7 -S 8 -S 9 -t f
+check_contains "bfd equals exclude" 0 "alpha.txt" "$BF" '' --exclude=nomatch -t f -d 1
+check_text "bfd equals size" 0 "alpha.txt" "$BF" --size=48b -t f
+check_text "bfd equals type" 0 "one/only.txt" "$BF" '' one --type=file
+check_text "bfd long pattern" 2 "" sh -c 'exec "$0" "$(python3 -c "print(\"a\"*3000)")" -t f' "$BF"
+check_text "bfd long option" 2 "" sh -c 'exec "$0" "--$(python3 -c "print(\"x\"*300)")"' "$BF"
+check_text "bfd file root with slash" 0 "alpha.txt" "$BF" alpha.txt ./alpha.txt
+check_text "bfd hidden file root" 0 ".hidden/secret.txt" "$BF" secret .hidden/secret.txt
+check_text "bfd hidden file root on" 0 ".hidden/secret.txt" "$BF" -H secret .hidden/secret.txt
+check_text "bfd file root no match" 0 "" "$BF" nomatch ./alpha.txt
+check_text "bfd quiet file root" 0 "" "$BF" -q alpha.txt ./alpha.txt
+check_contains "bfd -L loop" 0 "sub/deep/log.log" "$BF" -L '' sub -t f
+check_text "bfd -t e unreadable dir" 0 "" "$BF" '' walker -t e
+check_text "bfd uppercase literal" 0 "" "$BF" -F Alpha -d 1 -t f
+check_err "bfd unreadable child show-errors" 0 "Permission denied" "$BF" --show-errors x walker
+check_err "bfd dangling child show-errors" 0 "No such file or directory" "$BF" --show-errors -L x walker
+check_sorted "bfd ignore rules" 0 "ign/keep.txt
+ign/sub/rootonly.md" "$BF" '' ign -t f
+
+# bdu edge cases
+check_contains "bdu many inodes" 0 '"file_count":200' "$BD" -a --json --top 1 many
+check_contains "bdu json escape quote" 0 '\"' "$BD" -a --json --top 10 jsonx
+check_contains "bdu json escape backslash" 0 '\\' "$BD" -a --json --top 10 jsonx
+check_contains "bdu json escape newline" 0 '\n' "$BD" -a --json --top 10 jsonx
+check_contains "bdu json escape tab" 0 '\t' "$BD" -a --json --top 10 jsonx
+check_contains "bdu json escape ctrl" 0 '\u0001' "$BD" -a --json --top 10 jsonx
+check_contains "bdu exclude caches nested" 0 "cachetree" "$BD" -a --exclude-caches -s cachetree
+check_contains "bdu exclude caches no tag" 0 "bdu_t" "$BD" -a --exclude-caches -s bdu_t
+check_contains "bdu symlink operand" 0 "link.txt" "$BD" -a -s link.txt
+check_contains "bdu dangling follow json" 0 '"error_count":1' "$BD" -a -L --json --top 1 dangdir
+check_err "bdu dangling operand" 1 "No such file or directory" "$BD" -a -L -s dangdir/dangling
+check_contains "bdu unreadable dir json" 0 '"error_count":1' "$BD" -a --json --top 1 nopermdir
+check_contains "bdu mtime propagation" 0 "2026" "$BD" --time -a -s mtime_tree
+check_contains "bdu human K" 0 "2.0K" "$BD" -a -h -s bigsizes/k2
+check_contains "bdu human >=10" 0 "20K" "$BD" -a -h -s bigsizes/k20
+check_contains "bdu human M" 0 "2.0M" "$BD" -a -h -s bigsizes/m
+check_contains "bdu human G" 0 "2.0G" "$BD" -a -h -s bigsizes/g
+check_contains "bdu human T" 0 "2.0T" "$BD" -a -h -s bigsizes/t
+check_contains "bdu human P" 0 "2.0P" "$BD" -a -h -s bigsizes/p
+check_contains "bdu human E" 0 "1.0E" "$BD" -a -h -s bigsizes/e_many
+check_contains "bdu iec KiB" 0 "20.0 KiB" "$BD" -a bigsizes/k20
+check_contains "bdu iec MiB" 0 "2.0 MiB" "$BD" -a bigsizes/m
+check_contains "bdu iec GiB" 0 "2.0 GiB" "$BD" -a bigsizes/g
+check_contains "bdu iec TiB" 0 "2.0 TiB" "$BD" -a bigsizes/t
+check_contains "bdu disk ranked" 0 "(disk)" "$BD" bdu_t
+check_contains "bdu top 1" 0 "bdu_t/sub/" "$BD" -a --top 1 bdu_t
+check_contains "bdu symlink ranked" 0 "Largest symlinks:" "$BD" -a --top 5 bdu_t_link
+check_contains "bdu plus threshold" 0 "bdu_t/a.txt" "$BD" -a --paths-only -t +5 bdu_t
+check_contains "bdu --top equals" 0 "bdu_t/sub" "$BD" -a --paths-only --top=2 bdu_t
+check_contains "bdu --sort equals" 0 "bdu_t/a.txt" "$BD" -a --paths-only --top=1 --sort=name bdu_t
+check_contains "bdu --block-size equals" 0 "bdu_t" "$BD" -a --block-size=10 -s bdu_t
+check_contains "bdu --exclude equals" 0 "bdu_t" "$BD" -a --exclude='x*' -s bdu_t
+check_text "bdu closed stdout" 0 "" sh -c "'$BD' -a --paths-only bdu_t >&- 2>/dev/null"
+
+chmod 755 nopermdir walker/nopermdir
+chmod 644 special/noperm.txt
+
+# ---------------- remaining reachable branches ----------------
+printf 'x\n' > special/noext
+printf 'k: v\n' > special/x.yml
+printf 'alphabet\nxalpha\nalpha\nalpha beta\n' > words.txt
+printf 'alpha\r' > crlf2.txt
+mkdir -p gitdir/.git
+printf 'x\n' > gitdir/visible.txt
+printf 'x\n' > gitdir/.git/config
+python3 - <<'PY2'
+open('jsonx/carriage\rreturn','wb').write(b'x')
+PY2
+
+# bgrep remaining
+check_contains "bgrep yaml type" 0 "special/x.yml" "$BG" --files -t yaml special
+check_text "bgrep extensionless type filter" 0 "" "$BG" --files -t yaml special/noext
+check_text "bgrep smart uppercase" 0 "1:Alpha" "$BG" -S -n Alpha smart.txt
+check_text "bgrep word literal" 0 "3:alpha
+4:alpha beta" "$BG" -w -n alpha words.txt
+check_text "bgrep word regex" 0 "3:alpha
+4:alpha beta" "$BG" -w -n 'al.ha' words.txt
+check_contains "bgrep empty pattern" 0 "alpha one" "$BG" -n -e '' alpha.txt
+check_contains "bgrep empty pattern -o" 0 "1:" "$BG" -o -n -e '' alpha.txt
+check_text "bgrep line regex regex" 0 "3:alpha alpha
+5:last alpha" "$BG" -x -n '.*alpha' alpha.txt
+check_text "bgrep trailing CR no newline" 0 "alpha" "$BG" alpha crlf2.txt
+check_contains "bgrep multi-file context gap" 0 "--" "$BG" -n -C 1 alpha alpha.txt exact.txt
+check_text "bgrep -c -m 1" 0 "1" "$BG" -c -m 1 alpha alpha.txt
+check_contains "bgrep vimgrep invert" 0 "two ALPHA" "$BG" --vimgrep -v alpha alpha.txt
+check_contains "bgrep -o zero match" 0 "1:" "$BG" -o -n 'a*' alpha.txt
+check_contains "bgrep -o -m 1" 0 "alpha" "$BG" -o -m 1 alpha alpha.txt
+check_text "bgrep skip .git" 0 "gitdir/visible.txt" "$BG" --hidden --files gitdir
+check_text "bgrep single file type filtered" 0 "" "$BG" --files -t md alpha.txt
+check_err "bgrep fifo root" 2 "special/pipe" "$BG" --files special/pipe
+check_text "bgrep long option equals" 2 "" sh -c 'exec "$0" "--$(python3 -c "print(\"x\"*300)")=y" alpha alpha.txt' "$BG"
+check_text "bgrep quiet directory" 0 "" "$BG" -q alpha .
+check_text "bgrep files-without-match skip" 1 "" "$BG" --files-without-match alpha alpha.txt
+check_contains "bgrep recursive dir search" 0 "alpha" "$BG" -n alpha special
+
+# bfd remaining
+check_text "bfd hidden basename root" 0 "" "$BF" '' .gitignore
+check_text "bfd max-depth zero" 0 "" "$BF" '' -d 0 -t f
+check_text "bfd size suffix k" 0 "" "$BF" -S 1k -t f -d 1
+check_text "bfd size suffix m" 0 "" "$BF" -S 1m -t f -d 1
+check_text "bfd size suffix g" 0 "" "$BF" -S 1g -t f -d 1
+check_text "bfd size suffix t" 0 "" "$BF" -S 1t -t f -d 1
+check_text "bfd size suffix ib" 0 "" "$BF" -S 1kib -t f -d 1
+check_text "bfd bad size suffix" 2 "" "$BF" -S 5x -t f
+check_text "bfd size overflow" 2 "" "$BF" -S 99999999999999999999k -t f
+check_text "bfd print0 closed stdout" 0 "" sh -c "'$BF' -0 -t f -d 1 >&- 2>/dev/null"
+
+# bdu remaining
+check_contains "bdu json missing path" 1 '"total_bytes":0' "$BD" --json /nonexistent
+check_contains "bdu json top1 break" 0 '"entries":[' "$BD" -a --json --top 1 bdu_t
+check_contains "bdu summarize depth" 0 "bdu_t" "$BD" -s -d 1 bdu_t
+check_contains "bdu gnu threshold neg" 0 "bdu_t" "$BD" -s -a -t -30 bdu_t
+check_contains "bdu gnu threshold pos" 0 "bdu_t" "$BD" -s -t 10 bdu_t
+check_contains "bdu human total" 0 "total" "$BD" -a -h -s -c bdu_t
+check_contains "bdu inodes total" 0 "total" "$BD" --inodes -s -c bdu_t
+check_text "bdu long option equals" 2 "" sh -c 'exec "$0" "--$(python3 -c "print(\"x\"*300)")=1"' "$BD"
+check_text "bdu missing option value" 2 "" "$BD" --top
+check_text "bdu bad -j" 2 "" "$BD" -j abc bdu_t
+check_contains "bdu sort size" 0 "bdu_t" "$BD" -a --paths-only --top=1 --sort=size bdu_t
+check_contains "bdu json escape CR" 0 '\r' "$BD" -a --json --top 10 jsonx
+check_contains "bdu symlink top1" 0 "Largest symlinks:" "$BD" -a --top 1 bdu_t_link
+
+# reachable coverage edge cases
+check_text "bgrep wrong extension type" 0 "" "$BG" --files -t txt "$TMP/wrong.yml"
+check_text "bgrep line regex -o" 0 "alpha" "$BG" -x -o alpha exact.txt
+check_text "bgrep line regex multi pattern" 0 "1:alpha" "$BG" -x -e alpha.txt -e alpha -n exact.txt
+check_contains "bgrep literal zero length -o" 0 "1:" "$BG" -F -o -n -e '' alpha.txt
+check_text "bgrep files single root" 0 "alpha.txt" "$BG" --files alpha.txt
+check_text "bgrep closed stdout" 0 "" sh -c "'$BG' alpha alpha.txt >&- 2>/dev/null"
+check_text "bgrep closed stdout -o" 0 "" sh -c "'$BG' -o alpha alpha.txt >&- 2>/dev/null"
+check_text "bfd long option equals" 2 "" sh -c 'exec "$0" "--$(python3 -c "print(\"x\"*300)")=1"' "$BF"
+check_text "bfd exact no fold" 0 "alpha.txt" "$BF" --exact alpha.txt -t f
+check_text "bfd print0 closed stdout match" 0 "" sh -c "'$BF' -0 -t f alpha . >&- 2>/dev/null"
+check_contains "bdu json multiple dirs" 0 '"top_dirs":[' "$BD" -a --json --top 10 "$TMP/jsondirs"
+check_text "bdu gnu skip nested files" 0 "12	bdu_t" "$BD" -k -d 0 bdu_t
+check_contains "bdu gnu max depth dir" 0 "gdepth/a" "$BD" -k -d 1 "$TMP/gdepth"
+check_text "bdu gnu threshold neg continue" 0 "" "$BD" -k -t -100 bdu_t
+check_text "bdu gnu threshold pos continue" 0 "" "$BD" -k -t 999999 bdu_t
+check_text "bdu valid threads" 0 "1	bdu_t" "$BD" -j 1 -a -s bdu_t
+check_contains "bdu sort count" 0 "bdu_t/sub/" "$BD" -a --paths-only --top=10 --sort count bdu_t
+check_contains "bdu sort count file first" 0 "a.txt" "$BD" -a --paths-only --top=10 --sort count "$TMP/countorder"
+check_text "bfd bad size suffix extra" 2 "" "$BF" -S 1kx -t f
+check_text "bfd size overflow k" 2 "" "$BF" -S 18446744073709551615k -t f
+check_text "bfd size overflow m" 2 "" "$BF" -S 18446744073709551615m -t f
+check_text "bfd size overflow g" 2 "" "$BF" -S 18446744073709551615g -t f
+check_text "bfd size overflow t" 2 "" "$BF" -S 18446744073709551615t -t f
 
 echo "CLI_TOOL_TESTS $((pass + fail)) $pass $fail"
 [ "$fail" -eq 0 ]
