@@ -265,7 +265,7 @@ describe("Linux sandbox adversarial suite", { skip: skipReason }, () => {
     const timeout = await postJson(server.base, "/v1/run", {
       ...unit(fixture("spin_check.cp"), "main.cp"),
       options: { mode: "safe" },
-      limits: { wall_time_ms: 300 },
+      limits: { wall_time_ms: 1000 },
     });
     assert.equal(timeout.json.execution.status, "TIMEOUT", JSON.stringify(timeout.json.execution));
     assert.ok(timeout.json.execution.timed_out_at_ms > 0);
