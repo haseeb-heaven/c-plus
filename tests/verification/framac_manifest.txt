@@ -1,0 +1,24 @@
+# Verification corpus for tests/verification/run_frama_c.sh (issue #383).
+#
+# Columns: case | mode | expected | why the case exists
+#
+#   mode      safe    : `c+ -c --emit-c` in default safe mode
+#             legacy  : `c+ -c --legacy-c --emit-c` (C+ checks off)
+#   expected  verified    : Eva raises no runtime-error alarm (PASS)
+#             falsified   : Eva raises at least one alarm (FAIL; not a proof)
+#             rejected    : c+ itself refuses to lower the program
+#             unsupported : the backend cannot represent a reachable C+
+#                           runtime entry point or the lowered C
+#
+# PASS here means Eva finished without an alarm in its analyzed scope; it is
+# not an ACSL proof.  WP is not invoked and --runtime (E-ACSL) reports
+# UNSUPPORTED.
+arrays_safe.cp      safe    verified     constant-bounds array arithmetic
+arrays_oob.cp       safe    falsified    external index into a stack array
+pointer_null.cp     safe    falsified    pointer that may be NULL is dereferenced
+heap_lifetime.cp    safe    verified     allocate, use, release
+heap_uaf.cp         safe    rejected     C+ ownership analysis rejects the program
+heap_uaf.cp         legacy  falsified    same program without C+ checks: use-after-free
+signed_overflow.cp  legacy  falsified    signed multiply overflow from external inputs
+struct_array.cp     safe    verified     struct array field plus element count
+pointer_arithmetic.cp safe  unsupported  pointer-formation checks have no model yet

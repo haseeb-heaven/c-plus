@@ -56,6 +56,28 @@ python3 measure.py --binary /abs/path/to/build/app/bawk-rel --tool bawk \
   options, missing files, division by zero, invalid field access,
   printf argument errors and syntax errors.
 
+## Limits and hardening
+
+- `printf` width and precision are capped at 1,000,000 like Blood; beyond that
+  it reports `bawk: printf width or precision exceeds 1000000` and exits 2.
+  Integer conversion writes directly to the output buffer, so large precisions
+  cannot overflow a stack buffer.
+- Field indices and `NF` are bounded to 0..1,048,576 (Blood's limit); larger or
+  non-finite values fail with Blood's out-of-range diagnostics instead of
+  coercing a `double` to `long`.
+- Expressions nested more than 512 levels deep fail with
+  `expression nesting too deep` instead of overflowing the parser/evaluator
+  stack.
+- `-F ''` splits records into individual characters, `//` is an empty
+  match-all pattern, and a dynamic empty regex string is rejected, matching
+  Blood.
+- Read errors (for example a directory passed as an input file) report
+  `bawk: I/O read error` and exit 2. Stdout write failures report
+  `bawk: <stdout>: <reason>` and exit 2 instead of aborting.
+- `length` and `toupper`/`tolower` are byte/ASCII based; Blood counts UTF-8
+  code points and applies Unicode case mapping. This remains a known
+  difference.
+
 ## Not implemented
 
 User-defined functions, arrays and `for (k in a)`/`delete`, `getline`,

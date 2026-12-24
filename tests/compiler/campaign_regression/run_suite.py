@@ -72,9 +72,9 @@ def check_reject(case):
     src = str(CASES / (name + ".c"))
     modes = []
     if "default" in case["accept_modes"]:
-        modes.append(("default", [BIN, "check", src]))
+        modes.append(("default", [BIN, "-fsyntax-only", src]))
     if "strict" in case["accept_modes"]:
-        modes.append(("strict", [BIN, "check", *STRICT, src]))
+        modes.append(("strict", [BIN, "-fsyntax-only", *STRICT, src]))
     reasons = []
     steps = []
     for label, argv in modes:
@@ -103,7 +103,7 @@ def check_run(case):
     exe = str(RESULTS / (name + ".bin"))
     if os.path.exists(exe):
         os.unlink(exe)
-    build = run([BIN, "build", *STRICT, src, "-o", exe])
+    build = run([BIN, *STRICT, src, "-o", exe])
     reasons = []
     steps = [{"step": "build", **build}]
     if build["timeout"]:
@@ -131,7 +131,7 @@ def check_trap(case):
     exe = str(RESULTS / (name + ".bin"))
     if os.path.exists(exe):
         os.unlink(exe)
-    build = run([BIN, "build", *STRICT, src, "-o", exe])
+    build = run([BIN, *STRICT, src, "-o", exe])
     reasons = []
     steps = [{"step": "build", **build}]
     if build["timeout"]:

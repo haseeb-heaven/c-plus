@@ -182,6 +182,29 @@ pre-existing issue: `--strict` also flags the generated `cplus_exception_*`
 runtime declarations as reserved helpers, so try/catch runtime cases are tested
 in the default safe mode.
 
+**Ownership/lifetime residuals (issue #407, parent #289):** the audit suite
+`tests/compiler/ownership_lifetime/run_suite.py` pins one positive and negative
+reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
+
+| Gap | DEFAULT | STRICT | Classification |
+| --- | --- | --- | --- |
+| Stale cross-TU handle after allocator address reuse | silent (note only) | `check` and `build` fail closed (`[CPLUS-FFI]` and release of unknown-provenance pointer) | UNSUPPORTED-BY-DESIGN (needs generation metadata; STRICT fails closed) |
+| Single-call exclusivity (`both(&x,&x)`, `both(p,p)` with both slots written) | rejected | rejected | FIXED |
+| Read/write alias of one object (`fill(p,p)`) | accepted | accepted | UNSUPPORTED-BY-DESIGN (see borrow model) |
+| Local address escaping through an out-parameter member (`out->f = &local`, `arr[i].f = &local`) | rejected | rejected | FIXED |
+| Same-TU UAF through alias, integer round-trip, union, or out-parameter | rejected | rejected | FIXED |
+| Cross-TU free of a sibling input | rejected | rejected (per-TU FFI gate) | FIXED |
+| `cplus_release` of a pointer with unknown provenance (`extern void *saved; cplus_release(saved);`) | accepted (note) | rejected | FAIL-CLOSED in STRICT (plain C `free` stays a note for C-interop buffers) |
+| Unresolved external function with pointer effects | accepted (no diagnostic) | rejected by `c+ check --strict`; `--strict` build discloses with `[CPLUS-MULTITU]` | PARTIAL |
+| Resource destructor across translation units | runs once in the defining TU | `check` fails closed on the unresolved callee | FIXED (STRICT per-TU) |
+
+A pointer still has one word and no generation tag, so a stale handle that
+crosses a translation unit after the allocator reuses its address cannot be
+soundly rejected in DEFAULT mode; `docs/NULLABILITY_AND_OWNERSHIP.md` §2 and
+[known gaps](../tests/known_gaps/README.md) record the limitation. C+ still does
+not provide a complete borrow checker, typed lifetimes, or general memory
+safety.
+
 **Mode honesty for 0.3.3-alpha:** Safe mode is the default and warnings are
 errors by default in Safe mode. `--strict` is the fail-closed mode: it rejects
 unverified operations rather than warning. `--default` remains available for

@@ -139,10 +139,14 @@ class BwOut {
     FILE *fp;
     char buf[65536];
     size_t used;
+    int failed;
+    int errnum;
 
     BwOut(FILE *f) {
         this->fp = f;
         this->used = 0;
+        this->failed = 0;
+        this->errnum = 0;
     }
 
     void drop(void) {
@@ -151,12 +155,18 @@ class BwOut {
 
     void flush(void) {
         if (this->used > 0u) {
-            if (fwrite(this->buf, 1u, this->used, this->fp) != this->used) abort();
+            if (!this->failed &&
+                fwrite(this->buf, 1u, this->used, this->fp) != this->used) {
+                this->failed = 1;
+                this->errnum = errno;
+            }
             this->used = 0;
         }
     }
 
     void write(const char *p, size_t n) {
+        if (this->failed)
+            return;
         while (n > 0u) {
             size_t room = sizeof(this->buf) - this->used;
             size_t take = n < room ? n : room;
@@ -166,6 +176,8 @@ class BwOut {
             n -= take;
             if (this->used == sizeof(this->buf))
                 this->flush();
+            if (this->failed)
+                return;
         }
     }
 
@@ -240,6 +252,10 @@ class BwRegexPool {
 
     /* Pattern bytes need not be NUL-terminated. */
     BwRegex *compile(const char *pat, size_t len, const char **err) {
+        if (len == 0u) {
+            *err = "invalid regular expression";
+            return (BwRegex *)0;
+        }
         char small[128];
         char *copy = small;
         if (len >= sizeof(small))
@@ -602,6 +618,12 @@ class BwRecord {
         this->add_field(this->rec + field_start, this->rec_len - field_start);
     }
 
+    void split_chars(void) {
+        size_t i;
+        for (i = 0; i < this->rec_len; i++)
+            this->add_field(this->rec + i, 1u);
+    }
+
     /* Returns 0 on success, -1 when a multi-character FS is not a valid ERE. */
     int split(BwRegexPool *pool, const char *fs, size_t fs_len) {
         this->clear_fields();
@@ -609,8 +631,12 @@ class BwRecord {
             this->split_whitespace();
             return 0;
         }
-        if (fs_len <= 1u) {
-            this->split_char(fs_len == 1u ? fs[0] : 0);
+        if (fs_len == 0u) {
+            this->split_chars();
+            return 0;
+        }
+        if (fs_len == 1u) {
+            this->split_char(fs[0]);
             return 0;
         }
         const char *err = (const char *)0;

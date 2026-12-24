@@ -1,0 +1,21 @@
+{
+  "name": "exceptions-catch-runtime",
+  "subsystem": "exceptions",
+  "seed": 2482784057,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include \"cplus/cplus.h\"\nint main(void) {\n  try { printf(\"before\\n\"); throw \"boom-ce4d\"; printf(\"after\\n\"); }\n  catch (Exception ex) { printf(\"caught %d %s\\n\", ex.code, ex.message); }\n  printf(\"done\\n\");\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "before\ncaught 1 boom-ce4d\ndone\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "catch-runtime"
+}

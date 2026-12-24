@@ -390,8 +390,8 @@ static BjValue *bj_jp_number(BjJsonParser *p) {
     tmp[n] = 0;
     char *endp = (char *)0;
     double d = strtod(tmp, &endp);
-    if (endp != tmp + n || !isfinite(d)) {
-        bj_jp_error(p, "number out of range");
+    if (endp != tmp + n) {
+        bj_jp_error(p, "invalid number");
         return (BjValue *)0;
     }
     BjValue *v = bj_make_num(p->arena, d);

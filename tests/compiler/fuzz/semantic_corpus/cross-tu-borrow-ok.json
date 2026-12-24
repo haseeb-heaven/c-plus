@@ -1,0 +1,32 @@
+{
+  "name": "cross-tu-borrow-ok",
+  "subsystem": "cross-tu",
+  "seed": 1856156748,
+  "files": {
+    "lib.cp": "#include <stdlib.h>\nvoid freeit_70d4(void *p) { free(p); }\nvoid *mk_2dcf(void) { return malloc(sizeof(int)); }\nint shared_a823(void) { return 54; }\n",
+    "main.cp": "#include <stdlib.h>\nvoid *mk_2dcf(void);\nvoid freeit_70d4(void *p);\nint main(void) {\n  int *p = (int *)mk_2dcf();\n  *p = 54;\n  freeit_70d4(p);\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "compile_obj",
+      "args": [
+        "-c",
+        "lib.cp",
+        "-o",
+        "lib.o"
+      ]
+    },
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp",
+        "lib.o"
+      ],
+      "expect": "accept"
+    }
+  ],
+  "note": "borrow-ok"
+}

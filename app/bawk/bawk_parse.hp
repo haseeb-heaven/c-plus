@@ -74,7 +74,10 @@ typedef struct BwParser {
     BwArena *arena;
     const char *err;
     int err_line;
+    int depth;
 } BwParser;
+
+#define BW_MAX_EXPR_DEPTH 512
 
 static void bw_p_fail(BwParser *p, const char *msg) {
     if (p->err == (const char *)0) {
@@ -347,8 +350,14 @@ static BwNode *bw_p_unary(BwParser *p) {
     if (p->lx.tok == BT_NOT || p->lx.tok == BT_PLUS ||
         p->lx.tok == BT_MINUS) {
         int op = p->lx.tok;
+        if (p->depth >= BW_MAX_EXPR_DEPTH) {
+            bw_p_fail(p, "expression nesting too deep");
+            return (BwNode *)0;
+        }
+        p->depth++;
         bw_p_next(p);
         BwNode *operand = bw_p_unary(p);
+        p->depth--;
         if (operand == (BwNode *)0)
             return (BwNode *)0;
         BwNode *n = bw_node(p, BN_UNARY);
@@ -497,20 +506,32 @@ static BwNode *bw_p_or(BwParser *p) {
 }
 
 static BwNode *bw_p_ternary(BwParser *p) {
-    BwNode *cond = bw_p_or(p);
-    if (cond == (BwNode *)0)
+    if (p->depth >= BW_MAX_EXPR_DEPTH) {
+        bw_p_fail(p, "expression nesting too deep");
         return (BwNode *)0;
+    }
+    p->depth++;
+    BwNode *cond = bw_p_or(p);
+    if (cond == (BwNode *)0) {
+        p->depth--;
+        return (BwNode *)0;
+    }
     if (p->lx.tok == BT_QUESTION) {
         bw_p_next(p);
         bw_p_skip_nl(p);
         BwNode *yes = bw_p_expr(p);
-        if (yes == (BwNode *)0)
+        if (yes == (BwNode *)0) {
+            p->depth--;
             return (BwNode *)0;
+        }
         bw_p_skip_nl(p);
-        if (!bw_p_expect(p, BT_COLON, "expected ':' in conditional"))
+        if (!bw_p_expect(p, BT_COLON, "expected ':' in conditional")) {
+            p->depth--;
             return (BwNode *)0;
+        }
         bw_p_skip_nl(p);
         BwNode *no = bw_p_ternary(p);
+        p->depth--;
         if (no == (BwNode *)0)
             return (BwNode *)0;
         BwNode *n = bw_node(p, BN_TERNARY);
@@ -519,6 +540,7 @@ static BwNode *bw_p_ternary(BwParser *p) {
         n->c = no;
         return n;
     }
+    p->depth--;
     return cond;
 }
 
@@ -552,7 +574,16 @@ static BwNode *bw_p_assignment(BwParser *p) {
     return left;
 }
 
-static BwNode *bw_p_expr(BwParser *p) { return bw_p_assignment(p); }
+static BwNode *bw_p_expr(BwParser *p) {
+    if (p->depth >= BW_MAX_EXPR_DEPTH) {
+        bw_p_fail(p, "expression nesting too deep");
+        return (BwNode *)0;
+    }
+    p->depth++;
+    BwNode *n = bw_p_assignment(p);
+    p->depth--;
+    return n;
+}
 
 static int bw_ends_stmt(int tok) {
     return tok == BT_NEWLINE || tok == BT_SEMI || tok == BT_RBRACE ||

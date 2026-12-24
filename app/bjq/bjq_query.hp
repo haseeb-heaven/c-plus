@@ -67,7 +67,11 @@ typedef struct {
     BjArena *arena;
     const char *err;
     size_t err_pos;
+    int depth;
 } BjQParser;
+
+#define BQ_MAX_DEPTH 130
+#define BQ_MAX_SUFFIX_DEPTH 128
 
 static void bq_ws(BjQParser *p) {
     while (p->pos < p->len) {
@@ -181,11 +185,36 @@ static int bq_string(BjQParser *p, const char **out, size_t *out_len) {
 
 static BjQuery *bq_parse_pipe(BjQParser *p);
 static BjQuery *bq_compare(BjQParser *p);
+static BjQuery *bq_parse_pipe_inner(BjQParser *p);
+static BjQuery *bq_compare_inner(BjQParser *p);
+
+static BjQuery *bq_parse_pipe(BjQParser *p) {
+    if (p->depth >= BQ_MAX_DEPTH)
+        return bq_fail(p, "query nests more than 64 levels deep");
+    p->depth++;
+    BjQuery *q = bq_parse_pipe_inner(p);
+    p->depth--;
+    return q;
+}
+
+static BjQuery *bq_compare(BjQParser *p) {
+    if (p->depth >= BQ_MAX_DEPTH)
+        return bq_fail(p, "query nests more than 64 levels deep");
+    p->depth++;
+    BjQuery *q = bq_compare_inner(p);
+    p->depth--;
+    return q;
+}
 
 static BjQuery *bq_suffixes(BjQParser *p, BjQuery *node) {
+    int suffix_depth = 0;
     for (;;) {
         bq_ws(p);
         char c = bq_peek(p);
+        if (c != '?' && c != '.' && c != '[')
+            return node;
+        if (++suffix_depth > BQ_MAX_SUFFIX_DEPTH)
+            return bq_fail(p, "query nests more than 64 levels deep");
         if (c == '?') {
             p->pos++;
             node->optional = 1;
@@ -556,7 +585,7 @@ static BjQuery *bq_primary(BjQParser *p) {
     return bq_fail(p, "unexpected character in filter");
 }
 
-static BjQuery *bq_compare(BjQParser *p) {
+static BjQuery *bq_compare_inner(BjQParser *p) {
     BjQuery *left = bq_primary(p);
     if (left == (BjQuery *)0)
         return (BjQuery *)0;
@@ -637,7 +666,7 @@ static BjQuery *bq_comma(BjQParser *p) {
     }
 }
 
-static BjQuery *bq_parse_pipe(BjQParser *p) {
+static BjQuery *bq_parse_pipe_inner(BjQParser *p) {
     BjQuery *left = bq_comma(p);
     if (left == (BjQuery *)0)
         return (BjQuery *)0;
@@ -665,6 +694,7 @@ static BjQuery *bj_parse_query(BjArena *arena, const char *src, size_t len,
     p.arena = arena;
     p.err = (const char *)0;
     p.err_pos = 0;
+    p.depth = 0;
     BjQuery *q = bq_parse_pipe(&p);
     if (q == (BjQuery *)0) {
         *err = p.err;

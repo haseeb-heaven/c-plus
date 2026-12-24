@@ -191,27 +191,32 @@ class BfdOptions {
 static int bfd_parse_when(const char *text, long long *seconds) {
     char *end = (char *)text;
     unsigned long long value = 0;
-    if (text == (const char *)0 || *text == '\0')
+    unsigned long long factor = 0;
+    if (text == (const char *)0 || *text < '0' || *text > '9')
         return -1;
+    errno = 0;
     value = strtoull(text, &end, 10);
-    if (end == text || *end == '\0')
+    if (errno != 0 || end == text || *end == '\0')
         return -1;
     if (strcmp(end, "s") == 0)
-        *seconds = (long long)value;
+        factor = 1ull;
     else if (strcmp(end, "min") == 0)
-        *seconds = (long long)value * 60ll;
+        factor = 60ull;
     else if (strcmp(end, "h") == 0)
-        *seconds = (long long)value * 3600ll;
+        factor = 3600ull;
     else if (strcmp(end, "d") == 0)
-        *seconds = (long long)value * 86400ll;
+        factor = 86400ull;
     else if (strcmp(end, "w") == 0)
-        *seconds = (long long)value * 604800ll;
+        factor = 604800ull;
     else if (strcmp(end, "mo") == 0)
-        *seconds = (long long)value * 2592000ll;
+        factor = 2592000ull;
     else if (strcmp(end, "y") == 0)
-        *seconds = (long long)value * 31536000ll;
+        factor = 31536000ull;
     else
         return -1;
+    if (factor == 0ull || value > (unsigned long long)LLONG_MAX / factor)
+        return -1;
+    *seconds = (long long)(value * factor);
     return 0;
 }
 
@@ -301,6 +306,9 @@ class BfdFinder {
     unsigned long found;
     int stop;
     int searched_roots;
+    dev_t *anc_dev;
+    ino_t *anc_ino;
+    size_t anc_cap;
 
     BfdFinder(void) {
         this->opts = (BfdOptions *)0;
@@ -308,14 +316,60 @@ class BfdFinder {
         this->found = 0;
         this->stop = 0;
         this->searched_roots = 0;
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
         this->matcher.reset();
         this->rules.init();
+    }
+
+    int anc_reserve(size_t need) {
+        size_t next;
+        dev_t *nd;
+        ino_t *ni;
+        size_t i;
+        if (need <= this->anc_cap)
+            return 0;
+        next = this->anc_cap == 0u ? (size_t)64 : this->anc_cap;
+        while (next < need) {
+            if (next > ((size_t)-1) / 2u)
+                return -1;
+            next *= 2u;
+        }
+        nd = (dev_t *)stdlib_calloc(next, sizeof(dev_t));
+        ni = (ino_t *)stdlib_calloc(next, sizeof(ino_t));
+        if (nd == (dev_t *)0 || ni == (ino_t *)0) {
+            if (nd != (dev_t *)0)
+                stdlib_release(nd);
+            if (ni != (ino_t *)0)
+                stdlib_release(ni);
+            return -1;
+        }
+        for (i = 0; i < this->anc_cap; i++) {
+            nd[i] = this->anc_dev[i];
+            ni[i] = this->anc_ino[i];
+        }
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = nd;
+        this->anc_ino = ni;
+        this->anc_cap = next;
+        return 0;
     }
 
     int setup_error(void) { return this->matcher.failed() ? -2 : -1; }
     void cleanup(void) {
         this->matcher.drop();
         this->rules.drop();
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
     }
     int should_stop(void) { return this->stop; }
     int roots_searched(void) { return this->searched_roots; }
@@ -480,8 +534,17 @@ class BfdFinder {
         char full[PATH_MAX];
         const char *shown = display;
         if (this->opts->absolute) {
-            if (realpath(display, full) != (char *)0)
+            if (realpath(display, full) != (char *)0) {
                 shown = full;
+            } else if (display[0] != '/') {
+                const char *rel = display;
+                char cwd[PATH_MAX];
+                if (strncmp(rel, "./", 2) == 0)
+                    rel += 2;
+                if (getcwd(cwd, sizeof(cwd)) != (char *)0 &&
+                    cli_join_path(cwd, rel, full, sizeof(full)) == 0)
+                    shown = full;
+            }
         }
         if (strncmp(shown, "./", 2) == 0)
             shown += 2;
@@ -541,8 +604,7 @@ class BfdFinder {
         return this->stop;
     }
 
-    int walk_dir(const char *root, const char *rel, int depth,
-                 dev_t *anc_dev, ino_t *anc_ino, int anc_count) {
+    int walk_dir(const char *root, const char *rel, int depth, int anc_count) {
         char dirpath[PATH_MAX];
         char child_rel[PATH_MAX];
         char child_path[PATH_MAX];
@@ -614,17 +676,18 @@ class BfdFinder {
                     (unsigned long)depth >= this->opts->max_depth)
                     continue;
                 for (j = 0; j < anc_count; j++) {
-                    if (anc_dev[j] == st.st_dev && anc_ino[j] == st.st_ino) {
+                    if (this->anc_dev[j] == st.st_dev &&
+                        this->anc_ino[j] == st.st_ino) {
                         blocked = 1;
                         break;
                     }
                 }
-                if (blocked || anc_count >= 64)
+                if (blocked ||
+                    this->anc_reserve((size_t)anc_count + 1u) != 0)
                     continue;
-                anc_dev[anc_count] = st.st_dev;
-                anc_ino[anc_count] = st.st_ino;
-                this->walk_dir(root, child_rel, depth + 1, anc_dev, anc_ino,
-                               anc_count + 1);
+                this->anc_dev[anc_count] = st.st_dev;
+                this->anc_ino[anc_count] = st.st_ino;
+                this->walk_dir(root, child_rel, depth + 1, anc_count + 1);
             }
         }
         closedir(d);
@@ -634,6 +697,7 @@ class BfdFinder {
     int consider_root(const char *root) {
         struct stat lst = {0};
         struct stat st = {0};
+        int is_link = 0;
         int is_dir = 0;
         this->current_root = root;
         if (lstat(root, &lst) != 0) {
@@ -644,16 +708,23 @@ class BfdFinder {
         this->searched_roots++;
         if (!this->opts->no_ignore)
             this->rules.load_root(root);
-        st = lst;
+        is_link = S_ISLNK(lst.st_mode) ? 1 : 0;
+        if (this->opts->follow && is_link) {
+            if (stat(root, &st) != 0) {
+                if (this->opts->show_errors)
+                    cli_perror_path("bfd", root);
+                return -1;
+            }
+        } else {
+            st = lst;
+        }
         is_dir = S_ISDIR(st.st_mode) ? 1 : 0;
         if (is_dir) {
-            dev_t anc_dev[64];
-            ino_t anc_ino[64];
-            memset(anc_dev, 0, sizeof(anc_dev));
-            memset(anc_ino, 0, sizeof(anc_ino));
-            anc_dev[0] = st.st_dev;
-            anc_ino[0] = st.st_ino;
-            if (this->walk_dir(root, "", 1, anc_dev, anc_ino, 1) != 0)
+            if (this->anc_reserve(1u) != 0)
+                return -1;
+            this->anc_dev[0] = st.st_dev;
+            this->anc_ino[0] = st.st_ino;
+            if (this->walk_dir(root, "", 1, 1) != 0)
                 return -1;
         } else {
             const char *base = root;
@@ -661,6 +732,19 @@ class BfdFinder {
             if (slash != (const char *)0)
                 base = slash + 1;
             if (!this->opts->hidden && cli_is_hidden_name(base))
+                return 0;
+            if (!this->opts->no_ignore &&
+                this->rules.matches(base, base, 0))
+                return 0;
+            if (this->excluded(base, base))
+                return 0;
+            if (this->opts->exts.size() > 0u && !this->has_extension(base))
+                return 0;
+            if (!this->type_matches(&st, &lst, root))
+                return 0;
+            if (!this->size_matches(&st))
+                return 0;
+            if (!this->time_matches(&st, time((time_t *)0)))
                 return 0;
             if (!this->matcher.matches(base, root))
                 return 0;
@@ -701,7 +785,14 @@ static int bfd_parse_args(BfdOptions *o, int argc, char **argv) {
             char name[256];
             const char *eq = strchr(arg, '=');
             size_t nlen;
-            if (eq != (const char *)0) {
+            if (arg[1] != '-' && arg[2] != '\0' &&
+                strchr("etdESj", arg[1]) != (char *)0) {
+                name[0] = '-';
+                name[1] = arg[1];
+                name[2] = '\0';
+                value = arg + 2;
+                has_value = 1;
+            } else if (eq != (const char *)0) {
                 nlen = (size_t)(eq - arg);
                 if (nlen >= sizeof(name))
                     return -1;

@@ -61,6 +61,22 @@ Exit codes: 0 success, 1 with `-e` when the last output is false or null,
 - Variables: `$name` from `--arg`/`--argjson`/`--slurpfile`/`--rawfile`, and
   `$ARGS` with `.positional` / `.named`.
 
+## Limits and hardening
+
+- JSON nesting is capped at 512 levels with a clean `nesting too deep`
+  diagnostic; filter nesting is capped like Blood (64 levels, exit 3) so
+  adversarial filters cannot overflow the parser stack.
+- Numbers with huge exponents (for example `1e999`) keep their raw text for
+  output like Blood, and comparisons treat the parsed value as infinite.
+- `--raw-output0` rejects strings containing NUL bytes (exit 5) instead of
+  writing an ambiguous record.
+- Unreadable paths (including directories) report
+  `Could not open file <path>: <reason>` and exit 2. Stdout write failures
+  report `writing output failed` and exit 2.
+- Leading-zero numbers (`01`) are rejected as strict RFC 8259; Blood accepts
+  them as `1`. Invalid UTF-8 bytes inside strings are passed through rather
+  than replaced with U+FFFD. Both remain documented differences.
+
 ## Not implemented
 
 Arithmetic and boolean operators (`+ - * / %`, `and`, `or`), `if/then/else`,

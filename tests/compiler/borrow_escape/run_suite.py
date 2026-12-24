@@ -104,7 +104,7 @@ CASES = [
          body="return (FILE *)(void *)b;"),
 
     # ---- adjacent frame-escape path ----------------------------------------
-    dict(name="neg_address_of_local", expect="reject", diag="return-stack-address",
+    dict(name="neg_address_of_local", expect="reject", diag="local-address escape",
          source="#include <stdio.h>\nint *bad(void){ int local=1; return &local; }\n"
                 "int main(void){ (void)bad(); return 0; }\n"),
 ]

@@ -1,0 +1,35 @@
+{
+  "name": "cross-tu-use-after-free",
+  "subsystem": "cross-tu",
+  "seed": 3496688283,
+  "files": {
+    "lib.cp": "#include <stdlib.h>\nvoid freeit_216e(void *p) { free(p); }\nvoid *mk_cf73(void) { return malloc(sizeof(int)); }\nint shared_7a7a(void) { return 66; }\n",
+    "main.cp": "#include <stdlib.h>\nvoid freeit_216e(void *p);\nint main(void) {\n  int *p = (int *)malloc(sizeof(int));\n  *p = 66;\n  freeit_216e(p);\n  return *p;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "compile_obj",
+      "args": [
+        "-c",
+        "lib.cp",
+        "-o",
+        "lib.o"
+      ]
+    },
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp",
+        "lib.o"
+      ],
+      "expect": "reject",
+      "contains": [
+        "use-after-free"
+      ]
+    }
+  ],
+  "note": "uaf"
+}

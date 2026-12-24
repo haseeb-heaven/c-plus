@@ -340,6 +340,9 @@ class BduScanner {
     unsigned long error_count;
     long long scan_ms;
     int failed;
+    dev_t *anc_dev;
+    ino_t *anc_ino;
+    size_t anc_cap;
 
     BduScanner(void) {
         this->opts = (BduOptions *)0;
@@ -351,6 +354,45 @@ class BduScanner {
         this->error_count = 0;
         this->scan_ms = 0;
         this->failed = 0;
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
+    }
+
+    int anc_reserve(size_t need) {
+        size_t next;
+        dev_t *nd;
+        ino_t *ni;
+        size_t i;
+        if (need <= this->anc_cap)
+            return 0;
+        next = this->anc_cap == 0u ? (size_t)64 : this->anc_cap;
+        while (next < need) {
+            if (next > ((size_t)-1) / 2u)
+                return -1;
+            next *= 2u;
+        }
+        nd = (dev_t *)stdlib_calloc(next, sizeof(dev_t));
+        ni = (ino_t *)stdlib_calloc(next, sizeof(ino_t));
+        if (nd == (dev_t *)0 || ni == (ino_t *)0) {
+            if (nd != (dev_t *)0)
+                stdlib_release(nd);
+            if (ni != (ino_t *)0)
+                stdlib_release(ni);
+            return -1;
+        }
+        for (i = 0; i < this->anc_cap; i++) {
+            nd[i] = this->anc_dev[i];
+            ni[i] = this->anc_ino[i];
+        }
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = nd;
+        this->anc_ino = ni;
+        this->anc_cap = next;
+        return 0;
     }
 
     void set_options(BduOptions *o) { this->opts = o; }
@@ -361,6 +403,13 @@ class BduScanner {
     void drop(void) {
         this->entries.drop();
         this->inodes.drop();
+        if (this->anc_dev != (dev_t *)0)
+            stdlib_release(this->anc_dev);
+        if (this->anc_ino != (ino_t *)0)
+            stdlib_release(this->anc_ino);
+        this->anc_dev = (dev_t *)0;
+        this->anc_ino = (ino_t *)0;
+        this->anc_cap = 0;
     }
 
     int excluded(const char *name, const char *path) {
@@ -374,20 +423,34 @@ class BduScanner {
     }
 
     int has_cache_tag(const char *dir) {
+        static const char signature[] =
+            "Signature: 8a477f597d28d172789f06886806bc55";
         char tag[PATH_MAX];
+        char head[64];
         struct stat st = {0};
+        FILE *fp;
+        size_t got;
         if (cli_join_path(dir, "CACHEDIR.TAG", tag, sizeof(tag)) != 0)
             return 0;
         if (lstat(tag, &st) != 0)
             return 0;
-        return S_ISREG(st.st_mode) ? 1 : 0;
+        if (!S_ISREG(st.st_mode))
+            return 0;
+        fp = fopen(tag, "rb");
+        if (fp == (FILE *)0)
+            return 0;
+        got = fread(head, 1, sizeof(head) - 1u, fp);
+        fclose(fp);
+        head[got] = '\0';
+        return got >= 43u && strncmp(head, signature, 43u) == 0;
     }
 
     void scan_dir(const char *dirpath, int parent, int depth, dev_t root_dev,
-                  dev_t *anc_dev, ino_t *anc_ino, int anc_count) {
+                  int anc_count) {
         DIR *d = opendir(dirpath);
         struct dirent *ent;
         if (d == (DIR *)0) {
+            cli_perror_path("bdu", dirpath);
             this->error_count++;
             return;
         }
@@ -407,12 +470,14 @@ class BduScanner {
             if (cli_join_path(dirpath, name, child, sizeof(child)) != 0)
                 continue;
             if (lstat(child, &lst) != 0) {
+                cli_perror_path("bdu", child);
                 this->error_count++;
                 continue;
             }
             is_link = S_ISLNK(lst.st_mode) ? 1 : 0;
             if (is_link && this->opts->follow == 2) {
                 if (stat(child, &st) != 0) {
+                    cli_perror_path("bdu", child);
                     this->error_count++;
                     continue;
                 }
@@ -432,7 +497,8 @@ class BduScanner {
                 if (this->opts->exclude_caches && this->has_cache_tag(child))
                     continue;
                 for (j = 0; j < anc_count; j++) {
-                    if (anc_dev[j] == st.st_dev && anc_ino[j] == st.st_ino) {
+                    if (this->anc_dev[j] == st.st_dev &&
+                        this->anc_ino[j] == st.st_ino) {
                         cycle = 1;
                         break;
                     }
@@ -459,11 +525,13 @@ class BduScanner {
             }
             if (is_dir) {
                 this->dir_count++;
-                if (anc_count < 64) {
-                    anc_dev[anc_count] = st.st_dev;
-                    anc_ino[anc_count] = st.st_ino;
-                    this->scan_dir(child, idx, depth + 1, root_dev, anc_dev,
-                                   anc_ino, anc_count + 1);
+                if (this->anc_reserve((size_t)anc_count + 1u) != 0) {
+                    this->failed = 1;
+                } else {
+                    this->anc_dev[anc_count] = st.st_dev;
+                    this->anc_ino[anc_count] = st.st_ino;
+                    this->scan_dir(child, idx, depth + 1, root_dev,
+                                   anc_count + 1);
                 }
             } else if (is_link) {
                 this->symlink_count++;
@@ -538,14 +606,14 @@ class BduScanner {
             return -1;
         }
         if (is_dir) {
-            dev_t anc_dev[64];
-            ino_t anc_ino[64];
             this->dir_count++;
-            memset(anc_dev, 0, sizeof(anc_dev));
-            memset(anc_ino, 0, sizeof(anc_ino));
-            anc_dev[0] = st.st_dev;
-            anc_ino[0] = st.st_ino;
-            this->scan_dir(path, idx, 1, st.st_dev, anc_dev, anc_ino, 1);
+            if (this->anc_reserve(1u) != 0) {
+                this->failed = 1;
+            } else {
+                this->anc_dev[0] = st.st_dev;
+                this->anc_ino[0] = st.st_ino;
+                this->scan_dir(path, idx, 1, st.st_dev, 1);
+            }
         } else if (is_link) {
             this->symlink_count++;
         } else {
@@ -749,7 +817,7 @@ static void bdu_print_pct_bar(unsigned long long value,
 
 static int bdu_passes_filters(BduOptions *o, bdu_entry *e,
                               unsigned long long value) {
-    if (e->depth == 0)
+    if (e->depth == 0 && e->is_dir)
         return 0;
     if (o->max_depth_set && (unsigned long long)e->depth > o->max_depth)
         return 0;
@@ -789,6 +857,8 @@ static void bdu_print_ranked(BduOptions *o, BduScanner *s) {
     unsigned long long top_limit;
     size_t printed = 0;
     char human[64];
+    if (n == 0u)
+        return;
     if (bdu_prepare_indices(o, t, &idx, &tmp) != 0)
         return;
     if (o->top_set)
@@ -918,12 +988,18 @@ static void bdu_print_json(BduOptions *o, BduScanner *s) {
             total_entries++;
     }
     printf("{\"root\":");
-    for (i = 0; i < t->size(); i++) {
-        bdu_entry *r = t->at(i);
-        if (r->depth == 0) {
-            bdu_json_string(stdout, r->path);
-            break;
+    {
+        int have_root = 0;
+        for (i = 0; i < t->size(); i++) {
+            bdu_entry *r = t->at(i);
+            if (r->depth == 0) {
+                bdu_json_string(stdout, r->path);
+                have_root = 1;
+                break;
+            }
         }
+        if (!have_root)
+            printf("null");
     }
     if (t->size() > 0u) {
         bdu_entry *root = t->at(0);
@@ -1026,6 +1102,13 @@ static int bdu_is_gnu_mode(BduOptions *o) {
            o->inodes_mode || o->time_mode;
 }
 
+static unsigned long long bdu_ceildiv(unsigned long long value,
+                                      unsigned long long unit) {
+    if (unit <= 1ull)
+        return value;
+    return value / unit + (value % unit != 0ull ? 1ull : 0ull);
+}
+
 static void bdu_print_gnu(BduOptions *o, BduScanner *s) {
     EntryTable *t = s->table();
     size_t i;
@@ -1071,11 +1154,7 @@ static void bdu_print_gnu(BduOptions *o, BduScanner *s) {
         } else if (o->inodes_mode) {
             snprintf(value_buf, sizeof(value_buf), "%llu", value);
         } else {
-            unsigned long long blocks =
-                block_size == 1u
-                    ? value
-                    : (unsigned long long)stdlib_safe_div(
-                          value + block_size - 1u, block_size);
+            unsigned long long blocks = bdu_ceildiv(value, block_size);
             snprintf(value_buf, sizeof(value_buf), "%llu", blocks);
         }
         if (o->time_mode) {
@@ -1097,11 +1176,7 @@ static void bdu_print_gnu(BduOptions *o, BduScanner *s) {
         else if (o->inodes_mode)
             snprintf(value_buf, sizeof(value_buf), "%llu", total_value);
         else {
-            unsigned long long blocks =
-                block_size == 1u
-                    ? total_value
-                    : (unsigned long long)stdlib_safe_div(
-                          total_value + block_size - 1u, block_size);
+            unsigned long long blocks = bdu_ceildiv(total_value, block_size);
             snprintf(value_buf, sizeof(value_buf), "%llu", blocks);
         }
         printf("%s\ttotal\n", value_buf);
@@ -1112,6 +1187,15 @@ static int bdu_parse_args(BduOptions *o, int argc, char **argv) {
     int i = 1;
     while (i < argc) {
         const char *arg = cli_argv_get(argv, i);
+        if (strcmp(arg, "--") == 0) {
+            i++;
+            while (i < argc) {
+                if (o->paths.push(cli_argv_get(argv, i)) != 0)
+                    return -1;
+                i++;
+            }
+            break;
+        }
         if (arg[0] == '-' && arg[1] != '\0') {
             const char *value = arg;
             int has_value = 0;
@@ -1119,7 +1203,14 @@ static int bdu_parse_args(BduOptions *o, int argc, char **argv) {
             const char *eq = strchr(arg, '=');
             size_t nlen;
             unsigned long long num = 0;
-            if (eq != (const char *)0) {
+            if (arg[1] != '-' && arg[2] != '\0' &&
+                strchr("dtBEj", arg[1]) != (char *)0) {
+                name[0] = '-';
+                name[1] = arg[1];
+                name[2] = '\0';
+                value = arg + 2;
+                has_value = 1;
+            } else if (eq != (const char *)0) {
                 nlen = (size_t)(eq - arg);
                 if (nlen >= sizeof(name))
                     return -1;

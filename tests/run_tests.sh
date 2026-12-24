@@ -29,6 +29,10 @@ FAIL=0
 GAP=0
 FAILED=""
 
+# Every run rewrites the per-test binaries and logs below; clear a previous
+# run's outputs first so an interrupted or repeated run cannot accumulate them
+# on disk (the directory is ~23 MiB per full run).
+rm -rf "$OUT"
 mkdir -p "$OUT"
 
 if [ ! -x "$CPLUS" ]; then
@@ -228,6 +232,19 @@ if matches "provenance"; then
   else
     cat "$OUT/provenance.suite.log" >&2
     fail "provenance" "see tests/out/provenance.suite.log"
+  fi
+fi
+
+# --- ownership/lifetime residual audit (issue #407) ------------------------
+
+if matches "ownership_lifetime"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/ownership_lifetime/run_suite.py" \
+      >"$OUT/ownership_lifetime.suite.log" 2>&1; then
+    pass "ownership_lifetime"
+  else
+    cat "$OUT/ownership_lifetime.suite.log" >&2
+    fail "ownership_lifetime" "see tests/out/ownership_lifetime.suite.log"
   fi
 fi
 
@@ -540,4 +557,7 @@ if [ "$FAIL" -ne 0 ]; then
   printf '%s\n' "$FAILED"
   exit 1
 fi
+# A green run needs no debugging artifacts; do not leave the compiled test
+# binaries behind on the host.  Failed runs keep them for inspection.
+rm -rf "$OUT"
 exit 0

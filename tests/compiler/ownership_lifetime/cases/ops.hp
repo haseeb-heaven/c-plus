@@ -1,0 +1,4 @@
+#include <cplus/cplus.h>
+#include <stdio.h>
+resource struct Ops { int v; };
+void Ops_drop(Ops *self);

@@ -62,6 +62,9 @@ export function runToolchain({
   supervise = null,
   limitSupport = undefined,
   combinedOutput = false,
+  directSpawn = false,
+  statusPipe = false,
+  env = undefined,
 }) {
   return new Promise((resolve, reject) => {
     const startedAt = process.hrtime.bigint();
@@ -70,7 +73,7 @@ export function runToolchain({
     // 127 instead of the `ENOENT` a caller needs to tell "your program is
     // missing" from "your program ran and returned 127". Checking first keeps
     // that distinction, which is what makes a missing toolchain a 503.
-    if (script !== null) {
+    if (script !== null && !directSpawn) {
       try {
         accessSync(executable, constants.X_OK);
       } catch (error) {
@@ -78,21 +81,32 @@ export function runToolchain({
         return;
       }
     }
+    const stdio = [stdin === null ? "ignore" : "pipe", "pipe", "pipe"];
+    if (statusPipe) stdio.push("pipe");
     let child;
     try {
+      const wrapped = script !== null && !directSpawn;
       child = spawn(
-        script === null ? executable : "/bin/sh",
-        script === null ? args : ["-c", script, executable, ...args],
+        wrapped ? "/bin/sh" : executable,
+        wrapped ? ["-c", script, executable, ...args] : args,
         {
           cwd,
-          env: workerEnv(cwd),
+          env: env ?? workerEnv(cwd),
           detached: true,
-          stdio: [stdin === null ? "ignore" : "pipe", "pipe", "pipe"],
+          stdio,
         },
       );
     } catch (error) {
       reject(error);
       return;
+    }
+    let setupError = null;
+    if (statusPipe) {
+      const pipe = child.stdio[3];
+      pipe?.on("data", (chunk) => {
+        setupError = (setupError ?? "") + chunk.toString("utf8");
+      });
+      pipe?.on("error", () => {});
     }
     if (stdin !== null) {
       child.stdin.on("error", () => {});
@@ -130,6 +144,7 @@ export function runToolchain({
         outputExceeded: stopCause === "output",
         breach: stopCause === "memory" || stopCause === "process_count" ? stopCause : null,
         peakMemoryKb: watched.peakMemoryKb,
+        setupError: setupError === null ? null : setupError.trim().slice(0, 500),
         durationMs,
       });
     };

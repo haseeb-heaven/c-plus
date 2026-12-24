@@ -51,7 +51,10 @@ They are kept here as evidence of the limitation, not as verified safety tests.
   of 'a'`, `c+ -fsyntax-only` exit 1. The remaining limitation is the stale handle that
   leaves the translation unit: after a reuse, releasing it through another TU
   silently frees the live block (no capability/generation metadata, #289 design
-  write-up).
+  write-up). STRICT fails closed on this shape (`c+ check --strict` reports the
+  unsatisfied pointer-effect external function; `c+ --strict` build reports the
+  release of the unknown-provenance pointer), and `tests/compiler/ownership_lifetime/`
+  pins the DEFAULT/STRICT/LEGACY behaviour.
 
 ## bugcat8 — VLA with a side effect in its extent (verified known gap, 2026-11-25)
 

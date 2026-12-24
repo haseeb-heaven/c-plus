@@ -723,6 +723,8 @@ components:
         - native_execution_disabled
         - target_not_runnable
         - execution_not_requested
+        - sandbox_unavailable
+        - sandbox_setup_failed
 
     IsolationMode:
       type: string
@@ -730,11 +732,19 @@ components:
         The mechanism that constrained the executed program. Reported factually
         so that a consumer can judge what the result proves.
         `wasmtime_capability` is a capability sandbox (no ambient authority).
-        `process_group_rlimits` is a child process in its own process group with
-        kernel rlimits and bounded I/O; it bounds resources but denies neither
-        filesystem nor network, which `execution.sandbox` states per response.
+        `linux_userns_mountns_netns_seccomp_rlimits` is an OS-enforced Linux
+        sandbox: unprivileged user namespace, private mount/PID/network/IPC/UTS
+        namespaces, a workspace-only root filesystem, seccomp syscall denylist,
+        non-root identity and kernel rlimits.
+        `process_group_rlimits` is a bounded child process with kernel rlimits
+        and bounded I/O only; it denies neither filesystem nor network and is
+        never reported as `sandboxed`.
         `none_compile_only` means nothing was executed.
-      enum: [wasmtime_capability, process_group_rlimits, none_compile_only]
+      enum:
+        - wasmtime_capability
+        - linux_userns_mountns_netns_seccomp_rlimits
+        - process_group_rlimits
+        - none_compile_only
 
     # ---------------------------------------------------------------------
     # Problems (RFC 9457)
@@ -1358,15 +1368,17 @@ components:
           type: object
           description: |
             The boundary the program actually ran under. `network: enabled` and
-            `filesystem: not_isolated` are honest answers: they mean the program
-            could reach the network and files the service user can.
+            `filesystem: not_isolated` are honest answers for the unsandboxed
+            local mode: they mean the program could reach the network and files
+            the service user can. A Linux sandbox run reports `network: denied`
+            and `filesystem: private_workspace`.
           properties:
             network:
               type: string
-              enum: [disabled, enabled]
+              enum: [denied, disabled, enabled]
             filesystem:
               type: string
-              enum: [private_tmp_readonly_toolchain, not_isolated]
+              enum: [private_workspace, private_tmp_readonly_toolchain, not_isolated]
             ambient_env:
               type: string
               const: none
@@ -1385,6 +1397,20 @@ components:
             process_group:
               type: string
               enum: [isolated, shared]
+            namespaces:
+              type: array
+              description: Linux namespaces entered, when a Linux sandbox ran.
+              items:
+                type: string
+            seccomp:
+              type: string
+              description: Seccomp posture for a sandboxed run.
+            identity:
+              type: string
+              description: Identity the program ran as inside the sandbox.
+            runtime_libraries:
+              type: string
+              description: Access mode of the read-only loader libraries mounted for a sandboxed run.
 
     RunResult:
       type: object
@@ -1465,9 +1491,12 @@ components:
               description: |
                 Execution capability, which is a policy decision on top of the
                 toolchain. `native: sandboxed` means runs are bounded by the
-                mechanism named in `isolation`; the limit names below say which
-                of the documented limits that mechanism actually enforces, so a
-                caller never has to infer enforcement from an echoed value.
+                OS-enforced mechanism named in `isolation`;
+                `native: bounded_child_process` means the unsandboxed local
+                child-process mode, which is never called sandboxed. The limit
+                names below say which of the documented limits that mechanism
+                actually enforces, so a caller never has to infer enforcement
+                from an echoed value.
               required: [runnable_targets, native]
               properties:
                 runnable_targets:
@@ -1476,7 +1505,7 @@ components:
                     $ref: "#/components/schemas/Target"
                 native:
                   type: string
-                  enum: [disabled, sandboxed]
+                  enum: [disabled, bounded_child_process, sandboxed]
                 isolation:
                   $ref: "#/components/schemas/IsolationMode"
                 enforced_limits:

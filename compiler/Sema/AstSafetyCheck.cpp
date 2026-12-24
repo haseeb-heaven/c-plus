@@ -6509,11 +6509,32 @@ public:
     }
     // Compile-time-only lifetime / provenance facts for the breaker patterns.
     if (op->isAssignmentOp()) {
-      // `*out = &local`: the address of a frame-local escapes through a
-      // pointer out-parameter of the current function.
+      // `*out = &local`, `out->f = &local`, `arr[i].f = &local`: the address
+      // of a frame-local escapes through a pointer out-parameter of the
+      // current function, directly or through a member/subscript step.
       const Expr *lhs = op->getLHS()->IgnoreParenImpCasts();
-      if (const auto *uo = dyn_cast<UnaryOperator>(lhs))
-        if (uo->getOpcode() == UO_Deref && paramIndexOf(uo->getSubExpr()) >= 0)
+      const Expr *escapeBase = lhs;
+      bool throughOutParam = false;
+      bool dereferenced = false;
+      while (escapeBase) {
+        if (const auto *uo = dyn_cast<UnaryOperator>(escapeBase)) {
+          if (uo->getOpcode() != UO_Deref)
+            break;
+          dereferenced = true;
+          escapeBase = uo->getSubExpr()->IgnoreParenImpCasts();
+        } else if (const auto *me = dyn_cast<MemberExpr>(escapeBase)) {
+          if (me->isArrow())
+            dereferenced = true;
+          escapeBase = me->getBase()->IgnoreParenImpCasts();
+        } else if (const auto *ase = dyn_cast<ArraySubscriptExpr>(escapeBase)) {
+          dereferenced = true;
+          escapeBase = ase->getBase()->IgnoreParenImpCasts();
+        } else {
+          throughOutParam = dereferenced && paramIndexOf(escapeBase) >= 0;
+          break;
+        }
+      }
+      if (throughOutParam)
           if (const VarDecl *local = automaticLocalOfAddress(op->getRHS()))
             reportNamed(local->getBeginLoc(), "CPLUS-LIFETIME",
                         "address of local escapes through out-parameter",

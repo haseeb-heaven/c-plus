@@ -1,144 +1,195 @@
-# Compiler fuzzing (issue #292)
+# Compiler fuzzing (issues #292 and #409)
 
-Two harnesses, run together by `run_ci.sh`:
+The bounded fuzzing gate is one command:
+
+```sh
+CPLUS_BIN="$PWD/build/c+" \
+FUZZ_BIN="$PWD/build/cplus_frontend_fuzz" \
+TYPE_FUZZ_BIN="$PWD/build/cplus_typechecker_fuzz" \
+SAN_FUZZ_BIN="$PWD/build-fuzz-asan/cplus_frontend_fuzz" \
+sh tests/compiler/fuzz/run_ci.sh
+```
+
+It is deterministic (fixed seeds, fixed case and iteration counts, no
+wall-clock cut-off for the verdicts), bounded (per-input and per-process
+timeouts, fixed iteration budgets), and fails only on a real oracle
+disagreement, an invariant violation, or a corpus regression.
+
+## Harnesses
 
 | Harness | Kind | What it exercises |
 |---|---|---|
-| `fuzz.py` | black-box differential | generated legacy-C programs: `c+ --legacy-c` vs clang/gcc, comparing compile outcome, stdout and exit status |
-| `frontend_fuzz.cpp` → `cplus_frontend_fuzz` | in-process invariant | the dependency-free frontend passes: lexer, lowering pipeline (rewrite → bounds → non-null → RAII → exceptions) and the static bounds checker |
+| `fuzz.py` | black-box differential | generated legacy-C programs: `c+ --legacy-c` vs the host C compiler (compile outcome, stdout, exit status) |
+| `frontend_fuzz.cpp` → `cplus_frontend_fuzz` | in-process invariant | lexer, the lowering pipeline (rewrite → bounds → non-null → RAII → exceptions), and isolated `bounds`, `nonnull`, `raii`, `exceptions` targets |
+| `typechecker_fuzz.cpp` → `cplus_typechecker_fuzz` | in-process Clang-AST invariant | `TypeChecker::run()` classification and resource-destructor rule over generated annotation fixtures |
+| `semantic_fuzz.py` | black-box semantic oracle | `AstSafetyCheck`, RAII/ownership, nullability, static bounds, exception lowering/runtime, cross-TU ownership summaries and ABI manifests |
+| `sanitizer_fuzz.py` | sanitizer oracle | generated well-defined C+ programs under `--sanitize=address,undefined`, platform support probes, ASan negative control, optional ASan/UBSan-instrumented compiler run |
+| `check_corpus.sh` | retained corpus replay | every file under `corpus/` must terminate with the compiler's own verdict (0 or 1) |
+| `inject_defects.py` | mutation test (not in CI) | patches one compiler pass, rebuilds, asserts the owning harness fails, restores the file |
 
-`check_corpus.sh` replays every retained input under `corpus/` and fails if an
-input no longer terminates with the frontend's own verdict.
+## Coverage matrix
 
-## What this covers — and what it does not
+Every oracle is **sound**: a `reject` case contains a definite, documented
+safety/type violation; an `accept` case is constructed to be well-defined with
+no undefined C behaviour used as a differential oracle; a `build_run` case has
+an exact expected stdout.
 
-Covered:
+| Subsystem | Harness / target | Oracle | Injected defect detected | CI budget |
+|---|---|---|---|---|
+| Lexer / token stream | `frontend_fuzz` target `lexer` | byte coverage, spelling, offsets, line/column, EOF, per-input timeout | `CPlusLexer.cpp` EOF offset off-by-one → `FUZZ-INVARIANT-VIOLATION target=lexer invariant=coverage` | 1000 iterations/seed 1 |
+| Lowering pipeline | `frontend_fuzz` targets `pipeline`, `pipeline-strict` | determinism, no silent drop, cleanup/exception marker idempotence, LEGACY never inserts exception scaffolding | `RaiiLowering.cpp` extra `_drop(&...)` → `FUZZ-INVARIANT-VIOLATION` | 1000 each |
+| Nullability | `frontend_fuzz` target `nonnull`; `semantic_fuzz --subsystems nullability` | non-null diagnostic determinism; NULL assigned/arg/return rejected; `CPLUS_NULLABLE` and valid pointers accepted | `NonNullCheck.cpp` body disabled → semantic `nullability` case accepts a forbidden NULL write | 1000 + 8 cases |
+| Static bounds | `frontend_fuzz` target `bounds`; `semantic_fuzz --subsystems static-bounds` | bounds diagnostic determinism; constant/negative/loop OOB rejected; in-bounds accepted | `StaticBoundsCheck.cpp` emits a diagnostic every second call → `FUZZ-INVARIANT-VIOLATION target=bounds invariant=determinism` (note: disabling `StaticBoundsCheck` outright is still caught by `AstSafetyCheck`'s duplicate bounds check, so the defect is injected as nondeterminism) | 1000 + 8 cases |
+| RAII / ownership | `frontend_fuzz` target `raii` (determinism, no cleanup without owner syntax, idempotence); `semantic_fuzz --subsystems raii-ownership` | use-after-drop, double drop, goto/throw cleanup bypass, move-after-drop rejected; scope cleanup stdout exact | `RaiiLowering.cpp` returns input → runtime `raii-scope-cleanup-order` fails its exact stdout | 1000 + 8 cases |
+| Exception lowering | `frontend_fuzz` target `exceptions` (no-op without syntax, determinism, marker idempotence); `semantic_fuzz --subsystems exceptions` | try/throw/catch runtime stdout exact; throw over live resource rejected | `lowerExceptionsImpl` returns source → exception runtime case fails to build/run | 1000 + 8 cases |
+| Type checking | `cplus_typechecker_fuzz` | registry classification matches exact `cplus_class`/`cplus_resource` annotations; resource without destructor yields exactly one diagnostic; determinism | `TypeChecker.cpp` destructor rule disabled → `invariant=destructor-rule` | 400 iterations |
+| AST safety (`AstSafetyCheck`) | `semantic_fuzz --subsystems ast-safety` | use-after-free, double free, invalid free, heap out-of-bounds rejected; in-bounds/free accepted | `checkAstSafety` early-returns → `ast-safety` use-after-free accepted | 8 cases |
+| Cross-TU analysis | `semantic_fuzz --subsystems cross-tu` | compiled `.o` + `.cplus-summary` sidecar: UAF/double-free/leak rejected, borrow+release accepted; ABI manifest mismatch rejected, match accepted; sibling-source summary UAF rejected | `writeOwnershipSummarySidecar` no-op → cross-TU UAF consumer accepted | 8 cases |
+| Legacy-C differential | `fuzz.py` | compile outcome, stdout and exit status vs host compiler; mismatch must reproduce | `Driver.cpp` legacy mode rewrites `1`→`2` → `FUZZ_STRICT: 12 reproducible mismatch(es)` | 3 seeds × 60 cases |
+| Mutation through driver | `semantic_fuzz --mutations 30` | no crash/hang, exit in {0,1}, diagnostics deterministic across two runs | exercised by the driver-level defects above | 30 mutations |
+| Sanitizers | `sanitizer_fuzz.py` | generated well-defined programs build/run clean with ASan+UBSan and no banner; ASan negative control must be DETECTED; optional sanitized compiler run | negative control heap overflow reported by ASan | 4 runtime cases + 3 targets × 150 iterations |
+| Retained corpora | `check_corpus.sh`, `semantic_fuzz --replay-corpus semantic_corpus` | old hang corpus terminates; 14 semantic regressions keep their exact verdicts | injected defects above fail their replay oracles | 2 + 14 files |
 
-* **Lexer / token stream** (`lexer` target): every byte of the input belongs to
-  exactly one token, tokens are in source order, offsets/lines/columns agree
-  with an independent scan, the stream always ends with one `EndOfFile`.
-* **Lowering and safety analysis** (`pipeline`, `pipeline-strict` targets): the
-  same pass sequence and order `Driver::lowerUnit()` uses. Asserts that two runs
-  over the same input produce identical C and identical diagnostic counts
-  (determinism), that an accepted input never lowers to nothing, that a second
-  pass never inserts cleanup (`_drop(&`) or exception scaffolding
-  (`CPLUS_EXC_FRAME(`, `cplus_exception_enter/pop(`) a second time, and that
-  `try`/`catch` lowering does not run in LEGACY mode.
-* **Static bounds analysis** (`bounds` target): diagnostics are deterministic
-  for the same input.
-* **Legacy-C differential**: programs generated by `ProgramGen`, built and run
-  with both toolchains, classified as parser / sema / codegen / runtime /
-  optimizer divergence.
-* **Regression corpus**: inputs that once hung or crashed the compiler are kept
-  under `corpus/` and replayed by `ctest` on every build.
-
-Not covered (do not claim otherwise):
-
-* **The Clang backend.** C+ lowers to C and hands it to the host Clang driver;
-  code generation, optimisation and linking are Clang's. `fuzz.py` compares
-  against Clang, so a bug that exists in both toolchains is invisible here.
-* **Arbitrary C+ semantics.** The differential generator emits legacy C only —
-  no `resource`, `class`, `try`/`catch`, `defer`, ownership, regions or
-  templates. The in-process harness feeds C+ sources through the *frontend*
-  passes only; it never compiles the lowered output, so it cannot detect
-  wrong code that only appears after Clang compiles it.
-* **`AstSafetyCheck`**, which needs a real Clang AST and is therefore outside
-  the dependency-free harness.
-* **Sanitizers.** No fuzz run in this repository currently uses
-  `-fsanitize=address` / `undefined`; memory errors in the passes are only
-  caught when they happen to fault. This is recorded as UNSUPPORTED, not as a
-  pass.
-* **Wall-clock behaviour.** A hang is detected by the bounded replay
-  (`check_corpus.sh`, `FUZZ_TIMEOUT` for `fuzz.py`) and by the CI job timeout;
-  the in-process driver has no per-input watchdog.
-
-## Running locally
+## Reproduce
 
 ```sh
-# build the compiler and the in-process harness
-cmake --build build --target c+ cplus_frontend_fuzz
+# build the three harness binaries
+cmake --build build --target c+ cplus_frontend_fuzz cplus_typechecker_fuzz --parallel 2
 
-# full gate (differential + frontend invariants + corpus replay, ~80 s)
-CPLUS_BIN="$PWD/build/c+" FUZZ_BIN="$PWD/build/cplus_frontend_fuzz" \
-    sh tests/compiler/fuzz/run_ci.sh
+# optional compiler-side ASan/UBSan build (separate tree)
+PREFIX="$(brew --prefix llvm)"   # Linux: use the LLVM/Clang CMake dirs from the main build
+cmake -S . -B build-fuzz-asan -G Ninja \
+  -DLLVM_DIR="$PREFIX/lib/cmake/llvm" -DClang_DIR="$PREFIX/lib/cmake/clang" \
+  -DCPLUS_SANITIZE_FUZZ=ON
+cmake --build build-fuzz-asan --target cplus_frontend_fuzz --parallel 2
 
-# differential fuzzer alone
-CPLUS_BIN="$PWD/build/c+" FUZZ_CASES=200 FUZZ_WORKERS=4 \
-    python3 tests/compiler/fuzz/fuzz.py
+# full gate
+CPLUS_BIN="$PWD/build/c+" \
+FUZZ_BIN="$PWD/build/cplus_frontend_fuzz" \
+TYPE_FUZZ_BIN="$PWD/build/cplus_typechecker_fuzz" \
+SAN_FUZZ_BIN="$PWD/build-fuzz-asan/cplus_frontend_fuzz" \
+sh tests/compiler/fuzz/run_ci.sh
 
-# one frontend target over the retained seeds and corpus
-./build/cplus_frontend_fuzz --target pipeline \
-    --corpus tests/compiler/fuzz/seeds --corpus tests/compiler/fuzz/corpus \
-    --iterations 2000 --seed 1 --max-seconds 100000 --results /tmp/fuzz-out
+# individual harnesses
+python3 tests/compiler/fuzz/semantic_fuzz.py --cases 8 --seed 0x5EED1234 --strict
+python3 tests/compiler/fuzz/semantic_fuzz.py \
+  --replay-corpus tests/compiler/fuzz/semantic_corpus --strict
+python3 tests/compiler/fuzz/sanitizer_fuzz.py --cases 4 --strict
+./build/cplus_frontend_fuzz --target raii \
+  --corpus tests/compiler/fuzz/seeds --corpus tests/compiler/fuzz/corpus \
+  --iterations 1000 --seed 1 --max-seconds 100000 --input-timeout 5
+./build/cplus_typechecker_fuzz --corpus tests/compiler/fuzz/typechecker_seeds \
+  --iterations 400 --seed 1 --max-seconds 100000
 
-# replay the regression corpus through the compiler (same as ctest)
-CPLUS_BIN="$PWD/build/c+" sh tests/compiler/fuzz/check_corpus.sh
+# defect-injection evidence (rebuilds per defect; not part of the CI gate)
+python3 tests/compiler/fuzz/inject_defects.py --build build
 ```
 
-Reproduce a single reported case: `fuzz.py` prints a `repro` command per
-failure (`FUZZ_SEED=<case_seed> FUZZ_CASES=1`); the frontend harness writes the
-input it was working on to `<results>/last-input` before each iteration, so a
-crash or a hang leaves the exact case on disk — replay it with
-`--replay <results>/last-input`.
+A failure artifact under `results/.../failures/<subsystem>/<case>/` contains
+the source files, `case.json` with the case seed and replay command, and the
+minimized source when `--minimize` is enabled.  The mutation stage leaves the
+failing input under `results/semantic/work/mutation/` with `failure.txt`.
 
-## The CI gate
+## Determinism and bounds
 
-`tests/compiler/fuzz/run_ci.sh` is a step of the `compiler` workflow
-(macOS arm64 and Linux x86-64) and runs:
+* Seeds are fixed: `0x5EED1234 0xC0FFEE 0x1BADB002` for the legacy
+  differential fuzzer; `0x5EED1234` for semantic cases and mutations; seed `1`
+  for in-process targets.  Case generation is a pure function of the seed,
+  subsystem and case index (`random.Random`, never `hash()` or the clock).
+* Every check action runs twice and compares diagnostic signatures; the
+  in-process targets run the pass twice and compare lowered text/diagnostics.
+* Per-input protection: frontend harness `--input-timeout` (default 5 s,
+  SIGALRM), Python harnesses use `subprocess` timeouts (25 s driver, 30 s
+  builds), `check_corpus.sh` uses its background watchdog.
+* Compiler-side sanitized runs use `ASAN_OPTIONS=detect_leaks=0:abort_on_error=1`
+  and `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`.
 
-1. `fuzz.py` with the fixed seed set `0x5EED1234 0xC0FFEE 0x1BADB002`, 60 cases
-   each, `FUZZ_STRICT=1`;
-2. the four frontend targets with 1500 iterations each and a fixed seed;
-3. `check_corpus.sh` over the retained corpus.
+## Platform support (honest recording)
 
-It is deterministic: the seed set, case counts and iteration counts are fixed,
-and nothing is cut off by the clock (`--max-seconds` is set out of reach on
-purpose), so the same commit always produces the same verdict. The job fails
-only on a mismatch that reproduces in a second run (`FUZZ_STRICT`), on a
-frontend invariant violation, or on a corpus input that hangs or crashes. The
-minimized failures and the last input of each target are uploaded as the
-`fuzz-corpus-*` artifact.
+`sanitizer_fuzz.py` probes each sanitizer against the host Clang and records
+the result in `results/sanitizers/summary.json`:
 
-Budget: about 80 s on an 8-core machine with four workers; the job carries a
-20-minute timeout as a backstop.
+* On macOS arm64 (local and CI): `address`, `undefined`, `address+undefined`,
+  `thread` and `leak` probes compile and run cleanly; `memory` is **UNSUPPORTED**
+  (`clang: error: unsupported option '-fsanitize=memory' for target
+  'arm64-apple-darwin27.2.0'`).
+* If the `address+undefined` probe is UNSUPPORTED, the runtime sanitizer cases
+  are recorded as UNSUPPORTED with the probe reason and are not counted as
+  passes.  A missing sanitized compiler binary is recorded as UNSUPPORTED in
+  the gate output (the main CI job builds it).
+* If the ASan negative control is not detected, that is a FAIL, not a silent
+  pass.
 
-## Interpreting a result
+## Remaining untested paths (not claimed)
 
-A differential divergence is classified as:
+* **Clang backend codegen/optimisation.** C+ lowers to C and hands it to the
+  host Clang driver.  The differential fuzzer compares against the same
+  backend family, so a bug shared with Clang is invisible, and generated
+  semantic programs are not exhaustively checked for backend miscompiles.
+* **Arbitrary C+ program semantics beyond the generated shapes.** The
+  semantic generator covers documented violation families and their positive
+  controls, not the full grammar.  Mutation testing exercises arbitrary
+  malformed input for crash/hang/determinism only, not semantic correctness.
+* **Cross-TU interprocedural control flow.** Ownership summaries are
+  straight-line effects; effects inside conditionals, loops, function
+  pointers across TUs, or libraries without a sidecar remain unproven (and are
+  disclosed as UNKNOWN by the compiler).
+* **Templates, regions, concurrency/data-race analysis, optimizer-level
+  miscompilation, MSan/TSan runtime program suites**, and Windows builds are
+  outside this harness.
+* **LeakSanitizer effectiveness on macOS** is only probed by a clean run; a
+  genuine leak report on macOS is not used as an oracle (the probe records
+  compile/run support, not leak detection).
+* **Defect injection is a local evidence script**, not a CI step, because it
+  rebuilds the compiler once per mutation.
 
-* **parser** — one toolchain rejects the source with a lex/parse diagnostic;
-* **sema** — one toolchain rejects the source on semantic grounds;
-* **codegen** — both compile and exit normally, but stdout or exit status differ;
-* **runtime** — one binary crashes, aborts or times out while the other runs;
-* **optimizer** — a codegen/runtime mismatch that disappears at the opposite
-  optimization level.
+## Retained regressions
 
-A frontend failure aborts the harness with
-`FUZZ-INVARIANT-VIOLATION target=<t> invariant=<name> detail=<...>`. Treat it
-as a frontend defect, minimise the input, and add it to `corpus/`.
+`corpus/` (termination contract, replayed by `cplus_fuzz_corpus`):
+
+* `corpus/unterminated-function-body.cp` — truncated function body made
+  `checkStaticBounds` iterate past EOF.  Seed: original #292 report.
+* `corpus/unterminated-comment-in-try.cp` — unterminated comment inside `try`
+  read past the token stream after the first fix.  Seed: original #292 report.
+
+`semantic_corpus/` (exact verdicts, replayed by `semantic_fuzz.py
+--replay-corpus`, each manifest records its `seed`):
+
+| Manifest | Subsystem | Expected |
+|---|---|---|
+| `ast-safety-use-after-free.json` | ast-safety | reject `use-after-free` |
+| `ast-safety-heap-in-bounds.json` | ast-safety | accept |
+| `raii-use-after-drop.json` | raii-ownership | reject `use-after-destroy` |
+| `raii-double-drop.json` | raii-ownership | reject `explicitly dropped more than once` |
+| `raii-scope-cleanup-order.json` | raii-ownership | run: `D2\nEND\nD1\n` |
+| `nullability-assign-null.json` | nullability | reject `null constant assigned` |
+| `nullability-annotated-nullable.json` | nullability | accept |
+| `bounds-constant-oob.json` | static-bounds | reject `outside the bounds` |
+| `bounds-in-bounds.json` | static-bounds | accept |
+| `exceptions-catch-runtime.json` | exceptions | run: `before\ncaught 1 boom\ndone\n` |
+| `exceptions-cleanup-bypass.json` | exceptions | reject `bypasses C+ cleanup` |
+| `cross-tu-use-after-free.json` | cross-tu | reject `use-after-free` |
+| `cross-tu-borrow-ok.json` | cross-tu | accept |
+| `cross-tu-abi-mismatch.json` | cross-tu | reject `CPLUS-ABI` |
+
+Seeds used in CI for generated cases are printed in `results/.../summary.json`
+and per case in each failure's `case.json`; they are derived from the fixed
+base seed (`0x5EED1234`) and the subsystem index so any failed case is
+reproducible byte-for-byte.
 
 ## Files
 
 ```
-fuzz.py               differential fuzzer (generator, ddmin, classification)
-run.sh                wrapper for fuzz.py
-frontend_fuzz.cpp     in-process harness (lexer / pipeline / bounds targets)
-run_ci.sh             bounded, deterministic gate used by CI
-check_corpus.sh       replay every retained input; a hang or crash fails
-seeds/                valid C+ programs that seed mutation (not regressions)
-corpus/               minimised inputs that once hung or crashed the compiler
-results/              local output (git-ignored)
+fuzz.py                 legacy-C differential fuzzer
+frontend_fuzz.cpp       in-process lexer/pipeline/bounds/nonnull/raii/exceptions targets
+typechecker_fuzz.cpp    in-process Clang-AST TypeChecker target
+semantic_fuzz.py        deterministic semantic oracle fuzzer + corpus replay + mutation stage
+sanitizer_fuzz.py       ASan/UBSan runtime oracle + platform probes + optional sanitized compiler run
+inject_defects.py       mutation test proving each harness detects injected defects
+run_ci.sh               bounded deterministic gate
+check_corpus.sh         replay corpus/ termination contract
+seeds/                  valid/mixed C+ programs used as mutation seeds
+typechecker_seeds/      annotation fixtures for TypeChecker
+corpus/                 inputs that once hung or crashed the compiler
+semantic_corpus/        JSON manifests with per-case seeds and exact verdicts
 ```
-
-## Retained regressions
-
-* `corpus/unterminated-function-body.cp` — `int f(void) {`. Before the fix,
-  `checkStaticBounds` iterated `bodyOpen..bodyClose` with `bodyClose == kNPos`
-  (no closing brace), which never terminates; a truncated file made the
-  compiler hang.
-* `corpus/unterminated-comment-in-try.cp` — the case the frontend harness found
-  first: an unterminated comment inside `try` swallows the rest of the
-  translation unit. Same root cause, and after the first fix it read past the
-  end of the token stream instead of hanging.
-
-Both are covered by the `cplus_fuzz_corpus` test.

@@ -1,18 +1,20 @@
 #!/bin/sh
-# C+ verification orchestrator (issue #285).
+# C+ verification orchestrator (issue #285; Frama-C backend issue #383).
 #
 # Lowers a C+ source with `c+ -c --emit-c`, then runs the requested
 # backends in tools/verify/backends/, reporting one explicit status each.
 # Usage: c+ verify [options] <file.cp>
 #   --backend frama-c|esbmc|all   backend selection (default all)
-#   --runtime                     runtime verification (E-ACSL) where supported
+#   --runtime                     runtime verification (E-ACSL) where supported;
+#                                 ESBMC and Frama-C report UNSUPPORTED
 #   --report json                 machine-readable report on stdout
 #   --unwind <n> / --timeout <s>  bound (12) and per-backend limit (120)
 #   --legacy-c | --require | --list | -h
 #   --cplus <path>                path to c+ (passed by the driver)
 # Environment: ESBMC_BIN/FRAMAC_BIN override discovery; CPLUS_BIN the compiler.
+# Frama-C: Eva value analysis only (alarms -> FAIL); WP/E-ACSL not supported.
 # Statuses: PROVEN PASS BOUNDED_PASS FAIL UNKNOWN UNSUPPORTED ERROR UNAVAILABLE
-# REJECTED (docs/VERIFICATION.md); BOUNDED_PASS is never a proof.
+# REJECTED (docs/VERIFICATION.md); BOUNDED_PASS and Eva PASS are not proofs.
 # Exit codes: 0 all available backends passed, 1 FAIL, 2 usage error or c+
 # rejected the source, 3 requested backend unavailable (always with --require),
 # 4 ERROR, 5 inconclusive (UNKNOWN/UNSUPPORTED).
@@ -35,7 +37,7 @@ LIST=0
 SOURCE=""
 
 usage() {
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"
 }
 
 jget() {
@@ -102,8 +104,14 @@ run_bounded() {
     return $_rc
 }
 
+# An explicit ESBMC_BIN/FRAMAC_BIN is authoritative: if it is set but not
+# executable, report the backend unavailable instead of silently falling back
+# to PATH.
 first_exec() {
-    if [ -n "${1:-}" ] && [ -x "$1" ]; then printf '%s' "$1"; return; fi
+    if [ -n "${1:-}" ]; then
+        [ -x "$1" ] && printf '%s' "$1"
+        return
+    fi
     command -v "$2" 2>/dev/null || true
 }
 

@@ -1,14 +1,17 @@
 # C+ Compiler API — v1
 
-**Status:** the `/v1` contract is specified here and **stage 1 is implemented** in
+**Status:** the `/v1` contract is specified here and implemented in
 [`services/api/`](../../services/api/README.md): `version`, `health`, `check`,
-`compile`, artifact download. `/v1/run` exists and **never executes submitted
-code** — it returns the compile verdict plus `execution.status: NOT_RUN`.
+`compile`, artifact download, and `run`. On Linux, `/v1/run` executes submitted
+programs inside an OS-enforced sandbox (user/mount/net/pid/ipc/uts namespaces,
+seccomp denylist, non-root identity, private workspace); elsewhere execution is
+off by default or local-only and explicitly reported as
+`bounded_child_process`, never sandboxed.
 
-Issue: [#291](https://github.com/haseeb-heaven/c-plus). Execution under a real
-sandbox is a later stage; see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
-and the non-claims in
-[ISOLATION_AND_THREAT_MODEL.md](ISOLATION_AND_THREAT_MODEL.md).
+Issue: [#291](https://github.com/haseeb-heaven/c-plus), sandbox follow-up
+[#408](https://github.com/haseeb-heaven/c-plus/issues/408). See
+[ISOLATION_AND_THREAT_MODEL.md](ISOLATION_AND_THREAT_MODEL.md) for what is
+enforced, and the non-claims.
 
 | Document | What it answers |
 | --- | --- |
@@ -27,7 +30,7 @@ and the non-claims in
 | `GET /v1/health` | yes | No |
 | `POST /v1/check` | yes | No |
 | `POST /v1/compile` | yes | No (an explicit sanitizer makes the toolchain run its own generated probe — reported in `safety.sanitizer_probe_executed`) |
-| `POST /v1/run` | compiles only | No — `execution.status: NOT_RUN` |
+| `POST /v1/run` | yes, Linux sandbox where available | Yes under the OS sandbox; `NOT_RUN` when disabled or sandbox setup fails |
 | `GET /v1/artifacts/{id}` | yes | No |
 
 ## The result model, in one table

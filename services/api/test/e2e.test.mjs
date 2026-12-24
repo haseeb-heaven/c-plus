@@ -165,8 +165,13 @@ describe("e2e: server lifecycle, version and health", { skip: HAVE_TOOLCHAIN ? f
     assert.deepEqual(response.json.capabilities.modes, ["safe", "legacy_c"]);
     assert.deepEqual(response.json.capabilities.optimizations, ["debug", "release"]);
     assert.deepEqual(response.json.capabilities.execution.runnable_targets, ["native_host"]);
-    assert.equal(response.json.capabilities.execution.native, "sandboxed");
-    assert.equal(response.json.capabilities.execution.isolation, "process_group_rlimits");
+    const executionCapability = response.json.capabilities.execution;
+    assert.ok(["sandboxed", "bounded_child_process"].includes(executionCapability.native));
+    if (executionCapability.native === "sandboxed") {
+      assert.equal(executionCapability.isolation, "linux_userns_mountns_netns_seccomp_rlimits");
+    } else {
+      assert.equal(executionCapability.isolation, "process_group_rlimits");
+    }
     assert.ok(response.json.capabilities.execution.enforced_limits.includes("wall_time_ms"));
     assert.ok(response.json.capabilities.execution.enforced_limits.includes("memory_mb"));
     assert.ok(response.json.capabilities.execution.enforced_limits.includes("process_count"));
@@ -185,8 +190,12 @@ describe("e2e: server lifecycle, version and health", { skip: HAVE_TOOLCHAIN ? f
     assert.equal(checks.artifact_store.status, "ok");
     assert.equal(checks.compile_workers.status, "ok");
     assert.match(checks.compile_workers.detail, /^0\/\d+ busy, 0 queued$/);
-    assert.equal(checks.execution_sandbox.status, "degraded");
-    assert.match(checks.execution_sandbox.detail, /filesystem and network are not denied/);
+    if (response.json.checks.find((check) => check.name === "execution_sandbox").status === "ok") {
+      assert.match(checks.execution_sandbox.detail, /namespaces, seccomp/);
+    } else {
+      assert.equal(checks.execution_sandbox.status, "degraded");
+      assert.match(checks.execution_sandbox.detail, /filesystem and network are not denied/);
+    }
     assert.equal(response.json.queue.depth, 0);
     assert.equal(response.json.api_version, "1.0.0");
   });
@@ -500,7 +509,7 @@ describe("e2e: /v1/run executes submitted programs", { skip: HAVE_TOOLCHAIN ? fa
     assert.equal(execution.stdout, "42\n");
     assert.equal(execution.stderr, "");
     assert.equal(execution.stdout_truncated, false);
-    assert.equal(execution.isolation, "process_group_rlimits");
+    assert.ok(["linux_userns_mountns_netns_seccomp_rlimits", "process_group_rlimits"].includes(execution.isolation));
     assert.equal(execution.sandbox.ambient_env, "none");
     assert.equal(execution.sandbox.process_group, "isolated");
     assert.ok(execution.wall_time_ms >= 0);
@@ -605,12 +614,15 @@ describe("e2e: /v1/run executes submitted programs", { skip: HAVE_TOOLCHAIN ? fa
     t.diagnostic("RLIMIT_CPU has one-second granularity, so the wall budget is ten times the CPU budget here.");
     assert.equal(execution.status, "RESOURCE_EXCEEDED");
     assert.equal(execution.limit_kind, "cpu_time");
-    // `ulimit -t N` sets the soft and hard CPU limit to the same value: linux
-    // kills with SIGKILL when a program reaches a hard limit, darwin raises
-    // SIGXCPU first. Both are the kernel enforcing the limit, and the verdict
-    // above is what the contract promises.
-    const expectedSignal = process.platform === "linux" ? "SIGKILL" : "SIGXCPU";
-    assert.equal(execution.signal, expectedSignal, `expected the kernel's own signal for RLIMIT_CPU on ${process.platform}`);
+    // The sandbox sets a distinct soft/hard RLIMIT_CPU and delivers SIGXCPU;
+    // the unsandboxed shell `ulimit -t` path can reach the hard limit and die
+    // with SIGKILL on linux. Both are the kernel enforcing the limit, and the
+    // verdict above is what the contract promises.
+    const expectedSignals = process.platform === "linux" ? ["SIGXCPU", "SIGKILL"] : ["SIGXCPU"];
+    assert.ok(
+      expectedSignals.includes(execution.signal),
+      `expected a kernel RLIMIT_CPU signal (${expectedSignals.join("|")}) on ${process.platform}, got ${execution.signal}`,
+    );
   });
 
   test("args reach argv intact, including spaces and shell metacharacters", async () => {
@@ -638,7 +650,7 @@ describe("e2e: /v1/run executes submitted programs", { skip: HAVE_TOOLCHAIN ? fa
     assert.equal(right.json.execution.stdout, "42\n");
   });
 
-  test("filesystem isolation is absent and reported as absent, not claimed", async (t) => {
+  test("filesystem isolation is enforced where available and never overstated where it is not", async (t) => {
     const version = await getJson(server.base, "/v1/version");
     const response = await postJson(server.base, "/v1/run", {
       ...unit(fixture("touch.cp")),
@@ -646,6 +658,12 @@ describe("e2e: /v1/run executes submitted programs", { skip: HAVE_TOOLCHAIN ? fa
       args: ["/etc/hosts"],
     });
     const execution = response.json.execution;
+    if (version.json.capabilities.execution.native === "sandboxed") {
+      assert.equal(execution.sandbox.filesystem, "private_workspace");
+      assert.equal(execution.sandbox.network, "denied");
+      assert.match(execution.stdout, /read=0\nwrite=1\n/);
+      return;
+    }
     assert.match(execution.stdout, /read=1\nwrite=1\n/);
     assert.equal(execution.sandbox.filesystem, "not_isolated");
     assert.equal(version.json.capabilities.execution.isolation, "process_group_rlimits");
@@ -1399,7 +1417,7 @@ describe("e2e: startup gates", { skip: HAVE_TOOLCHAIN ? false : `no toolchain at
   test("refuses to start on a public interface without an explicit execution choice", async () => {
     const result = await runToExit(["--host", "0.0.0.0", "--port", "0"], { CPLUS_API_KEYS: "alpha" });
     assert.notEqual(result.code, 0);
-    assert.match(result.stderr, /CPLUS_API_EXECUTION=local or CPLUS_API_EXECUTION=disabled/);
+    assert.match(result.stderr, /CPLUS_API_EXECUTION=sandboxed or CPLUS_API_EXECUTION=disabled/);
   });
 
   test("refuses an unknown execution mode", async () => {

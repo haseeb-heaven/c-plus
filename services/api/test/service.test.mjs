@@ -88,7 +88,7 @@ test("capabilities follow the deployment's execution policy", async () => {
     assert.equal(disabled.isolation, "none_compile_only");
 
     const enabled = (await on.service.version()).capabilities.execution;
-    assert.equal(enabled.native, "sandboxed");
+    assert.equal(enabled.native, "bounded_child_process");
     assert.deepEqual(enabled.runnable_targets, ["native_host"]);
     assert.equal(enabled.isolation, "process_group_rlimits");
     assert.ok(enabled.enforced_limits.includes("cpu_time_ms"));

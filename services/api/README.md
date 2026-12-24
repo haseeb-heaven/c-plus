@@ -17,21 +17,25 @@ compiler.
 | `POST /v1/check` | yes | no |
 | `POST /v1/compile` | yes | no |
 | `GET /v1/artifacts/{id}` | yes | no |
-| `POST /v1/run` | yes | **yes, in a bounded child process** (or `NOT_RUN` when the deployment disables it) |
+| `POST /v1/run` | yes | **yes, in the Linux OS sandbox where available** (or `NOT_RUN` when the deployment disables it) |
 
 `/v1/run` returns the real compile verdict and then either executes the binary
 or reports `execution.status: NOT_RUN` with a reason. It never executes anything
 inside the server process: the artifact is copied into a private 0700 workspace,
-made executable there, and run as a child in its own process group with a
-scrubbed environment.
+made executable there, and executed either under the Linux sandbox launcher
+(`services/api/native/cplus-sandbox.c`) or, on loopback only, as a bounded child
+process with a scrubbed environment.
 
 Execution is a deployment decision:
 
 | Bind | Keys configured | Default | Override |
 | --- | --- | --- | --- |
-| loopback | no (dev mode) | execution **on** | `CPLUS_API_EXECUTION=disabled` |
-| loopback | yes | execution **off** | `CPLUS_API_EXECUTION=local` |
-| non-loopback | either | startup **refused** | set `CPLUS_API_EXECUTION=local` or `disabled` explicitly |
+| loopback | no (dev mode) | `sandboxed` when the helper probe passes, else `local` | `CPLUS_API_EXECUTION=sandboxed|local|disabled` |
+| loopback | yes | `sandboxed` when available, else `disabled` | `CPLUS_API_EXECUTION=sandboxed|local|disabled` |
+| non-loopback | either | startup **refused** | `CPLUS_API_EXECUTION=sandboxed` (requires the sandbox) or `disabled` |
+
+`local` is the unsandboxed bounded child process, allowed only on loopback and
+reported as `native: bounded_child_process`; it is never called `sandboxed`.
 
 What a run actually enforces — and what it does not — is in
 [docs/api/ISOLATION_AND_THREAT_MODEL.md](../../docs/api/ISOLATION_AND_THREAT_MODEL.md) §5.3,
@@ -103,7 +107,8 @@ mode and **refuses to start** unless it is bound to loopback.
 | Wall clock | Timer kills the process group (SIGTERM, then SIGKILL after 250 ms), so the backend compiler it spawned dies too. |
 | Output size | stdout/stderr are capped at `limits.output_bytes`; exceeding the cap kills the group and flags truncation. |
 | Cancellation | A client disconnect (response closed before it finished) aborts the request and kills the worker group; a request cancelled while queued never starts. |
-| Run resource limits | `RLIMIT_CPU` (`ulimit -t`), `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, `RLIMIT_AS` where the host allows one, sampled resident-memory and process-count budgets over the program's process group, a combined stdout+stderr budget, and the request deadline; statuses are `EXITED` / `SIGNALED` / `TIMEOUT` / `RESOURCE_EXCEEDED` (`limit_kind` names the limit). |
+| Linux sandbox | `services/api/native/cplus-sandbox.c` enters an unprivileged user namespace (service uid mapped to 65534), mount/net/pid/ipc/uts namespaces, a tmpfs root containing only the request workspace plus read-only loader libraries and `/dev` nodes, a seccomp denylist for network and escape syscalls, `no_new_privs`, no capabilities and kernel rlimits. Its `--probe` gates the mode; probe or setup failure is fail-closed (`sandbox_unavailable` / `sandbox_setup_failed`). |
+| Run resource limits | `RLIMIT_CPU`, `RLIMIT_FSIZE` (4 MiB), `RLIMIT_CORE=0`, `RLIMIT_AS` (4× budget, min 256 MiB, skipped for sanitizers), sampled resident-memory and process-count budgets over the program's process group, a combined stdout+stderr budget, and the request deadline; statuses are `EXITED` / `SIGNALED` / `TIMEOUT` / `RESOURCE_EXCEEDED` (`limit_kind` names the limit). |
 | Per-request filesystem isolation | Each request gets `mkdtemp` 0700, uses the validated label as the file name, and the directory is removed in a `finally`. |
 | Environment substitution | The worker environment is built from scratch (`PATH`, `TMPDIR`, `HOME`, `LANG`); `CPLUS_ROOT`, `CPLUS_CLANG`, `CPLUS_RUNTIME_LIB`, `CPLUS_CONTRACT_PATH`, `CPLUS_KEEP_TEMP` are never inherited. |
 | Flag injection | Requests carry typed options only; `defines` must match an identifier grammar; unknown fields are rejected with a JSON Pointer. |
@@ -111,17 +116,20 @@ mode and **refuses to start** unless it is bound to loopback.
 
 ## What the service does **not** enforce, and does not claim
 
-- **No filesystem or network isolation for executed programs.** A run can read
-  and write whatever the service user can, and can open sockets. Responses say
-  `filesystem: not_isolated` and `network: enabled`. `sandbox-exec` was tried and
-  rejected: a deny-default profile aborted a hello-world with SIGABRT.
-- **Memory and process count are sampled, not set by the kernel.** `memory_mb`
-  and `process_count` are enforced by reading the program's process group every
-  `CPLUS_API_SAMPLE_INTERVAL_MS` (default 50), because `RLIMIT_AS` cannot be set
-  on macOS at all and `RLIMIT_NPROC` counts a user's processes rather than a
-  program tree. A program can cross a budget by up to one sampling interval
-  before it is stopped; the response reports the `peak_memory_kb` it measured
-  and names the limit (`limit_kind: memory | process_count`).
+- **Filesystem and network isolation exist only in the Linux sandbox.** On
+  macOS, or on a Linux host where the helper/namespaces are unavailable, the
+  local mode can read and write whatever the service user can and open sockets;
+  responses say `filesystem: not_isolated` and `network: enabled`, the
+  capability says `bounded_child_process`, and non-loopback binds refuse it.
+  `sandbox-exec` was tried and rejected: a deny-default profile aborted a
+  hello-world with SIGABRT.
+- **Memory and process count are sampled as well as raised.** `memory_mb` and
+  `process_count` are sampled on the program's process group every
+  `CPLUS_API_SAMPLE_INTERVAL_MS` (default 50) so the response can name the limit;
+  the Linux sandbox also sets `RLIMIT_AS` and `RLIMIT_NPROC` as kernel bounds.
+  On macOS neither rlimit expresses the budget the same way, so the sampler is
+  the bound and a program can cross it by up to one sampling interval; the
+  response reports the measured `peak_memory_kb`.
 - **The compile worker's limits are not the request's.** It gets the request's
   wall budget as a per-process `RLIMIT_CPU` ceiling, a fixed 4 MiB
   `RLIMIT_FSIZE`, `RLIMIT_CORE=0`, and an address-space ceiling from
