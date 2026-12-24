@@ -42,7 +42,7 @@ async function withLimitEnv(values, run) {
 }
 
 const routes = new Map(
-  ["/api/version", "/api/health", "/api/check", "/api/compile", "/api/run"].map((path) => [path, serve(path)]),
+  ["/", "/api/version", "/api/health", "/api/check", "/api/compile", "/api/run"].map((path) => [path, serve(path)]),
 );
 
 const server = http.createServer(async (req, res) => {
@@ -84,6 +84,30 @@ async function call(path, { method = "POST", body, headers = {} } = {}) {
 const HELLO = '#include <stdio.h>\nint main(void){printf("hello\\n");return 0;}\n';
 const SUM = '#include <stdio.h>\nint main(void){int a=0,b=0;scanf("%d %d",&a,&b);printf("sum=%d\\n",a+b);return 0;}\n';
 const BOUNDS = "int main(void){int a[4]={0};return a[5];}\n";
+
+test("the root serves a landing page listing every endpoint with a curl example", async () => {
+  const response = await call("/", { method: "GET" });
+  assert.equal(response.status, 200);
+  assert.match(response.type, /text\/html/);
+  for (const path of ["/api/version", "/api/health", "/api/check", "/api/compile", "/api/run"]) {
+    assert.match(response.text, new RegExp(`curl -s[^\\n]*${path.replace(/\//g, "\\/")}`));
+  }
+  assert.match(response.text, /github\.com\/haseeb-heaven\/c-plus/);
+});
+
+test("a GET on the landing page does not consume the caller's rate limit or quota", async () => {
+  await withLimitEnv(
+    { CPLUS_API_RATE_LIMIT_REQUESTS: 1, CPLUS_API_RATE_LIMIT_WINDOW_MS: 60000, CPLUS_API_DAILY_QUOTA: 1 },
+    async () => {
+      const headers = { "x-forwarded-for": "198.51.100.9" };
+      assert.equal((await call("/", { method: "GET", headers })).status, 200);
+      assert.equal((await call("/", { method: "GET", headers })).status, 200);
+      const check = await call("/api/check", { body: { source: { content: HELLO } }, headers });
+      assert.equal(check.status, 200);
+      assert.equal(check.json.status, "PASS");
+    },
+  );
+});
 
 test("version reports a wasm target and an open deployment", async () => {
   const response = await call("/api/version", { method: "GET" });

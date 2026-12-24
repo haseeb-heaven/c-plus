@@ -68,6 +68,53 @@ function send(status, body, requestId, extra = {}) {
   };
 }
 
+function sendHtml(html, requestId) {
+  return {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*",
+      "x-request-id": requestId,
+    },
+    body: html,
+  };
+}
+
+const LANDING_PATHS = new Set(["/", "/api", "/api/index"]);
+const REPO_URL = "https://github.com/haseeb-heaven/c-plus";
+
+function landingPage() {
+  const endpoint = (method, path, description, curl) =>
+    `<li><code>${method} ${path}</code> — ${description}<pre><code>${curl}</code></pre></li>`;
+  const base = "https://cplus-api.vercel.app";
+  const json = "content-type: application/json";
+  const hello = `{"source":{"content":"#include &lt;stdio.h&gt;\\nint main(void){printf(\\"hello\\\\n\\");return 0;}\\n"}}`;
+  const sum = `{"source":{"content":"#include &lt;stdio.h&gt;\\nint main(void){int a=0,b=0;scanf(\\"%d %d\\",&amp;a,&amp;b);printf(\\"sum=%d\\\\n\\",a+b);return 0;}\\n"},"stdin":"21 21\\n"}`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C+ hosted API</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1.25rem;color:#1b1f24}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}pre{background:#f4f6f8;padding:.75rem 1rem;border-radius:6px;overflow-x:auto}a{color:#0b5cad}</style>
+</head>
+<body>
+<h1>C+ hosted API</h1>
+<p>Serverless functions compiling and running C+ through the WebAssembly toolchain. Source and documentation: <a href="${REPO_URL}">${REPO_URL}</a> (<a href="${REPO_URL}/blob/develop/api/README.md">api/README.md</a>).</p>
+<ul>
+${endpoint("GET", "/api/version", "API version, engine, capabilities, limits, auth mode.", `curl -s ${base}/api/version`)}
+${endpoint("GET", "/api/health", "Bundled assets the pipeline needs and the execution sandbox.", `curl -s ${base}/api/health`)}
+${endpoint("POST", "/api/check", "Compile verdict and diagnostics.", `curl -s -X POST ${base}/api/check -H '${json}' -d '${hello}'`)}
+${endpoint("POST", "/api/compile", "Compile verdict plus the linked <code>wasm_module</code>.", `curl -s -X POST ${base}/api/compile -H '${json}' -d '${hello}'`)}
+${endpoint("POST", "/api/run", "Compile, then run the module in WASI and return its output.", `curl -s -X POST ${base}/api/run -H '${json}' -d '${sum}'`)}
+</ul>
+<p>POST requests are rate-limited per caller; see <a href="${REPO_URL}/blob/develop/api/README.md">api/README.md</a> for limits and the request contract.</p>
+</body>
+</html>
+`;
+}
+
 function sendProblem(error, requestId) {
   const headers = jsonHeaders({ "x-request-id": requestId });
   if (error.retryAfterSeconds) headers["retry-after"] = String(error.retryAfterSeconds);
@@ -276,6 +323,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
   }
 
   try {
+    if (method === "GET" && LANDING_PATHS.has(pathname)) return sendHtml(landingPage(), id);
     if (method === "GET" && pathname === "/api/version") return send(200, versionBody(), id);
     if (method === "GET" && pathname === "/api/health") return send(200, healthBody(), id);
 
@@ -343,7 +391,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
       return send(200, payload, id, rateHeaders);
     }
 
-    if (["/api/check", "/api/compile", "/api/run", "/api/version", "/api/health"].includes(pathname)) {
+    if (LANDING_PATHS.has(pathname) || ["/api/check", "/api/compile", "/api/run", "/api/version", "/api/health"].includes(pathname)) {
       throw new ApiError({
         status: 405,
         slug: "method-not-allowed",
