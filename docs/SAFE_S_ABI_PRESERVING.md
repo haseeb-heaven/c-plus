@@ -40,6 +40,7 @@ hardened libc alone when using `cplus_libc_safe.h`). Never hand-export a
 | `free_s` | `free` | `direct-symbol` | `void free_s(void *ptr)` | Allocation is tracked; call through safe_c.h macros when replacing an existing call site, not at a public C export boundary. |
 | `aligned_alloc_s` | `aligned_alloc` | `direct-symbol` | `void *aligned_alloc_s(size_t alignment, size_t size)` | Allocation is tracked; call through safe_c.h macros when replacing an existing call site, not at a public C export boundary. |
 | `cplus_fopen_s` | `fopen` | `direct-symbol` | `FILE *cplus_fopen_s(const char *name, const char *mode)` | Stream handles are owned by the caller; close with cplus_fclose_s or fclose consistently. |
+| `cplus_tmpfile_s` | `tmpfile` | `direct-symbol` | `FILE *cplus_tmpfile_s(void)` | Stream handles are owned by the caller; close with cplus_fclose_s or fclose consistently. |
 | `cplus_fclose_s` | `fclose` | `direct-symbol` | `int cplus_fclose_s(FILE *stream)` | Do not close the same stream twice. |
 | `cplus_printf_s` | `printf` | `direct-symbol` | `int cplus_printf_s(const char *fmt, ...)` | Format must be a literal (or already trusted); %n is rejected by the compiled adapters. |
 | `cplus_fprintf_s` | `fprintf` | `direct-symbol` | `int cplus_fprintf_s(FILE *stream, const char *fmt, ...)` | Format must be a literal (or already trusted); %n is rejected by the compiled adapters. |

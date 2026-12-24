@@ -136,8 +136,8 @@ def main() -> int:
     symbols = catalog.get("symbols", {})
     suggestions = catalog.get("suggestions", {})
     not_shipped = catalog.get("annexKNotShipped", {})
-    check(isinstance(symbols, dict) and len(symbols) == 47,
-          "catalog must describe all 47 shipped _s prototypes")
+    check(isinstance(symbols, dict) and len(symbols) == 48,
+          "catalog must describe all 48 shipped _s prototypes")
     check(isinstance(suggestions, dict) and len(suggestions) >= 20,
           "suggestion catalog is unexpectedly small")
     check(isinstance(not_shipped, dict) and len(not_shipped) >= 15,
@@ -258,7 +258,7 @@ def report() -> int:
             print("  FAIL", error)
         return 1
     print("SAFE_S_CATALOG_SYNC: PASS (%d checks, %d shipped symbols, %d suggestions)" %
-          (checks, 47, 37))
+          (checks, 48, 37))
     return 0
 
 

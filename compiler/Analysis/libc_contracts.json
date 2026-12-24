@@ -1163,6 +1163,17 @@
         "reason": "Type-for-type identical to fopen (FILE * / two const char *). This is the shipped adapter; the Annex K fopen_s (FILE ** + errno_t) is not shipped.",
         "preconditions": "Stream handles are owned by the caller; close with cplus_fclose_s or fclose consistently."
       },
+      "cplus_tmpfile_s": {
+        "legacy": "tmpfile",
+        "abi": "preserving",
+        "mechanism": "direct-symbol",
+        "header": "stdlib/safe/safe_io.h",
+        "archive": "build/safe/libcplus_safecrt.a",
+        "signature": "FILE *cplus_tmpfile_s(void)",
+        "legacySignature": "FILE *tmpfile(void)",
+        "reason": "Type-for-type identical to tmpfile; registers the stream so a recycled FILE* address is not mistaken for a closed stream.",
+        "preconditions": "Stream handles are owned by the caller; close with cplus_fclose_s or fclose consistently."
+      },
       "cplus_fclose_s": {
         "legacy": "fclose",
         "abi": "preserving",
