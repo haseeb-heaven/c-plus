@@ -60,7 +60,7 @@ No `RUN_DIFFERENT` cells occurred.
 ### Matrix A — exact command required by the task (primary)
 
 ```
-./build/c+ build <file> -std=<val> --sanitize=none -o <bin>
+./build/c+ <file> -std=<val> --sanitize=none -o <bin>
 ```
 
 This is C+ **default mode** ("report proven errors, warn if unverified"). It
@@ -126,7 +126,7 @@ C-standard behavior becomes observable. This matrix is supplementary to Matrix A
 it is *not* a replacement for the prescribed command.
 
 ```
-./build/c+ build <file> -std=<val> --sanitize=none --legacy-c -o <bin>
+./build/c+ <file> -std=<val> --sanitize=none --legacy-c -o <bin>
 ```
 
 | project | c89 | c90 | c99 | c11 | c17 | c2x | gnu89 | gnu99 | gnu11 | gnu17 | gnu2x |

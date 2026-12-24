@@ -615,14 +615,14 @@ def check_run_result(res, expected, label):
 
 
 def cplus_build(src, mode, out, extra=()):
-    argv = [BIN, "build", str(src), mode, SANITIZE]
+    argv = [BIN, str(src), mode, SANITIZE]
     argv.extend(str(x) for x in extra)
     argv.extend(["-o", str(out)])
     return run_cmd(argv)
 
 
 def cplus_obj(src, mode, out):
-    argv = [BIN, "build", str(src), mode, SANITIZE, "-c", "-o", str(out)]
+    argv = [BIN, str(src), mode, SANITIZE, "-c", "-o", str(out)]
     return run_cmd(argv)
 
 

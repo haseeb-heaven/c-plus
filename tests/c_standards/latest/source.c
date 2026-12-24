@@ -15,7 +15,7 @@
  *
  * Reference build:
  *   /usr/bin/clang -std=c2x source.c -o ref
- *   ./build/c+ build source.c -std=c2x --sanitize=none -o cplus
+ *   ./build/c+ source.c -std=c2x --sanitize=none -o cplus
  */
 
 #include <stdio.h>

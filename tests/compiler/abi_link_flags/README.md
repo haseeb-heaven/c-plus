@@ -7,7 +7,7 @@ CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/abi_link_flags/run_suite.py
 ```
 
 The suite compiles a C helper with the host Clang into a static archive and a
-shared library, links both through `c+ build` in DEFAULT, STRICT and LEGACY
+shared library, links both through `c+` in DEFAULT, STRICT and LEGACY
 modes, and asserts the exact program stdout. It also verifies that `check`
 accepts linker-only flags and that an uncontracted allocation in one TU
 released in another is rejected in STRICT but accepted in LEGACY.

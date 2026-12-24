@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cross-TU/static/shared link regression suite.
 
-Proves that linker-only -L/-l flags on a `c+ build` compile step do not
+Proves that linker-only -L/-l flags on a `c+` compile step do not
 become hard errors under the default warnings-as-errors policy, and that
 uncontracted cross-module allocation/release and callback effects fail closed
 in STRICT. Exact commands, exit codes, stdout and stderr are recorded.
@@ -64,7 +64,7 @@ def main():
     ok = all(s["rc"] == 0 for s in steps)
     for mode in ("--default", "--strict", "--legacy-c"):
         exe = os.path.join(OUT, "static_" + mode[2:] + ".bin")
-        b = run([BIN, "build", mode, "--sanitize=none", main_c,
+        b = run([BIN, mode, "--sanitize=none", main_c,
                  "-L" + CASE_DIR, "-labi_helper", "-o", exe])
         steps.append(b)
         if b["rc"] == 0 and os.path.exists(exe):
@@ -87,7 +87,7 @@ def main():
         exe = os.path.join(OUT, "shared.bin")
         env = dict(os.environ)
         env["DYLD_LIBRARY_PATH"] = CASE_DIR + os.pathsep + env.get("DYLD_LIBRARY_PATH", "")
-        b = run([BIN, "build", "--strict", "--sanitize=none", main_c,
+        b = run([BIN, "--strict", "--sanitize=none", main_c,
                  "-L" + CASE_DIR, "-labi_helper", "-o", exe], env=env)
         steps.append(b)
         if b["rc"] == 0 and os.path.exists(exe):
@@ -103,7 +103,7 @@ def main():
     print("%-30s %s" % ("shared_library_link", "PASS" if ok else "FAIL"))
 
     # `check` must also accept linker flags (they are link-only inputs).
-    c = run([BIN, "check", "--strict", "--sanitize=none", main_c,
+    c = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", main_c,
              "-L" + CASE_DIR, "-labi_helper"])
     ok = c["rc"] == 0
     rows.append({"case": "check_with_link_flags", "status": "PASS" if ok else "FAIL",
@@ -120,8 +120,8 @@ def main():
         f.write(ALLOC_A)
     with open(b, "w") as f:
         f.write(ALLOC_B)
-    strict = run([BIN, "check", "--strict", "--sanitize=none", a, b])
-    legacy = run([BIN, "check", "--legacy-c", "--sanitize=none", a, b])
+    strict = run([BIN, "-fsyntax-only", "--strict", "--sanitize=none", a, b])
+    legacy = run([BIN, "-fsyntax-only", "--legacy-c", "--sanitize=none", a, b])
     ok = (strict["rc"] not in (0, None) and "no declared contract" in strict["stderr"]
           and legacy["rc"] == 0)
     rows.append({"case": "cross_tu_allocator_boundary",

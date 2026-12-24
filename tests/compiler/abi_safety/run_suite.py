@@ -475,14 +475,14 @@ def strip_prefix(sym):
 
 
 def build(src, mode, out, extra=()):
-    argv = [BIN, "build", str(src), mode, SANITIZE]
+    argv = [BIN, str(src), mode, SANITIZE]
     argv.extend(str(x) for x in extra)
     argv.extend(["-o", str(out)])
     return run_cmd(argv)
 
 
 def build_object(src, mode, out, extra=()):
-    argv = [BIN, "build", str(src), mode, SANITIZE]
+    argv = [BIN, str(src), mode, SANITIZE]
     argv.extend(str(x) for x in extra)
     argv.extend(["-c", "-o", str(out)])
     return run_cmd(argv)

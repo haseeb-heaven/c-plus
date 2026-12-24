@@ -54,7 +54,7 @@ PY
 
 # 1. A clean check: exit 0, PASS, one record on stdout.
 set +e
-"$BIN" check "$TMP/ok.cp" --diagnostics-format=json > "$TMP/ok.json" 2> "$TMP/ok.err"
+"$BIN" -fsyntax-only "$TMP/ok.cp" --diagnostics-format=json > "$TMP/ok.json" 2> "$TMP/ok.err"
 rc=$?
 set -e
 [ "$rc" -eq 0 ] && ok "clean check exits 0" || bad "clean check exited $rc"
@@ -65,7 +65,7 @@ set -e
 
 # 2. A rejected check: exit 1, FAIL, structured front-end diagnostic.
 set +e
-"$BIN" check "$TMP/bounds.cp" --diagnostics-format=json > "$TMP/bad.json" 2> "$TMP/bad.err"
+"$BIN" -fsyntax-only "$TMP/bounds.cp" --diagnostics-format=json > "$TMP/bad.json" 2> "$TMP/bad.err"
 rc=$?
 set -e
 [ "$rc" -eq 1 ] && ok "rejected check exits 1" || bad "rejected check exited $rc"
@@ -77,7 +77,7 @@ set -e
 
 # 3. Backend diagnostics are captured, not lost.
 set +e
-"$BIN" check "$TMP/syntax.c" --diagnostics-format=json > "$TMP/syntax.json" 2> "$TMP/syntax.err"
+"$BIN" -fsyntax-only "$TMP/syntax.c" --diagnostics-format=json > "$TMP/syntax.json" 2> "$TMP/syntax.err"
 rc=$?
 set -e
 [ "$rc" -ne 0 ] && ok "syntax error exits non-zero ($rc)" || bad "syntax error exited 0"
@@ -86,7 +86,7 @@ set -e
 
 # 4. A driver disclosure is a structured note, and the run still succeeds.
 set +e
-"$BIN" check "$TMP/ok.cp" --legacy-c --strict --diagnostics-format=json > "$TMP/legacy.json" 2> "$TMP/legacy.err"
+"$BIN" -fsyntax-only "$TMP/ok.cp" --legacy-c --strict --diagnostics-format=json > "$TMP/legacy.json" 2> "$TMP/legacy.err"
 rc=$?
 set -e
 [ "$rc" -eq 0 ] && ok "legacy+strict exits 0" || bad "legacy+strict exited $rc"
@@ -99,7 +99,7 @@ PY
 
 # 5. Human output is unchanged when the flag is absent.
 set +e
-"$BIN" check "$TMP/ok.cp" > "$TMP/human.out" 2>/dev/null
+"$BIN" -fsyntax-only "$TMP/ok.cp" > "$TMP/human.out" 2>/dev/null
 rc=$?
 set -e
 [ "$rc" -eq 0 ] && ok "human mode exits 0" || bad "human mode exited $rc"
@@ -115,7 +115,7 @@ set -e
 grep -q 'cannot be combined with' "$TMP/run.err" && ok "refusal explains why" || bad "refusal message missing"
 
 set +e
-"$BIN" check "$TMP/ok.cp" --diagnostics-format=yaml > /dev/null 2> "$TMP/badfmt.err"
+"$BIN" -fsyntax-only "$TMP/ok.cp" --diagnostics-format=yaml > /dev/null 2> "$TMP/badfmt.err"
 rc=$?
 set -e
 [ "$rc" -eq 1 ] && ok "unknown format is rejected" || bad "unknown format exited $rc"

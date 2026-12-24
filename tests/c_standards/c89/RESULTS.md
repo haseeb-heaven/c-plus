@@ -48,19 +48,19 @@ C+   = $Root/build/c+
 
 | # | Exact command | Exit | Output |
 |---|---------------|------|--------|
-| A1 | `./build/c+ build hello89.c -std=c89 --sanitize=none -o hello89.cplus.c89` | 0 | none |
-| A2 | `./build/c+ build hello89.c -std=c90 --sanitize=none -o hello89.cplus.c90` | 0 | none |
-| A3 | `./build/c+ build hello89.c -std=iso9899:1990 --sanitize=none -o hello89.cplus.iso9899:1990` | 0 | none |
-| A4 | `./build/c+ build hello89.c -std=gnu89 --sanitize=none -o hello89.cplus.gnu89` | 0 | none |
+| A1 | `./build/c+ hello89.c -std=c89 --sanitize=none -o hello89.cplus.c89` | 0 | none |
+| A2 | `./build/c+ hello89.c -std=c90 --sanitize=none -o hello89.cplus.c90` | 0 | none |
+| A3 | `./build/c+ hello89.c -std=iso9899:1990 --sanitize=none -o hello89.cplus.iso9899:1990` | 0 | none |
+| A4 | `./build/c+ hello89.c -std=gnu89 --sanitize=none -o hello89.cplus.gnu89` | 0 | none |
 
 ### 2.3 Same, with `-pedantic-errors` passed through to the backend
 
 | # | Exact command | Exit | Output |
 |---|---------------|------|--------|
-| B1 | `./build/c+ build hello89.c -std=c89 -pedantic-errors --sanitize=none -o hello89.ped.c89` | 0 | none |
-| B2 | `./build/c+ build hello89.c -std=c90 -pedantic-errors --sanitize=none -o hello89.ped.c90` | 0 | none |
-| B3 | `./build/c+ build hello89.c -std=iso9899:1990 -pedantic-errors --sanitize=none -o hello89.ped.iso9899:1990` | 0 | none |
-| B4 | `./build/c+ build hello89.c -std=gnu89 -pedantic-errors --sanitize=none -o hello89.ped.gnu89` | 0 | none |
+| B1 | `./build/c+ hello89.c -std=c89 -pedantic-errors --sanitize=none -o hello89.ped.c89` | 0 | none |
+| B2 | `./build/c+ hello89.c -std=c90 -pedantic-errors --sanitize=none -o hello89.ped.c90` | 0 | none |
+| B3 | `./build/c+ hello89.c -std=iso9899:1990 -pedantic-errors --sanitize=none -o hello89.ped.iso9899:1990` | 0 | none |
+| B4 | `./build/c+ hello89.c -std=gnu89 -pedantic-errors --sanitize=none -o hello89.ped.gnu89` | 0 | none |
 
 All four spellings are accepted by Clang. (`-std=bogus` is rejected by the
 backend: `error: invalid value 'bogus' in '-std=bogus'`, plus Clang's list of
@@ -72,8 +72,8 @@ validation; it simply forwards the flag.)
 | # | Exact command | Exit | Key diagnostic |
 |---|---------------|------|----------------|
 | C1 | `/usr/bin/clang -std=c89 -pedantic-errors -fsyntax-only probe_c99.c` | 1 (expected) | `probe_c99.c:11:9: error: mixing declarations and code is a C99 extension [-Werror,-Wdeclaration-after-statement]` |
-| C2 | `./build/c+ build probe_c99.c -std=c89 --sanitize=none -o probe.cplus.c89` | **0** | none — C99 mixed declaration is **accepted** under `-std=c89` |
-| C3 | `./build/c+ build probe_c99.c -std=c89 -pedantic-errors --sanitize=none -o probe.cplus.ped` | 1 (expected) | same `-Wdeclaration-after-statement` error as C1 |
+| C2 | `./build/c+ probe_c99.c -std=c89 --sanitize=none -o probe.cplus.c89` | **0** | none — C99 mixed declaration is **accepted** under `-std=c89` |
+| C3 | `./build/c+ probe_c99.c -std=c89 -pedantic-errors --sanitize=none -o probe.cplus.ped` | 1 (expected) | same `-Wdeclaration-after-statement` error as C1 |
 
 **Finding:** `-std=c89` is forwarded to the backend, but strict C90 conformance
 is *not* enabled by the driver. Without `-pedantic-errors`, Apple Clang treats
@@ -88,7 +88,7 @@ All three downloaded projects are C99-era code; none is valid C89. Reference
 Clang rejects all three under `-std=c89 -pedantic-errors`, so a C+ failure is
 **not** a C+ regression. Exact results:
 
-| Project | `clang -std=c89 -pedantic-errors -fsyntax-only` | `c+ build … -std=c89 --sanitize=none` (default Safe mode) | `c+ build … --legacy-c -std=c89 -pedantic-errors --sanitize=none` |
+| Project | `clang -std=c89 -pedantic-errors -fsyntax-only` | `c+ … -std=c89 --sanitize=none` (default Safe mode) | `c+ … --legacy-c -std=c89 -pedantic-errors --sanitize=none` |
 |---------|--------------------------------------------------|------------------------------------------------------------|------------------------------------------------------------------|
 | `external_projects/game_a/original/snake.c` | exit **1**, 10 errors. First: `snake.c:16:40: error: mixing declarations and code is a C99 extension [-Werror,-Wdeclaration-after-statement]`; `snake.c:25:9: error: variable declaration in for loop is a C99-specific feature [-Werror,-Wc99-extensions]` | exit **1**, 16 C+ Safe-mode errors *before* std matters. First: `snake.c:44:39: error: [CPLUS-BOUNDS] [CPLUS-SAFE-BOUNDS] negative array index on 'sx'`; `snake.c:31:16: error: [CPLUS-LIFETIME] variable 'c' is uninitialized` | exit **1**, 11 errors matching the reference exactly: `mixing declarations and code is a C99 extension`, `variable declaration in for loop is a C99-specific feature`, … |
 | `external_projects/game_b/original/2048.c` | exit **1**, 20 errors. First: `2048.c:11:27: error: // comments are not allowed in this language [-Werror,-Wcomment]`; `2048.c:31:24: error: initializer for aggregate is not a compile-time constant [-Werror,-Wc99-extensions]`; `2048.c:129:1: error: '_Bool' is a C99 extension` (via `stdbool.h`) | exit **1**, 8 C+ Safe-mode errors. First: `2048.c:433:2: error: [CPLUS-FFI] 'printf' is not async-signal-safe`; `2048.c:61:36: error: [CPLUS-LIFETIME] variable 'fg' is uninitialized` | exit **1**, 20 errors matching the reference exactly (`// comments`, `_Bool`, non-constant aggregate initializer, …) |
@@ -134,7 +134,7 @@ No stderr was produced by any of the five runs.
 **PARTIAL** — evidence summary:
 
 *Supported:* genuine ISO C90 source (`hello89.c`) builds and runs correctly
-through `c+ build -std=c89|c90|iso9899:1990|gnu89 --sanitize=none`, with
+through `c+ -std=c89|c90|iso9899:1990|gnu89 --sanitize=none`, with
 stdout byte-identical to a strict reference Clang build. All four spellings
 are accepted; invalid spellings are rejected by the backend.
 

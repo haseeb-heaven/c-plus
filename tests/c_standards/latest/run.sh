@@ -59,7 +59,7 @@ for std in $ACCEPTED; do
   fi
 
   # Exact invocation form required by the task.
-  ( cd "$ROOT" && ./build/c+ build tests/c_standards/latest/source.c \
+  ( cd "$ROOT" && ./build/c+ tests/c_standards/latest/source.c \
       -std="$std" --sanitize=none -o "$bcp" ) \
     > "$bcp.build.out" 2> "$bcp.build.err"
   ccb=$?
@@ -105,7 +105,7 @@ EOF
   /usr/bin/clang -std=c2x "$f" -o "$RUN/features/${name}_ref" \
     > "$RUN/features/${name}_ref.build.out" 2> "$RUN/features/${name}_ref.build.err"
   cr=$?
-  ( cd "$ROOT" && timeout 10 ./build/c+ build "tests/c_standards/latest/.work/run/features/$name.c" \
+  ( cd "$ROOT" && timeout 10 ./build/c+ "tests/c_standards/latest/.work/run/features/$name.c" \
       -std=c2x --sanitize=none -o "$RUN/features/${name}_cp" ) \
     > "$RUN/features/${name}_cp.build.out" 2> "$RUN/features/${name}_cp.build.err"
   cpr=$?
@@ -181,7 +181,7 @@ while IFS="$(printf '\t')" read -r proj scen src kind; do
       else
         mflag=""
       fi
-      ( cd "$ROOT" && timeout 60 ./build/c+ build "tests/c_standards/latest/.work/run/sources/$src" \
+      ( cd "$ROOT" && timeout 60 ./build/c+ "tests/c_standards/latest/.work/run/sources/$src" \
           -std="$std" --sanitize=none $mflag -o "$cpbin" ) \
         > "$RUN/p_${tag}_${mode}.build.out" 2> "$RUN/p_${tag}_${mode}.build.err"
       bcp=$?
@@ -291,7 +291,7 @@ w("Note: all five rejected values produce the same note list; the only differenc
 w("## 3. Minimal program (`source.c`) — plain clang vs C+ driver\n")
 w("`source.c` uses only C23 features both toolchains accept (`bool`/`true`, `0b1011`, "
   "`typeof`) and prints `__STDC_VERSION__`. C+ invocation used exactly:\n")
-w("```sh\n./build/c+ build tests/c_standards/latest/source.c -std=<VALUE> \\\n"
+w("```sh\n./build/c+ tests/c_standards/latest/source.c -std=<VALUE> \\\n"
   "  --sanitize=none -o <bin>\n```")
 w("| std | clang build rc | clang run rc | C+ build rc | C+ run rc | clang stdout SHA-256 | C+ stdout SHA-256 | byte-identical stdout + rc |")
 w("|---|---:|---:|---:|---:|---|---|---|")
