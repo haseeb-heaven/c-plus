@@ -1,0 +1,25 @@
+{
+  "name": "raii-out-param-escape",
+  "subsystem": "raii-ownership",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "static void give(int **out) {\n  int local = 25;\n  *out = &local;\n}\nint main(void) {\n  int slot = 0;\n  int *p = &slot;\n  give(&p);\n  return *p;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "address of local escapes through out-parameter"
+      ]
+    }
+  ],
+  "note": "out-param-escape"
+}

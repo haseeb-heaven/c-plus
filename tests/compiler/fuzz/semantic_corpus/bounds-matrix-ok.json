@@ -1,0 +1,22 @@
+{
+  "name": "bounds-matrix-ok",
+  "subsystem": "static-bounds",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "int main(void) {\n  int a_6a2d[2][7] = {{0}};\n  a_6a2d[1][6] = 1;\n  return a_6a2d[1][6];\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "accept"
+    }
+  ],
+  "note": "matrix-ok"
+}

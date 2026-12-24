@@ -1,0 +1,25 @@
+{
+  "name": "bounds-struct-field-oob",
+  "subsystem": "static-bounds",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "struct S_21f8 { int a_6a2d[7]; };\nint main(void) {\n  struct S_21f8 s = {{0}};\n  return s.a_6a2d[9];\n}\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "outside the bounds"
+      ]
+    }
+  ],
+  "note": "struct-field-oob"
+}
