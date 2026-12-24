@@ -98,7 +98,12 @@ buf = grown;
 
 Plain `malloc`/`free` pointers outside the three tracked forms are ordinary C:
 they carry no automatic cleanup, and the compiler's temporal diagnostics cover
-only the obvious same-translation-unit cases (NIM-2). The safe/unsafe boundary
+only the obvious same-translation-unit cases (NIM-2). The #407 audit
+(`tests/compiler/ownership_lifetime/`) adds two fail-closed rules: an address of
+a frame-local stored through an out-parameter's member (`out->f = &local`,
+`arr[i].f = &local`) is rejected like `*out = &local`, and `--strict` rejects a
+release of a pointer whose provenance is unknown. A stale cross-TU handle after
+allocator address reuse remains undetected in DEFAULT mode; STRICT fails closed. The safe/unsafe boundary
 is the C ABI itself: calling an ordinary C function is allowed without a trust
 annotation (FFI-1) and `--legacy-c` disables every C+ analysis, so it is
 documented as **NOT safe** (FFI-5).
