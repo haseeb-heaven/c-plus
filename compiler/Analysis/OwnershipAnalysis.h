@@ -90,6 +90,48 @@ freedParameterSlots(const std::string &source,
                     const std::vector<std::string> &args,
                     const std::string &fileName);
 
+/// Out-of-band ownership summary for one externally visible function.
+/// Derived from its defining body (straight-line, conservative) and consumed
+/// at call sites in dependent translation units. Semantic fields only, so the
+/// summary can be serialized beside the compiled object without leaking
+/// compiler internals.
+struct OwnershipSummary {
+  /// Parameter slots whose pointer value the function releases.
+  std::set<int> freesArgs;
+  /// Pointer parameter slots the function only borrows (no ownership effect).
+  std::set<int> borrowsArgs;
+  /// Parameter slots whose ownership leaves the caller (returned or stored).
+  std::set<int> takesOwnershipArgs;
+  /// True when the return value is a fresh allocation (owned by the caller).
+  bool returnsOwned = false;
+};
+
+/// Ownership summaries for every externally visible function DEFINED in
+/// `source`. Mirrors `freedParameterSlots` but carries allocation, transfer
+/// and borrow effects so a separately compiled consumer can check use-after-
+/// free, double-free, ownership leaks and invalid transfers across the TU
+/// boundary. Only external-linkage functions are summarized.
+std::map<std::string, OwnershipSummary>
+extractOwnershipSummaries(const std::string &source,
+                          const std::vector<std::string> &args,
+                          const std::string &fileName);
+
+/// Sidecar path emitted beside an object file: `<object>.cplus-summary`.
+std::string ownershipSummarySidecarPath(const std::string &objectPath);
+
+/// Write summaries in the versioned line format. Returns false and fills
+/// `err` on failure.
+bool writeOwnershipSummarySidecar(
+    const std::string &path, const std::string &sourceName,
+    const std::map<std::string, OwnershipSummary> &summaries, std::string *err);
+
+/// Read a sidecar file produced by writeOwnershipSummarySidecar. Merges into
+/// `out`. A missing file leaves `out` untouched and sets `err`; a malformed
+/// or unsupported-version file returns false with a message in `err`.
+bool readOwnershipSummarySidecar(
+    const std::string &path,
+    std::map<std::string, OwnershipSummary> &out, std::string *err);
+
 /// True when `name` is one of the symbols emitted by C+ instrumentation or
 /// exported by the C+ runtime ABI. This is an explicit list, not a `cplus_`
 /// prefix test: project helpers such as `cplus_core_helper` are legitimate user

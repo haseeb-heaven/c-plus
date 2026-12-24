@@ -197,6 +197,84 @@ if matches "cross_tu_free_ok"; then
   fi
 fi
 
+# --- cross-translation-unit ownership summaries (issue #376) ---------------
+
+if matches "ownership_summary"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/ownership_summary/run_suite.py" \
+      >"$OUT/ownership_summary.suite.log" 2>&1; then
+    pass "ownership_summary"
+  else
+    cat "$OUT/ownership_summary.suite.log" >&2
+    fail "ownership_summary" "see tests/out/ownership_summary.suite.log"
+  fi
+fi
+
+# --- pointer aliasing and provenance (issue #377) --------------------------
+
+if matches "provenance"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/provenance/run_suite.py" \
+      >"$OUT/provenance.suite.log" 2>&1; then
+    pass "provenance"
+  else
+    cat "$OUT/provenance.suite.log" >&2
+    fail "provenance" "see tests/out/provenance.suite.log"
+  fi
+fi
+
+# --- concurrency and data-race detection (issue #378) ----------------------
+
+if matches "concurrency"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/concurrency/run_suite.py" \
+      >"$OUT/concurrency.suite.log" 2>&1; then
+    pass "concurrency"
+  else
+    cat "$OUT/concurrency.suite.log" >&2
+    fail "concurrency" "see tests/out/concurrency.suite.log"
+  fi
+fi
+
+# --- runtime checked arithmetic (issue #381) --------------------------------
+
+if matches "arithmetic"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/arithmetic/run_suite.py" \
+      >"$OUT/arithmetic.suite.log" 2>&1; then
+    pass "arithmetic"
+  else
+    cat "$OUT/arithmetic.suite.log" >&2
+    fail "arithmetic" "see tests/out/arithmetic.suite.log"
+  fi
+fi
+
+# --- raw-C string / object-extent gaps (issue #382) ------------------------
+
+if matches "raw_extent"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/raw_extent/run_suite.py" \
+      >"$OUT/raw_extent.suite.log" 2>&1; then
+    pass "raw_extent"
+  else
+    cat "$OUT/raw_extent.suite.log" >&2
+    fail "raw_extent" "see tests/out/raw_extent.suite.log"
+  fi
+fi
+
+# --- cross-TU interface / ABI manifests (issue #385) -----------------------
+
+if matches "abi_manifest"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/abi_manifest/run_suite.py" \
+      >"$OUT/abi_manifest.suite.log" 2>&1; then
+    pass "abi_manifest"
+  else
+    cat "$OUT/abi_manifest.suite.log" >&2
+    fail "abi_manifest" "see tests/out/abi_manifest.suite.log"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do

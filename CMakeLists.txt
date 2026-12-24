@@ -141,6 +141,10 @@ add_library(cplus_core STATIC
   compiler/Diagnostics.cpp
   compiler/SourceManager.cpp
   compiler/Analysis/OwnershipAnalysis.cpp
+  compiler/Analysis/OwnershipSummary.cpp
+  compiler/Analysis/ProvenanceAnalysis.cpp
+  compiler/Analysis/ConcurrencyAnalysis.cpp
+  compiler/Analysis/InterfaceManifest.cpp
   compiler/Sema/SemaCPlus.cpp
   compiler/Sema/CPlusLexer.cpp
   compiler/Sema/CPlusRewriter.cpp

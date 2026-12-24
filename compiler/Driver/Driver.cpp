@@ -4,6 +4,7 @@
 #include "Driver/TempSupport.h"
 
 #include "Analysis/OwnershipAnalysis.h"
+#include "Analysis/InterfaceManifest.h"
 #include "Sema/CPlusRewriter.h"
 #include "Sema/NonNullCheck.h"
 #include "Sema/RaiiLowering.h"
@@ -2089,8 +2090,12 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     }
   }
 
+  std::vector<std::pair<std::string, InterfaceManifest>> tuManifests;
   for (size_t fileIndex = 0; fileIndex < inputs.size(); ++fileIndex) {
     const std::string &input = inputs[fileIndex];
+    bool haveLocalManifest = false;
+    InterfaceManifest localManifest;
+    std::string localManifestErr;
     clearExternalClasses();
     DiagnosticEngine diags;
     std::string err;
@@ -2188,11 +2193,22 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       astArgs.push_back(a);
     }
     if (opts.mode == Mode::Safe) {
-      // Summarize the other inputs of this invocation so a free that happens in
-      // a sibling translation unit still releases a pointer at the call site
-      // here. The summary is derived from the sibling's own source; a body in
-      // another file is never treated as proof of safety, it is analysed.
-      std::map<std::string, std::set<int>> siblingFrees;
+      // Summarize the other inputs of this invocation and any ownership
+      // sidecars beside linked object files so a release, transfer or
+      // allocation returned from another translation unit reaches call sites
+      // here. The summary is derived from the sibling's own source or its
+      // emitted sidecar; a body in another file is never treated as proof of
+      // safety, its effects are analysed.
+      std::map<std::string, OwnershipSummary> siblingSummaries;
+      auto mergeSummary = [&](const std::string &fn,
+                              const OwnershipSummary &s) {
+        OwnershipSummary &dst = siblingSummaries[fn];
+        dst.freesArgs.insert(s.freesArgs.begin(), s.freesArgs.end());
+        dst.borrowsArgs.insert(s.borrowsArgs.begin(), s.borrowsArgs.end());
+        dst.takesOwnershipArgs.insert(s.takesOwnershipArgs.begin(),
+                                      s.takesOwnershipArgs.end());
+        dst.returnsOwned = dst.returnsOwned || s.returnsOwned;
+      };
       for (size_t j = 0; j < inputs.size(); ++j) {
         if (j == fileIndex)
           continue;
@@ -2200,11 +2216,45 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
         std::string sibling = readFile(inputs[j], &serr);
         if (!serr.empty())
           continue;
-        for (const auto &kv : freedParameterSlots(sibling, astArgs, inputs[j]))
-          siblingFrees[kv.first].insert(kv.second.begin(), kv.second.end());
+        for (const auto &kv :
+             extractOwnershipSummaries(sibling, astArgs, inputs[j]))
+          mergeSummary(kv.first, kv.second);
+      }
+      for (const auto &a : opts.extraArgs) {
+        if (!(llvm::StringRef(a).ends_with(".o") ||
+              llvm::StringRef(a).ends_with(".obj")))
+          continue;
+        std::string sidecar = ownershipSummarySidecarPath(a);
+        if (!llvm::sys::fs::exists(sidecar))
+          continue;
+        std::string serr;
+        std::map<std::string, OwnershipSummary> loaded;
+        if (!readOwnershipSummarySidecar(sidecar, loaded, &serr)) {
+          Diag d;
+          d.level = DiagLevel::Error;
+          d.message = "[CPLUS-OWNERSHIP] cannot read ownership summary '" +
+                      sidecar + "': " + serr;
+          d.file = input;
+          diags.report(std::move(d));
+          continue;
+        }
+        for (const auto &kv : loaded)
+          mergeSummary(kv.first, kv.second);
+      }
+      if (extractInterfaceManifest(loweredText, astArgs, input,
+                                   localManifest, &localManifestErr)) {
+        haveLocalManifest = true;
+        tuManifests.emplace_back(input, localManifest);
+      } else if (opts.strict) {
+        Diag d;
+        d.level = DiagLevel::Error;
+        d.message = "[CPLUS-ABI] cannot extract interface manifest for '" +
+                    input + "': " + localManifestErr;
+        d.file = input;
+        diags.report(std::move(d));
       }
       checkAstSafety(loweredText, input, astArgs, diags, opts.strict,
-                     siblingFrees);
+                     siblingSummaries);
     }
 
     if (opts.strict) {
@@ -2444,8 +2494,88 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       DRIVER_LOG(CLOG_ERROR, "compile failed: %s rc=%d", input.c_str(), rc);
       return json.finish(rc, os);
     }
+    if (opts.mode == Mode::Safe && opts.compileOnly && !output.empty()) {
+      // Emit the out-of-band ownership summary beside the object so a
+      // separately compiled dependent TU can consume this TU's effects.
+      std::string serr;
+      std::map<std::string, OwnershipSummary> ownSummaries =
+          extractOwnershipSummaries(source, astArgs, input);
+      if (!writeOwnershipSummarySidecar(
+              ownershipSummarySidecarPath(output), input, ownSummaries,
+              &serr)) {
+        errs << "error: cannot write ownership summary: " << serr << "\n";
+        return json.finish(1, os);
+      }
+      if (haveLocalManifest) {
+        std::string ierr;
+        if (!writeInterfaceManifestFile(
+                interfaceManifestPathForObject(output), localManifest, &ierr)) {
+          errs << "error: cannot write interface manifest: " << ierr << "\n";
+          return json.finish(1, os);
+        }
+      }
+    }
     if (opts.command == "check")
       human << "check: " << input << " ok\n";
+  }
+
+  if (opts.mode == Mode::Safe) {
+    std::vector<std::pair<std::string, InterfaceManifest>> manifests =
+        tuManifests;
+    auto isTrustedObject = [&](const std::string &path) {
+      const char *trusted = std::getenv("CPLUS_TRUSTED_ABI_OBJECTS");
+      if (!trusted || !*trusted)
+        return false;
+      llvm::StringRef list(trusted);
+      llvm::StringRef base = llvm::sys::path::filename(path);
+      while (!list.empty()) {
+        auto [item, rest] = list.split(',');
+        item = item.trim();
+        if (!item.empty() && (item == path || item == base))
+          return true;
+        list = rest;
+      }
+      return false;
+    };
+    for (const auto &a : opts.extraArgs) {
+      if (!(llvm::StringRef(a).ends_with(".o") ||
+            llvm::StringRef(a).ends_with(".obj")))
+        continue;
+      std::string ipath = interfaceManifestPathForObject(a);
+      if (!llvm::sys::fs::exists(ipath)) {
+        if (isTrustedObject(a)) {
+          if (opts.verbose)
+            human << "note: trusted legacy object without manifest: " << a
+                  << "\n";
+          continue;
+        }
+        if (opts.strict) {
+          errs << "error: [CPLUS-ABI] UNKNOWN: object '" << a
+               << "' has no C+ interface manifest; STRICT cannot establish "
+                  "cross-TU ABI compatibility (set CPLUS_TRUSTED_ABI_OBJECTS="
+               << a << " for a legacy or trusted object)\n";
+          return json.finish(1, os);
+        }
+        errs << "note: [CPLUS-ABI] UNKNOWN: object '" << a
+             << "' has no C+ interface manifest; cross-TU ABI compatibility "
+                "with it is not established\n";
+        continue;
+      }
+      InterfaceManifest om;
+      std::string oerr;
+      if (!readInterfaceManifestFile(ipath, om, &oerr)) {
+        errs << "error: [CPLUS-ABI] " << oerr << "\n";
+        return json.finish(1, os);
+      }
+      manifests.emplace_back(a, om);
+    }
+    std::vector<std::string> abiIssues;
+    compareInterfaceManifests(manifests, abiIssues);
+    if (!abiIssues.empty()) {
+      for (const auto &issue : abiIssues)
+        errs << "error: [CPLUS-ABI] " << issue << "\n";
+      return json.finish(1, os);
+    }
   }
 
   if (opts.command == "check" || opts.compileOnly || opts.preprocessOnly ||

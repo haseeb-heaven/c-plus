@@ -591,6 +591,18 @@ size_t __cplus_checked_size_mul(size_t a, size_t b) {
   return a * b;
 }
 
+size_t __cplus_checked_size_add(size_t a, size_t b) {
+  if (a > ((size_t)-1) - b) {
+    char buf[160];
+    snprintf(buf, sizeof(buf),
+             "allocation size %lu + %lu overflows size_t",
+             (unsigned long)a, (unsigned long)b);
+    cplus_print_fatal(CPLUS_EXIT_ARITHMETIC, "allocation size overflow", NULL,
+                      0, buf);
+  }
+  return a + b;
+}
+
 void cplus_resource_check_borrow(const void *self, const char *file, int line,
                                  const char *expr) {
   if (self != NULL)

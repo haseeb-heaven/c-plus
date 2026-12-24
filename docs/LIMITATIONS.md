@@ -182,9 +182,16 @@ borrowed pointers; full ISO C coverage. The borrow/exclusivity and data-race
 models, with what is enforced today, are written down in
 [spec/models](spec/models/borrow-exclusivity.md).
 
-Not caught with raw C idioms: missing terminator, flexible-array copy,
-signed-to-unsigned comparison warning, cross-TU ABI mismatch, and general
-races. Macro double evaluation and pointer-reassignment leaks are now reported
+Raw C idioms: `strncpy` that fills the whole known destination without a NUL
+is rejected, flexible-array copies exceeding the dynamically allocated tail are
+rejected (unknown dynamic extent is rejected in STRICT), and signed/unsigned
+comparisons are rejected when the signed operand is provably negative
+(`tests/compiler/raw_extent/`). Cross-TU declaration mismatches are rejected
+from interface manifests beside objects or compared across source inputs; a
+legacy object with no manifest is UNKNOWN in non-STRICT and rejected in STRICT
+(`tests/compiler/abi_manifest/`). General races remain unproven (static lockset
+detection only). Macro double evaluation and pointer-reassignment leaks are
+now reported
 (the first by the backend's unsequenced-modification warning, the second by the
 flow check); a stale handle that crosses a translation unit after the
 allocator reused its address is still not detected. `goto`/`longjmp`
