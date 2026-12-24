@@ -1,8 +1,8 @@
 /* bawk parser: AWK pattern-action rules and expression AST. */
-#ifndef CPLUS_CLI_BAWK_PARSE_HP
-#define CPLUS_CLI_BAWK_PARSE_HP
+#ifndef CPLUS_CLI_CAWK_PARSE_HP
+#define CPLUS_CLI_CAWK_PARSE_HP
 
-#include "bawk_lex.hp"
+#include "cawk_lex.hp"
 
 enum BwNodeKind {
     BN_NUM = 0,

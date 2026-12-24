@@ -1,8 +1,8 @@
 /* bawk lexer: awk tokens, string escapes and context-sensitive /regex/. */
-#ifndef CPLUS_CLI_BAWK_LEX_HP
-#define CPLUS_CLI_BAWK_LEX_HP
+#ifndef CPLUS_CLI_CAWK_LEX_HP
+#define CPLUS_CLI_CAWK_LEX_HP
 
-#include "bawk_base.hp"
+#include "cawk_base.hp"
 
 enum BwTok {
     BT_EOF = 0,

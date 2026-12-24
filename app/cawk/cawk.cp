@@ -2,9 +2,9 @@
  *
  * Supports records and fields, -F/-v/-f, BEGIN/END, pattern-action rules,
  * print/printf, arithmetic and comparisons, control flow, and the documented
- * builtin function set. See app/bawk/README.md for the exact surface and the
+ * builtin function set. See app/cawk/README.md for the exact surface and the
  * C+ features this implementation exercises. */
-#include "bawk_exec.hp"
+#include "cawk_exec.hp"
 
 class BwStrList {
     char **items;

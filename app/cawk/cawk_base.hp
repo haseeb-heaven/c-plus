@@ -4,8 +4,8 @@
  * Every owning type here is a C+ class with a drop() destructor, so the
  * compiler emits cleanup on every return path; values borrow slices of the
  * record buffer until they need to own their bytes. */
-#ifndef CPLUS_CLI_BAWK_BASE_HP
-#define CPLUS_CLI_BAWK_BASE_HP
+#ifndef CPLUS_CLI_CAWK_BASE_HP
+#define CPLUS_CLI_CAWK_BASE_HP
 
 #include <errno.h>
 #include <math.h>

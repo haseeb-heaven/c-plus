@@ -4,8 +4,8 @@
  * slices of the input buffer, containers grow geometrically inside the arena,
  * and a depth cap turns pathological nesting into a clean diagnostic instead
  * of a stack overflow. */
-#ifndef CPLUS_CLI_BJQ_JSON_HP
-#define CPLUS_CLI_BJQ_JSON_HP
+#ifndef CPLUS_CLI_CJQ_JSON_HP
+#define CPLUS_CLI_CJQ_JSON_HP
 
 #include <math.h>
 #include <stdint.h>
