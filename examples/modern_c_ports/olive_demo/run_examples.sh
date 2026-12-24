@@ -20,15 +20,19 @@ check() {
 
 for n in lines text squish; do
   BIN="$OUT/${n}_demo"
+  SRC="$D/examples/${n}_demo.cp"
   PPM="$OUT/${n}.ppm"
   LOG="$OUT/${n}.log"
   rm -f "$BIN" "$PPM" "$LOG"
+  if [ ! -f "$SRC" ]; then
+    check no "missing-$n"; echo "OLIVE_EXAMPLES FAIL missing source $SRC"; continue
+  fi
   built=no
   if [ -x "$C" ]; then
-    "$C" "$D/examples/${n}_demo.c" --legacy-c --sanitize=none -std=c11 -I"$D" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=c+
+    "$C" "$SRC" --legacy-c --sanitize=none -std=c11 -I"$D" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=c+
   fi
   if [ "$built" = no ]; then
-    /usr/bin/clang -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$D/examples/${n}_demo.cp" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=clang
+    /usr/bin/clang -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$SRC" -o "$BIN" >"$OUT/${n}.build.log" 2>&1 && built=clang
   fi
   if [ "$built" = no ]; then
     check no "build-$n"; tail -5 "$OUT/${n}.build.log"; continue
