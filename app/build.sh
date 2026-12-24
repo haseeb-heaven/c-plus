@@ -11,9 +11,9 @@ fi
 mkdir -p "$OUT"
 FLAGS="--release --default --no-werror --sanitize=none"
 # shellcheck disable=SC2086
-nice -n 10 "$CPLUS" "$ROOT/app/bawk/bawk.cp" $FLAGS -I"$ROOT" -o "$OUT/bawk-rel"
+nice -n 10 "$CPLUS" "$ROOT/app/bawk/bawk.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/bawk-rel"
 # shellcheck disable=SC2086
-nice -n 10 "$CPLUS" "$ROOT/app/bjq/bjq.cp" $FLAGS -I"$ROOT" -o "$OUT/bjq-rel"
+nice -n 10 "$CPLUS" "$ROOT/app/bjq/bjq.cp" $FLAGS -I"$ROOT" -l m -o "$OUT/bjq-rel"
 # shellcheck disable=SC2086
 nice -n 10 "$CPLUS" "$ROOT/app/blood-tools/blood_tools.cp" $FLAGS \
     -I"$ROOT" -I"$ROOT/app/blood-tools" -o "$OUT/blood-tools-rel"
