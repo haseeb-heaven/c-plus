@@ -5417,6 +5417,10 @@ collectNonnullDerefSites(const std::string &source,
       const Token &base = toks[sig[si - 1]];
       if (base.kind != TokKind::Identifier)
         continue;
+      // `sizeof(int[n])` / `sizeof(T[n])` is a VLA type name, not a pointer
+      // dereference: wrapping the type in CPLUS_NONNULL produces invalid C.
+      if (isDeclTypeTok(base.text) || typeNames.count(base.text) != 0)
+        continue;
       // A subscript inside a struct/union body is always part of a member
       // declarator (`ghost_t ghost[NUM_GHOSTS];`), never a pointer
       // dereference: an array member is not a binding of a bare pointer.
@@ -5770,15 +5774,18 @@ static bool lowerVariableLengthArrays(
     // later, and would double-evaluate side effects such as `n++`.
     const std::string countVar =
         "__cplus_vla_count_" + std::to_string(vlaCounts.size()) + "_" + name;
-    edits.push_back({toks[start].offset, 0, 0,
-                     "size_t " + countVar + " = (size_t)(" + count + "); ", 0});
+    // Declare the count temporary without an initializer.  A comma-separated
+    // declaration (`int n = 5, a[n];`) initializes `n` before the declarator
+    // for `a` executes, so assigning the count in the allocator argument
+    // avoids reading `n` before its declaration.
+    edits.push_back({toks[start].offset, 0, 0, "size_t " + countVar + "; ", 0});
     const std::string elem = base + std::string(stars, '*');
     const std::string cast = base + std::string(stars + 1, '*');
-    // `T a[n];` -> `size_t tmp = (size_t)(n); T *a = (T *)cplus_alloc_array(tmp, sizeof(T));`
+    // `T a[n];` -> `size_t tmp; T *a = (T *)cplus_alloc_array(tmp = (size_t)(n), sizeof(T));`
     edits.push_back({t.offset, 0, 0, " *", 0});
     edits.push_back({toks[lb].offset, 0, 0,
-                     " = (" + cast + ")cplus_alloc_array(" + countVar +
-                         ", sizeof(" + elem + "))",
+                     " = (" + cast + ")cplus_alloc_array((" + countVar +
+                         " = (size_t)(" + count + ")), sizeof(" + elem + "))",
                      endOfToken(toks[rb]) - toks[lb].offset});
     // Export the runtime extent so instrumentDynamicArrayBounds() can guard
     // every `a[index]` with the very same count the allocation used.
@@ -5792,19 +5799,38 @@ static bool lowerVariableLengthArrays(
   // `sizeof(a)` on a lowered VLA must report the allocation's byte count, not
   // sizeof(pointer).  cplus_alloc_bytes() is the existing introspection helper
   // for exactly this; it aborts if the pointer is not a live C+ allocation.
-  for (size_t i = 0; i + 3 < ts.size(); ++i) {
-    if (!ts.isIdent(i, "sizeof") || !ts.isPunct(ts.nextSig(i), "("))
+  for (size_t i = 0; i + 1 < ts.size(); ++i) {
+    if (!ts.isIdent(i, "sizeof"))
       continue;
-    size_t nm = ts.nextSig(ts.nextSig(i));
-    if (nm >= ts.size() || toks[nm].kind != TokKind::Identifier ||
-        !loweredNames.count(toks[nm].text))
+    size_t nx = ts.nextSig(i);
+    if (nx >= ts.size())
       continue;
-    size_t rp = ts.nextSig(nm);
-    if (!ts.isPunct(rp, ")"))
+    if (ts.isPunct(nx, "(")) {
+      size_t nm = ts.nextSig(nx);
+      if (nm >= ts.size() || toks[nm].kind != TokKind::Identifier ||
+          !loweredNames.count(toks[nm].text))
+        continue;
+      size_t rp = ts.nextSig(nm);
+      if (!ts.isPunct(rp, ")"))
+        continue;
+      sizeofEdits.push_back(
+          {ts[i].offset, 0, 0, "cplus_alloc_bytes(" + toks[nm].text + ")",
+           endOfToken(toks[rp]) - ts[i].offset});
+      continue;
+    }
+    // `sizeof a` without parentheses is the same VLA byte-count expression.
+    // Do not rewrite an element access (`sizeof a[0]`) or a member access.
+    if (toks[nx].kind != TokKind::Identifier ||
+        !loweredNames.count(toks[nx].text))
+      continue;
+    size_t after = ts.nextSig(nx);
+    if (after < ts.size() &&
+        (ts.isPunct(after, "[") || ts.isPunct(after, ".") ||
+         ts.isPunct(after, "->")))
       continue;
     sizeofEdits.push_back(
-        {ts[i].offset, 0, 0, "cplus_alloc_bytes(" + toks[nm].text + ")",
-         endOfToken(toks[rp]) - ts[i].offset});
+        {ts[i].offset, 0, 0, "cplus_alloc_bytes(" + toks[nx].text + ")",
+         endOfToken(toks[nx]) - ts[i].offset});
   }
 
   edits.insert(edits.end(), sizeofEdits.begin(), sizeofEdits.end());
@@ -7314,9 +7340,22 @@ std::string instrumentDynamicArrayBounds(
   // multidim row pointers, interior pointers, typedef aliases, ...).  Wrap
   // the index expression in place so it is evaluated exactly once; the helper
   // returns the checked index.
+  const auto &ptrSitesForBounds = checkedPointerSites();
   for (const CheckedBoundsSite &site : bounds) {
     if (guardedIndexOffsets.count(site.indexBegin))
       continue; // same access already guarded by the token-level pass
+    // A pointer-formation site (`*(p + i)`) already checks the offset against
+    // the same extent; adding a bounds guard inside its index argument would
+    // run first and change the diagnostic and exit code.
+    bool insidePointerSite = false;
+    for (const CheckedPointerSite &psite : ptrSitesForBounds) {
+      if (site.indexBegin >= psite.begin && site.indexBegin < psite.end) {
+        insidePointerSite = true;
+        break;
+      }
+    }
+    if (insidePointerSite)
+      continue;
     // Clamp malformed producer offsets instead of dropping the site: a
     // recorded site must never be silently skipped.
     size_t idxBegin = site.indexBegin;
@@ -7695,7 +7734,11 @@ std::string instrumentDynamicArrayBounds(
         opPos = site.begin; // never skip a recorded site
       insertions.push_back({site.begin, span, 0, macro, 0});
       insertions.push_back({opPos, span, 1, ", ", opLen});
-      insertions.push_back({site.end, span, 2, tail, 0});
+      // The pointer check wraps the whole index expression, so any bounds
+      // guard on the index (inserted with a kNPos span) is lexically inside
+      // it and must close first at a shared offset.  Priority 3 places this
+      // suffix after the bounds suffix instead of before it.
+      insertions.push_back({site.end, span, 3, tail, 0});
     }
     havePtrFormation = true;
   }
