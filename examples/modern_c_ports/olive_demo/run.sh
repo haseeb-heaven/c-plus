@@ -12,18 +12,20 @@ mkdir -p "$OUT"
 ROOT=$(CDPATH= cd -- "$D/../../.." && pwd)
 CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
 BIN="$OUT/triangle_demo"
+SRC="$D/triangle_demo.cp"
 rm -f "$BIN" "$OUT/frame.ppm" "$OUT/run.out" "$OUT/run.err"
+[ -f "$SRC" ] || { echo "OLIVE_DEMO FAIL missing source $SRC"; exit 1; }
 
 if [ -x "$CPLUS" ]; then
     COMPILER=c+
-    "$CPLUS" "$D/triangle_demo.c" --legacy-c --sanitize=none -std=c11 \
+    "$CPLUS" "$SRC" --legacy-c --sanitize=none -std=c11 \
         -I"$D" -o "$BIN" >"$OUT/build.log" 2>&1 || {
         echo "OLIVE_DEMO FAIL build (c+)"; cat "$OUT/build.log"; exit 1; }
 else
     COMPILER=clang
     CC=${CC:-/usr/bin/clang}
     if [ ! -x "$CC" ]; then CC=clang; fi
-    "$CC" -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$D/triangle_demo.cp" \
+    "$CC" -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" "$SRC" \
         -o "$BIN" >"$OUT/build.log" 2>&1 || {
         echo "OLIVE_DEMO FAIL build (clang)"; cat "$OUT/build.log"; exit 1; }
 fi

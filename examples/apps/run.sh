@@ -11,6 +11,7 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
 OUT="$HERE/out"
 PROOF="$OUT/proof.txt"
 mkdir -p "$OUT"
@@ -18,6 +19,19 @@ mkdir -p "$OUT"
 
 pass=0
 fail=0
+skip=0
+
+gl_available=1
+gl_reason=
+gl_probe_out=$(sh "$ROOT/tests/examples/gl_probe.sh" 2>&1) || true
+case "$gl_probe_out" in
+    *"GL_PROBE available"*) ;;
+    *)
+        gl_available=0
+        gl_reason=$(printf '%s\n' "$gl_probe_out" | sed -n '1p' | sed 's/^GL_PROBE unavailable //')
+        [ -n "$gl_reason" ] || gl_reason="probe-failed"
+        ;;
+esac
 
 record() { # name expected-prefix command...
     name=$1
@@ -65,8 +79,13 @@ if [ -x "$OUT/snake_gui" ]; then
         env GUI_PROOF=1 SDL_VIDEODRIVER=dummy "$OUT/snake_gui"
 fi
 if [ -x "$OUT/maze3d_gui" ]; then
-    record maze3d_gui MAZE3D_GUI \
-        env RAYLIB_PROOF=1 "$OUT/maze3d_gui"
+    if [ "$gl_available" = 1 ]; then
+        record maze3d_gui MAZE3D_GUI \
+            env RAYLIB_PROOF=1 "$OUT/maze3d_gui"
+    else
+        skip=$((skip + 1))
+        echo "SKIP  maze3d_gui  ($gl_reason; OpenGL GUI app needs a GUI-capable runner)" | tee -a "$PROOF"
+    fi
 fi
 
 # Normalise screenshots to PNG next to the raw BMP/PNG the apps write.
@@ -77,5 +96,5 @@ for image in calculator_gui snake_gui maze3d_gui text_proof image_proof; do
 done
 
 echo "" | tee -a "$PROOF"
-echo "PROOF_SUMMARY pass=$pass fail=$fail" | tee -a "$PROOF"
+echo "PROOF_SUMMARY pass=$pass fail=$fail skip=$skip" | tee -a "$PROOF"
 [ "$fail" -eq 0 ]

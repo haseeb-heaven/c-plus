@@ -14,13 +14,15 @@ mkdir -p "$OUT"
 ROOT=$(CDPATH= cd -- "$D/../../.." && pwd)
 CPLUS_BIN_OVERRIDE=${CPLUS_BIN:-"$ROOT/build/c+"}
 BIN="$OUT/olive_sdl_demo"
+SRC="$D/olive_sdl_demo.cp"
 BMP="$OUT/olive_sdl_real.bmp"
 PNG="$OUT/olive_sdl_real.png"
 rm -f "$BIN" "$BMP" "$PNG" "$OUT/sdl_build.log" "$OUT/sdl_run.log"
+[ -f "$SRC" ] || { echo "OLIVE_SDL_TEST FAIL missing source $SRC"; exit 1; }
 
 if [ -x "$CPLUS_BIN_OVERRIDE" ]; then
     COMPILER=c+
-    "$CPLUS_BIN_OVERRIDE" "$D/olive_sdl_demo.c" --legacy-c --sanitize=none \
+    "$CPLUS_BIN_OVERRIDE" "$SRC" --legacy-c --sanitize=none \
         -std=c11 -I"$D" -I/opt/homebrew/include -o "$BIN" \
         -- -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3 \
         >"$OUT/sdl_build.log" 2>&1 || {
@@ -29,7 +31,7 @@ else
     COMPILER=clang
     CC=${CC:-/usr/bin/clang}
     "$CC" -x c -std=c11 -O2 -Wall -Wextra -Werror -I"$D" -I/opt/homebrew/include \
-        "$D/olive_sdl_demo.cp" -o "$BIN" -L/opt/homebrew/lib \
+        "$SRC" -o "$BIN" -L/opt/homebrew/lib \
         -Wl,-rpath,/opt/homebrew/lib -lSDL3 >"$OUT/sdl_build.log" 2>&1 || {
         echo "OLIVE_SDL_TEST FAIL build (clang)"; tail -10 "$OUT/sdl_build.log"; exit 1; }
 fi

@@ -36,6 +36,7 @@ cd "$ROOT" || exit 1
 # a gate measures. CPLUS_BIN is deliberately passed through when provided.
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin
 export PATH
+. "$ROOT/scripts/portable_timeout.sh"
 LC_ALL=C
 export LC_ALL
 if [ -n "${CPLUS_BIN:-}" ]; then

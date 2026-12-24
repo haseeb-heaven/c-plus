@@ -7,6 +7,7 @@ set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 2
 ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd) || exit 2
+. "$ROOT/scripts/portable_timeout.sh"
 BUILD_ROOT=${CPLUS_BUILD_ROOT:-$ROOT}
 DEFAULT_DRIVER=$BUILD_ROOT/build/c+
 if [ ! -x "$DEFAULT_DRIVER" ] && [ -x "$BUILD_ROOT/build-alpha/c+" ]; then

@@ -10,6 +10,7 @@ cd "$ROOT" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
 unset CPLUS_CLANG
+. "$ROOT/scripts/portable_timeout.sh"
 
 D=examples/stdlib_migration
 S=build/stdlib_migration
