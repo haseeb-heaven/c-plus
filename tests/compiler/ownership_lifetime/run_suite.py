@@ -170,6 +170,29 @@ def main():
     check_case("uaf_union_strict", ["check", "--strict"] + c("uaf_union.cp"), 1,
                ["use-after-free"])
 
+    # Loop-carried double release: the static pass checks one iteration and
+    # the runtime guard traps the second release deterministically.
+    loop_exe = os.path.join(OUT, "loop_double_free.bin")
+    rc, out, err = run(["--no-werror"] + c("loop_double_free.cp") +
+                       ["-o", loop_exe])
+    if rc != 0:
+        records.append({"name": "loop_double_free_runtime",
+                        "passed": False, "classification": "RUNTIME-CHECKED",
+                        "detail": "build rc=%d: %s" % (rc, (out + err)[:300])})
+        print("FAIL loop_double_free_runtime [RUNTIME-CHECKED]: build rc=%d" % rc)
+    else:
+        p = subprocess.run([loop_exe], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True, timeout=30)
+        combined = (p.stdout or "") + (p.stderr or "")
+        ok = p.returncode == 104 and "double free" in combined
+        detail = "run rc=%d want=104 stderr=%r" % (p.returncode,
+                                                   combined[:120])
+        records.append({"name": "loop_double_free_runtime", "passed": ok,
+                        "classification": "RUNTIME-CHECKED",
+                        "detail": detail})
+        print(("PASS " if ok else "FAIL ") +
+              "loop_double_free_runtime [RUNTIME-CHECKED]: " + detail)
+
     # --- Gap 4: cross-TU ownership effects and unresolved external calls -----
     check_case("xtu_free_default", ["check"] + c("xtu_free_main.cp", "xtu_free_helper.cp"),
                1, ["use-after-free"])

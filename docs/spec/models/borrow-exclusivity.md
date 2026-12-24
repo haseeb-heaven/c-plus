@@ -122,3 +122,54 @@ Would still be needed for B-1 beyond a single call:
 2. summarize sibling write effects the way sibling free effects are summarized;
 3. only then consider borrow intervals, which need a local concept of "borrow
    still live" that the analysis does not have today.
+
+## 6. Round 2 feasibility assessment (2026-12-25)
+
+Evaluated against `develop` at `c60b4f4a` and pinned in
+`tests/compiler/ownership_lifetime/` (62 cases). No claim below is general
+memory safety.
+
+**Sound and compatible (already enforced, or feasible without syntax/ABI
+changes):**
+
+- Single-call write/write exclusivity, both `&x` and pointer-alias argument
+  forms: rejected in DEFAULT and STRICT (`both(&x, &x)`, `both(p, p)`).
+- Lifetime rules B-2/B-3 in the tracked subset (use after release/move,
+  out-parameter escapes, return escapes): rejected, with the round-2 shapes
+  (aliases, casts, conditional arms, decayed arrays, struct copies) added.
+- Sibling write/free effect summaries for a *separate* translation unit are
+  feasible by the same mechanism as sibling free effects (`userFrees_`); they
+  are not implemented for write slots, so cross-TU write aliasing stays
+  partial.
+- A loop-carried static double-release check would require a loop fixpoint.
+  Today the static pass walks one iteration and the runtime guard traps the
+  release deterministically (`CPLUS_EXIT_DOUBLE_FREE`, exit 104), which is the
+  guarantee claimed.
+
+**Not soundly enforceable while preserving C compatibility:**
+
+- Read/write overlap (`fill(p, p)` with `fill(int *dst, int *src){*dst =
+  *src + 1;}`) is accepted today in both modes. Rejecting it would reject
+  well-defined C dataflow code (and self-copy idioms); an error would need a
+  declared borrow contract or an explicit `restrict`-style annotation, which
+  is a language feature (and AGENTS.md forbids new keywords in this
+  stabilization phase).
+- Exclusive borrows across *separate* statements (`write_first(p);
+  write_second(q);` with `q = p`) need borrow intervals, which depend on
+  when a borrow is considered dead; C pointers carry no lifetime and any
+  heuristic rejects valid C. `tests/compiler/ownership_lifetime/` records the
+  accepted form rather than guessing.
+- General temporal safety for raw pointers (stale cross-TU handles after
+  allocator reuse) needs generation metadata in the pointer. That would
+  change pointer layout and is forbidden by the C ABI guardrail; STRICT
+  fails closed instead of claiming a proof.
+- Dataflow through memory (for example caching `&local` in a local array
+  element and copying it into an out-parameter) is a memory-alias problem; a
+  sound rule requires points-to analysis through heap/stack stores, which the
+  current AST pass deliberately does not attempt. It is documented as
+  UNSUPPORTED-BY-DESIGN.
+
+**Bottom line:** C+ enforces single-call exclusivity, flow-sensitive release
+tracking for the tracked subset, and fail-closed STRICT checks where ownership
+cannot be proven. A general Rust-style borrow checker is not feasible without
+new syntax and a pointer representation change, and is not claimed.
