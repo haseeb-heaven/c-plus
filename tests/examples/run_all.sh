@@ -32,11 +32,13 @@ fi
 LOG=${CPLUS_EXAMPLES_LOG:-"$ROOT/build/examples_all"}
 mkdir -p "$LOG" || exit 2
 
+. "$ROOT/examples/bounded.sh"
+
 suites=0; pass=0; fail=0; skip=0
 run_suite() { # name extended-regex command...
     name=$1; pattern=$2; shift 2
     suites=$((suites + 1))
-    if timeout 2400 "$@" >"$LOG/$name.log" 2>&1 && grep -Eq -- "$pattern" "$LOG/$name.log"; then
+    if bounded 2400 "$@" >"$LOG/$name.log" 2>&1 && grep -Eq -- "$pattern" "$LOG/$name.log"; then
         pass=$((pass + 1))
         echo "PASS  $name"
     else

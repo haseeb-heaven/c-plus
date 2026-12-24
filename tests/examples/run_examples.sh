@@ -16,6 +16,8 @@ WORK=${TMPDIR:-/tmp}/cplus_examples_$$
 mkdir -p "$WORK" || exit 2
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 
+. "$ROOT/examples/bounded.sh"
+
 cases=0; pass=0; fail=0
 check() { cases=$((cases + 1)); if [ "$1" = ok ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "EXAMPLES_CLI FAIL $2"; fi; }
 
@@ -29,7 +31,7 @@ run_example() { # source stdin expected-line...
         return
     fi
     check ok "build-$name"
-    if ! (cd "$WORK" && printf '%s' "$input" | timeout 20 "$bin" \
+    if ! (cd "$WORK" && printf '%s' "$input" | bounded 20 "$bin" \
             >"$WORK/$name.out" 2>"$WORK/$name.err"); then
         check no "run-$name"; tail -4 "$WORK/$name.err" >&2
         return

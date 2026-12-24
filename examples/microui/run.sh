@@ -10,6 +10,8 @@ if [ -n "${CPLUS_BIN:-}" ]; then
   esac
 fi
 D=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$D/../bounded.sh"
+
 cd "$D" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 export CPLUS_CLANG=/usr/bin/clang
@@ -25,7 +27,7 @@ check() { cases=$((cases+1)); if [ "$1" = ok ]; then pass=$((pass+1)); else fail
 
 if [ -x "$C" ] && "$C" microui_app.cp --default --sanitize=none -I"$R" -I"$R/stdlib/microui" -o "$OUT/microui_app" -- "$OUT/microui.o" "$OUT/microui_backend.o" -L/opt/homebrew/lib -Wl,-rpath,/opt/homebrew/lib -lSDL3 -framework Cocoa -framework OpenGL -framework GLUT -framework CoreVideo -framework IOKit -framework QuartzCore -Wno-unused-command-line-argument >"$OUT/app.log" 2>&1; then check ok build; else check no build; tail -8 "$OUT/app.log"; fi
 rm -f "$OUT/microui.bmp"
-UI_PROOF=1 timeout 30 "$OUT/microui_app" >"$OUT/run.log" 2>&1 && check ok run || { check no run; tail -6 "$OUT/run.log"; }
+UI_PROOF=1 bounded 30 "$OUT/microui_app" >"$OUT/run.log" 2>&1 && check ok run || { check no run; tail -6 "$OUT/run.log"; }
 grep -qF "MICROUI frames=" "$OUT/run.log" && check ok marker || check no marker
 [ -s "$OUT/microui.bmp" ] && [ "$(head -c 2 "$OUT/microui.bmp")" = "BM" ] && check ok framebuffer || check no framebuffer
 

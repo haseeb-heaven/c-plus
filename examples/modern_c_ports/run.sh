@@ -6,6 +6,8 @@
 # Prints: PORTS_MODERN_C <cases> <pass> <fail>.  Exit 0 == all pass.
 set -u
 D=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$D/../bounded.sh"
+
 cd "$D" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
@@ -18,11 +20,11 @@ pass=0; fail=0; cases=0
 for src in "$D"/*.cp; do
     name=$(basename "$src" .cp)
     cases=$((cases + 1))
-    if ! timeout 120 "$CPLUS" build "$src" --default --no-werror --sanitize=none \
+    if ! bounded 120 "$CPLUS" build "$src" --default --no-werror --sanitize=none \
             -I"$D" -o "$D/bin/$name" >"$D/bin/$name.build.log" 2>&1; then
         echo "PORTS_MODERN_C FAIL build $name"; fail=$((fail + 1)); continue
     fi
-    if ! timeout 20 "$D/bin/$name" >"$D/bin/$name.out" 2>"$D/bin/$name.err"; then
+    if ! bounded 20 "$D/bin/$name" >"$D/bin/$name.out" 2>"$D/bin/$name.err"; then
         echo "PORTS_MODERN_C FAIL run $name"; fail=$((fail + 1)); continue
     fi
     if [ -s "$D/bin/$name.err" ]; then

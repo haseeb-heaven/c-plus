@@ -6,6 +6,8 @@
 # Prints: GAMES_TEST <cases> <pass> <fail>
 set -u
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$DIR/../bounded.sh"
+
 cd "$DIR" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
@@ -18,7 +20,7 @@ check() { cases=$((cases + 1)); if [ "$1" = ok ]; then pass=$((pass + 1)); else 
 
 # --- Pac-Man (sokol) --------------------------------------------------------
 rm -f "$OUT/pacman.ppm" "$OUT/pacman.proof.log"
-if PACMAN_PROOF=1 timeout 180 sh "$DIR/run.sh" pacman >"$OUT/pacman.proof.log" 2>&1; then
+if PACMAN_PROOF=1 bounded 180 sh "$DIR/run.sh" pacman >"$OUT/pacman.proof.log" 2>&1; then
     check ok pacman-build-run
 else
     check no pacman-build-run; tail -6 "$OUT/pacman.proof.log"
@@ -36,7 +38,7 @@ fi
 
 # --- Retro Maze 3D (raylib) -------------------------------------------------
 rm -f "$DIR/retro_maze_3d/screenshots/retro_maze_3d.png" "$OUT/retro_maze_3d.proof.log"
-if RAYLIB_PROOF=1 timeout 180 sh "$DIR/run.sh" retro_maze_3d >"$OUT/retro_maze_3d.proof.log" 2>&1; then
+if RAYLIB_PROOF=1 bounded 180 sh "$DIR/run.sh" retro_maze_3d >"$OUT/retro_maze_3d.proof.log" 2>&1; then
     check ok retro-maze-build-run
 else
     check no retro-maze-build-run; tail -6 "$OUT/retro_maze_3d.proof.log"

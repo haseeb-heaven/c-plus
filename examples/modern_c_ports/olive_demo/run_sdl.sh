@@ -4,6 +4,8 @@
 # Prints: OLIVE_SDL_TEST <cases> <pass> <fail>
 set -u
 D=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$D/../../bounded.sh"
+
 cd "$D" || exit 2
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 unset SDKROOT
@@ -33,7 +35,7 @@ else
 fi
 [ -x "$BIN" ] || { echo "OLIVE_SDL_TEST FAIL no binary"; exit 1; }
 
-SDL_VIDEODRIVER=dummy OLIVE_SDL_PROOF=1 timeout 30 "$BIN" \
+SDL_VIDEODRIVER=dummy OLIVE_SDL_PROOF=1 bounded 30 "$BIN" \
     >"$OUT/sdl_run.log" 2>&1 || {
     echo "OLIVE_SDL_TEST FAIL run"; cat "$OUT/sdl_run.log"; exit 1; }
 
