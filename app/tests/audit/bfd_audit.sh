@@ -53,6 +53,10 @@ check_text "follow root symlink dir" 0 "$F/dirlink/inside.txt" "$BF" -L inside "
 ln -s /nonexistent/target "$F/broken"
 check_text "absolute broken symlink" 0 "$F/broken" sh -c 'cd "$1" && "$2" -a broken .' _ "$F" "$BF"
 
+# Attached short-option values (-d1, -etxt) are accepted.
+check_text "attached -d1" 0 "$F/a.txt" "$BF" -d1 --exact a.txt "$F"
+check_text "attached -etxt" 0 "$F/a.txt" "$BF" -etxt --exact a.txt "$F"
+
 # Malformed size and time specs are rejected with exit 2.
 check_text "reject malformed size" 2 "" "$BF" -S 5x a "$F"
 check_text "reject negative when" 2 "" "$BF" --changed-within -1d a "$F"
