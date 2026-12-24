@@ -537,6 +537,17 @@ def main():
         run_case("deep_unary",
                  ["BEGIN { print " + "!" * 600 + "1 }"],
                  rc=2, err_contains="expression nesting too deep")
+        run_case("fs_empty_splits_chars", ["-F", "", "{ print NF, $2 }"],
+                 stdin=b"abc\n", out="3 b\n")
+        run_case("empty_regex_literal", ["//{ print \"x\" }"],
+                 stdin=b"a\n", out="x\n")
+        run_case("empty_regex_dynamic",
+                 ["BEGIN { print (\"a\" ~ \"\") }"], rc=2,
+                 err_contains="invalid regular expression")
+        in_dir = os.path.join(tmp, "adir")
+        os.mkdir(in_dir)
+        run_case("directory_input", ["{ print }", in_dir], rc=2,
+                 err_contains="I/O read error")
         print(f"bawk tests: {passed} passed, {failed} failed")
         return 0 if failed == 0 else 1
     finally:
