@@ -4,7 +4,7 @@ Agent 1 of 12 (`agent/modern-stdlib`). This directory contains **minimal,
 evidence-only** reproducers. Only files under
 `tests/stdlib/agent1_handoff/cross_function_lifetime/` were created or modified.
 No git add/commit; no compiler, runtime, header, or test-runner edits. All five
-`.cp` files were passed **only** to `c+ check` (lower/type-check, no executable
+`.cp` files were passed **only** to `c+ -fsyntax-only` (lower/type-check, no executable
 written). No binary was built or run, and no runtime behavior is claimed here.
 
 ## Environment
@@ -15,7 +15,7 @@ written). No binary was built or run, and no runtime behavior is claimed here.
 - Command run for every case:
 
   ```
-  ./build/c+ check --strict tests/stdlib/agent1_handoff/cross_function_lifetime/<case>.cp
+  ./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cross_function_lifetime/<case>.cp
   ```
 
 - Raw stdout, stderr, and exit code are stored per case in
@@ -136,7 +136,7 @@ following per-function summaries computed at each call site.
 
 ### Definition of done for this directory
 
-All five cases exit 1 from `c+ check --strict` with a literal `[CPLUS-LIFETIME]`
+All five cases exit 1 from `c+ -fsyntax-only --strict` with a literal `[CPLUS-LIFETIME]`
 (or similar stable tagged) diagnostic naming the escape; the
 `cfl_pointer_to_parameter.cp` Clang-only warning is replaced or accompanied by
 a tagged C+ diagnostic; the positive controls above still exit 0.

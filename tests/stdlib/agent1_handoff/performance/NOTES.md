@@ -119,13 +119,13 @@ Exact build commands (verbatim from RESULTS.md):
 ```sh
 mkdir -p build/bench_safety
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin \
-  build/c+ build --release \
+  build/c+ --release \
   benchmarks/safety_compare/modern.cp -o build/bench_safety/cplus_safe_modern
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin \
-  build/c+ build --release --legacy-c \
+  build/c+ --release --legacy-c \
   benchmarks/safety_compare/modern.cp -o build/bench_safety/cplus_legacy_modern
 rustc -O benchmarks/safety_compare/modern.rs -o build/bench_safety/rust_modern
-"$CPLUS_SCOPED" build benchmarks/safety_compare/modern.scoped \
+"$CPLUS_SCOPED" benchmarks/safety_compare/modern.scoped \
   -o build/bench_safety/scoped_apps
 ```
 
@@ -274,11 +274,11 @@ a time; control drift; make every number reproducible from a recorded command.
 
 | Variant | Build command (from repo root) | Role |
 | --- | --- | --- |
-| C+ safe | `PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin build/c+ build --release <src>.cp -o build/bench_safety/cplus_safe_<w>` | Primary instrumented baseline. |
-| C+ legacy | `PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin build/c+ build --release --legacy-c <src>.cp -o build/bench_safety/cplus_legacy_<w>` | Primary non-instrumented baseline; same source/stdlib. |
+| C+ safe | `PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin build/c+ --release <src>.cp -o build/bench_safety/cplus_safe_<w>` | Primary instrumented baseline. |
+| C+ legacy | `PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin build/c+ --release --legacy-c <src>.cp -o build/bench_safety/cplus_legacy_<w>` | Primary non-instrumented baseline; same source/stdlib. |
 | Clang `-O2` | `/usr/bin/clang -O2 <src>.c -o build/bench_safety/c_<w>` (safety_compare) **or** `clang -std=gnu17 -O2 -pthread -I runtime/include -include cplus/cplus.h <src>.c -o ...` (older suite) | Reference plain C; only where a C source exists. |
 | Rust `-O` | `rustc -O <src>.rs -o build/bench_safety/rust_<w>` | Cross-check. |
-| the inspiration language | `"$CPLUS_SCOPED" build <src>.scoped -o build/bench_safety/scoped_<w>` | Cross-check. |
+| the inspiration language | `"$CPLUS_SCOPED" <src>.scoped -o build/bench_safety/scoped_<w>` | Cross-check. |
 | Fil-C | **No command available** — toolchain absent (§6). Add only when a `filc` compiler + runtime exists, with its own documented command and a checksum-parity gate. | Missing; report "not measured". |
 
 ### 4.3 Timing harness template

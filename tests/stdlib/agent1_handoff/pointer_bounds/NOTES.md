@@ -10,7 +10,7 @@ No compiler/runtime/header changes. No `git add`/commit.
 ## Command under test
 
 ```
-./build/c+ check --strict <file>
+./build/c+ -fsyntax-only --strict <file>
 ```
 
 Run from the repository root (`/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib`).
@@ -25,7 +25,7 @@ Classification used below:
 * **ACCEPT** — command exits 0, no diagnostic.
 
 Each OOB expression lives in a never-called `static` function, so the test
-program itself contains no executed UB; `c+ check --strict` still analyses the
+program itself contains no executed UB; `c+ -fsyntax-only --strict` still analyses the
 expression (verified: a never-called function containing `a[9]` over `int[3]`
 is still rejected). The only suspect expressions are the ones named under
 test in each file.
@@ -135,7 +135,7 @@ diagnostic; and ordinary in-range accesses (`vector_valid.cp`,
 
 * Compiler binary used: `./build/c+` (host Clang backend, C+ 0.1.0).
 * Each result above was obtained by actually running
-  `./build/c+ check --strict tests/stdlib/agent1_handoff/pointer_bounds/<file>`;
+  `./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/pointer_bounds/<file>`;
   no diagnostic text was inferred.
 * `manifest.json` in this directory records the same results in machine-readable
   form.

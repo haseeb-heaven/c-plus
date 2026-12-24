@@ -6,7 +6,7 @@
  * to carry the release out of the loop.  `s.at(0)` after the loop must be
  * rejected.  `string::at()` is safe on a dead owner: no runtime UB here.
  *
- * Observed with ./build/c+ check --strict: rc=0, "ok", no diagnostic.
+ * Observed with ./build/c+ -fsyntax-only --strict: rc=0, "ok", no diagnostic.
  * Classification: ACCEPT (false negative).  See NOTES.md.
  */
 #include "cplus/cplus.h"

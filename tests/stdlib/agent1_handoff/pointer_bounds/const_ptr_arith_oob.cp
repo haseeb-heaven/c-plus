@@ -9,7 +9,7 @@
  * a stdlib class buffer is not.
  *
  * The probe lives in a never-called function so the program itself contains
- * no executed UB; `c+ check --strict` still analyses the expression.
+ * no executed UB; `c+ -fsyntax-only --strict` still analyses the expression.
  */
 #include "cplus/cplus.h"
 #include "stdlib/error.hp"

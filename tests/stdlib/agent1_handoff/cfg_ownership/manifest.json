@@ -5,7 +5,7 @@
   "compiler_version": "C+ 0.1.0",
   "repo_head": "a90b69c",
   "branch": "agent/modern-stdlib",
-  "command_template": "./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/<file>",
+  "command_template": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/<file>",
   "run_from": "repo root",
   "classification_rule": "REJECT requires check rc!=0, build --strict --sanitize=none rc!=0, and a [CPLUS- tagged diagnostic; both rc==0 is ACCEPT; rejection without [CPLUS- is GAP-UNTAGGED.",
   "expected_for_all_cases": {
@@ -21,7 +21,7 @@
       "expect": "REJECT",
       "expected_diagnostic": "[CPLUS-LIFETIME] use-after-free / use-after-release at s.at(0)",
       "observed": {
-        "check_command": "./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_drop.cp",
+        "check_command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_drop.cp",
         "check_exit_code": 0,
         "check_stdout": "check: tests/stdlib/agent1_handoff/cfg_ownership/conditional_drop.cp ok\n",
         "check_stderr": "",
@@ -38,7 +38,7 @@
       "expect": "REJECT",
       "expected_diagnostic": "[CPLUS-LIFETIME] use-after-move at a.size()",
       "observed": {
-        "check_command": "./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_move.cp",
+        "check_command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_move.cp",
         "check_exit_code": 1,
         "check_stdout": "",
         "check_stderr": "tests/stdlib/agent1_handoff/cfg_ownership/conditional_move.cp:25:29: error: use-after-move: use of moved-from resource 'a'\n      print(\"n\", n);\nhelp: the handle was zeroed by cplus_move\n",
@@ -55,7 +55,7 @@
       "expect": "REJECT",
       "expected_diagnostic": "[CPLUS-LIFETIME] use-after-free / use-after-release at s.at(0)",
       "observed": {
-        "check_command": "./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/mixed_path_init.cp",
+        "check_command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/mixed_path_init.cp",
         "check_exit_code": 0,
         "check_stdout": "check: tests/stdlib/agent1_handoff/cfg_ownership/mixed_path_init.cp ok\n",
         "check_stderr": "",
@@ -72,7 +72,7 @@
       "expect": "REJECT",
       "expected_diagnostic": "[CPLUS-LIFETIME] use-after-free / use-after-release at s.at(0)",
       "observed": {
-        "check_command": "./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/loop_carried_release.cp",
+        "check_command": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/loop_carried_release.cp",
         "check_exit_code": 0,
         "check_stdout": "check: tests/stdlib/agent1_handoff/cfg_ownership/loop_carried_release.cp ok\n",
         "check_stderr": "",

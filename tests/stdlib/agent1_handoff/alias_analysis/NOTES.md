@@ -28,7 +28,7 @@ compile-time capability gap here — not a pass.
 
 ## Exact `check --strict` results
 
-Command form: `./build/c+ check --strict <file>`. Stdout is one line; stderr is
+Command form: `./build/c+ -fsyntax-only --strict <file>`. Stdout is one line; stderr is
 empty for all five cases; no `[CPLUS-` token appears in any result.
 
 | case | requested | check exit | stderr | observed |
@@ -42,19 +42,19 @@ empty for all five cases; no `[CPLUS-` token appears in any result.
 Verbatim stdout (stderr empty, exit 0 in every case):
 
 ```
-$ ./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/two_mutable_aliases.cp
+$ ./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/two_mutable_aliases.cp
 check: tests/stdlib/agent1_handoff/alias_analysis/two_mutable_aliases.cp ok
 
-$ ./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/borrow_mutate_same_expression.cp
+$ ./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/borrow_mutate_same_expression.cp
 check: tests/stdlib/agent1_handoff/alias_analysis/borrow_mutate_same_expression.cp ok
 
-$ ./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/interior_ptr_before_mutation.cp
+$ ./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/interior_ptr_before_mutation.cp
 check: tests/stdlib/agent1_handoff/alias_analysis/interior_ptr_before_mutation.cp ok
 
-$ ./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/funcptr_dispatch_dynamic.cp
+$ ./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/funcptr_dispatch_dynamic.cp
 check: tests/stdlib/agent1_handoff/alias_analysis/funcptr_dispatch_dynamic.cp ok
 
-$ ./build/c+ check --strict tests/stdlib/agent1_handoff/alias_analysis/alias_through_parameter.cp
+$ ./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/alias_analysis/alias_through_parameter.cp
 check: tests/stdlib/agent1_handoff/alias_analysis/alias_through_parameter.cp ok
 ```
 
@@ -87,7 +87,7 @@ remain ACCEPT with no `[CPLUS-` line.
 `check --strict` only lowers/type-checks; it does not build or run, so **no
 runtime refusal appears in the classified result**. The following supplementary
 observations are kept separate from that result. They were produced with
-`./build/c+ build --strict --sanitize=none ... -o <tmp>/<name>.exe` and by running
+`./build/c+ --strict --sanitize=none ... -o <tmp>/<name>.exe` and by running
 the resulting binary (and, for case 4, a default-sanitizer build).
 
 | case | build (strict, no sanitize) | run | runtime refusal? |

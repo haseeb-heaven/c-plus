@@ -6,7 +6,7 @@
  * rejected on the may-moved path.  `vector::size()` is safe on a zeroed
  * moved-from owner, so this is a static ownership violation only, not UB.
  *
- * Observed with ./build/c+ check --strict: rc=1, UNTAGGED
+ * Observed with ./build/c+ -fsyntax-only --strict: rc=1, UNTAGGED
  * "use-after-move: use of moved-from resource 'a'" (no [CPLUS- prefix).
  * Classification: GAP-UNTAGGED.  The current checker is path-insensitive and
  * also mis-locates the diagnostic.  See NOTES.md.

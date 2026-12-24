@@ -3,7 +3,7 @@
   "handoff": "subagent 1 of 12 (branch agent/modern-stdlib)",
   "directory": "tests/stdlib/agent1_handoff/cross_function_lifetime",
   "ownership": "Only files under this directory were created/modified; no git add/commit; no compiler/runtime/header/test-runner edits.",
-  "execution_safety": "No binary from these cases was built or run. All five .cp files were only passed to `c+ check` (lower/type-check, no executable written, no escape executed).",
+  "execution_safety": "No binary from these cases was built or run. All five .cp files were only passed to `c+ -fsyntax-only` (lower/type-check, no executable written, no escape executed).",
   "environment": {
     "cwd": "/Users/haseeb-mir/Documents/Code/Cpp/c-plus-stdlib",
     "tool": "./build/c+",
@@ -12,7 +12,7 @@
     "version_raw_log": "results/cplus-version.log"
   },
   "commands": {
-    "per_case_strict_check": "./build/c+ check --strict tests/stdlib/agent1_handoff/cross_function_lifetime/<case>.cp",
+    "per_case_strict_check": "./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cross_function_lifetime/<case>.cp",
     "note": "Exact stdout/stderr/exit captured per case in results/<name>.check.stdout, results/<name>.check.stderr, results/<name>.check.exit and consolidated in results/<name>.check-strict.log."
   },
   "classification_rule": {

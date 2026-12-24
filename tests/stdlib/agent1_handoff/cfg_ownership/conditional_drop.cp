@@ -6,7 +6,7 @@
  * be rejected.  `string::at()` returns '\0' for a dead owner, so the program
  * has no runtime UB -- this is a static ownership violation only.
  *
- * Observed with ./build/c+ check --strict: rc=0, "ok", no diagnostic.
+ * Observed with ./build/c+ -fsyntax-only --strict: rc=0, "ok", no diagnostic.
  * Classification: ACCEPT (false negative).  See NOTES.md.
  */
 #include "cplus/cplus.h"

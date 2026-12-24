@@ -17,7 +17,7 @@
   },
   "driver_limitation": {
     "statement": "The driver accepts multiple inputs but checks them independently; there is no cross-TU semantic state.",
-    "evidence": "compiler/Driver/Driver.cpp::runDriver creates a fresh DiagnosticEngine per input and calls clearExternalClasses() at the top of each loop iteration; preprocessModernHeaders also receives a fresh processedHeaders map per TU. c+ build lowers/compiles each TU separately and only links the resulting object files.",
+    "evidence": "compiler/Driver/Driver.cpp::runDriver creates a fresh DiagnosticEngine per input and calls clearExternalClasses() at the top of each loop iteration; preprocessModernHeaders also receives a fresh processedHeaders map per TU. c+ lowers/compiles each TU separately and only links the resulting object files.",
     "observed": "Step 06 and step 13 print one independent 'check: ... ok' per TU; no diagnostic is emitted where the TUs meet."
   },
   "expected": "REJECT or WARNING at compile or link for cases A and B; a tagged [CPLUS-BORROW]/[CPLUS-LIFETIME] diagnostic naming the escaping borrow or cross-TU use-after-free.",

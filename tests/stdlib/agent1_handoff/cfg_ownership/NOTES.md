@@ -12,7 +12,7 @@ checked-in repo compiler; nothing is fabricated.
 - Command observed, run from the repo root for every case:
 
   ```sh
-  ./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/<case>.cp
+  ./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/<case>.cp
   ```
 
 - `--strict` is accepted by the driver and passed through to the C backend; it
@@ -52,7 +52,7 @@ program.
 Command:
 
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_drop.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_drop.cp
 ```
 
 Exact stdout (stderr empty, exit **0**):
@@ -77,7 +77,7 @@ join, not just "a drop occurred somewhere earlier in the function".
 Command:
 
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_move.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/conditional_move.cp
 ```
 
 Exact stdout (empty); exact stderr; exit **1**:
@@ -108,7 +108,7 @@ where no move occurred at all.
 Command:
 
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/mixed_path_init.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/mixed_path_init.cp
 ```
 
 Exact stdout (stderr empty, exit **0**):
@@ -133,7 +133,7 @@ merge block (not just fallthrough).
 Command:
 
 ```sh
-./build/c+ check --strict tests/stdlib/agent1_handoff/cfg_ownership/loop_carried_release.cp
+./build/c+ -fsyntax-only --strict tests/stdlib/agent1_handoff/cfg_ownership/loop_carried_release.cp
 ```
 
 Exact stdout (stderr empty, exit **0**):
@@ -168,7 +168,7 @@ cplus_release(p);
 cplus_check_live(p);
 ```
 
-`./build/c+ check --strict <probe>` exits **1** with:
+`./build/c+ -fsyntax-only --strict <probe>` exits **1** with:
 
 ```
 <probe>:7:5: error: [CPLUS-LIFETIME] [CPLUS-SAFE-LIFETIME] use-after-free: liveness check on released pointer 'p'
