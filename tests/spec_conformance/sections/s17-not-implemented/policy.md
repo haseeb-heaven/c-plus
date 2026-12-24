@@ -7,7 +7,6 @@ an `unsupported/` case in the section that owns the syntax:
 | NIM entry | Recorded by |
 | --- | --- |
 | NIM-6 (no borrow operator) | `s06-ownership/unsupported/own_borrow_operator.cp` |
-| NIM-7 (second explicit destruction) | `s04-resources/unsupported/res_second_explicit_drop.cp` |
 | NIM-5 (no trust annotation) | `s13-ffi-boundary/unsupported/ffi_trusted_attribute.cp` |
 
 The remaining entries (no borrow checker, no temporal safety outside tracked

@@ -66,6 +66,10 @@ struct OwnedVar {
   /// Emitted-C name of the saved address for this binding when the C compiler
   /// can no longer resolve it by name (a return crossing a shadow boundary).
   std::string escapeAlias;
+  /// Token index of the most recent explicit destructor call naming this
+  /// binding.  Used to tell a genuine second destroy from two destroys in
+  /// mutually exclusive branches (`if (c) drop(&a); else drop(&a);`).
+  size_t lastDropTok = kNPos;
   unsigned line = 0;
   unsigned column = 0;
 };
@@ -445,6 +449,174 @@ private:
     return true;
   }
 
+  /// End token index of the statement (or braced block) that starts at
+  /// `start`.  Used to bound the arms of an `if`/`else` while deciding whether
+  /// two explicit destroys can execute on the same path.
+  size_t controlledStatementEnd(size_t start) const {
+    if (start >= toks_.size())
+      return kNPos;
+    if (isPunct(start, "{"))
+      return matchingBrace(start);
+    return statementEnd(start);
+  }
+
+  /// True when the explicit destroys at `prevTok` and `curTok` sit in
+  /// opposite arms of the same `if`/`else`, so no execution reaches both.
+  /// The linear token scan sees the two calls in sequence; without this check
+  /// it would diagnose the second as a duplicate destroy of a still-destroyed
+  /// object even though the first arm can never run alongside it.
+  bool dropsInOppositeIfArms(size_t prevTok, size_t curTok) const {
+    for (size_t elseTok = prevTok + 1; elseTok < curTok; ++elseTok) {
+      if (!isIdent(elseTok, "else"))
+        continue;
+      for (size_t ifTok = prevSig(elseTok); ifTok != kNPos;
+           ifTok = prevSig(ifTok)) {
+        if (!isIdent(ifTok, "if"))
+          continue;
+        size_t lp = nextSig(ifTok);
+        if (!isPunct(lp, "("))
+          continue;
+        size_t rp = matchingParen(lp);
+        if (rp == kNPos)
+          continue;
+        size_t thenStart = nextSig(rp);
+        if (thenStart == kNPos || thenStart >= elseTok)
+          continue;
+        size_t thenEnd = controlledStatementEnd(thenStart);
+        if (thenEnd == kNPos || nextSig(thenEnd) != elseTok)
+          continue;
+        if (prevTok < thenStart || prevTok > thenEnd)
+          continue;
+        size_t elseStart = nextSig(elseTok);
+        if (elseStart == kNPos)
+          return false;
+        size_t elseEnd = controlledStatementEnd(elseStart);
+        if (elseEnd == kNPos)
+          return false;
+        return curTok >= elseStart && curTok <= elseEnd;
+      }
+    }
+    return false;
+  }
+
+  /// Innermost enclosing `switch` body brace of `tok`, or kNPos.
+  size_t enclosingSwitchBody(size_t tok) const {
+    int depth = 0;
+    for (size_t k = tok; k > 0;) {
+      size_t p = prevSig(k);
+      if (p == kNPos)
+        break;
+      if (isPunct(p, "}")) {
+        ++depth;
+      } else if (isPunct(p, "{")) {
+        if (depth > 0)
+          --depth;
+        else if (blockKind(p) == 2)
+          return p;
+      }
+      k = p;
+    }
+    return kNPos;
+  }
+
+  /// The `case`/`default` label governing `tok` inside a switch body.
+  size_t switchLabelFor(size_t tok, size_t open, size_t close) const {
+    int depth = 0;
+    size_t label = kNPos;
+    for (size_t k = open + 1; k < tok && k < close; ++k) {
+      if (isPunct(k, "{"))
+        ++depth;
+      else if (isPunct(k, "}")) {
+        if (depth > 0)
+          --depth;
+      } else if (depth == 0 &&
+                 (isIdent(k, "case") || isIdent(k, "default")))
+        label = k;
+    }
+    return label;
+  }
+
+  /// True when `prevTok` and `curTok` sit in different `case` arms of the
+  /// same `switch` and the earlier arm terminated before falling into the
+  /// later one.
+  bool dropsInDifferentSwitchCases(size_t prevTok, size_t curTok) const {
+    size_t open = enclosingSwitchBody(prevTok);
+    if (open == kNPos)
+      return false;
+    size_t close = matchingBrace(open);
+    if (close == kNPos || curTok <= open || curTok >= close)
+      return false;
+    if (enclosingSwitchBody(curTok) != open)
+      return false;
+    size_t prevLabel = switchLabelFor(prevTok, open, close);
+    size_t curLabel = switchLabelFor(curTok, open, close);
+    if (prevLabel == kNPos || curLabel == kNPos || prevLabel == curLabel)
+      return false;
+    int depth = 0;
+    for (size_t k = prevTok + 1; k < curLabel; ++k) {
+      if (isPunct(k, "{"))
+        ++depth;
+      else if (isPunct(k, "}")) {
+        if (depth > 0)
+          --depth;
+      } else if (depth == 0 && toks_[k].kind == TokKind::Identifier &&
+                 (toks_[k].text == "break" || toks_[k].text == "return" ||
+                  toks_[k].text == "continue" || toks_[k].text == "goto"))
+        return true;
+    }
+    return false;
+  }
+
+  /// True when the control-flow arm containing `prevTok` unconditionally
+  /// leaves it (return/break/continue/goto) before closing, and `curTok` lies
+  /// after that arm: no path through `prevTok` can reach `curTok`.
+  bool dropArmExitsBefore(size_t prevTok, size_t curTok) const {
+    int depth = 0;
+    size_t open = kNPos;
+    for (size_t k = prevTok; k > 0;) {
+      size_t p = prevSig(k);
+      if (p == kNPos)
+        break;
+      if (isPunct(p, "}")) {
+        ++depth;
+      } else if (isPunct(p, "{")) {
+        if (depth > 0)
+          --depth;
+        else {
+          open = p;
+          break;
+        }
+      }
+      k = p;
+    }
+    if (open == kNPos)
+      return false;
+    size_t close = matchingBrace(open);
+    if (close == kNPos || close >= curTok || blockKind(open) == 0)
+      return false;
+    int d = 0;
+    for (size_t k = prevTok + 1; k < close; ++k) {
+      if (isPunct(k, "{"))
+        ++d;
+      else if (isPunct(k, "}")) {
+        if (d > 0)
+          --d;
+      } else if (d == 0 && toks_[k].kind == TokKind::Identifier &&
+                 (toks_[k].text == "return" || toks_[k].text == "break" ||
+                  toks_[k].text == "continue" || toks_[k].text == "goto"))
+        return true;
+    }
+    return false;
+  }
+
+  bool dropsMutuallyExclusive(size_t prevTok, size_t curTok) const {
+    if (prevTok == kNPos || prevTok >= curTok)
+      return false;
+    return dropsInOppositeIfArms(prevTok, curTok) ||
+           dropsInDifferentSwitchCases(prevTok, curTok) ||
+           dropArmExitsBefore(prevTok, curTok);
+  }
+
   /// Offset of the first token of the statement that contains token `i`.
   /// kNPos when it cannot be located (a macro argument, an initialiser).
   size_t statementStartOffset(size_t i) const {
@@ -463,6 +635,25 @@ private:
       }
     }
     return kNPos;
+  }
+
+  /// True when the use of a destroyed binding at `i` is an operation that can
+  /// validly re-initialise it: assignment to the binding, passing its address
+  /// to a function (a re-init helper), or a member call (a re-init method).
+  /// A plain field read/write, a subscript, a borrow declaration or a return
+  /// does not re-initialise the object and keeps it in the destroyed state.
+  bool useReinitializes(size_t i) const {
+    size_t next = nextSig(i);
+    if (isPunct(next, "="))
+      return true;
+    if (isPunct(prevSig(i), "&"))
+      return true;
+    if (isPunct(next, ".") || isPunct(next, "->")) {
+      size_t name = nextSig(next);
+      size_t lp = nextSig(name);
+      return isPunct(lp, "(");
+    }
+    return false;
   }
 
   /// A later use of a binding whose destructor ran may re-initialise it: a
@@ -495,10 +686,12 @@ private:
       // Skip it rather than reporting a false positive.
       if (isPunct(k, "{")) {
         size_t close = matchingBrace(k);
-        if (close >= to)
-          break;
-        k = close;
-        continue;
+        if (close != kNPos && close < to) {
+          k = close;
+          continue;
+        }
+        // A block that encloses the label (the jump lands inside it) cannot
+        // hide the owners declared inside it before the label.
       }
       if (toks_[k].kind == TokKind::Comment) {
         if (startsWith(toks_[k].text, kOwnPrefix) ||
@@ -523,24 +716,16 @@ private:
   }
 
   /// Resolve the label of a `goto` and report whether the skipped region
-  /// declares an owner that is live at the label.  Issue #238: the `}` that
-  /// closes the goto's own block must not stop the scan: the label may
-  /// be in the enclosing scope just after it, and an owner declared there
-  /// would be reached with an uninitialised handle.  Balanced inner blocks
-  /// are skipped so owners confined to a scope that closes before the label
-  /// are not blamed.
+  /// declares an owner that is live at the label.  Issue #238: the label may
+  /// be in the enclosing scope just after a closing `}`, or inside a block the
+  /// jump enters; an owner declared along the way is reached with an
+  /// uninitialised handle.  Inner blocks that close before the label are
+  /// skipped so owners confined to them are not blamed.
   bool gotoSkipsOwner(size_t i) const {
     size_t lbl = nextSig(i);
     if (lbl >= toks_.size() || toks_[lbl].kind != TokKind::Identifier)
       return false;
     for (size_t k = lbl + 1; k < toks_.size(); ++k) {
-      if (isPunct(k, "{")) {
-        size_t close = matchingBrace(k);
-        if (close == kNPos)
-          return false;
-        k = close;
-        continue;
-      }
       if (toks_[k].kind == TokKind::Identifier &&
           toks_[k].text == toks_[lbl].text && isPunct(nextSig(k), ":"))
         return jumpSkipsOwnerInit(lbl + 1, k);
@@ -1052,20 +1237,22 @@ private:
               // The owner argument of the destructor call itself is not a
               // use-after-destroy use.
               suppressUseCheck_ = ownerTok;
-              const bool repeated = owner->explicitlyDropped;
+              const bool repeated =
+                  owner->explicitlyDropped &&
+                  !dropsMutuallyExclusive(owner->lastDropTok, i);
               owner->explicitlyDropped = true;
+              owner->lastDropTok = i;
               if (repeated) {
-                // A second explicit destroy of the same binding.  STRICT keeps
-                // the existing exactly-once rule; safe modes make the call a
-                // deterministic no-op instead, because a repeated `drop()` is
-                // legitimate for a re-initialisable value (a dropped `string` is
-                // an empty string) and must not be diagnosed there.
+                // A second explicit destroy of the same binding on a path that
+                // reaches both calls.  Diagnosed in every safe mode (warning by
+                // default, error in STRICT); safe modes also turn the repeat
+                // into a deterministic no-op so a destructor that is not
+                // idempotent is not invoked twice.  LegacyC is left untouched.
                 const bool redundant = owner->dropDischarged;
-                if (strict_ && mode_ != Mode::LegacyC)
-                  errorAt("resource '" + name +
-                              "' is explicitly dropped more than once",
-                          t, "release each owner exactly once; a second drop "
-                             "may free already-freed memory");
+                strictDiag("resource '" + name +
+                               "' is explicitly dropped more than once",
+                           t, "release each owner exactly once; a second drop "
+                              "may free already-freed memory");
                 if (mode_ != Mode::LegacyC) {
                   if (redundant)
                     // The earlier call ran on every path that reaches this one,
@@ -1126,6 +1313,11 @@ private:
         if (arg < toks_.size() && toks_[arg].kind == TokKind::Identifier &&
             hasLiveOwner(toks_[arg].text)) {
           OwnedVar *owner = ownerAt(findLiveOwner(toks_[arg].text));
+          if (owner &&
+              (owner->explicitlyDropped || owner->dropDischarged))
+            strictDiag("move of destroyed resource '" + toks_[arg].text + "'",
+                       toks_[arg],
+                       "the handle was already released by its destructor");
           if (owner && owner->moveWarned)
             warningAt("resource '" + toks_[arg].text +
                           "' is moved more than once",
@@ -1151,15 +1343,26 @@ private:
       atStmtStart_ = false;
       return;
     }
+    if (i == skipReinit_) {
+      skipReinit_ = kNPos;
+      atStmtStart_ = false;
+      return;
+    }
     const DeclId usedId = findLiveOwner(t.text);
     const OwnedVar *used = ownerAt(usedId);
-    if (used && used->dropDischarged && mode_ != Mode::LegacyC &&
-        (isPunct(nextSig(i), ".") || isPunct(nextSig(i), "->") ||
-         isPunct(nextSig(i), "["))) {
-      // The destructor already ran unconditionally, so this direct field read
-      // or write touches a dead value.  A method call or `&binding` instead
-      // re-arms the obligation below: a dropped C+ class value is a valid empty
-      // object that append/reserve/copy_from can re-initialise.
+    const bool destroyed =
+        used && (used->explicitlyDropped || used->dropDischarged);
+    const size_t nextAfterUse = nextSig(i);
+    const bool memberAccess = isPunct(nextAfterUse, ".") ||
+                              isPunct(nextAfterUse, "->");
+    const bool memberCall =
+        memberAccess && isPunct(nextSig(nextSig(nextAfterUse)), "(");
+    if (destroyed && mode_ != Mode::LegacyC && !memberCall &&
+        (memberAccess || isPunct(nextAfterUse, "["))) {
+      // The destructor has run on at least one path reaching this point, so
+      // this direct field read or write touches a dead value.  A method call
+      // instead re-arms the obligation below: a dropped C+ class value is a
+      // valid empty object that append/reserve/copy_from can re-initialise.
       if (strict_)
         errorAt("use-after-destroy: use of destroyed resource '" + t.text + "'",
                 t, "use the owner only before its destructor runs");
@@ -1167,7 +1370,7 @@ private:
         warningAt("use of destroyed resource '" + t.text + "'", t,
                   "use the owner only before its destructor runs");
     }
-    if (used && (used->explicitlyDropped || used->dropDischarged))
+    if (destroyed && useReinitializes(i))
       rearmOwner(usedId, i);
     if (used && used->movedByMove && mode_ != Mode::LegacyC) {
       if (strict_)
@@ -1293,7 +1496,7 @@ private:
     // An indirect call whose target cannot be resolved from this translation
     // unit may also throw.  STRICT fails closed while an owner inside a try
     // region is live; DEFAULT keeps accepting ordinary callbacks because it
-    // makes no soundness claim.
+    // makes no soundness claim (issue #47).
     if (strict_ && mode_ != Mode::LegacyC &&
         functionPointerVars_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
@@ -1306,7 +1509,8 @@ private:
     }
     // A function declared `extern` here is defined (if at all) in another
     // translation unit: its body, and so its ability to throw, is invisible.
-    // STRICT rejects such a call while a try-region owner is still live.
+    // STRICT rejects such a call while a try-region owner is still live;
+    // DEFAULT stays permissive (issue #47).
     if (strict_ && mode_ != Mode::LegacyC &&
         externalFunctions_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
@@ -1576,7 +1780,11 @@ private:
     }
     for (size_t p = boundary; p < scopes_.size(); ++p)
       for (const auto &v : scopes_[p].vars)
-        if (!v.explicitlyDropped && !v.movedByMove)
+        // Pending cleanup means the automatic drop is still emitted on some
+        // path: not just a binding that was never dropped, but also one whose
+        // explicit drop was conditional (a guarded drop-state cleanup remains)
+        // or still inside a `defer`.
+        if (!v.deferDropped && !v.dropDischarged && !v.movedByMove)
           return true;
     return false;
   }
@@ -1767,8 +1975,13 @@ private:
     collectTransferredOwners(first, semi, excluded);
     for (const DeclId &id : *excluded) {
       OwnedVar *owner = ownerAt(id);
-      if (owner)
-        owner->moved = true;
+      if (!owner)
+        continue;
+      if (owner->explicitlyDropped || owner->dropDischarged)
+        strictDiag("return of destroyed resource '" + owner->name + "'",
+                   toks_[first],
+                   "the handle was already released by its destructor");
+      owner->moved = true;
     }
   }
 
@@ -2024,6 +2237,18 @@ private:
       return false;
     if (!hasLiveOwner(toks_[ownerIdx].text))
       return false;
+    const DeclId ownerId = findLiveOwner(toks_[ownerIdx].text);
+    const OwnedVar *owner = ownerAt(ownerId);
+    if (addressOf && owner &&
+        (owner->explicitlyDropped || owner->dropDischarged)) {
+      strictDiag("borrow of destroyed resource '" + toks_[ownerIdx].text +
+                     "'",
+                 toks_[ownerIdx],
+                 "the handle was already released by its destructor");
+      // A borrow declaration is not a re-initialisation: keep the destroyed
+      // state so the scope-exit drop does not destroy the value again.
+      skipReinit_ = ownerIdx;
+    }
     scopes_.back().borrows[toks_[name].text] = toks_[ownerIdx].text;
     return true;
   }
@@ -2274,11 +2499,42 @@ private:
     return out;
   }
 
-  /// Collect the names of functions that contain `longjmp` or a process
-  /// terminator (`exit`/`_Exit`/`abort`).  These helpers bypass the destructors
-  /// of live owners in their *callers*, which a purely local scan cannot see.
-  /// The scan is deliberately token-level and conservative: a helper is only
-  /// recorded when its definition is visible in this translation unit.
+  /// True when the call at `tok` is lexically inside a `try { ... }` body
+  /// (rather than a catch handler or unprotected code), so an exception it
+  /// raises is handled within the same function.
+  bool insideTryBody(size_t tok) const {
+    int depth = 0;
+    for (size_t k = tok; k > 0;) {
+      size_t p = prevSig(k);
+      if (p == kNPos)
+        break;
+      if (isPunct(p, "}")) {
+        ++depth;
+      } else if (isPunct(p, "{")) {
+        if (depth > 0) {
+          --depth;
+        } else {
+          size_t before = prevSig(p);
+          if (before != kNPos && isIdent(before, "try"))
+            return true;
+        }
+      }
+      k = p;
+    }
+    return false;
+  }
+
+  /// Collect the names of functions that contain `longjmp`, `throw` or a
+  /// process terminator (`exit`/`_Exit`/`abort`), directly, plus functions that
+  /// call a throwing helper (transitively).  These helpers bypass the
+  /// destructors of live owners in their *callers*, which a purely local scan
+  /// cannot see.  The scan is deliberately token-level and conservative: a
+  /// helper is only recorded when its definition is visible in this translation
+  /// unit, and a throwing call made inside a `try` body is treated as handled
+  /// there unless the function also throws or calls such a helper outside a
+  /// try.  Termination and longjmp are not propagated through callers because
+  /// a conditionally-terminating validator (e.g. `failf(...); return ok;`) is
+  /// not noreturn on its success path.
   /// LIMITATION: a terminator helper defined in another TU is invisible here.
   /// A call to such a helper is reported by the driver's per-TU (MULTITU)
   /// disclosure, which is a warning; STRICT cannot prove it is `noreturn`
@@ -2288,6 +2544,12 @@ private:
   void collectControlFlowHelpers() {
     if (mode_ == Mode::LegacyC)
       return;
+    struct FnDef {
+      std::string name;
+      size_t bodyOpen = 0;
+      size_t bodyClose = 0;
+    };
+    std::vector<FnDef> fns;
     for (size_t i = 0; i < toks_.size(); ++i) {
       if (!isPunct(i, "{"))
         continue;
@@ -2304,8 +2566,25 @@ private:
         if (nm != kNPos && toks_[nm].kind == TokKind::Identifier)
           name = toks_[nm].text;
       }
+      if (!name.empty())
+        fns.push_back(FnDef{name, i, end});
+      i = end;
+    }
+    auto callsHelper = [&](const FnDef &fn,
+                           const std::set<std::string> &helpers) {
+      for (size_t k = fn.bodyOpen + 1; k < fn.bodyClose; ++k) {
+        if (toks_[k].kind != TokKind::Identifier ||
+            helpers.count(toks_[k].text) == 0 ||
+            !isPunct(nextSig(k), "("))
+          continue;
+        if (!insideTryBody(k))
+          return true;
+      }
+      return false;
+    };
+    for (const FnDef &fn : fns) {
       bool jumps = false, terminates = false, throws = false;
-      for (size_t k = i + 1; k < end; ++k) {
+      for (size_t k = fn.bodyOpen + 1; k < fn.bodyClose; ++k) {
         if (toks_[k].kind != TokKind::Identifier)
           continue;
         if (toks_[k].text == "longjmp")
@@ -2319,15 +2598,28 @@ private:
             toks_[k].text == "_exit")
           terminates = true;
       }
-      if (!name.empty()) {
-        if (jumps)
-          longjmpHelpers_.insert(name);
-        if (throws)
-          throwHelpers_.insert(name);
-        if (terminates)
-          terminationHelpers_.insert(name);
+      if (jumps)
+        longjmpHelpers_.insert(fn.name);
+      if (throws)
+        throwHelpers_.insert(fn.name);
+      if (terminates)
+        terminationHelpers_.insert(fn.name);
+    }
+    // Only throwing helpers are propagated through calls: a helper that calls
+    // a throwing helper can propagate an exception to its own callers.  A
+    // terminating or longjmp helper may be called from a validation routine
+    // that returns normally on its success path, so treating every caller as a
+    // terminator would reject ordinary code; those keep their direct-body
+    // classification.
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (const FnDef &fn : fns) {
+        if (!throwHelpers_.count(fn.name) && callsHelper(fn, throwHelpers_)) {
+          throwHelpers_.insert(fn.name);
+          changed = true;
+        }
       }
-      i = end;
     }
   }
 
@@ -3070,6 +3362,9 @@ private:
   std::map<std::string, bool> terminationMacros_;
   std::vector<DeferInfo> defers_;
   size_t skipMoveArg_ = kNPos;
+  /// Owner token inside a borrow declaration of a destroyed binding.  The
+  /// borrow diagnostic has already been reported and must not re-arm cleanup.
+  size_t skipReinit_ = kNPos;
   /// Token index of the owner argument of an explicit destructor call, which
   /// is not itself a use-after-destroy.
   size_t suppressUseCheck_ = kNPos;
