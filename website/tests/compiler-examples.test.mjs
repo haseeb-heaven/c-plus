@@ -89,6 +89,25 @@ function compile(sourceName, code) {
   return { result, binary };
 }
 
+// The SafeLibs examples link the Safe-C runtime archives, which the CMake c+
+// target does not build. Build them on demand with the repository scripts so a
+// clean checkout (and the website-tests native job) can run these examples.
+function ensureSafeLibsArchives() {
+  const archives = [
+    ['build/safe/libcplus_safecrt.a', 'scripts/build_safecrt.sh'],
+    ['build/libc/libcplus_hardened.a', 'tests/libc/build_libc.sh']
+  ];
+  for (const [archive, script] of archives) {
+    if (fs.existsSync(path.join(repoRoot, archive))) {
+      continue;
+    }
+    const result = run('sh', [script], { timeout: 300000 });
+    if (result.status !== 0 || !fs.existsSync(path.join(repoRoot, archive))) {
+      throw new Error('failed to build SafeLibs archive via ' + script + ':\n' + result.output);
+    }
+  }
+}
+
 function loadExamples() {
   const sandbox = {
     window: {},
@@ -312,6 +331,7 @@ if (!compilerState.ok) {
 }
 
 try {
+  ensureSafeLibsArchives();
   for (const { name, fn } of tests) {
     try {
       await fn();
