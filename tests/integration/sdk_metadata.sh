@@ -62,7 +62,7 @@ cat >"$WORK/pkgprobe.c" <<'C'
 int main(void) { return CPLUS_PACKAGE_PROBE == 1 ? 0 : 1; }
 C
 ( cd "$WORK" && env -u CPLUS_ROOT -u CPLUS_INCLUDE -u CPLUS_RUNTIME_LIB \
-    "$WORK/debroot/usr/bin/c+" build --strict "$WORK/pkgprobe.c" \
+    "$WORK/debroot/usr/bin/c+" --strict "$WORK/pkgprobe.c" \
     -o "$WORK/pkgprobe" ) >"$WORK/pkgprobe.log" 2>&1 \
   || { cat "$WORK/pkgprobe.log" >&2; fail "packaged driver did not resolve its installed headers"; }
 "$WORK/pkgprobe" || fail "program built by the packaged driver failed"

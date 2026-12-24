@@ -53,9 +53,9 @@ set_target_properties(cplus::runtime PROPERTIES
   IMPORTED_LOCATION "${CPLUS_LIBRARY}"
   INTERFACE_INCLUDE_DIRECTORIES "${CPLUS_INCLUDE_DIR}")
 
-# Compile C+ sources through the packaged driver.  The driver is not a drop-in
-# Clang (it takes a `build` subcommand and resolves its own include/lib tree),
-# so it is driven from a custom command rather than from CMAKE_C_COMPILER.
+# Compile C+ sources through the packaged driver.  The driver is a gcc-style
+# compiler (it resolves its own include/lib tree), so it is driven from a
+# custom command rather than from CMAKE_C_COMPILER.
 # The executable lands in <build>/bin/<target>; extra driver flags go in
 # CPLUS_BUILD_FLAGS (e.g. -DCPLUS_BUILD_FLAGS=--strict).
 function(cplus_add_executable target)
@@ -66,10 +66,10 @@ function(cplus_add_executable target)
   add_custom_command(
     OUTPUT "${_output}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/bin"
-    COMMAND "${CPLUS_DRIVER}" build ${CPLUS_BUILD_FLAGS} ${ARGN} -o "${_output}"
+    COMMAND "${CPLUS_DRIVER}" ${CPLUS_BUILD_FLAGS} ${ARGN} -o "${_output}"
     DEPENDS ${ARGN}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "c+ build ${target}"
+    COMMENT "c+ ${target}"
     VERBATIM)
   add_custom_target(${target} ALL DEPENDS "${_output}")
 endfunction()
