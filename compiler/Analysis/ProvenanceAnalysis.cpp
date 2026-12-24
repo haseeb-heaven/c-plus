@@ -62,6 +62,7 @@ public:
     nullVars_.clear();
     validRetired_.clear();
     fnPtrs_.clear();
+    unknownVars_.clear();
     nextRoot_ = 1;
     if (!fd || !fd->getBody())
       return;
@@ -94,6 +95,10 @@ private:
   std::set<int> validRetired_;
   // Local function-pointer variables resolved to a known callee name.
   std::map<std::string, std::string> fnPtrs_;
+  // Local pointer variables whose value comes from an untracked external
+  // source (extern global, bodiless callee, integer cast). STRICT helper
+  // release checks fail closed only on these, not on every untracked value.
+  std::set<std::string> unknownVars_;
   const std::map<std::string, std::set<int>> *userFrees_ = nullptr;
   int nextRoot_ = 1;
 
@@ -111,6 +116,37 @@ private:
       return true;
     if (const auto *il = dyn_cast<IntegerLiteral>(x))
       return il->getValue().isZero();
+    return false;
+  }
+
+  /// True when the pointer value has no established origin in this TU: an
+  /// extern/global pointer, a bodiless callee result, an integer cast, or a
+  /// local variable already marked unknown.
+  bool exprIsUntrackedExternal(const Expr *e) const {
+    if (!e)
+      return false;
+    const Expr *x = e->IgnoreParenCasts();
+    if (const auto *ref = dyn_cast<DeclRefExpr>(x)) {
+      const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+      if (!vd)
+        return false;
+      if (unknownVars_.count(vd->getNameAsString()))
+        return true;
+      return vd->getType()->isPointerType() && !vd->hasLocalStorage();
+    }
+    if (const auto *co = dyn_cast<ConditionalOperator>(x))
+      return exprIsUntrackedExternal(co->getTrueExpr()) ||
+             exprIsUntrackedExternal(co->getFalseExpr());
+    if (const auto *ce = dyn_cast<CastExpr>(x)) {
+      const Expr *sub = ce->getSubExpr()->IgnoreParenCasts();
+      if (ce->getType()->isPointerType() && sub->getType()->isIntegerType())
+        return true;
+      return exprIsUntrackedExternal(sub);
+    }
+    if (const auto *call = dyn_cast<CallExpr>(x))
+      if (const FunctionDecl *fd = call->getDirectCallee())
+        if (!fd->getBody() && !isAllocatorName(fd->getNameAsString()))
+          return true;
     return false;
   }
 
@@ -373,7 +409,8 @@ private:
           std::string an = varNameOf(arg);
           if (an.empty())
             an = "<expression>";
-          if (r == 0 && !nullVars_.count(an) && !isNullPointerExpr(arg))
+          if (r == 0 && !nullVars_.count(an) && !isNullPointerExpr(arg) &&
+              (unknownVars_.count(an) || exprIsUntrackedExternal(arg)))
             noteUnknown("helperrelease:" + name + ":" + an,
                         "release of pointer '" + an + "' through '" + name +
                             "' whose ownership cannot be proven in this "
@@ -566,12 +603,17 @@ private:
               if (nr != 0) {
                 varRoot_[ln] = nr;
                 nullVars_.erase(ln);
+                unknownVars_.erase(ln);
               } else {
                 varRoot_.erase(ln);
                 if (nullRhs)
                   nullVars_.insert(ln);
                 else
                   nullVars_.erase(ln);
+                if (!nullRhs && exprIsUntrackedExternal(bo->getRHS()))
+                  unknownVars_.insert(ln);
+                else
+                  unknownVars_.erase(ln);
               }
               const Expr *frhs = bo->getRHS()->IgnoreParenCasts();
               if (const auto *fref = dyn_cast<DeclRefExpr>(frhs))
@@ -645,6 +687,7 @@ private:
     if (vd->getType()->isPointerType()) {
       if (!vd->getInit()) {
         varRoot_.erase(name);
+        unknownVars_.erase(name);
         return;
       }
       const Expr *finit = vd->getInit()->IgnoreParenCasts();
@@ -655,6 +698,7 @@ private:
       if (r != 0) {
         varRoot_[name] = r;
         nullVars_.erase(name);
+        unknownVars_.erase(name);
         return;
       }
       varRoot_.erase(name);
@@ -662,6 +706,11 @@ private:
         nullVars_.insert(name);
       else
         nullVars_.erase(name);
+      if (!isNullPointerExpr(vd->getInit()) &&
+          exprIsUntrackedExternal(vd->getInit()))
+        unknownVars_.insert(name);
+      else
+        unknownVars_.erase(name);
       // Look through a pointer cast to the value's origin: `int *p =
       // (int *)ext();` is still an external function result, while integer
       // casts are already reported by evalExpr.
