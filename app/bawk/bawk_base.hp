@@ -139,10 +139,14 @@ class BwOut {
     FILE *fp;
     char buf[65536];
     size_t used;
+    int failed;
+    int errnum;
 
     BwOut(FILE *f) {
         this->fp = f;
         this->used = 0;
+        this->failed = 0;
+        this->errnum = 0;
     }
 
     void drop(void) {
@@ -151,12 +155,18 @@ class BwOut {
 
     void flush(void) {
         if (this->used > 0u) {
-            if (fwrite(this->buf, 1u, this->used, this->fp) != this->used) abort();
+            if (!this->failed &&
+                fwrite(this->buf, 1u, this->used, this->fp) != this->used) {
+                this->failed = 1;
+                this->errnum = errno;
+            }
             this->used = 0;
         }
     }
 
     void write(const char *p, size_t n) {
+        if (this->failed)
+            return;
         while (n > 0u) {
             size_t room = sizeof(this->buf) - this->used;
             size_t take = n < room ? n : room;
@@ -166,6 +176,8 @@ class BwOut {
             n -= take;
             if (this->used == sizeof(this->buf))
                 this->flush();
+            if (this->failed)
+                return;
         }
     }
 

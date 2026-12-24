@@ -513,6 +513,15 @@ def main():
         run_case("printf_weird_conversion",
                  ["BEGIN { printf \"%q\\n\", 65 }"], rc=2,
                  err_contains="bad printf format")
+        write_probe = subprocess.run(
+            ["sh", "-c", f"'{BIN}' 'BEGIN {{ for (i = 0; i < 200000; i++) print i }}' 1>&-"],
+            stderr=subprocess.PIPE, timeout=5)
+        if write_probe.returncode == 2 and b"<stdout>:" in write_probe.stderr:
+            passed += 1
+        else:
+            failed += 1
+            print("FAIL closed_stdout")
+            print(f"  rc={write_probe.returncode} err={write_probe.stderr!r}")
         print(f"bawk tests: {passed} passed, {failed} failed")
         return 0 if failed == 0 else 1
     finally:
