@@ -86,15 +86,20 @@ Each release tag publishes, per verified target:
 | Artifact | Format | Installs to |
 | --- | --- | --- |
 | `cplus-<tag>-<target>.tar.gz` | tarball of the installed tree | extract anywhere; add `bin/` to `PATH` |
+| `cplus-<tag>-<target>.zip` | SDK archive for every target (`bin/c+` on Linux/macOS, `bin/c+.exe` on Windows) | extract; `PLATFORM_STATUS.txt` states whether a compiler binary is present |
 | `cplus_<version>_<arch>.deb` | Debian | `/usr/bin`, `/usr/include`, `/usr/lib`, `/usr/share/cplus` |
 | `cplus-<version>_alpha-<arch>.pkg.tar.zst` | Arch Linux (+ `PKGBUILD`) | same layout, package root is `/` |
-| `cplus-<tag>-<target>.zip` | Windows SDK source/tree | extract; `bin/c+.exe` when the runner produced one |
+
+The SDK `.zip` is the same installed tree (`bin/`, `include/`, `lib/`,
+`share/cplus/`, plus the optional `stdlib/` and `third_party/ctl/` data trees
+and `SDK_README.md`) in one archive for every verified target; on Windows it
+is also the compiler archive.
 
 The packaging scripts live in `packaging/` and are reproducible from an
 installed stage: `sh packaging/package-debian.sh stage out <arch>`,
 `sh packaging/package-arch.sh stage out <arch>`,
-`sh packaging/package-windows.sh stage out <target>`. A target whose compiler
-binary CI did not build ships SDK sources only, and the archive contains
-`PLATFORM_STATUS.txt` saying exactly which case applies — no binary is
+`sh packaging/package-windows.sh stage out <target> <release-tag>`. A target
+whose compiler binary CI did not build ships SDK sources only, and the archive
+contains `PLATFORM_STATUS.txt` saying exactly which case applies — no binary is
 fabricated.
 
