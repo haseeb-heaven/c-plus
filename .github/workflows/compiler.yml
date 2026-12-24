@@ -43,7 +43,7 @@ jobs:
       - name: Build
         run: cmake --build build --target c+ --parallel
       - name: CLI port suites (app/)
-        # Builds all six C+ CLI ports (bawk, bjq, blood-tools, bgrep, bfd, bdu)
+        # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
         run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
@@ -289,7 +289,7 @@ jobs:
       - name: Build
         run: cmake --build build --target c+ --parallel
       - name: CLI port suites (app/)
-        # Builds all six C+ CLI ports (bawk, bjq, blood-tools, bgrep, bfd, bdu)
+        # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
         run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
@@ -599,7 +599,7 @@ jobs:
       - name: Build
         run: cmake --build build --target c+ --parallel
       - name: CLI port suites (app/)
-        # Builds all six C+ CLI ports (bawk, bjq, blood-tools, bgrep, bfd, bdu)
+        # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
         run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)

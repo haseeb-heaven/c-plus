@@ -1,7 +1,7 @@
 # Blood CLI baseline and cross-tool comparison harness
 
 Like-for-like wall-clock harness for the Blood CLI suite (`bgrep`, `bfd`, `bdu`, `bjq`,
-`bawk`, `blood-tools`, `casket`) and the C+ ports of the same tools. One checked-in
+`bawk`, `blood-tools`, `casket`) and the C+ ports of the same tools (cawk, cjq, ctools, cgrep, cfd, cdu). One checked-in
 corpus, one measurement script that takes the binary path as an argument, and an output
 digest check so a binary that skips work fails instead of timing fast.
 
@@ -61,10 +61,10 @@ benchmarks/cli/run_suite.sh --repeats 11 \
     blood-tools=~/blood-bin/blood-tools-0.2.1/blood-tools \
     casket=~/blood-bin/casket-0.1.0/casket
 
-# C+ ports: same script, C+ binary paths (expected.json is the target output)
+# C+ ports: same script, C+ binary paths and port names (expected.json is the target output)
 benchmarks/cli/run_suite.sh --repeats 11 \
-    bgrep=build/cplus-bgrep bfd=build/cplus-bfd bdu=build/cplus-bdu \
-    bjq=build/cplus-bjq bawk=build/cplus-bawk
+    cgrep=build/app/cgrep cfd=build/app/cfd cdu=build/app/cdu \
+    cjq=build/app/cjq-rel cawk=build/app/cawk-rel ctools=build/app/ctools-rel
 ```
 
 Options: `--repeats N` (default 11), `--corpus DIR`, `--tsv FILE` (append rows),
