@@ -603,12 +603,16 @@ for name, size in [('k2', 2048), ('k20', 20480), ('m', 2*1024**2), ('g', 2*1024*
         with open('bigsizes/'+name, 'wb') as f: f.truncate(size)
     except OSError as e:
         print('note: skipping bigsizes/%s: %s' % (name, e), file=sys.stderr)
+        if os.path.exists('bigsizes/'+name): os.unlink('bigsizes/'+name)
 os.makedirs('bigsizes/e_many', exist_ok=True)
 try:
     for i in range(512):
         with open('bigsizes/e_many/f%03d' % i, 'wb') as f: f.truncate(2*1024**5)
 except OSError as e:
     print('note: skipping bigsizes/e_many: %s' % e, file=sys.stderr)
+    for root, dirs, files in os.walk('bigsizes/e_many', topdown=False):
+        for f in files: os.unlink(os.path.join(root, f))
+    os.rmdir('bigsizes/e_many')
 os.makedirs('mtime_tree/sub', exist_ok=True)
 with open('mtime_tree/sub/file','w') as f: f.write('x')
 PY2
