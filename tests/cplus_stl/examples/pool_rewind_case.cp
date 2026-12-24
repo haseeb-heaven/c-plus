@@ -16,9 +16,9 @@
 
 int main(void) {
     error status = error();
-    unsigned char *slot = (unsigned char *)0;
-    unsigned char *first = (unsigned char *)0;
-    unsigned char *second = (unsigned char *)0;
+    unsigned char * CPLUS_NULLABLE slot = (unsigned char *)0;
+    unsigned char * CPLUS_NULLABLE first = (unsigned char *)0;
+    unsigned char * CPLUS_NULLABLE second = (unsigned char *)0;
     int distinct = 0;
 
     {

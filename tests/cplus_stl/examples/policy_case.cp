@@ -24,9 +24,9 @@ CPLUS_STL_SLOTS(int, POLICY_TAG)
 int main(void) {
     error status = error();
     stdlib_telemetry_stats stats;
-    int *first = (int *)0;
-    int *later = (int *)0;
-    int *again = (int *)0;
+    int * CPLUS_NULLABLE first = (int *)0;
+    int * CPLUS_NULLABLE later = (int *)0;
+    int * CPLUS_NULLABLE again = (int *)0;
     int alloc_ok = 0, grown = 0, stable = 0, reused = 0;
     unsigned long long alloc_calls = 0, release_calls = 0;
 
