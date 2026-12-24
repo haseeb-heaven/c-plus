@@ -106,15 +106,34 @@ jobs:
               echo "LLVM archive restored from cache ($expected bytes)"
             else
               url="https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/clang+llvm-${LLVM_VERSION}-${LLVM_ARCH}-pc-windows-msvc.tar.xz"
-              rm -f "$archive"
-              for attempt in 1 2 3 4 5 6 7 8; do
-                if curl -fL -C - --connect-timeout 30 --speed-limit 262144 \
-                     --speed-time 60 --max-time 1500 -o "$archive" "$url"; then
-                  break
-                fi
-                echo "LLVM download attempt $attempt was interrupted; resuming"
-                sleep 5
+              rm -f "$archive" "$archive".part*
+              # Fetch the archive as parallel byte ranges: a single connection
+              # from the Windows runner stalled well past the job timeout,
+              # while eight ranged connections finish in seconds.  Each range
+              # is retried independently.
+              parts=8
+              part_size=$(( (expected + parts - 1) / parts ))
+              for i in $(seq 0 $((parts - 1))); do
+                start=$(( i * part_size ))
+                end=$(( start + part_size - 1 ))
+                [ "$end" -ge "$expected" ] && end=$(( expected - 1 ))
+                (
+                  want=$(( end - start + 1 ))
+                  for attempt in 1 2 3 4 5; do
+                    if curl -fsSL -r "$start-$end" --connect-timeout 30 \
+                         --max-time 600 -o "$archive.part$i" "$url" \
+                       && [ "$(stat -c %s "$archive.part$i")" = "$want" ]; then
+                      exit 0
+                    fi
+                    echo "range $i attempt $attempt failed; retrying"
+                    sleep 3
+                  done
+                  exit 1
+                ) &
               done
+              wait || { echo "LLVM range download failed" >&2; exit 1; }
+              for i in $(seq 0 $((parts - 1))); do cat "$archive.part$i"; done > "$archive"
+              rm -f "$archive".part*
               size=$(stat -c %s "$archive" 2>/dev/null || echo 0)
               [ "$size" = "$expected" ] ||
                 { echo "LLVM archive incomplete: $size != $expected" >&2; exit 1; }
