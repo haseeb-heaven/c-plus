@@ -167,8 +167,8 @@ jobs:
                 echo "Provisioned $p from $dia_found"
               fi
             done <<EOF
-$dia_refs
-EOF
+          $dia_refs
+          EOF
           fi
           echo "CPLUS_LLVM_ROOT=$(cygpath -w "$llvm_root")" >> "$GITHUB_ENV"
           cygpath -w "$llvm_root/bin" >> "$GITHUB_PATH"
