@@ -1243,11 +1243,11 @@ private:
               owner->explicitlyDropped = true;
               owner->lastDropTok = i;
               if (repeated) {
-                // A second explicit destroy of the same binding.  STRICT keeps
-                // the existing exactly-once rule; safe modes make the call a
-                // deterministic no-op instead, because a repeated `drop()` is
-                // legitimate for a re-initialisable value (a dropped `string` is
-                // an empty string) and must not be diagnosed there.
+                // A second explicit destroy of the same binding on a path that
+                // reaches both calls.  Diagnosed in every safe mode (warning by
+                // default, error in STRICT); safe modes also turn the repeat
+                // into a deterministic no-op so a destructor that is not
+                // idempotent is not invoked twice.  LegacyC is left untouched.
                 const bool redundant = owner->dropDischarged;
                 strictDiag("resource '" + name +
                                "' is explicitly dropped more than once",
@@ -1494,9 +1494,9 @@ private:
       return;
     }
     // An indirect call whose target cannot be resolved from this translation
-    // unit may also throw.  STRICT fails closed while an owner inside a try
-    // region is live; DEFAULT keeps accepting ordinary callbacks because it
-    // makes no soundness claim.
+    // unit may also throw.  Safe modes fail closed while an owner inside a try
+    // region is live (fatal warning by default, error in STRICT); the warning
+    // stays opt-outable with --no-werror.
     if (functionPointerVars_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
       strictDiag("indirect call through '" + t.text +
@@ -1508,7 +1508,8 @@ private:
     }
     // A function declared `extern` here is defined (if at all) in another
     // translation unit: its body, and so its ability to throw, is invisible.
-    // STRICT rejects such a call while a try-region owner is still live.
+    // Safe modes reject such a call while a try-region owner is still live
+    // (fatal warning by default, error in STRICT).
     if (externalFunctions_.count(t.text) && isPunct(nextSig(i), "(") &&
         throwSkipsOwner()) {
       strictDiag("call to external function '" + t.text +
