@@ -54,29 +54,50 @@ static void bw_write_repeat(BwRun *rt, char c, size_t n) {
     }
 }
 
-static size_t bw_fmt_uint(char *out, unsigned long long v, int base, int upper,
-                          int prec) {
+#define BW_FMT_LIMIT 1000000
+
+static size_t bw_uint_digits(char *out, unsigned long long v, int base,
+                             int upper) {
     char tmp[32];
     size_t n = 0;
     const char *digits = upper ? "0123456789ABCDEF" : "0123456789abcdef";
-    if (v == 0) {
-        if (prec != 0)
-            tmp[n++] = '0';
+    if (v == 0ULL) {
+        out[0] = '0';
+        return 1u;
+    }
+    while (v > 0ULL) {
+        tmp[n++] = digits[v % (unsigned long long)base];
+        v /= (unsigned long long)base;
+    }
+    size_t i;
+    for (i = 0; i < n; i++)
+        out[i] = tmp[n - 1u - i];
+    return n;
+}
+
+static void bw_emit_int(BwRun *rt, const char *prefix, size_t plen,
+                        const char *digits, size_t ndigits, size_t lead_zeros,
+                        int width, int left, int zero) {
+    size_t body_len = ndigits + lead_zeros;
+    size_t total = plen + body_len;
+    size_t pad = (width > 0 && (size_t)width > total) ? (size_t)width - total
+                                                      : 0u;
+    if (left) {
+        bw_out_write(rt, prefix, plen);
+        bw_write_repeat(rt, '0', lead_zeros);
+        bw_out_write(rt, digits, ndigits);
+        bw_write_repeat(rt, ' ', pad);
+    } else if (zero) {
+        bw_out_write(rt, prefix, plen);
+        bw_write_repeat(rt, '0', pad);
+        bw_write_repeat(rt, '0', lead_zeros);
+        bw_out_write(rt, digits, ndigits);
     } else {
-        while (v > 0ULL) {
-            tmp[n++] = digits[v % (unsigned long long)base];
-            v /= (unsigned long long)base;
-        }
+        bw_write_repeat(rt, ' ', pad);
+        bw_out_write(rt, prefix, plen);
+        bw_write_repeat(rt, '0', lead_zeros);
+        bw_out_write(rt, digits, ndigits);
     }
-    size_t need = n < (size_t)prec ? (size_t)prec : n;
-    size_t pos = 0;
-    while (need > n) {
-        out[pos++] = '0';
-        need--;
-    }
-    while (n > 0u)
-        out[pos++] = tmp[--n];
-    return pos;
 }
 
 static void bw_emit_padded(BwRun *rt, const char *sign, const char *body,
@@ -100,61 +121,99 @@ static void bw_emit_padded(BwRun *rt, const char *sign, const char *body,
     }
 }
 
+static long long bw_num_to_ll(double d) {
+    if (isnan(d))
+        return 0;
+    if (d <= -9223372036854775808.0)
+        return (long long)-9223372036854775807LL - 1;
+    if (d >= 9223372036854775807.0)
+        return 9223372036854775807LL;
+    return (long long)d;
+}
+
 static void bw_emit_one(BwRun *rt, const BwFmt *f, const BwValue *arg) {
     char conv = f->conv;
     if (conv == 'd' || conv == 'i' || conv == 'u' || conv == 'o' ||
         conv == 'x' || conv == 'X') {
-        long long iv = (long long)bw_value_num(arg);
+        long long iv = bw_num_to_ll(bw_value_num(arg));
         int neg = (conv == 'd' || conv == 'i') && iv < 0;
         unsigned long long mag;
-        if (neg)
+        if (conv == 'u' || conv == 'o' || conv == 'x' || conv == 'X')
+            mag = (unsigned long long)iv;
+        else if (neg)
             mag = (unsigned long long)(-(iv + 1)) + 1ULL;
         else
             mag = (unsigned long long)iv;
-        if (conv == 'u' || conv == 'o' || conv == 'x' || conv == 'X')
-            mag = (unsigned long long)iv;
         int base = conv == 'o' ? 8 : ((conv == 'x' || conv == 'X') ? 16 : 10);
         int upper = conv == 'X';
-        int prec = f->has_prec ? f->prec : 1;
-        char body[64];
-        size_t body_len = bw_fmt_uint(body, mag, base, upper, prec);
+        char digits[32];
+        size_t ndigits;
+        if (f->has_prec && f->prec == 0 && mag == 0ULL)
+            ndigits = 0u;
+        else
+            ndigits = bw_uint_digits(digits, mag, base, upper);
+        size_t lead = 0u;
+        if (f->has_prec && (size_t)f->prec > ndigits)
+            lead = (size_t)f->prec - ndigits;
         const char *sign = neg ? "-" : (f->plus ? "+" : (f->space ? " " : ""));
-        char prefix[3];
+        const char *pfx = sign;
+        size_t pfx_len = strlen(sign);
+        char hexpfx[3];
         if (f->alt && (conv == 'x' || conv == 'X') && mag != 0ULL) {
-            prefix[0] = '0';
-            prefix[1] = conv;
-            prefix[2] = 0;
-            bw_emit_padded(rt, prefix, body, body_len, f->width, f->left,
-                           f->zero && !f->has_prec);
-            return;
+            hexpfx[0] = '0';
+            hexpfx[1] = conv;
+            hexpfx[2] = 0;
+            pfx = hexpfx;
+            pfx_len = 2u;
+        } else if (f->alt && conv == 'o' && lead == 0u &&
+                   (ndigits == 0u || digits[0] != '0')) {
+            pfx = "0";
+            pfx_len = 1u;
         }
-        if (f->alt && conv == 'o' && (body_len == 0u || body[0] != '0')) {
-            bw_out_write(rt, "0", 1u);
-        }
-        bw_emit_padded(rt, sign, body, body_len, f->width, f->left,
-                       f->zero && !f->has_prec);
+        bw_emit_int(rt, pfx, pfx_len, digits, ndigits, lead, f->width, f->left,
+                    f->zero && !f->has_prec);
         return;
     }
-    if (conv == 'f' || conv == 'e' || conv == 'E' || conv == 'g' ||
-        conv == 'G') {
+    if (conv == 'f' || conv == 'F' || conv == 'e' || conv == 'E' ||
+        conv == 'g' || conv == 'G') {
         double d = bw_value_num(arg);
         int neg = d < 0.0;
         double mag = neg ? -d : d;
         int prec = f->has_prec ? f->prec : 6;
-        char body[512];
-        if (conv == 'f')
-            snprintf(body, sizeof(body), "%.*f", prec, mag);
+        int need;
+        if (conv == 'f' || conv == 'F')
+            need = snprintf((char *)0, 0, "%.*f", prec, mag);
         else if (conv == 'e')
-            snprintf(body, sizeof(body), "%.*e", prec, mag);
+            need = snprintf((char *)0, 0, "%.*e", prec, mag);
         else if (conv == 'E')
-            snprintf(body, sizeof(body), "%.*E", prec, mag);
+            need = snprintf((char *)0, 0, "%.*E", prec, mag);
         else if (conv == 'g')
-            snprintf(body, sizeof(body), "%.*g", prec, mag);
+            need = snprintf((char *)0, 0, "%.*g", prec, mag);
         else
-            snprintf(body, sizeof(body), "%.*G", prec, mag);
+            need = snprintf((char *)0, 0, "%.*G", prec, mag);
+        if (need < 0) {
+            bw_fail(rt, "printf formatting failed");
+            return;
+        }
+        char *body = bw_heap_alloc((size_t)need + 1u);
+        if (body == (char *)0) {
+            bw_fail(rt, "out of memory");
+            return;
+        }
+        if (conv == 'f' || conv == 'F')
+            snprintf(body, (size_t)need + 1u, "%.*f", prec, mag);
+        else if (conv == 'e')
+            snprintf(body, (size_t)need + 1u, "%.*e", prec, mag);
+        else if (conv == 'E')
+            snprintf(body, (size_t)need + 1u, "%.*E", prec, mag);
+        else if (conv == 'g')
+            snprintf(body, (size_t)need + 1u, "%.*g", prec, mag);
+        else
+            snprintf(body, (size_t)need + 1u, "%.*G", prec, mag);
         const char *sign = neg ? "-" : (f->plus ? "+" : (f->space ? " " : ""));
-        bw_emit_padded(rt, sign, body, strlen(body), f->width, f->left,
+        bw_emit_padded(rt, sign, body, (size_t)need, f->width, f->left,
                        f->zero);
+        free(body);
         return;
     }
     if (conv == 's') {
@@ -168,18 +227,26 @@ static void bw_emit_one(BwRun *rt, const BwFmt *f, const BwValue *arg) {
     }
     char body[2];
     if (arg->type == BW_STR && arg->len > 0u) {
-        int cval = 0;
-        memcpy(&cval, arg->str, 1u);
-        body[0] = (char)(cval & 0xff);
+        body[0] = arg->str[0];
     } else {
-        body[0] = (char)((int)bw_value_num(arg) & 0xff);
+        body[0] = (char)(bw_num_to_ll(bw_value_num(arg)) & 0xff);
     }
     bw_emit_padded(rt, "", body, 1u, f->width, f->left, 0);
+}
+
+static int bw_conv_valid(char c) {
+    return c == 'd' || c == 'i' || c == 'u' || c == 'o' || c == 'x' ||
+           c == 'X' || c == 'f' || c == 'F' || c == 'e' || c == 'E' ||
+           c == 'g' || c == 'G' || c == 's' || c == 'c';
 }
 
 static void bw_do_printf(BwRun *rt, BwNode *n) {
     size_t count = n->list.len;
     BwValue *vals = (BwValue *)bw_heap_alloc(count * sizeof(BwValue));
+    if (vals == (BwValue *)0) {
+        bw_fail(rt, "out of memory");
+        return;
+    }
     memset(vals, 0, count * sizeof(BwValue));
     size_t i;
     for (i = 0; i < count; i++) {
@@ -221,17 +288,36 @@ static void bw_do_printf(BwRun *rt, BwNode *n) {
                 else f.zero = 1;
                 pos++;
             }
+            int ferr = 0;
             while (pos < flen && fmt[pos] >= '0' && fmt[pos] <= '9') {
-                f.width = f.width * 10 + (fmt[pos] - '0');
+                int d = fmt[pos] - '0';
+                if (f.width > (BW_FMT_LIMIT - d) / 10) {
+                    ferr = 1;
+                    break;
+                }
+                f.width = f.width * 10 + d;
                 pos++;
+            }
+            if (ferr) {
+                bw_fail(rt, "printf width or precision exceeds 1000000");
+                break;
             }
             if (pos < flen && fmt[pos] == '.') {
                 pos++;
                 f.has_prec = 1;
                 while (pos < flen && fmt[pos] >= '0' && fmt[pos] <= '9') {
-                    f.prec = f.prec * 10 + (fmt[pos] - '0');
+                    int d = fmt[pos] - '0';
+                    if (f.prec > (BW_FMT_LIMIT - d) / 10) {
+                        ferr = 1;
+                        break;
+                    }
+                    f.prec = f.prec * 10 + d;
                     pos++;
                 }
+            }
+            if (ferr) {
+                bw_fail(rt, "printf width or precision exceeds 1000000");
+                break;
             }
             if (pos >= flen) {
                 while (pct < flen) {
@@ -241,6 +327,11 @@ static void bw_do_printf(BwRun *rt, BwNode *n) {
                 break;
             }
             f.conv = fmt[pos++];
+            if (!bw_conv_valid(f.conv)) {
+                fprintf(stderr, "bawk: warning: weird printf conversion\n");
+                bw_fail(rt, "bad printf format");
+                break;
+            }
             if (next_arg >= count) {
                 bw_fail(rt, "not enough args in printf");
                 break;
@@ -379,7 +470,12 @@ static void bw_exec(BwRun *rt, BwNode *n) {
     if (n->kind == BN_EXIT) {
         if (n->a != (BwNode *)0) {
             BwValue v = bw_eval(rt, n->a);
-            rt->exit_code = (int)bw_value_num(&v);
+            long long ev = bw_num_to_ll(bw_value_num(&v));
+            if (ev > 2147483647LL)
+                ev = 2147483647LL;
+            if (ev < -2147483647LL - 1)
+                ev = -2147483647LL - 1;
+            rt->exit_code = (int)ev;
             bw_release(&v);
         } else {
             rt->exit_code = 0;

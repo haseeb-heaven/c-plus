@@ -495,6 +495,24 @@ def main():
             many_v += ["-v", f"v{i}={i}"]
         run_case("many_v", many_v + ["BEGIN { print v0 + v11 }"], out="11\n")
 
+        run_case("printf_precision_float",
+                 ["BEGIN { printf \"%.1000f\\n\", 1 }"],
+                 out="1." + "0" * 1000 + "\n")
+        run_case("printf_precision_int",
+                 ["BEGIN { printf \"%.10000d\\n\", 5 }"],
+                 out="0" * 9999 + "5\n")
+        run_case("printf_precision_int_200",
+                 ["BEGIN { printf \"%.200d\\n\", 5 }"],
+                 out="0" * 199 + "5\n")
+        run_case("printf_width_too_large",
+                 ["BEGIN { printf \"%99999999999d\\n\", 5 }"], rc=2,
+                 err_contains="printf width or precision exceeds 1000000")
+        run_case("printf_precision_too_large",
+                 ["BEGIN { printf \"%.1000001d\\n\", 5 }"], rc=2,
+                 err_contains="printf width or precision exceeds 1000000")
+        run_case("printf_weird_conversion",
+                 ["BEGIN { printf \"%q\\n\", 65 }"], rc=2,
+                 err_contains="bad printf format")
         print(f"bawk tests: {passed} passed, {failed} failed")
         return 0 if failed == 0 else 1
     finally:
