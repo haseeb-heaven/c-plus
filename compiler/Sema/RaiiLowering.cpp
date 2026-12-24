@@ -66,6 +66,10 @@ struct OwnedVar {
   /// Emitted-C name of the saved address for this binding when the C compiler
   /// can no longer resolve it by name (a return crossing a shadow boundary).
   std::string escapeAlias;
+  /// Token index of the most recent explicit destructor call naming this
+  /// binding.  Used to tell a genuine second destroy from two destroys in
+  /// mutually exclusive branches (`if (c) drop(&a); else drop(&a);`).
+  size_t lastDropTok = kNPos;
   unsigned line = 0;
   unsigned column = 0;
 };
@@ -443,6 +447,174 @@ private:
         return false;
     }
     return true;
+  }
+
+  /// End token index of the statement (or braced block) that starts at
+  /// `start`.  Used to bound the arms of an `if`/`else` while deciding whether
+  /// two explicit destroys can execute on the same path.
+  size_t controlledStatementEnd(size_t start) const {
+    if (start >= toks_.size())
+      return kNPos;
+    if (isPunct(start, "{"))
+      return matchingBrace(start);
+    return statementEnd(start);
+  }
+
+  /// True when the explicit destroys at `prevTok` and `curTok` sit in
+  /// opposite arms of the same `if`/`else`, so no execution reaches both.
+  /// The linear token scan sees the two calls in sequence; without this check
+  /// it would diagnose the second as a duplicate destroy of a still-destroyed
+  /// object even though the first arm can never run alongside it.
+  bool dropsInOppositeIfArms(size_t prevTok, size_t curTok) const {
+    for (size_t elseTok = prevTok + 1; elseTok < curTok; ++elseTok) {
+      if (!isIdent(elseTok, "else"))
+        continue;
+      for (size_t ifTok = prevSig(elseTok); ifTok != kNPos;
+           ifTok = prevSig(ifTok)) {
+        if (!isIdent(ifTok, "if"))
+          continue;
+        size_t lp = nextSig(ifTok);
+        if (!isPunct(lp, "("))
+          continue;
+        size_t rp = matchingParen(lp);
+        if (rp == kNPos)
+          continue;
+        size_t thenStart = nextSig(rp);
+        if (thenStart == kNPos || thenStart >= elseTok)
+          continue;
+        size_t thenEnd = controlledStatementEnd(thenStart);
+        if (thenEnd == kNPos || nextSig(thenEnd) != elseTok)
+          continue;
+        if (prevTok < thenStart || prevTok > thenEnd)
+          continue;
+        size_t elseStart = nextSig(elseTok);
+        if (elseStart == kNPos)
+          return false;
+        size_t elseEnd = controlledStatementEnd(elseStart);
+        if (elseEnd == kNPos)
+          return false;
+        return curTok >= elseStart && curTok <= elseEnd;
+      }
+    }
+    return false;
+  }
+
+  /// Innermost enclosing `switch` body brace of `tok`, or kNPos.
+  size_t enclosingSwitchBody(size_t tok) const {
+    int depth = 0;
+    for (size_t k = tok; k > 0;) {
+      size_t p = prevSig(k);
+      if (p == kNPos)
+        break;
+      if (isPunct(p, "}")) {
+        ++depth;
+      } else if (isPunct(p, "{")) {
+        if (depth > 0)
+          --depth;
+        else if (blockKind(p) == 2)
+          return p;
+      }
+      k = p;
+    }
+    return kNPos;
+  }
+
+  /// The `case`/`default` label governing `tok` inside a switch body.
+  size_t switchLabelFor(size_t tok, size_t open, size_t close) const {
+    int depth = 0;
+    size_t label = kNPos;
+    for (size_t k = open + 1; k < tok && k < close; ++k) {
+      if (isPunct(k, "{"))
+        ++depth;
+      else if (isPunct(k, "}")) {
+        if (depth > 0)
+          --depth;
+      } else if (depth == 0 &&
+                 (isIdent(k, "case") || isIdent(k, "default")))
+        label = k;
+    }
+    return label;
+  }
+
+  /// True when `prevTok` and `curTok` sit in different `case` arms of the
+  /// same `switch` and the earlier arm terminated before falling into the
+  /// later one.
+  bool dropsInDifferentSwitchCases(size_t prevTok, size_t curTok) const {
+    size_t open = enclosingSwitchBody(prevTok);
+    if (open == kNPos)
+      return false;
+    size_t close = matchingBrace(open);
+    if (close == kNPos || curTok <= open || curTok >= close)
+      return false;
+    if (enclosingSwitchBody(curTok) != open)
+      return false;
+    size_t prevLabel = switchLabelFor(prevTok, open, close);
+    size_t curLabel = switchLabelFor(curTok, open, close);
+    if (prevLabel == kNPos || curLabel == kNPos || prevLabel == curLabel)
+      return false;
+    int depth = 0;
+    for (size_t k = prevTok + 1; k < curLabel; ++k) {
+      if (isPunct(k, "{"))
+        ++depth;
+      else if (isPunct(k, "}")) {
+        if (depth > 0)
+          --depth;
+      } else if (depth == 0 && toks_[k].kind == TokKind::Identifier &&
+                 (toks_[k].text == "break" || toks_[k].text == "return" ||
+                  toks_[k].text == "continue" || toks_[k].text == "goto"))
+        return true;
+    }
+    return false;
+  }
+
+  /// True when the control-flow arm containing `prevTok` unconditionally
+  /// leaves it (return/break/continue/goto) before closing, and `curTok` lies
+  /// after that arm: no path through `prevTok` can reach `curTok`.
+  bool dropArmExitsBefore(size_t prevTok, size_t curTok) const {
+    int depth = 0;
+    size_t open = kNPos;
+    for (size_t k = prevTok; k > 0;) {
+      size_t p = prevSig(k);
+      if (p == kNPos)
+        break;
+      if (isPunct(p, "}")) {
+        ++depth;
+      } else if (isPunct(p, "{")) {
+        if (depth > 0)
+          --depth;
+        else {
+          open = p;
+          break;
+        }
+      }
+      k = p;
+    }
+    if (open == kNPos)
+      return false;
+    size_t close = matchingBrace(open);
+    if (close == kNPos || close >= curTok || blockKind(open) == 0)
+      return false;
+    int d = 0;
+    for (size_t k = prevTok + 1; k < close; ++k) {
+      if (isPunct(k, "{"))
+        ++d;
+      else if (isPunct(k, "}")) {
+        if (d > 0)
+          --d;
+      } else if (d == 0 && toks_[k].kind == TokKind::Identifier &&
+                 (toks_[k].text == "return" || toks_[k].text == "break" ||
+                  toks_[k].text == "continue" || toks_[k].text == "goto"))
+        return true;
+    }
+    return false;
+  }
+
+  bool dropsMutuallyExclusive(size_t prevTok, size_t curTok) const {
+    if (prevTok == kNPos || prevTok >= curTok)
+      return false;
+    return dropsInOppositeIfArms(prevTok, curTok) ||
+           dropsInDifferentSwitchCases(prevTok, curTok) ||
+           dropArmExitsBefore(prevTok, curTok);
   }
 
   /// Offset of the first token of the statement that contains token `i`.
@@ -1052,8 +1224,11 @@ private:
               // The owner argument of the destructor call itself is not a
               // use-after-destroy use.
               suppressUseCheck_ = ownerTok;
-              const bool repeated = owner->explicitlyDropped;
+              const bool repeated =
+                  owner->explicitlyDropped &&
+                  !dropsMutuallyExclusive(owner->lastDropTok, i);
               owner->explicitlyDropped = true;
+              owner->lastDropTok = i;
               if (repeated) {
                 // A second explicit destroy of the same binding.  STRICT keeps
                 // the existing exactly-once rule; safe modes make the call a
@@ -1061,11 +1236,10 @@ private:
                 // legitimate for a re-initialisable value (a dropped `string` is
                 // an empty string) and must not be diagnosed there.
                 const bool redundant = owner->dropDischarged;
-                if (strict_ && mode_ != Mode::LegacyC)
-                  errorAt("resource '" + name +
-                              "' is explicitly dropped more than once",
-                          t, "release each owner exactly once; a second drop "
-                             "may free already-freed memory");
+                strictDiag("resource '" + name +
+                               "' is explicitly dropped more than once",
+                           t, "release each owner exactly once; a second drop "
+                              "may free already-freed memory");
                 if (mode_ != Mode::LegacyC) {
                   if (redundant)
                     // The earlier call ran on every path that reaches this one,
