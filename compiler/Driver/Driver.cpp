@@ -1160,7 +1160,9 @@ static void addSanitizerFlags(std::vector<std::string> &args, Sanitizer san) {
     args.push_back("-fsanitize=memory");
   if (wants(san, Sanitizer::Thread)) {
     args.push_back("-fsanitize=thread");
+#ifndef _WIN32
     args.push_back("-pthread");
+#endif
   }
   if (wants(san, Sanitizer::Leak))
     args.push_back("-fsanitize=leak");
@@ -1773,7 +1775,11 @@ static std::vector<std::string> backendArgs(const DriverOptions &opts) {
     args.push_back("-g");
   }
   if (opts.mode == Mode::Safe) {
+#ifndef _WIN32
+    // The MSVC/clang-cl target has no -pthread flag and rejects it as an
+    // unused argument under the warnings-as-errors policy.
     args.push_back("-pthread");
+#endif
     // Issue #34: these gates are unconditional in Safe mode. `-w` is consumed
     // by the driver for gcc compatibility but is deliberately NOT forwarded:
     // it would inhibit even -Werror=... diagnostics and defeat the C+ warning
