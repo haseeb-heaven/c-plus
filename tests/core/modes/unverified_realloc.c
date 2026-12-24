@@ -1,2 +1,3 @@
 #include <stdlib.h>
-int main(void){ int *p=malloc(sizeof(int)); void *t=realloc(p,sizeof(int)*2); (void)t; free(p); return 0; }  // NOSONAR intentional safe-mode safety fixture
+struct Buf { int *p; };
+int main(void){ struct Buf b; b.p=malloc(sizeof(int)); void *t=realloc(b.p,sizeof(int)*2); (void)t; free(b.p); return 0; }  // NOSONAR intentional safe-mode safety fixture
