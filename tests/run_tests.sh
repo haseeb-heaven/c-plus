@@ -498,6 +498,19 @@ if matches "version_json"; then
   fi
 fi
 
+# --- gcc-style compiler driver compatibility -------------------------------
+
+if matches "cli_compat"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/cli_compat_test.sh" \
+      >"$OUT/cli_compat.suite.log" 2>&1; then
+    pass "cli_compat"
+  else
+    cat "$OUT/cli_compat.suite.log" >&2
+    fail "cli_compat" "see $OUT/cli_compat.suite.log"
+  fi
+fi
+
 # --- specification conformance (opt-in) ------------------------------------
 #
 # The C+ specification conformance suite (docs/spec/cplus-0.3-spec.md) is
