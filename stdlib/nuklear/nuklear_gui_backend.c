@@ -94,18 +94,25 @@ void ng_ui(void *p, int frame, int *clicks, float *value, int *check, char *name
     nk_end(ctx);
 }
 
-void ng_render(void *p) {
+/* Read the current render target back to a BMP file. Must run after the
+ * frame is drawn and before SDL_RenderPresent: after the swap the backbuffer
+ * holds stale or undefined pixels (the source of the black capture). */
+static void save_frame(struct NG *g, const char *path) {
+    SDL_Surface *s = SDL_RenderReadPixels(g->renderer, NULL);
+    if (s) {
+        SDL_IOStream *io = SDL_IOFromFile(path, "wb");
+        if (io) SDL_SaveBMP_IO(s, io, 1);
+        SDL_DestroySurface(s);
+    }
+}
+
+void ng_render(void *p, const char *shot_path) {
     struct NG *g = (struct NG *)p;
     SDL_SetRenderDrawColor(g->renderer, 18, 24, 38, 255);
     SDL_RenderClear(g->renderer);
     nk_sdl_render(g->ctx, NK_ANTI_ALIASING_ON);
+    if (shot_path != NULL && shot_path[0] != '\0') save_frame(g, shot_path);
     SDL_RenderPresent(g->renderer);
-}
-
-void ng_shot(void *p, const char *path) {
-    struct NG *g = (struct NG *)p;
-    SDL_Surface *s = SDL_RenderReadPixels(g->renderer, 0);
-    if (s) { SDL_IOStream *io = SDL_IOFromFile(path, "wb"); if (io) SDL_SaveBMP_IO(s, io, 1); SDL_DestroySurface(s); }
 }
 
 int ng_events_seen(const void *p) { return ((const struct NG *)p)->events_seen; }

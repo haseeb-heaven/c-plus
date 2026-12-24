@@ -33,15 +33,14 @@ class nuklear_gui {
     int poll(int *quit) { return ng_poll(this->backend, quit); }
 
     void frame(int proof, int *clicks, float *value, int *check, char *name,
-               int cap) {
+               int cap, const char *shot_path) {
         ng_ui(this->backend, this->frames, clicks, value, check, name, cap);
-        ng_render(this->backend);
+        ng_render(this->backend, shot_path);
         this->frames++;
     }
 
     int frame_count(void) { return this->frames; }
     int event_count(void) { return ng_events_seen(this->backend); }
-    void capture(const char *path) { ng_shot(this->backend, path); }
 
     void drop(void) {
         ng_drop(this->backend);

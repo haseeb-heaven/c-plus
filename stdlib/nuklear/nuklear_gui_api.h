@@ -13,8 +13,7 @@ extern "C" {
 void *ng_init(void);
 int   ng_poll(void *ctx, int *quit);
 void  ng_ui(void *ctx, int frame, int *clicks, float *value, int *check, char *name, int name_cap);
-void  ng_render(void *ctx);
-void  ng_shot(void *ctx, const char *path);
+void  ng_render(void *ctx, const char *shot_path);
 int   ng_should_close(const void *ctx);
 void  ng_drop(void *ctx);
 int   ng_events_seen(const void *ctx);
