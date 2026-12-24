@@ -97,10 +97,12 @@ static int bj_read_path(BjBuf *buf, const char *path, char *err,
         return -1;
     }
     int rc = bj_read_stream(buf, fp);
+    int read_err = errno;
     if (fp != stdin)
         fclose(fp);
     if (rc != 0) {
-        snprintf(err, errcap, "Could not read file %s", path);
+        snprintf(err, errcap, "Could not open file %s: %s", path,
+                 strerror(read_err != 0 ? read_err : EIO));
         return -1;
     }
     return 0;
@@ -136,6 +138,14 @@ static int bj_apply(BjRun *rt, BjWriter *w, BjQuery *query, BjValue *input,
     }
     size_t i;
     for (i = 0; i < results.count; i++) {
+        if (raw0 && results.items[i]->type == BJ_STR &&
+            memchr(results.items[i]->str, 0, results.items[i]->len) !=
+                (void *)0) {
+            fprintf(stderr,
+                    "jq: error (at %s:0): Cannot dump a string containing NUL with --raw-output0 option\n",
+                    label);
+            return 1;
+        }
         bj_emit_value(rt, w, results.items[i], raw_strings, last_truthy,
                       had_output);
         if (raw0)
@@ -617,6 +627,14 @@ int main(int argc, char **argv) {
             rc = 4;
         else if (!last_truthy)
             rc = 1;
+    }
+    errno = 0;
+    int flush_rc = fflush(stdout);
+    int write_err = errno;
+    if (flush_rc != 0 || ferror(stdout)) {
+        fprintf(stderr, "jq: error: writing output failed: %s\n",
+                strerror(write_err != 0 ? write_err : EIO));
+        rc = 2;
     }
     return rc;
 }

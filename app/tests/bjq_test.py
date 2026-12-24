@@ -213,7 +213,8 @@ CASES = [
     ('json_leading_zero', ['.'], b'01\n', 5, b'', True),
     ('json_fraction_missing', ['.'], b'1.\n', 5, b'', True),
     ('json_exponent_missing', ['.'], b'1e\n', 5, b'', True),
-    ('json_number_range', ['.'], b'1e9999\n', 5, b'', True),
+    ('json_number_large_exponent', ['.'], b'1e9999\n', 0, b'1E+9999\n', False),
+    ('json_number_huge_exponent', ['.'], b'1e999\n', 0, b'1E+999\n', False),
     ('json_invalid_literal_true', ['.'], b'tru\n', 5, b'', True),
     ('json_array_item_fail', ['.'], b'[x]\n', 5, b'', True),
     ('json_array_unterminated', ['.'], b'[1,2\n', 5, b'', True),
@@ -390,6 +391,32 @@ def main():
                      tmp, passed, failed)
         run_case("help", ["--help"], b"", 0, HELP.encode(), False, tmp, passed, failed)
         run_case("version", ["-V"], b"", 0, b"bjq 0.1.2\n", False, tmp, passed, failed)
+        # hardening regressions (audit 2026-12-24)
+        nested64 = "[" * 64 + "1" + "]" * 64
+        run_case("query_nesting_64_ok", ["-c", nested64], b"null\n", 0,
+                 (nested64 + "\n").encode(), False, tmp, passed, failed)
+        run_case("query_nesting_65_rejected",
+                 ["[" * 65 + "1" + "]" * 65], b"null\n", 3, b"", True,
+                 tmp, passed, failed)
+        run_case("query_deep_comparison",
+                 ["1" + "==1" * 20000], b"null\n", 3, b"", True,
+                 tmp, passed, failed)
+        run_case("query_deep_suffix",
+                 ["." + "[0]" * 20000], b"[1]\n", 3, b"", True,
+                 tmp, passed, failed)
+        run_case("raw_output0_rejects_nul",
+                 ["-r", "--raw-output0", "."], b'"a\\u0000b"', 5, b"", True,
+                 tmp, passed, failed)
+        closed = subprocess.run(
+            ["sh", "-c", f"printf '1' | '{BIN}' . 1>&-"],
+            stderr=subprocess.PIPE)
+        if closed.returncode == 2 and b"writing output failed" in closed.stderr:
+            passed[0] += 1
+        else:
+            failed[0] += 1
+            print(f"FAIL closed_stdout\n  rc={closed.returncode} err={closed.stderr!r}")
+        run_case("directory_file_error", [".", "{DIR}"], b"", 2, b"", True,
+                 tmp, passed, failed)
         print(f"bjq tests: {passed[0]} passed, {failed[0]} failed")
         return 0 if failed[0] == 0 else 1
     finally:
