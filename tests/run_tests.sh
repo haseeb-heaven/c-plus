@@ -197,6 +197,19 @@ if matches "cross_tu_free_ok"; then
   fi
 fi
 
+# --- cross-translation-unit ownership summaries (issue #376) ---------------
+
+if matches "ownership_summary"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/ownership_summary/run_suite.py" \
+      >"$OUT/ownership_summary.suite.log" 2>&1; then
+    pass "ownership_summary"
+  else
+    cat "$OUT/ownership_summary.suite.log" >&2
+    fail "ownership_summary" "see tests/out/ownership_summary.suite.log"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do
