@@ -530,7 +530,7 @@ static int bw_cmp_op_value(int op, int cmp) {
 static int bw_eval_field_num_cmp(BwRun *rt, BwNode *n, BwValue *out) {
     BwNode *l = n->a;
     BwNode *r = n->b;
-    long k;
+    long k = 0;
     BwValue field;
     double fv = 0.0;
     double rv = r->num;
