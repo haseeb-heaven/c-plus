@@ -5,7 +5,7 @@
 # It runs all nine backing suites from the repository root:
 #
 #   5 library suites : tests/stdlib/{math3d,scene3d,mesh3d,widgets,cli}/run.sh
-#   3 demo apps      : apps/legacy_examples/{games3d,gui_app,cli_app}/run.sh
+#   3 demo apps      : apps/{games3d,gui_app,cli_app}/run.sh
 #   1 cross suite    : tests/modern_libs_cross/run.sh
 #
 # Every runner is invoked as:

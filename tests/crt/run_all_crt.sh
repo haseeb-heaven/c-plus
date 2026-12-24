@@ -18,7 +18,7 @@ INC="-Istdlib/safe -Ithird_party/safeclib/include -Ithird_party/intel-safestring
 LIB=build/safe/libcplus_safecrt.a
 OUT=build/safe/examples; mkdir -p "$OUT"
 pass=0; fail=0; found=0
-for f in apps/legacy_examples/crt/*.c; do
+for f in examples/safelibs/crt/*.c; do
   [ -e "$f" ] || continue
   found=1
   b="$OUT/$(basename "$f" .c)"
@@ -30,7 +30,8 @@ for f in apps/legacy_examples/crt/*.c; do
   fi
 done
 if [ "$found" -eq 0 ]; then
-  echo "examples: skipped (no crt examples found)"
+  echo "examples: missing (no crt examples found)"
+  exit 1
 else
   echo "examples: $pass passed, $fail failed"
   [ "$fail" -eq 0 ]
