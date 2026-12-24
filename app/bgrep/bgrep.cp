@@ -1155,7 +1155,7 @@ class GrepRunner {
         for (i = 0; i < this->opts->paths.size() && !this->stop; i++) {
             const char *root = this->opts->paths.at(i);
             struct stat st = {0};
-            if (lstat(root, &st) != 0) {
+            if (stat(root, &st) != 0) {
                 cli_perror_path("bgrep", root);
                 this->had_error = 1;
                 continue;
@@ -1177,7 +1177,8 @@ class GrepRunner {
                 else
                     this->search_file(root);
             } else {
-                cli_perror_path("bgrep", root);
+                fprintf(stderr,
+                        "bgrep: %s: not a regular file or directory\n", root);
                 this->had_error = 1;
             }
         }

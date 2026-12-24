@@ -51,5 +51,9 @@ check_text "context overlap" 0 "1:1
 check_text "max-count 0" 1 "" "$BG" -m 0 one "$F/plain.txt"
 check_text "max-count 1" 0 "one" "$BG" -m 1 -e one "$F/plain.txt"
 
+# Explicit symlink operands are followed like grep/rg (Blood does too).
+check_text "symlink operand" 0 "one" "$BG" one "$F/link.txt"
+check_text "symlink operand no match" 1 "" "$BG" zzz "$F/link.txt"
+
 echo "BGREP_AUDIT $pass passed $fail failed"
 [ "$fail" -eq 0 ]
