@@ -29,6 +29,10 @@ FAIL=0
 GAP=0
 FAILED=""
 
+# Every run rewrites the per-test binaries and logs below; clear a previous
+# run's outputs first so an interrupted or repeated run cannot accumulate them
+# on disk (the directory is ~23 MiB per full run).
+rm -rf "$OUT"
 mkdir -p "$OUT"
 
 if [ ! -x "$CPLUS" ]; then
@@ -540,4 +544,7 @@ if [ "$FAIL" -ne 0 ]; then
   printf '%s\n' "$FAILED"
   exit 1
 fi
+# A green run needs no debugging artifacts; do not leave the compiled test
+# binaries behind on the host.  Failed runs keep them for inspection.
+rm -rf "$OUT"
 exit 0
