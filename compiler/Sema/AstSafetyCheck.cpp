@@ -4715,6 +4715,7 @@ public:
       onePastEnd_.clear();
       strlenSized_.clear();
       reallocResultVars_.clear();
+      summaryOwnedVars_.clear();
 
     }
     // Parameter extents inferred at call sites apply in both passes so
@@ -5031,6 +5032,15 @@ public:
       }
     }
     bool result = RecursiveASTVisitor::TraverseFunctionDecl(fd);
+    if (report_ && fd->getBody())
+      for (const auto &name : summaryOwnedVars_) {
+        if (releasedVars_.count(name) || movedVars_.count(name))
+          continue;
+        report(fd->getEndLoc(),
+               "ownership leaked: pointer '" + name +
+                   "' from an ownership-returning call is never released or "
+                   "transferred");
+      }
     if (report_ && fd->getBody() && !heldLocks_.empty())
       for (const auto &held : heldLocks_)
         warnAt(fd->getEndLoc(), "mutex '" + held.first +
@@ -5528,6 +5538,10 @@ public:
     // mistaken for a second unlock of the same mutex.
     heldLocks_.clear();
     if (report_ && s->getRetValue()) {
+      // Returning an owned pointer hands it to the caller: not a leak here.
+      std::string retName = varNameOf(s->getRetValue());
+      if (!retName.empty())
+        summaryOwnedVars_.erase(retName);
       const Expr *value = s->getRetValue()->IgnoreParenImpCasts();
       if (const auto *ref = dyn_cast<DeclRefExpr>(value))
         if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl()))
@@ -6175,6 +6189,35 @@ public:
           heapAllocs_[vd->getNameAsString()] = st;
         }
       }
+    // Cross-TU / annotated allocators: a call to a summarized function that
+    // returns owned storage seeds ownership tracking, so a later release marks
+    // the pointer dead and an unreleased one is reported as a leak at scope
+    // exit. The built-in libc allocators keep their existing handling and are
+    // deliberately excluded here so no new diagnostics land on existing code.
+    if (report_ && conditionalDepth_ == 0 && vd->getInit()) {
+      static const std::set<std::string> kBuiltinAlloc = {
+          "malloc", "calloc", "realloc", "malloc_s", "calloc_s",
+          "realloc_s", "strdup", "strndup", "aligned_alloc", "cplus_alloc",
+          "cplus_zalloc", "cplus_alloc_array", "cplus_new", "cplus_new_array",
+          "cplus_realloc"};
+      const Expr *init = stripStmtExpr(vd->getInit());
+      if (const auto *call = dyn_cast<CallExpr>(init)) {
+        for (const auto &t : calleeNames(call, call->getDirectCallee())) {
+          bool owned = summaryAllocReturns_.count(t) != 0;
+          if (!owned && !kBuiltinAlloc.count(t))
+            owned = libcEffect(t).returnsOwned;
+          if (!owned)
+            continue;
+          HeapAllocState st;
+          st.bytes = -1;
+          st.origin = ExtentOrigin::Heap;
+          st.decl = vd;
+          heapAllocs_[vd->getNameAsString()] = st;
+          summaryOwnedVars_.insert(vd->getNameAsString());
+          break;
+        }
+      }
+    }
     return true;
   }
 
@@ -6895,6 +6938,38 @@ public:
           releasedFields_.erase(lhsKey);
         }
         releasedFields_.erase(lhsVarName);
+      }
+      // Ownership bookkeeping for summarized allocators: rebinding drops the
+      // old allocation obligation, storing through a global/field lets the
+      // pointer escape, and assigning a fresh owned call starts a new one.
+      if (report_) {
+        std::string lhsVarName = varNameOf(lhsExpr);
+        std::string rhsVarName = varNameOf(rhsExpr);
+        if (isa<DeclRefExpr>(lhsExpr)) {
+          if (!lhsVarName.empty()) {
+            summaryOwnedVars_.erase(lhsVarName);
+            const Expr *fresh = stripStmtExpr(op->getRHS());
+            if (const auto *acall = dyn_cast<CallExpr>(fresh))
+              for (const auto &t :
+                   calleeNames(acall, acall->getDirectCallee())) {
+                bool owned = summaryAllocReturns_.count(t) != 0;
+                if (!owned &&
+                    t != "malloc" && t != "calloc" && t != "realloc" &&
+                    t != "cplus_alloc" && t != "cplus_zalloc" &&
+                    t != "cplus_new" && t != "cplus_new_array" &&
+                    t != "cplus_alloc_array")
+                  owned = libcEffect(t).returnsOwned;
+                if (owned) {
+                  summaryOwnedVars_.insert(lhsVarName);
+                  break;
+                }
+              }
+          }
+        } else if (!rhsVarName.empty()) {
+          // `g = p` / `s->f = p`: the pointer escapes to storage owned by a
+          // longer-lived object, so the caller is no longer its sole owner.
+          summaryOwnedVars_.erase(rhsVarName);
+        }
       }
       if (lhsVar && lhsVar->getType()->isPointerType() &&
           conditionalDepth_ == 0) {
@@ -8994,6 +9069,29 @@ public:
             markReleased(an);
         }
       }
+      // Cross-TU ownership transfer: the callee takes ownership of the
+      // argument, so any later use in this TU is a use-after-transfer and a
+      // second transfer is an invalid duplicate move.
+      for (const auto &target : calleeNames(call, callee)) {
+        auto tit = summaryTransfers_.find(target);
+        if (tit == summaryTransfers_.end())
+          continue;
+        for (int idx : tit->second) {
+          if (idx < 0 || (unsigned)idx >= call->getNumArgs())
+            continue;
+          std::string an = castedVarName(call->getArg(idx));
+          if (an.empty())
+            continue;
+          if (movedVars_.count(an)) {
+            report(call->getBeginLoc(),
+                   "ownership of '" + an + "' transferred twice (to '" +
+                       target + "')");
+            continue;
+          }
+          movedVars_.insert(an);
+          summaryOwnedVars_.erase(an);
+        }
+      }
       // Out-parameter summaries: `make(&q)` where make does `*out = malloc(N)`
       // or `*out = p` gives q the allocation extent / release state of p
       // (S3/S9/S17).
@@ -9327,7 +9425,9 @@ private:
     else if (message.find("double free") != std::string::npos ||
         message.find("invalid free") != std::string::npos)
       category = "CPLUS-OWNER";
-    else if (message.find("use-after-move") != std::string::npos)
+    else if (message.find("use-after-move") != std::string::npos ||
+             message.find("ownership leaked") != std::string::npos ||
+             message.find("ownership of '") != std::string::npos)
       category = "CPLUS-OWNER";
     else if (message.find("use-after-free") != std::string::npos ||
              message.find("dereference of released") != std::string::npos)
@@ -9621,6 +9721,14 @@ public:
   std::map<std::string, std::set<std::string>> aliasGroups_;
   int conditionalDepth_ = 0;
   std::map<std::string, std::set<int>> userFrees_;
+  // Cross-TU ownership summaries consumed at this TU's call sites:
+  // function -> argument slots whose ownership leaves the caller, and
+  // functions whose return value is a fresh allocation owned by the caller.
+  std::map<std::string, std::set<int>> summaryTransfers_;
+  std::set<std::string> summaryAllocReturns_;
+  // Report pass only: locals holding an allocation returned by a summarized
+  // allocator, checked for a leak at the end of the owning function.
+  std::set<std::string> summaryOwnedVars_;
   // Function -> parameter slots its body moves out of with `cplus_move`.
   std::map<std::string, std::set<int>> movedParams_;
   // Function -> function names it returns as a function pointer
@@ -9781,10 +9889,11 @@ static std::set<std::string> envNoConsequenceContractFns() {
 }
 } // namespace
 
-void checkAstSafety(const std::string &loweredC, const std::string &filename,
-                    const std::vector<std::string> &backendArgs,
-                    DiagnosticEngine &diags, bool strict,
-                    const std::map<std::string, std::set<int>> &siblingFrees) {
+void checkAstSafety(
+    const std::string &loweredC, const std::string &filename,
+    const std::vector<std::string> &backendArgs, DiagnosticEngine &diags,
+    bool strict,
+    const std::map<std::string, OwnershipSummary> &siblingSummaries) {
   // A prior TU must not leak its sites into this one.
   setCheckedArithmeticSites({});
   setCheckedPointerSites({});
@@ -9959,11 +10068,18 @@ void checkAstSafety(const std::string &loweredC, const std::string &filename,
       collect.hasLockCalls());
   check.setParamWriteSlots(collect.paramWriteSlots());
   check.userFrees_ = collect.userFrees_;
-  // A function defined in a sibling input of this invocation keeps its free
-  // effect at call sites here: the call releases the argument even though the
-  // body is in another translation unit.
-  for (const auto &kv : siblingFrees)
-    check.userFrees_[kv.first].insert(kv.second.begin(), kv.second.end());
+  // A function defined in another translation unit (a sibling input or a
+  // `.o` ownership sidecar) keeps its ownership effects at call sites here:
+  // the call releases, transfers or allocates even though the body is not in
+  // this TU.
+  for (const auto &kv : siblingSummaries) {
+    check.userFrees_[kv.first].insert(kv.second.freesArgs.begin(),
+                                      kv.second.freesArgs.end());
+    if (!kv.second.takesOwnershipArgs.empty())
+      check.summaryTransfers_[kv.first] = kv.second.takesOwnershipArgs;
+    if (kv.second.returnsOwned)
+      check.summaryAllocReturns_.insert(kv.first);
+  }
   check.movedParams_ = collect.movedParams_;
   check.setGlobalPointsTo(collect.globalPointsTo());
   check.setUnionVars(collect.unionVars());
