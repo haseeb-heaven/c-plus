@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -175,6 +175,7 @@ describe("Linux sandbox adversarial suite", { skip: skipReason }, () => {
       const output = lines(response.json.execution.stdout);
       assert.ok(output.includes("inet_socket=denied"), JSON.stringify(output));
       assert.ok(output.includes("unix_socket=denied"), JSON.stringify(output));
+      assert.ok(output.includes("socketpair=denied"), JSON.stringify(output));
       assert.ok(!output.includes("connect=opened"), JSON.stringify(output));
       assert.equal(connections, 0, "a denied socket must never reach a loopback listener");
     } finally {
@@ -196,6 +197,69 @@ describe("Linux sandbox adversarial suite", { skip: skipReason }, () => {
     for (const expected of ["symlink_etc=denied", "traversal=denied", "proc_root=denied", "symlink_host=denied"]) {
       assert.ok(output.includes(expected), `missing ${expected} in ${JSON.stringify(output)}`);
     }
+  });
+
+  test("the extended denylist blocks the new mount API, foreign namespaces, node creation and host paths", async () => {
+    const response = await postJson(server.base, "/v1/run", {
+      ...unit(fixture("escape_syscalls_extra.c"), "escape_syscalls_extra.c"),
+      options: { mode: "legacy_c" },
+    });
+    assert.equal(response.json.compile.status, "PASS");
+    const output = lines(response.json.execution.stdout);
+    for (const expected of [
+      "clone_ns=denied",
+      "clone3=enosys",
+      "open_tree=denied",
+      "mount_setattr=denied",
+      "mknod=denied",
+      "lib_write=denied",
+      "proc_status=denied",
+      "host_bin=denied",
+    ]) {
+      assert.ok(output.includes(expected), `missing ${expected} in ${JSON.stringify(output)}`);
+    }
+  });
+
+  test("a child left behind by the program cannot outlive the sandboxed run", async () => {
+    const marker = `cplus-orphan-${process.pid}-${Date.now()}`;
+    const response = await postJson(server.base, "/v1/run", {
+      ...unit(fixture("orphan.c"), "orphan.c"),
+      options: { mode: "legacy_c" },
+      args: [marker],
+      limits: { wall_time_ms: 5000 },
+    });
+    assert.equal(response.json.execution.status, "EXITED", JSON.stringify(response.json.execution));
+    assert.ok(lines(response.json.execution.stdout).includes("child=1"));
+    const survivors = () =>
+      execFileSync("/bin/ps", ["-eo", "args="], { encoding: "utf8" })
+        .split("\n")
+        .filter((line) => line.includes(marker));
+    let remaining = survivors();
+    for (let attempt = 0; attempt < 20 && remaining.length > 0; attempt += 1) {
+      await sleep(50);
+      remaining = survivors();
+    }
+    assert.deepEqual(remaining, [], "the PID namespace reaper must kill orphaned children");
+  });
+
+  test("the file-size ceiling stops a write larger than the fixed 4 MiB bound", async () => {
+    const response = await postJson(server.base, "/v1/run", {
+      ...unit(fixture("file_limit.c"), "file_limit.c"),
+      options: { mode: "legacy_c" },
+      limits: { wall_time_ms: 5000 },
+    });
+    assert.equal(response.json.compile.status, "PASS");
+    assert.equal(response.json.execution.status, "RESOURCE_EXCEEDED", JSON.stringify(response.json.execution));
+    assert.equal(response.json.execution.limit_kind, "file_size");
+  });
+
+  test("the denylist still permits benign syscalls such as statfs", async () => {
+    const response = await postJson(server.base, "/v1/run", {
+      ...unit(fixture("statfs_probe.c"), "statfs_probe.c"),
+      options: { mode: "legacy_c" },
+    });
+    assert.equal(response.json.compile.status, "PASS");
+    assert.deepEqual(lines(response.json.execution.stdout), ["statfs=allowed"]);
   });
 
   test("environment injection in the server process does not reach the program", async () => {
@@ -319,6 +383,77 @@ describe("Linux sandbox adversarial suite", { skip: skipReason }, () => {
     }
     assert.match(detail, /^0\/2 busy, 0 queued$/);
     assert.ok(Date.now() - started < 3500, "cancellation must beat the 5000 ms wall budget");
+  });
+});
+
+describe("Linux sandbox minimal-allowlist experiment", { skip: skipReason }, () => {
+  let allow;
+  let scratch;
+
+  before(async () => {
+    scratch = mkdtempSync(path.join(os.tmpdir(), "cplus-sandbox-allowlist-"));
+    allow = await startServer({ CPLUS_API_SANDBOX_SECCOMP: "allowlist" });
+  });
+
+  after(async () => {
+    await allow.stop();
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  test("allowlist mode reports allow_list and runs an ordinary C+ program", async () => {
+    const response = await postJson(allow.base, "/v1/run", {
+      ...unit(fixture("ok.cp"), "main.cp"),
+      options: { mode: "safe" },
+    });
+    assert.equal(response.json.compile.status, "PASS");
+    assert.equal(response.json.execution.status, "EXITED", JSON.stringify(response.json.execution));
+    assert.equal(response.json.execution.exit_code, 0);
+    assert.equal(response.json.execution.sandbox.seccomp, "allow_list");
+  });
+
+  test("allowlist mode still denies filesystem, network and escape syscalls", async () => {
+    const marker = path.join(scratch, "allowlist-secret.txt");
+    writeFileSync(marker, "HOST-SECRET\n", { mode: 0o600 });
+    const fsResponse = await postJson(allow.base, "/v1/run", {
+      ...unit(fixture("fs_escape.c"), "fs_escape.c"),
+      options: { mode: "legacy_c" },
+      args: [marker],
+    });
+    const fsOutput = lines(fsResponse.json.execution.stdout);
+    for (const expected of ["passwd=denied", "hosts=denied", "host_read=denied", "host_write=denied", "workspace=opened"]) {
+      assert.ok(fsOutput.includes(expected), `missing ${expected} in ${JSON.stringify(fsOutput)}`);
+    }
+    assert.equal(readFileSync(marker, "utf8"), "HOST-SECRET\n");
+
+    const socketResponse = await postJson(allow.base, "/v1/run", {
+      ...unit(fixture("socket_escape.c"), "socket_escape.c"),
+      options: { mode: "legacy_c" },
+      args: ["9"],
+    });
+    const socketOutput = lines(socketResponse.json.execution.stdout);
+    assert.ok(socketOutput.includes("inet_socket=denied"), JSON.stringify(socketOutput));
+    assert.ok(socketOutput.includes("unix_socket=denied"), JSON.stringify(socketOutput));
+    assert.ok(socketOutput.includes("socketpair=denied"), JSON.stringify(socketOutput));
+
+    const escapeResponse = await postJson(allow.base, "/v1/run", {
+      ...unit(fixture("escape_syscalls.c"), "escape_syscalls.c"),
+      options: { mode: "legacy_c" },
+      args: [String(allow.child.pid)],
+    });
+    const escapeOutput = lines(escapeResponse.json.execution.stdout);
+    for (const expected of ["unshare=denied", "mount=denied", "chroot=denied", "ptrace=denied", "kill_host=denied"]) {
+      assert.ok(escapeOutput.includes(expected), `missing ${expected} in ${JSON.stringify(escapeOutput)}`);
+    }
+  });
+
+  test("allowlist mode denies a benign syscall that the denylist permits", async () => {
+    const response = await postJson(allow.base, "/v1/run", {
+      ...unit(fixture("statfs_probe.c"), "statfs_probe.c"),
+      options: { mode: "legacy_c" },
+    });
+    assert.equal(response.json.compile.status, "PASS");
+    assert.deepEqual(lines(response.json.execution.stdout), ["statfs=denied"]);
+    assert.equal(response.json.execution.sandbox.seccomp, "allow_list");
   });
 });
 
