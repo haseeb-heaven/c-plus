@@ -61,6 +61,7 @@ def run_case(name, args, rc=0, out=b"", err_contains=None, stdin=b"",
 
 
 def main():
+    global passed, failed
     if not os.path.isfile(BIN):
         print(f"bawk binary not found: {BIN}", file=sys.stderr)
         return 2
@@ -288,7 +289,7 @@ def main():
         run_case("field_truth_regex", ["{ if (/a/) print \"r\" }"], stdin=b"abc\nxyz\n",
                  out="r\n")
         run_case("nf_negative", ["{ NF = -1; print NF, \"[\" $0 \"]\" }", in_a],
-                 out="0 []\n0 []\n")
+                 rc=2, err_contains="NF set to negative or out of range value")
         run_case("double_set_record", ["{ $0 = \"x y\"; $0 = \"p q\"; print $1, $2 }", in_a],
                  out="p q\np q\n")
         run_case("printf_negative", ["BEGIN { printf \"%d|%05d|%.3d|%+d% d|%u|%x\\n\", -7, -7, -7, -3, -3, 5, -1 }"],
@@ -494,6 +495,69 @@ def main():
         for i in range(12):
             many_v += ["-v", f"v{i}={i}"]
         run_case("many_v", many_v + ["BEGIN { print v0 + v11 }"], out="11\n")
+
+        run_case("printf_precision_float",
+                 ["BEGIN { printf \"%.1000f\\n\", 1 }"],
+                 out="1." + "0" * 1000 + "\n")
+        run_case("printf_precision_int",
+                 ["BEGIN { printf \"%.10000d\\n\", 5 }"],
+                 out="0" * 9999 + "5\n")
+        run_case("printf_precision_int_200",
+                 ["BEGIN { printf \"%.200d\\n\", 5 }"],
+                 out="0" * 199 + "5\n")
+        run_case("printf_width_too_large",
+                 ["BEGIN { printf \"%99999999999d\\n\", 5 }"], rc=2,
+                 err_contains="printf width or precision exceeds 1000000")
+        run_case("printf_precision_too_large",
+                 ["BEGIN { printf \"%.1000001d\\n\", 5 }"], rc=2,
+                 err_contains="printf width or precision exceeds 1000000")
+        run_case("printf_weird_conversion",
+                 ["BEGIN { printf \"%q\\n\", 65 }"], rc=2,
+                 err_contains="bad printf format")
+        write_probe = subprocess.run(
+            ["sh", "-c", f"'{BIN}' 'BEGIN {{ for (i = 0; i < 200000; i++) print i }}' 1>&-"],
+            stderr=subprocess.PIPE, timeout=5)
+        if write_probe.returncode == 2 and b"<stdout>:" in write_probe.stderr:
+            passed += 1
+        else:
+            failed += 1
+            print("FAIL closed_stdout")
+            print(f"  rc={write_probe.returncode} err={write_probe.stderr!r}")
+        run_case("nf_out_of_range",
+                 ["BEGIN { NF = 1e300; print NF }"], rc=2,
+                 err_contains="NF set to negative or out of range value")
+        run_case("nf_too_large",
+                 ["BEGIN { NF = 1048577; print NF }"], rc=2,
+                 err_contains="NF set to negative or out of range value")
+        run_case("field_out_of_range",
+                 ["{ print $1e300 }"], stdin=b"a\n", rc=2,
+                 err_contains="trying to access out of range field")
+        run_case("deep_parens",
+                 ["BEGIN { print " + "(" * 600 + "1" + ")" * 600 + " }"],
+                 rc=2, err_contains="expression nesting too deep")
+        run_case("deep_unary",
+                 ["BEGIN { print " + "!" * 600 + "1 }"],
+                 rc=2, err_contains="expression nesting too deep")
+        run_case("fs_empty_splits_chars", ["-F", "", "{ print NF, $2 }"],
+                 stdin=b"abc\n", out="3 b\n")
+        run_case("empty_regex_literal", ["//{ print \"x\" }"],
+                 stdin=b"a\n", out="x\n")
+        run_case("empty_regex_dynamic",
+                 ["BEGIN { print (\"a\" ~ \"\") }"], rc=2,
+                 err_contains="invalid regular expression")
+        in_dir = os.path.join(tmp, "adir")
+        os.mkdir(in_dir)
+        run_case("directory_input", ["{ print }", in_dir], rc=2,
+                 err_contains="I/O read error")
+        r = subprocess.run(
+            ["sh", "-c", f"'{BIN}' '{{ print NR }}' 0<&-"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode == 0 and r.stdout == b"":
+            passed += 1
+        else:
+            failed += 1
+            print("FAIL closed_stdin")
+            print(f"  rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
 
         print(f"bawk tests: {passed} passed, {failed} failed")
         return 0 if failed == 0 else 1

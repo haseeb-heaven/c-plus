@@ -282,5 +282,11 @@ int main(int argc, char **argv) {
         }
         rc = bad ? 2 : (rt.exit_set ? rt.exit_code : 0);
     }
+    out.flush();
+    if (out.failed || ferror(stdout)) {
+        int e = out.failed ? out.errnum : errno;
+        fprintf(stderr, "bawk: <stdout>: %s\n", strerror(e != 0 ? e : EIO));
+        rc = 2;
+    }
     return rc;
 }

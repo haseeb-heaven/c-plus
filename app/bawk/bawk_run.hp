@@ -136,10 +136,36 @@ static int bw_get_var(BwRun *rt, const char *name, size_t len, BwValue *out) {
 
 static BwValue bw_eval(BwRun *rt, BwNode *n);
 
+#define BW_MAX_FIELDS 1048576L
+
+static int bw_field_index(BwRun *rt, double v, long *out) {
+    if (isnan(v) || v < 0.0 || v > (double)BW_MAX_FIELDS) {
+        bw_fail(rt, "trying to access out of range field");
+        return -1;
+    }
+    *out = (long)v;
+    return 0;
+}
+
+static long bw_clamp_long(double v, long lo, long hi) {
+    if (isnan(v))
+        return 0;
+    if (v < (double)lo)
+        return lo;
+    if (v > (double)hi)
+        return hi;
+    return (long)v;
+}
+
 static int bw_set_named(BwRun *rt, const char *name, size_t len,
                         const BwValue *val) {
     if (len == 2u && name[0] == 'N' && name[1] == 'F') {
-        long want = (long)bw_value_num(val);
+        double want_d = bw_value_num(val);
+        if (isnan(want_d) || want_d < 0.0 || want_d > (double)BW_MAX_FIELDS) {
+            bw_fail(rt, "NF set to negative or out of range value");
+            return -1;
+        }
+        long want = (long)want_d;
         char fsbuf[64];
         char ofsbuf[64];
         size_t fslen = 0;
@@ -157,7 +183,7 @@ static int bw_set_named(BwRun *rt, const char *name, size_t len,
 }
 
 static int bw_get_field(BwRun *rt, long k, BwValue *out) {
-    if (k < 0) {
+    if (k < 0 || k > BW_MAX_FIELDS) {
         bw_fail(rt, "trying to access out of range field");
         *out = bw_num(0.0);
         return -1;
@@ -176,8 +202,13 @@ static int bw_lvalue_get(BwRun *rt, BwNode *node, BwValue *out) {
         *out = bw_num(0.0);
         return -1;
     }
-    long k = (long)bw_value_num(&idx);
+    double dv = bw_value_num(&idx);
     bw_release(&idx);
+    long k = 0;
+    if (bw_field_index(rt, dv, &k) != 0) {
+        *out = bw_num(0.0);
+        return -1;
+    }
     return bw_get_field(rt, k, out);
 }
 
@@ -189,12 +220,11 @@ static int bw_lvalue_set(BwRun *rt, BwNode *node, const BwValue *val) {
         bw_release(&idx);
         return -1;
     }
-    long k = (long)bw_value_num(&idx);
+    double dv = bw_value_num(&idx);
     bw_release(&idx);
-    if (k < 0) {
-        bw_fail(rt, "trying to access out of range field");
+    long k = 0;
+    if (bw_field_index(rt, dv, &k) != 0)
         return -1;
-    }
     char fsbuf[64];
     char ofsbuf[64];
     size_t fslen = 0;
@@ -309,10 +339,12 @@ static BwValue bw_builtin(BwRun *rt, BwNode *call) {
             char sbuf[64];
             size_t slen = 0;
             const char *s = bw_text(&args[0], sbuf, &slen);
-            long start = (long)bw_value_num(&args[1]);
+            long start = bw_clamp_long(bw_value_num(&args[1]), -2147483647L,
+                                       2147483647L);
             long end = (long)slen;
             if (argc == 3u) {
-                long n = (long)bw_value_num(&args[2]);
+                long n = bw_clamp_long(bw_value_num(&args[2]), -2147483647L,
+                                       2147483647L);
                 if (start < 1)
                     start = 1;
                 if (n < 0)
@@ -399,8 +431,11 @@ static BwValue bw_eval(BwRun *rt, BwNode *n) {
     if (n->kind == BN_FIELD) {
         BwValue idx = bw_eval(rt, n->a);
         BwValue out = bw_num(0.0);
-        if (rt->err == (const char *)0)
-            bw_get_field(rt, (long)bw_value_num(&idx), &out);
+        if (rt->err == (const char *)0) {
+            long k = 0;
+            if (bw_field_index(rt, bw_value_num(&idx), &k) == 0)
+                bw_get_field(rt, k, &out);
+        }
         bw_release(&idx);
         return out;
     }

@@ -215,7 +215,11 @@ static void bw_lex_regex(BwLexer *lx) {
     size_t n = lx->pos - start;
     lx->pos++;
     const char *err = (const char *)0;
-    BwRegex *r = lx->pool->compile(lx->src + start, n, &err);
+    BwRegex *r;
+    if (n == 0u)
+        r = lx->pool->compile("()", 2u, &err);
+    else
+        r = lx->pool->compile(lx->src + start, n, &err);
     if (r == (BwRegex *)0) {
         bw_lex_fail(lx, "invalid regular expression");
         return;
