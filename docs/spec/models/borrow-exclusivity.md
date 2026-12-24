@@ -14,7 +14,7 @@ reproduction used when this memo was written.
 
 | Rule | Diagnostic | Where | Observed |
 | --- | --- | --- | --- |
-| Two `&x` arguments to a callee that writes through both parameter slots | `[CPLUS-BORROW] exclusive mutable borrow violated: arguments 0 and 1 both borrow the same object passed to '<f>'` (STRICT: error, DEFAULT: warning, fatal under the default warning policy) | `compiler/Sema/AstSafetyCheck.cpp`, the `paramWriteSlots_` loop | rejected: `both(&x, &x)` |
+| Two arguments naming the same object (by `&x`, or by pointer aliases in the same alias class) to a callee that writes through both parameter slots | `[CPLUS-BORROW] exclusive mutable borrow violated: arguments 0 and 1 both borrow the same object passed to '<f>'` (STRICT: error, DEFAULT: warning, fatal under the default warning policy) | `compiler/Sema/AstSafetyCheck.cpp`, the `paramWriteSlots_` loop | rejected: `both(&x, &x)` |
 | Borrow used after its owner was destroyed | `borrow '<b>' of '<r>' is used after that resource was destroyed` | same file | rejected |
 | Borrow returned or stored past its owner's frame | `cannot escape the function` / stack-escape summaries | same file, `returnBorrowOwner_` | rejected (`tests/compile_fail/borrow_escape.c`) |
 | Borrow crossing a move | `borrow of '<p>' cannot cross a move` | same file | rejected |

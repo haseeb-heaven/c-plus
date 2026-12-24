@@ -235,6 +235,19 @@ if matches "provenance"; then
   fi
 fi
 
+# --- ownership/lifetime residual audit (issue #407) ------------------------
+
+if matches "ownership_lifetime"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/ownership_lifetime/run_suite.py" \
+      >"$OUT/ownership_lifetime.suite.log" 2>&1; then
+    pass "ownership_lifetime"
+  else
+    cat "$OUT/ownership_lifetime.suite.log" >&2
+    fail "ownership_lifetime" "see tests/out/ownership_lifetime.suite.log"
+  fi
+fi
+
 # --- concurrency and data-race detection (issue #378) ----------------------
 
 if matches "concurrency"; then
