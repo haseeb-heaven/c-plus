@@ -104,8 +104,14 @@ run_bounded() {
     return $_rc
 }
 
+# An explicit ESBMC_BIN/FRAMAC_BIN is authoritative: if it is set but not
+# executable, report the backend unavailable instead of silently falling back
+# to PATH.
 first_exec() {
-    if [ -n "${1:-}" ] && [ -x "$1" ]; then printf '%s' "$1"; return; fi
+    if [ -n "${1:-}" ]; then
+        [ -x "$1" ] && printf '%s' "$1"
+        return
+    fi
     command -v "$2" 2>/dev/null || true
 }
 
