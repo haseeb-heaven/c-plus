@@ -1131,6 +1131,15 @@ static int bdu_parse_args(BduOptions *o, int argc, char **argv) {
     int i = 1;
     while (i < argc) {
         const char *arg = cli_argv_get(argv, i);
+        if (strcmp(arg, "--") == 0) {
+            i++;
+            while (i < argc) {
+                if (o->paths.push(cli_argv_get(argv, i)) != 0)
+                    return -1;
+                i++;
+            }
+            break;
+        }
         if (arg[0] == '-' && arg[1] != '\0') {
             const char *value = arg;
             int has_value = 0;
@@ -1138,7 +1147,14 @@ static int bdu_parse_args(BduOptions *o, int argc, char **argv) {
             const char *eq = strchr(arg, '=');
             size_t nlen;
             unsigned long long num = 0;
-            if (eq != (const char *)0) {
+            if (arg[1] != '-' && arg[2] != '\0' &&
+                strchr("dtBEj", arg[1]) != (char *)0) {
+                name[0] = '-';
+                name[1] = arg[1];
+                name[2] = '\0';
+                value = arg + 2;
+                has_value = 1;
+            } else if (eq != (const char *)0) {
                 nlen = (size_t)(eq - arg);
                 if (nlen >= sizeof(name))
                     return -1;

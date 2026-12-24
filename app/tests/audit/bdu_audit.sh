@@ -49,6 +49,12 @@ printf 'keep\n' > "$WORK/fx/fakecache/f.txt"
 printf '1234567890' > "$WORK/fx/f.txt"
 F="$WORK/fx"
 
+# "--" ends option parsing; a dash-prefixed operand is a path.
+(cd "$F" && printf 'x\n' > ./-dashfile)
+check_contains "option terminator" 0 "-dashfile" sh -c 'cd "$1" && "$2" -a -s -- -dashfile' _ "$F" "$BD"
+check_contains "attached -d1" 0 "$F/f.txt" "$BD" -a --paths-only -d1 "$F"
+check_contains "attached -B10" 0 "$F" "$BD" -a -B10 -s "$F"
+
 # JSON must stay syntactically valid when no root exists.
 check_rc "json missing root rc" 1 "$BD" --json /nonexistent/audit-path
 if ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$WORK/out" 2>/dev/null; then
