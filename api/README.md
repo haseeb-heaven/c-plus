@@ -8,6 +8,7 @@ wasm-ld, with the linked module executed under the WASI shim.
 
 | Endpoint | Does | Executes submitted code |
 | --- | --- | --- |
+| `GET /` | Landing page listing the endpoints with curl examples | no |
 | `GET /api/version` | API version, engine, capabilities, limits, auth mode | no |
 | `GET /api/health` | Every bundled asset the pipeline needs, plus the execution sandbox | no |
 | `POST /api/check` | Compile verdict and diagnostics | no |
