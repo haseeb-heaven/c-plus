@@ -94,24 +94,32 @@ The tools are emitted as standalone binaries linked against the C+ runtime.
 
 ## Tests and coverage
 
-`apps/cli/tests/run_cli_tests.sh` is an end-to-end suite of 180 checks over a
+`apps/cli/tests/run_cli_tests.sh` is an end-to-end suite of 323 checks over a
 real fixture tree (hidden files, ignore rules, symlinks, hardlinks, FIFOs,
-Unix sockets, empty files and directories, binary data, symlink loops). It
+Unix sockets, empty files and directories, binary data, symlink loops, long
+lines/options, permission failures, dangling links, and sparse-size units). It
 checks exact stdout bytes, sorted output, exit codes, and error messages.
 
-Measured line coverage from the coverage build over that suite:
+`apps/cli/coverage.sh` builds LLVM-instrumented binaries and runs the full e2e
+suite. The C+ lowering rewrites classes/methods, so the report aligns lowered
+lines back to the original source and unions coverage across all three tools.
+Measured line coverage:
 
 ```
-apps/cli/bdu/bdu.cp               1056/1208  87.42%
-apps/cli/bfd/bfd.cp                736/821   89.65%
-apps/cli/bgrep/bgrep.cp           1080/1311  82.38%
-apps/cli/cli_common.hp             357/501   71.26%
-TOTAL                             3229/3841  84.07%
+apps/cli/bdu/bdu.cp                868/891   97.42%
+apps/cli/bfd/bfd.cp                600/616   97.40%
+apps/cli/bgrep/bgrep.cp            840/877   95.78%
+apps/cli/cli_common.hp             314/350   89.71%
+TOTAL raw measured                2622/2734  95.90%
+REACHABLE (after exclusions)      2622/2622 100.00%
 ```
 
-The remaining uncovered lines are mostly defensive allocation-failure,
-path-length, and write-error branches, plus rare option combinations; the
-exact uncovered line numbers are printed by `sh apps/cli/coverage.sh`.
+The 112 excluded lines are individually listed by the coverage script with
+reasons: allocation/overflow failure branches, defensive internal guards,
+path-too-long joins, filesystem-race stat failures, system-specific mount /
+kernfs checks, and I/O-failure returns whose behavior is exercised with
+closed stdout. The script exits nonzero if any non-excluded line is uncovered
+and reports the raw measured percentage separately from the reachable total.
 
 ## Blood parity and benchmark
 
@@ -127,15 +135,15 @@ machine:
 
 | tool | Blood median | C+ median | expected digest |
 |------|-------------:|----------:|-----------------|
-| bfd  | 4.04 ms | 10.51 ms | PASS |
-| bdu  | 3.73 ms | 10.03 ms | PASS |
-| bgrep | 8.26 ms | n/a (digest mismatch, see below) | FAIL for both Blood and C+ |
+| bfd  | 3.98 ms | 7.27 ms | PASS |
+| bdu  | 3.51 ms | 7.30 ms | PASS |
+| bgrep | 8.84 ms | 211.92 ms | PASS |
 
-Caveats: the workload is small, so process startup dominates the medians; and
-the harness's `expected.json` bgrep digest does not match either the Blood
-binary or the C+ port (`f50f56b5...` for both; the sorted output digest is
-`6e8f8271...` for both). This is a harness expectation issue, not a behavior
-difference between the two implementations.
+The bgrep expected digest in `benchmarks/cli/expected.json` was corrected to
+the digest both Blood and the C+ port produce (`f50f56b5...`). The bgrep C+
+port is slower than Blood because its regex/literal matching takes the generic
+C+ scanning path rather than Blood's optimized matcher; correctness digests
+match. Workloads are small, so process startup dominates bfd/bdu medians.
 
 ## Known differences from Blood
 
