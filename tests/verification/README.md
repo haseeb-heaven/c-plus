@@ -103,10 +103,29 @@ Read the C+ verdicts with these obligations separated:
   model above. Concurrency, leaks beyond the bound, and anything under an
   unmodelled runtime entry point are outside what these rows can say.
 
+## `c+ verify` (unified orchestrator)
+
+`c+ verify` drives the same backend from a unified command (see
+[docs/VERIFICATION.md](../../docs/VERIFICATION.md) for the full contract):
+
+```sh
+c+ verify tests/verification/cases/arrays_safe.cp
+c+ verify --backend esbmc --runtime --report json tests/verification/cases/arrays_safe.cp
+```
+
+It discovers installed backends (`esbmc`, `frama-c`), lowers with
+`c+ build -c --emit-c`, requires both the tool and its adapter in
+`tools/verify/backends/`, and reports `UNAVAILABLE` with exit code `3` when
+nothing is installed. The ESBMC adapter is `tools/verify/backends/esbmc.sh`;
+no Frama-C adapter exists yet, so Frama-C is discovered but always reported
+`UNAVAILABLE`.
+
 ## Known limitations
 
 * No Frama-C Eva/WP/E-ACSL backend, no ACSL contract mapping, and no runtime
-  instrumentation builds. Only the ESBMC half of issue #285 is implemented.
+  instrumentation builds. Only the ESBMC half of issue #285 is implemented;
+  `c+ verify --backend frama-c` reports `UNAVAILABLE`, and `--runtime` reports
+  `UNSUPPORTED` from the ESBMC adapter.
 * The model covers `__cplus_bounds_check`, `cplus_check_nonnull`, the
   allocation registry passthroughs, `__cplus_checked_size_mul` and the checked
   signed add/sub/mul helpers. `cplus_check_bounds`,
@@ -120,6 +139,10 @@ Read the C+ verdicts with these obligations separated:
   here verifies the C+ compiler itself.
 
 ## CI
+
+The orchestrator's status, report and exit-code contract is checked with stub
+tools (`verify_cli_test.sh`), so CI tests it without any verifier installed.
+The only step that runs a real external tool is the ESBMC corpus step below.
 
 The `macos-arm64-cplus` job runs this suite as a separate step: it tries to
 download ESBMC 8.9 and install `llvm@21`, and **skips with exit 0** when either
