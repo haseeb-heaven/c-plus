@@ -237,6 +237,26 @@ static int bgrep_literal_find(const char *line, size_t len, const char *pat,
     }
     if (from > len || plen > len)
         return 0;
+    if (!fold) {
+        size_t last = len - plen;
+        char first = 0;
+        __builtin_memcpy(&first, pat, 1);
+        pos = from;
+        while (pos <= last) {
+            const char *hit = (const char *)memchr(
+                line + pos, (int)(unsigned char)first, last - pos + 1u);
+            if (hit == (const char *)0)
+                return 0;
+            pos = (size_t)(hit - line);
+            if (memcmp(line + pos, pat, plen) == 0) {
+                *start = pos;
+                *end = pos + plen;
+                return 1;
+            }
+            pos++;
+        }
+        return 0;
+    }
     for (pos = from; pos + plen <= len; pos++) {
         size_t j;
         int ok = 1;
@@ -245,12 +265,7 @@ static int bgrep_literal_find(const char *line, size_t len, const char *pat,
             char b = 0;
             __builtin_memcpy(&a, line + pos + j, 1);
             __builtin_memcpy(&b, pat + j, 1);
-            if (fold) {
-                if (tolower((unsigned char)a) != tolower((unsigned char)b)) {
-                    ok = 0;
-                    break;
-                }
-            } else if (a != b) {
+            if (tolower((unsigned char)a) != tolower((unsigned char)b)) {
                 ok = 0;
                 break;
             }

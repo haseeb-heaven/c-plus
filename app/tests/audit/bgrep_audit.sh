@@ -34,7 +34,7 @@ rm -rf "$WORK"
 mkdir -p "$WORK/fx"
 F="$WORK/fx"
 printf '1\n2\nmatch\n3\nmatch\n4\n5\n' > "$F/ctx.txt"
-printf 'one\ntwo\n' > "$F/plain.txt"
+printf 'one\ntwo\ncaf\303\251\n' > "$F/plain.txt"
 printf 'Alpha\n' > "$F/case.txt"
 ln -s plain.txt "$F/link.txt"
 
@@ -52,8 +52,12 @@ check_text "max-count 0" 1 "" "$BG" -m 0 one "$F/plain.txt"
 check_text "max-count 1" 0 "one" "$BG" -m 1 -e one "$F/plain.txt"
 
 # Explicit symlink operands are followed like grep/rg (Blood does too).
-check_text "symlink operand" 0 "one" "$BG" one "$F/link.txt"
+check_text "symlink operand" 0 "one" "$BG" -e one "$F/link.txt"
 check_text "symlink operand no match" 1 "" "$BG" zzz "$F/link.txt"
+
+# Literal fast path handles non-ASCII bytes and later occurrences.
+check_text "unicode literal" 0 "café" "$BG" -F 'é' "$F/plain.txt"
+check_text "literal second occurrence" 0 "two" "$BG" -F two "$F/plain.txt"
 
 # Attached short-option values (-C1, -m1) are accepted like grep and Blood.
 check_text "attached -C1" 0 "1:1
