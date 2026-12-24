@@ -374,13 +374,26 @@ class BduScanner {
     }
 
     int has_cache_tag(const char *dir) {
+        static const char signature[] =
+            "Signature: 8a477f597d28d172789f06886806bc55";
         char tag[PATH_MAX];
+        char head[64];
         struct stat st = {0};
+        FILE *fp;
+        size_t got;
         if (cli_join_path(dir, "CACHEDIR.TAG", tag, sizeof(tag)) != 0)
             return 0;
         if (lstat(tag, &st) != 0)
             return 0;
-        return S_ISREG(st.st_mode) ? 1 : 0;
+        if (!S_ISREG(st.st_mode))
+            return 0;
+        fp = fopen(tag, "rb");
+        if (fp == (FILE *)0)
+            return 0;
+        got = fread(head, 1, sizeof(head) - 1u, fp);
+        fclose(fp);
+        head[got] = '\0';
+        return got >= 43u && strncmp(head, signature, 43u) == 0;
     }
 
     void scan_dir(const char *dirpath, int parent, int depth, dev_t root_dev,

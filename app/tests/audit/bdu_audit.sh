@@ -57,5 +57,14 @@ else
     ok
 fi
 
+# --exclude-caches must require the CACHEDIR.TAG signature, not any file.
+check_contains "valid cache tag excluded" 0 "fakecache" "$BD" -a --exclude-caches --paths-only "$F"
+check_contains "fake cache tag kept" 0 "fakecache/f.txt" "$BD" -a --exclude-caches --paths-only "$F"
+if "$BD" -a --exclude-caches --paths-only "$F" | grep -F "$F/cache/" >/dev/null; then
+    bad "valid cache contents skipped" "cache contents printed"
+else
+    ok
+fi
+
 echo "BDU_AUDIT $pass passed $fail failed"
 [ "$fail" -eq 0 ]
