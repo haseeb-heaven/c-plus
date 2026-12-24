@@ -1,0 +1,25 @@
+{
+  "name": "types-const-divzero",
+  "subsystem": "types",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "int main(void) { return 10 / 0; }\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "division by zero"
+      ]
+    }
+  ],
+  "note": "const-divzero"
+}

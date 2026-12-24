@@ -1,0 +1,25 @@
+{
+  "name": "types-resource-no-destructor",
+  "subsystem": "types",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include \"cplus/cplus.h\"\nresource struct R_6a2d { int id; };\nint main(void) { R_6a2d r = {49}; return r.id; }\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "cannot extract interface manifest"
+      ]
+    }
+  ],
+  "note": "resource-no-destructor"
+}

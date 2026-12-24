@@ -1,0 +1,25 @@
+{
+  "name": "types-const-overflow",
+  "subsystem": "types",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "int main(void) { int x = 2147483647 + 640; return x; }\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "signed integer overflow"
+      ]
+    }
+  ],
+  "note": "const-overflow"
+}
