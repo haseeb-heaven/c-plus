@@ -39,11 +39,30 @@ understands one understands the other.
 | Limit | Value |
 | --- | --- |
 | Source | 1 MiB |
+| Request body | 1.25 MiB (1 MiB source plus a 256 KiB JSON envelope), else `413` |
 | stdin | 64 KiB |
 | argv | 16 entries, 128 characters each |
 | Captured stdout + stderr | 64 KiB, then `RESOURCE_EXCEEDED` with truncation flags |
+| Inline artifact | 768 KiB; a larger module returns its hash and size with `inline_base64: null` |
 | Compile budget | 20 s |
 | Run budget | 25 s, then `TIMEOUT` |
+| Rate limit | 10 requests per 60 s per caller |
+| Daily quota | 100 requests per UTC day per caller |
+
+A caller is an API key when `CPLUS_API_KEYS` is set, otherwise the client IP
+from `x-forwarded-for` (first address) or `x-real-ip`. A missing address shares
+one anonymous bucket. Admitted responses carry `x-ratelimit-limit`,
+`x-ratelimit-remaining` and `x-ratelimit-reset`; over the limit the response is
+`429` with `urn:cplus:problem:rate-limited`, over the quota it is `429` with
+`urn:cplus:problem:quota-exceeded`, both with `Retry-After`.
+
+These counters live in the memory of one warm function instance. A cold start
+resets them and parallel instances do not share them, so this bounds one
+instance's spend rather than acting as a deployment-wide hard quota, and a
+caller who rotates IP addresses can exceed it. Set keys to make callers
+accountable. The defaults can be changed with `CPLUS_API_RATE_LIMIT_REQUESTS`,
+`CPLUS_API_RATE_LIMIT_WINDOW_MS` (minimum 1000) and `CPLUS_API_DAILY_QUOTA`
+(minimum 1); `GET /api/version` reports the values in force.
 
 A program that never returns cannot be signalled once it is inside
 `wasi.start`, so the pipeline runs in a worker thread the handler terminates
@@ -58,15 +77,32 @@ are instantiated per request. The function limit is 60 s.
 
 ## Authentication
 
-Set `CPLUS_API_KEYS` to a comma-separated list and every compile and run
-requires `Authorization: Bearer <key>`. Without it `GET /api/version` reports
-`auth: "none"` and the compiler is public.
+Set `CPLUS_API_KEYS` to a comma-separated list and every `POST` to
+`/api/check`, `/api/compile` and `/api/run` requires
+`Authorization: Bearer <key>`; a missing or wrong key is `401`
+`urn:cplus:problem:unauthenticated`. `GET /api/version` and `GET /api/health`
+stay open, and without keys `GET /api/version` reports `auth: "none"` and the
+compiler is public, rate-limited per client IP.
 
-**That is how the current deployment runs: anyone with the URL can compile and
-execute.** There is no rate limiting, no quota and no per-caller accounting, so
-the only backstops are the per-request budgets above and the platform's own
-function limits, and a busy URL is a bill. Set `CPLUS_API_KEYS` and redeploy to
-close it.
+**Whether a given deployment requires keys depends on its environment.** This
+repository's defaults allow an open deployment with the rate limit and quota
+above; setting `CPLUS_API_KEYS` and redeploying closes it.
+
+## Retention
+
+Nothing from a request is persisted by the service:
+
+- Source and stdin are held in memory for the duration of the request only;
+  they are never written to disk or logged.
+- The compiled module is returned inline in the response body and not stored.
+- Application logs contain neither source nor program output. The hosting
+  platform's own access logs (request metadata such as path and status) are
+  outside the function's control.
+- Rate-limit and quota counters hold only a SHA-256 digest of the caller key or
+  IP plus window counts, in the function instance's memory; they disappear when
+  the instance recycles.
+
+`GET /api/version` reports these as `retention`.
 
 Expect 6–9 s for a trivial compile and run and 15–18 s once the managed-string
 header is involved: Clang and LLD are instantiated per request, which is the
