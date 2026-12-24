@@ -443,7 +443,9 @@ int main(int argc, char **argv) {
       continue;
     }
     if (a == "-I" || a == "-D" || a == "-U" || a == "-L" || a == "-l" ||
-        a == "-isysroot" || a == "-arch" || a == "-target") {
+        a == "-isysroot" || a == "-isystem" || a == "-iquote" ||
+        a == "-idirafter" || a == "-include" || a == "-imacros" ||
+        a == "-arch" || a == "-target") {
       if (i + 1 >= argc) {
         errs() << "error: " << a << " requires a value\n";
         return 1;
@@ -487,7 +489,8 @@ int main(int argc, char **argv) {
         a.rfind("--std=", 0) == 0 ||
         a.rfind("-W", 0) == 0 || a.rfind("-f", 0) == 0 ||
         a.rfind("-m", 0) == 0 || a.rfind("-g", 0) == 0 ||
-        a.rfind("-isysroot", 0) == 0 || a.rfind("-Wl,", 0) == 0 ||
+        a.rfind("-isysroot", 0) == 0 || a.rfind("-isystem", 0) == 0 ||
+        a.rfind("-Wl,", 0) == 0 ||
         a == "-pthread" || a == "-shared" || a == "-static" ||
         a == "-pedantic" || a == "-ansi" || a == "-pipe") {
       opts.extraArgs.emplace_back(a);
