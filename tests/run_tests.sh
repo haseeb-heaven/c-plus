@@ -223,6 +223,19 @@ if matches "provenance"; then
   fi
 fi
 
+# --- concurrency and data-race detection (issue #378) ----------------------
+
+if matches "concurrency"; then
+  if CPLUS_BIN="$CPLUS" python3 \
+      "$ROOT/tests/compiler/concurrency/run_suite.py" \
+      >"$OUT/concurrency.suite.log" 2>&1; then
+    pass "concurrency"
+  else
+    cat "$OUT/concurrency.suite.log" >&2
+    fail "concurrency" "see tests/out/concurrency.suite.log"
+  fi
+fi
+
 # --- run-time negative tests ----------------------------------------------
 
 for src in "$ROOT"/tests/runtime_fail/*.c "$ROOT"/tests/runtime_fail/*.cp; do
