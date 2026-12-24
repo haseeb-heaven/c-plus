@@ -1,0 +1,33 @@
+{
+  "schema": "cplus-adversarial-regression/v1",
+  "id": "parser-content-type-prefix-confusion",
+  "category": "request-parser",
+  "priority": "P0",
+  "target": "local",
+  "description": "application/jsonx is not application/json and must be refused with 415.",
+  "recorded_at": "2026-12-24T07:42:08.667Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/check",
+    "headers": {
+      "content-type": "application/jsonx",
+      "x-forwarded-for": "198.51.100.40"
+    },
+    "body": "{}"
+  },
+  "expectation": {
+    "status": [
+      415
+    ],
+    "schema": "problem",
+    "type": "urn:cplus:problem:unsupported-media-type",
+    "assertion": "POST /api/check with content-type application/jsonx returns 415 unsupported-media-type"
+  },
+  "observed": {
+    "status": 422,
+    "verdict": "FAIL",
+    "detail": "expected status 415, got 422: {\"type\":\"urn:cplus:problem:unprocessable-request\",\"title\":\"Request violates the contract\",\"status\":422,\"detail\":\"One or more fields are invalid. Correct them and retry; this is never a verdict about t",
+    "response_sample": "{\"type\":\"urn:cplus:problem:unprocessable-request\",\"title\":\"Request violates the contract\",\"status\":422,\"detail\":\"One or more fields are invalid. Correct them and retry; this is never a verdict about the program.\",\"instance\":\"req_7128e1ddbe644e95940b309361\",\"request_id\":\"req_7128e1ddbe644e95940b309361\",\"retryable\":false,\"errors\":[{\"location\":\"/source\",\"message\":\"an object with a `content` string is required\"}]}"
+  },
+  "assertion": "POST /api/check with content-type application/jsonx returns 415 unsupported-media-type"
+}

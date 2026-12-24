@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cplus-adversarial-report/v1",
+  "title": "C+ hosted API adversarial test report",
+  "type": "object",
+  "required": [
+    "schema",
+    "target",
+    "base_url",
+    "started_at",
+    "finished_at",
+    "duration_ms",
+    "environment",
+    "budget",
+    "counts",
+    "findings",
+    "probes"
+  ],
+  "properties": {
+    "schema": { "const": "cplus-adversarial-report/v1" },
+    "target": { "enum": ["local", "production"] },
+    "base_url": { "type": "string", "format": "uri" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "finished_at": { "type": "string", "format": "date-time" },
+    "duration_ms": { "type": "integer", "minimum": 0 },
+    "environment": {
+      "type": "object",
+      "required": ["node", "platform", "hostname"],
+      "properties": {
+        "node": { "type": "string" },
+        "platform": { "type": "string" },
+        "hostname": { "type": "string" }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "required": ["requests_made"],
+      "properties": {
+        "max_quota_posts": { "type": ["integer", "null"] },
+        "quota_posts_used": { "type": ["integer", "null"] },
+        "requests_made": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": ["total", "passed", "failed", "skipped", "by_verdict", "by_category", "by_priority"],
+      "properties": {
+        "total": { "type": "integer" },
+        "passed": { "type": "integer" },
+        "failed": { "type": "integer" },
+        "skipped": { "type": "integer" },
+        "by_verdict": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "by_category": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["total", "passed", "failed", "skipped"],
+            "properties": {
+              "total": { "type": "integer" },
+              "passed": { "type": "integer" },
+              "failed": { "type": "integer" },
+              "skipped": { "type": "integer" }
+            }
+          }
+        },
+        "by_priority": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["total", "passed", "failed", "skipped"],
+            "properties": {
+              "total": { "type": "integer" },
+              "passed": { "type": "integer" },
+              "failed": { "type": "integer" },
+              "skipped": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "priority", "verdict", "severity", "detail"],
+        "properties": {
+          "id": { "type": "string" },
+          "category": { "type": "string" },
+          "priority": { "enum": ["P0", "P1", "P2"] },
+          "verdict": {
+            "enum": ["FAIL", "TIMEOUT", "SERVER_ERROR", "MALFORMED_RESPONSE", "ERROR"]
+          },
+          "severity": { "enum": ["high", "medium", "low"] },
+          "detail": { "type": "string" },
+          "assertion": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "probes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "priority", "verdict"],
+        "properties": {
+          "id": { "type": "string" },
+          "category": { "type": "string" },
+          "priority": { "enum": ["P0", "P1", "P2"] },
+          "description": { "type": "string" },
+          "cost": { "enum": ["none", "quota", "request"] },
+          "targets": { "type": "array", "items": { "type": "string" } },
+          "verdict": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "TIMEOUT",
+              "SERVER_ERROR",
+              "MALFORMED_RESPONSE",
+              "ERROR",
+              "SKIPPED"
+            ]
+          },
+          "detail": { "type": "string" },
+          "assertion": { "type": ["string", "null"] },
+          "severity": { "type": ["string", "null"] },
+          "status": { "type": ["integer", "null"] },
+          "latency_ms": { "type": ["number", "null"] },
+          "schema_valid": { "type": ["boolean", "null"] },
+          "content_type": { "type": ["string", "null"] },
+          "response_sample": { "type": ["string", "null"] },
+          "request": {
+            "type": ["object", "null"],
+            "properties": {
+              "method": { "type": "string" },
+              "path": { "type": "string" },
+              "headers": { "type": "object" }
+            }
+          },
+          "expectation": { "type": ["object", "null"] }
+        }
+      }
+    }
+  }
+}

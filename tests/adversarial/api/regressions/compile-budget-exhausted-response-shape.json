@@ -1,0 +1,31 @@
+{
+  "schema": "cplus-adversarial-regression/v1",
+  "id": "compile-budget-exhausted-response-shape",
+  "category": "response-consistency",
+  "priority": "P0",
+  "target": "local",
+  "description": "A compile that exhausts its budget still returns the full response shape, including timing.total_ms.",
+  "recorded_at": "2026-12-24T07:42:08.667Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/check",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"source\":{\"content\":\"#include <stdio.h>\\nint main(void){printf(\\\"hello\\\\n\\\");return 0;}\\n\",\"filename\":\"main.cp\"}}"
+  },
+  "expectation": {
+    "status": [
+      200
+    ],
+    "schema": "check",
+    "assertion": "POST /api/check on compile-budget exhaustion returns a complete check response with timing.total_ms"
+  },
+  "observed": {
+    "status": 200,
+    "verdict": "MALFORMED_RESPONSE",
+    "detail": "schema check: $.timing.total_ms: missing",
+    "response_sample": "{\"request_id\":\"req_f11db279f92646ea9618facb0b\",\"api_version\":\"1.0.0\",\"status\":\"UNKNOWN\",\"reason\":\"analysis_budget_exhausted\",\"diagnostics\":[],\"diagnostics_truncated\":false,\"diagnostics_omitted\":0,\"backend_log\":\"\",\"backend_log_truncated\":false,\"safety\":{\"memory_safety_checked\":false,\"legacy_c\":false,\"strict\":false,\"warnings_as_errors\":true,\"limits_only\":false,\"sanitizer_probe_executed\":false},\"toolchain\":{\"compiler\":{\"version\":\"C+ wasm bundle\",\"language_version\":\"C+\",\"git_sha\":null,\"build_id\":null},\"backend\":{\"family\":\"clang\",\"version\":\"wasm32-wasi\",\"sanitizer_runtime\":null},\"frontend\":{\"id\":\"w"
+  },
+  "assertion": "POST /api/check on compile-budget exhaustion returns a complete check response with timing.total_ms"
+}

@@ -1,0 +1,33 @@
+{
+  "schema": "cplus-adversarial-regression/v1",
+  "id": "schema-options-null",
+  "category": "schema-validation",
+  "priority": "P0",
+  "target": "local",
+  "description": "An explicit options: null is not an object and must be rejected.",
+  "recorded_at": "2026-12-24T07:42:08.667Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/check",
+    "headers": {
+      "content-type": "application/json",
+      "x-forwarded-for": "198.51.100.61"
+    },
+    "body": "{\"source\":{\"content\":\"int main(void){int a[4]={0};return a[5];}\\n\"},\"options\":null}"
+  },
+  "expectation": {
+    "status": [
+      422
+    ],
+    "schema": "problem",
+    "type": "urn:cplus:problem:unprocessable-request",
+    "assertion": "POST /api/check with options: null returns 422 unprocessable-request"
+  },
+  "observed": {
+    "status": 200,
+    "verdict": "FAIL",
+    "detail": "expected status 422, got 200: {\"request_id\":\"req_044c93f920fd41c0862a015bc9\",\"api_version\":\"1.0.0\",\"status\":\"FAIL\",\"reason\":null,\"diagnostics\":[{\"severity\":\"error\",\"code\":\"CPLUS-BOUNDS\",\"message\":\"constant array index 5 is outside",
+    "response_sample": "{\"request_id\":\"req_044c93f920fd41c0862a015bc9\",\"api_version\":\"1.0.0\",\"status\":\"FAIL\",\"reason\":null,\"diagnostics\":[{\"severity\":\"error\",\"code\":\"CPLUS-BOUNDS\",\"message\":\"constant array index 5 is outside the bounds of 'a'\",\"file\":\"main.cp\",\"line\":1,\"column\":37,\"help\":\"array contains 4 elements; valid indices are 0..3\",\"origin\":\"cplus_frontend\",\"notes\":[]}],\"diagnostics_truncated\":false,\"diagnostics_omitted\":0,\"backend_log\":\"\",\"backend_log_truncated\":false,\"safety\":{\"memory_safety_checked\":false,\"legacy_c\":false,\"strict\":false,\"warnings_as_errors\":true,\"limits_only\":false,\"sanitizer_probe_executed"
+  },
+  "assertion": "POST /api/check with options: null returns 422 unprocessable-request"
+}
