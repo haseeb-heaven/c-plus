@@ -15,19 +15,21 @@
 typedef size_t rsize_t;
 typedef int errno_t;
 
-typedef struct { void *ptr; size_t size; } rec_t;
+typedef struct { void *ptr; size_t size; size_t elem; } rec_t;
 static rec_t g_recs[1024];
 static size_t g_nrecs = 0;
 
-static void rec_add(void *p, size_t sz){ if(!p) return; if(g_nrecs < 1024){ g_recs[g_nrecs].ptr=p; g_recs[g_nrecs].size=sz; g_nrecs++; } }
-static size_t rec_size(const void *p){ for(size_t i=0;i<g_nrecs;i++){ if(g_recs[i].ptr==p) return g_recs[i].size; } return 0; }
+static void rec_add(void *p, size_t sz, size_t elem){ if(!p) return; if(g_nrecs < 1024){ g_recs[g_nrecs].ptr=p; g_recs[g_nrecs].size=sz; g_recs[g_nrecs].elem=elem ? elem : 1; g_nrecs++; } }
+static rec_t *rec_find(const void *p){ for(size_t i=0;i<g_nrecs;i++){ if(g_recs[i].ptr==p) return &g_recs[i]; } return NULL; }
+static size_t rec_size(const void *p){ rec_t *r = rec_find(p); return r ? r->size : 0; }
+static size_t rec_elem(const void *p){ rec_t *r = rec_find(p); return r ? (r->elem ? r->elem : 1) : 1; }
 static void rec_del(const void *p){ for(size_t i=0;i<g_nrecs;i++){ if(g_recs[i].ptr==p){ g_recs[i]=g_recs[g_nrecs-1]; g_nrecs--; return; } } }
 
 void *malloc_s(size_t size){
     if(size == 0) size = 1;
     if(size > RSIZE_MAX_MEM){ errno = EINVAL; return NULL; }
     void *p = malloc(size);
-    if(p) rec_add(p,size); else errno = ENOMEM;
+    if(p) rec_add(p,size,1); else errno = ENOMEM;
     return p;
 }
 void *calloc_s(size_t count, size_t size){
@@ -35,21 +37,22 @@ void *calloc_s(size_t count, size_t size){
     if(size != 0 && count > RSIZE_MAX_MEM/size){ errno = EOVERFLOW; return NULL; }
     size_t total = count*size;
     void *p = calloc(1,total);
-    if(p) rec_add(p,total); else errno = ENOMEM;
+    if(p) rec_add(p,total,size); else errno = ENOMEM;
     return p;
 }
 void *realloc_s(void *ptr, size_t size){
     if(ptr == NULL) return malloc_s(size);
     if(size == 0){ rec_del(ptr); free(ptr); return NULL; }
     if(size > RSIZE_MAX_MEM){ errno = EINVAL; return NULL; }
+    size_t elem = rec_elem(ptr);
     void *p = realloc(ptr,size);
-    if(p){ rec_del(ptr); rec_add(p,size); } else errno = ENOMEM;
+    if(p){ rec_del(ptr); rec_add(p,size,elem); } else errno = ENOMEM;
     return p;
 }
 void free_s(void *ptr){ if(!ptr) return; rec_del(ptr); free(ptr); }
 
 size_t cplus_safe_ptr_size(const void *ptr){ return rec_size(ptr); }
-size_t cplus_safe_ptr_count(const void *ptr){ return rec_size(ptr); }
+size_t cplus_safe_ptr_count(const void *ptr){ size_t e = rec_elem(ptr); return rec_size(ptr) / (e ? e : 1); }
 
 errno_t cplus_memcpy_s(void *dest, rsize_t dmax, const void *src, rsize_t smax){
     if(!dest || !src) return EINVAL;
