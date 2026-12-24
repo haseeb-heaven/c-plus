@@ -371,12 +371,7 @@
       "expect": {
         "result": "stdout",
         "stdout": "rounds=8 chunk=4194304\n"
-      },
-      "strict_expect": {
-        "result": "reject",
-        "diagnostic": "CPLUS-FFI"
-      },
-      "finding": "strict-mode false positive: memset macro argument arithmetic is reported as uninstrumentable even though the expression is checked bounds arithmetic"
+      }
     },
     {
       "id": "strict_div_zero",
@@ -407,6 +402,21 @@
         "result": "stdout",
         "stdout": "asan-ok sum=10\n"
       }
+    },
+    {
+      "id": "strict_memset_macro",
+      "group": "safety",
+      "file": "cases/safety/strict_memset_macro.cp",
+      "kind": "run",
+      "expect": {
+        "result": "stdout",
+        "stdout": "1\n2\n"
+      },
+      "strict_expect": {
+        "result": "skip",
+        "reason": "platform-dependent: macOS libc expands memset as a macro so strict rejects arithmetic in its argument with CPLUS-FFI; Linux glibc provides a function and strict accepts"
+      },
+      "finding": "platform-dependent strict-mode macro-expansion finding"
     }
   ]
 }

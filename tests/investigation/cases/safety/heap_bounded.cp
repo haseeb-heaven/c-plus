@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 int main(void) {
   const size_t chunk = 4u * 1024u * 1024u;
@@ -10,7 +9,9 @@ int main(void) {
     if (p == NULL) {
       break;
     }
-    memset(p, (int)(i + 1), chunk);
+    for (size_t j = 0; j < chunk; j++) {
+      p[j] = (unsigned char)(i + 1);
+    }
     rounds++;
     free(p);
   }

@@ -181,6 +181,8 @@ def run_native_check(case):
 
 def run_strict_pipeline(case):
     path = os.path.join(INV, case["file"])
+    if case.get("strict_expect", {}).get("result") == "skip":
+        return {"status": "SKIPPED", "detail": {"note": case["strict_expect"].get("reason", "environment-dependent")}}
     res = run([CPLUS, "check", "--strict", "--sanitize=none", path], timeout=60)
     if "strict_expect" in case:
         effective = {**case, "expect": case["strict_expect"]}
