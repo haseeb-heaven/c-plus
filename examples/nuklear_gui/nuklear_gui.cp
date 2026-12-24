@@ -23,13 +23,12 @@ class NuklearApp {
     }
 
     int init(void) { this->backend = ng_init(); return this->backend != (void *)0; }
-    void draw(int proof) {
+    void draw(int proof, const char *shot) {
         if (proof) { this->value = 42.0f + (float)this->frames * 5.0f; this->clicks = this->frames; }
         ng_ui(this->backend, this->frames, &this->clicks, &this->value, &this->check, this->name, 64);
-        ng_render(this->backend);
+        ng_render(this->backend, shot);
         this->frames++;
     }
-    void shot(const char *p) { ng_shot(this->backend, p); }
     void drop(void) { ng_drop(this->backend); }
 };
 
@@ -43,8 +42,8 @@ int main(void) {
         ng_poll(app.backend, &quit);
         if (quit) running = 0;
         if (proof && app.frames >= 4) break;
-        app.draw(proof);
-        if (proof && app.frames == 4) app.shot("out/nuklear_gui.bmp");
+        const char *shot = (proof && app.frames == 3) ? "out/nuklear_gui.bmp" : (char *)0;
+        app.draw(proof, shot);
     }
     print("NUKLEAR_GUI frames=", app.frames, " events=", ng_events_seen(app.backend),
           " clicks=", app.clicks);
