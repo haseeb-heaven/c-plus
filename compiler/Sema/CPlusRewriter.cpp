@@ -7507,6 +7507,82 @@ std::string instrumentDynamicArrayBounds(
     }
   }
 
+  // A compound assignment / increment instrumented into a GNU statement
+  // expression whose value is discarded (as the last operand of a top-level
+  // comma in a for-update clause or expression statement) trips clang's
+  // -Wunused-value on the generated statement expression.  Wrap exactly those
+  // macro results in (void) so valid comma expressions keep compiling.
+  std::vector<Token> discardToks;
+  bool discardToksReady = false;
+  auto inDiscardedCommaTail = [&](size_t begin, size_t end) -> bool {
+    if (!discardToksReady) {
+      discardToks = lexCPlus(source);
+      discardToksReady = true;
+    }
+    TokenStream ts(discardToks);
+    size_t ti = kNPos, ei = kNPos;
+    for (size_t k = 0; k < discardToks.size(); ++k) {
+      if (discardToks[k].kind == TokKind::Whitespace ||
+          discardToks[k].kind == TokKind::Comment)
+        continue;
+      if (discardToks[k].offset == begin)
+        ti = k;
+      if (discardToks[k].offset >= begin && discardToks[k].offset < end)
+        ei = k;
+    }
+    if (ti == kNPos || ei == kNPos)
+      return false;
+    size_t comma = ts.prevSig(ti);
+    if (comma == kNPos || !ts.isPunct(comma, ","))
+      return false;
+    size_t after = ts.nextSig(ei);
+    if (after == kNPos)
+      return false;
+    if (ts.isPunct(after, ";")) {
+      int depth = 0;
+      for (size_t k = comma; k-- > 0;) {
+        if (ts.isPunct(k, ")")) ++depth;
+        else if (ts.isPunct(k, "(")) { if (depth > 0) --depth; else return false; }
+        if (depth != 0)
+          continue;
+        if (ts.isPunct(k, ";") || ts.isPunct(k, "{") || ts.isPunct(k, "}"))
+          return true;
+        if (ts.isPunct(k, "=") || ts.isIdent(k, "return") ||
+            ts.isPunct(k, "?"))
+          return false;
+      }
+      return true;
+    }
+    if (ts.isPunct(after, ")")) {
+      int depth = 0;
+      size_t open = kNPos;
+      for (size_t k = after + 1; k-- > 0;) {
+        if (ts.isPunct(k, ")")) ++depth;
+        else if (ts.isPunct(k, "(")) {
+          --depth;
+          if (depth == 0) { open = k; break; }
+        }
+      }
+      if (open == kNPos)
+        return false;
+      size_t before = ts.prevSig(open);
+      if (before != kNPos && ts.isIdent(before, "for")) {
+        int semis = 0, pdepth = 0;
+        for (size_t k = open + 1; k < comma; ++k) {
+          if (ts.isPunct(k, "(")) ++pdepth;
+          else if (ts.isPunct(k, ")")) --pdepth;
+          else if (ts.isPunct(k, ";") && pdepth == 0) ++semis;
+        }
+        return semis != 1; // for-init (0) and for-update (2) discard
+      }
+      if (before == kNPos || ts.isPunct(before, ";") ||
+          ts.isPunct(before, "{") || ts.isPunct(before, "}"))
+        return true;
+      return false;
+    }
+    return false;
+  };
+
   for (size_t arithIdx = 0; arithIdx < arith.size(); ++arithIdx) {
     const CheckedArithmeticSite &site = arith[arithIdx];
     if (composedConversions.count(arithIdx))
@@ -7625,15 +7701,21 @@ std::string instrumentDynamicArrayBounds(
       // into infinite/overflowing loops.
       const std::string op = kind == CheckedArithmeticSite::Op::Dec
                                  ? "sub" : "add";
+      const bool discarded = inDiscardedCommaTail(site.begin, site.end);
       const std::string tail = ", " + dst + ", " + bits + ", " + sgn +
-                               ", 1, " + (postfix ? "1" : "0") + ")";
+                               ", 1, " + (postfix ? "1" : "0") +
+                               (discarded ? "))" : ")");
       if (postfix) {
         // `a++`: prefix before `a`, convert the operator into macro args.
-        insertions.push_back({site.begin, span, 0, "CPLUS_INC(" + op + ", ", 0});
+        insertions.push_back({site.begin, span, 0,
+                              std::string(discarded ? "(void)(" : "") +
+                                  "CPLUS_INC(" + op + ", ", 0});
         insertions.push_back({site.op, span, 1, tail, site.opLength});
       } else {
         // `++a`: swallow the operator, append macro args after the operand.
-        insertions.push_back({site.begin, span, 0, "CPLUS_INC(" + op + ", ", 0});
+        insertions.push_back({site.begin, span, 0,
+                              std::string(discarded ? "(void)(" : "") +
+                                  "CPLUS_INC(" + op + ", ", 0});
         insertions.push_back({site.op, span, 1, "", site.opLength});
         insertions.push_back({site.end, span, 2, tail, 0});
       }
@@ -7674,13 +7756,16 @@ std::string instrumentDynamicArrayBounds(
 
     // --- compound assignment: preserve the lvalue update ---
     if (compound) {
+      const bool discarded = inDiscardedCommaTail(site.begin, site.end);
       insertions.push_back({site.begin, span, 0,
-                            "CPLUS_CMPD_BIN(" + std::string(checkedOpName(kind)) +
-                                ", ", 0});
+                            std::string(discarded ? "(void)(" : "") +
+                                "CPLUS_CMPD_BIN(" +
+                                std::string(checkedOpName(kind)) + ", ", 0});
       insertions.push_back({site.op, span, 1, ", " + dst + ", ",
                             site.opLength});
       insertions.push_back({site.end, span, 2,
-                            ", " + bits + ", " + sgn + ")", 0});
+                            ", " + bits + ", " + sgn + ")" +
+                                (discarded ? ")" : ""), 0});
       continue;
     }
 
