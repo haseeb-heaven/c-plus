@@ -882,34 +882,41 @@ mode as "NOT considered safe"
 
 ## 14. Targets: native and WebAssembly
 
-**TGT-1.** The only target of `c+` is the host: it lowers C+ to C, invokes the
-host C compiler (`findClangBinary`, overridable with `CPLUS_CLANG` except in
-`--strict`), and then links
+**TGT-1.** `c+` selects its target through the driver. The default target is
+the host (`native`): it lowers C+ to C, invokes the host C compiler
+(`findClangBinary`, overridable with `CPLUS_CLANG` except in `--strict`), and
+then links
 ([compiler/Driver/Driver.cpp:370-430](../../compiler/Driver/Driver.cpp#L370)).
 
 *Enforcement:* `s14-targets/pass/tgt_host_native.cp`.
 
-**TGT-2.** There is no `c+ --target=`. A long-form target flag is passed to the
-backend like any other C compiler flag and therefore fails without that target's
-sysroot; a wasm32-wasi build of C+ programs comes from the separate website
-pipeline (clang `--target=wasm32-wasi` plus `wasm-ld`), not from the `c+`
-driver. See [docs/WEBASSEMBLY.md](../WEBASSEMBLY.md) and
-`website/build.sh`.
+**TGT-2.** `--target=wasm32-wasi` selects a first-class WASI preview1 target
+built from the pinned `sysroot.tar` and wasm runtime objects shared with the
+browser pipeline; `--print-targets` and `--print-target-capabilities=<target>`
+report targets and their capabilities. Any other target name is rejected with
+`unsupported target` rather than passed to the backend. See
+[docs/WEBASSEMBLY.md](../WEBASSEMBLY.md) §6; the previously recorded absence
+in `s14-targets/policy.md` is superseded and the CLI conformance evidence lives
+in `tests/wasm/run.sh`.
 
-*Enforcement:* `s14-targets/policy.md` records the command and its output; there
-is no executable case because the claim is an absence.
+*Enforcement:* `tests/wasm/run.sh` (conformance, negative target/sanitizer
+configuration, reproducible builds).
 
-**TGT-3.** Target-dependent behaviour is confined to the host ABI: `sizeof`,
-`alignof` and pointer width follow the host compiler, and C+ adds no fat
-pointer, tag bit or calling-convention change on any target (§1, GEN-2;
-[docs/abi/STRICT_C_ABI_BOUNDARY.md](../abi/STRICT_C_ABI_BOUNDARY.md)). A
-conforming program therefore moves between native targets without changing its
-object layout.
+**TGT-3.** Target-dependent behaviour follows the selected target triple:
+`sizeof`, `alignof` and pointer width come from its compiler (`arm64` vs
+`wasm32`), and C+ adds no fat pointer, tag bit or calling-convention change on
+any target (§1, GEN-2;
+[docs/abi/STRICT_C_ABI_BOUNDARY.md](../abi/STRICT_C_ABI_BOUNDARY.md)). The
+shared source lowering and the safety AST keep C+ objects layout-compatible
+with the target's C ABI.
 
-**TGT-4.** A WASM build is *not* covered by the safety claims of this document:
-the checks are inserted by the same front end, but the runtime trap behaviour of
-`__cplus_bounds_check` (§9, BND-2) and the sanitizer layer are host-specific and
-are not verified for wasm32-wasi here. §17 lists this as not guaranteed.
+**TGT-4.** Safety claims for `wasm32-wasi` are limited to what
+`tests/wasm/run.sh` demonstrates: C+ lowering and Clang AST/ownership analysis
+run before target lowering, STRICT remains fail-closed, and dynamic bounds and
+checked-arithmetic runtime checks trap the module. The sanitizer runtime is not
+available on the target and an explicit `--sanitize=` is rejected; threads and
+`--auto-runtime` are unsupported and rejected. WASI host permissions are a host
+policy, not a compiler guarantee. §17 (NIM-10) lists the residual limits.
 
 ## 15. Diagnostics, modes and the warning policy
 
@@ -1074,7 +1081,9 @@ annotations, not a complete happens-before proof: see `docs/spec/models/data-rac
 and `tests/compiler/concurrency/`. Every result carries a NOT ESTABLISHED note
 where the model cannot prove freedom.
 
-**NIM-10.** No WASM safety claim (§14, TGT-4), no Windows runtime claim, and no
+**NIM-10.** No full WASM safety claim beyond the demonstrated target checks
+(§14, TGT-4: no sanitizer runtime, no threads, no `--auto-runtime`, WASI host
+sandbox is host policy), no Windows runtime claim, and no
 clean-check-is-safety claim (§1, GEN-6).
 
 **NIM-11.** Not guaranteed to catch: non-constant or non-literal copy lengths,
