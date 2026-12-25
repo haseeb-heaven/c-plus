@@ -527,7 +527,8 @@ def gen_exceptions(rng, index, seed):
 
 def gen_cross_tu(rng, index, seed):
     cats = ["uaf", "double-free", "leak", "borrow-ok", "abi-mismatch",
-            "abi-ok", "sibling-uaf", "abi-param-mismatch", "sibling-leak"]
+            "abi-ok", "sibling-uaf", "abi-param-mismatch", "sibling-leak",
+            "fnptr-param-ok", "fnptr-return-ok", "fnptr-mismatch"]
     cat = cats[index % len(cats)]
     f = ident(rng, "freeit")
     m = ident(rng, "mk")
@@ -551,7 +552,7 @@ def gen_cross_tu(rng, index, seed):
             "  return *p;\n"
             "}\n" % (f, v, f))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -569,7 +570,7 @@ def gen_cross_tu(rng, index, seed):
             "  return 0;\n"
             "}\n" % (f, v, f))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -585,7 +586,7 @@ def gen_cross_tu(rng, index, seed):
             "  return 0;\n"
             "}\n" % (m, m, v))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -603,7 +604,7 @@ def gen_cross_tu(rng, index, seed):
             "  return 0;\n"
             "}\n" % (m, f, m, v, f))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -614,7 +615,7 @@ def gen_cross_tu(rng, index, seed):
             "double %s(void);\n"
             "int main(void) { return %s() != 0; }\n" % (s, s))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -627,7 +628,7 @@ def gen_cross_tu(rng, index, seed):
             "int main(void) { printf(\"%%d\\n\", %s()); return 0; }\n"
             % (s, s))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "build_run",
                         "args": ["--default", "--sanitize=none", "main.cp",
                                  "lib.o"],
@@ -637,7 +638,7 @@ def gen_cross_tu(rng, index, seed):
             "int %s(long a, long b);\n"
             "int main(void) { return %s(1, 2); }\n" % (s, s))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -658,6 +659,59 @@ def gen_cross_tu(rng, index, seed):
                         "expect": "reject",
                         "contains": ["ownership leaked"],
                         "deterministic": False})
+    elif cat == "fnptr-param-ok":
+        files["lib.cp"] = (
+            "int triple(int x) { return x * 3; }\n"
+            "int apply(int (*fn)(int), int x) { return fn(x); }\n")
+        files["main.cp"] = (
+            "#include <stdio.h>\n"
+            "int triple(int);\n"
+            "int apply(int (*fn)(int), int x);\n"
+            "int main(void) {\n"
+            '  printf("%%d\\n", apply(triple, %d));\n'
+            "  return 0;\n"
+            "}\n" % (v % 30 + 1))
+        actions.append({"op": "compile_obj",
+                        "args": ["-c", "--sanitize=none", "lib.cp",
+                                 "-o", "lib.o"]})
+        actions.append({"op": "build_run",
+                        "args": ["--default", "--sanitize=none", "main.cp",
+                                 "lib.o"],
+                        "expect_stdout": "%d\n" % ((v % 30 + 1) * 3),
+                        "expect_rc": 0})
+    elif cat == "fnptr-return-ok":
+        files["lib.cp"] = (
+            "int triple(int x) { return x * 3; }\n"
+            "int (*getop(void))(int) { return triple; }\n")
+        files["main.cp"] = (
+            "#include <stdio.h>\n"
+            "int (*getop(void))(int);\n"
+            "int main(void) {\n"
+            "  int (*f)(int) = getop();\n"
+            '  printf("%d\\n", f(4));\n'
+            "  return 0;\n"
+            "}\n")
+        actions.append({"op": "compile_obj",
+                        "args": ["-c", "--sanitize=none", "lib.cp",
+                                 "-o", "lib.o"]})
+        actions.append({"op": "build_run",
+                        "args": ["--default", "--sanitize=none", "main.cp",
+                                 "lib.o"],
+                        "expect_stdout": "12\n", "expect_rc": 0})
+    elif cat == "fnptr-mismatch":
+        files["lib.cp"] = (
+            "int triple(int x) { return x * 3; }\n"
+            "int take(int (*fn)(int)) { return fn(3); }\n")
+        files["main.cp"] = (
+            "int triple(int);\n"
+            "int take(int (*fn)(long));\n"
+            "int main(void) { return take(triple); }\n")
+        actions.append({"op": "compile_obj",
+                        "args": ["-c", "--sanitize=none", "lib.cp",
+                                 "-o", "lib.o"]})
+        actions.append({"op": "check",
+                        "args": CHECK_FLAGS + ["main.cp"],
+                        "expect": "reject"})
     else:  # sibling-uaf (summaries extracted from the sibling source)
         files["main.cp"] = (
             "#include <stdlib.h>\n"

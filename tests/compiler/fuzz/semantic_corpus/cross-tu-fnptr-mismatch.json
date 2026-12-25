@@ -1,0 +1,33 @@
+{
+  "name": "cross-tu-fnptr-mismatch",
+  "subsystem": "cross-tu",
+  "seed": 1592594996,
+  "files": {
+    "lib.cp": "int triple(int x) { return x * 3; }\nint take(int (*fn)(int)) { return fn(3); }\n",
+    "main.cp": "int triple(int);\nint take(int (*fn)(long));\nint main(void) { return take(triple); }\n"
+  },
+  "actions": [
+    {
+      "op": "compile_obj",
+      "args": [
+        "-c",
+        "--sanitize=none",
+        "lib.cp",
+        "-o",
+        "lib.o"
+      ]
+    },
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject"
+    }
+  ],
+  "note": "fnptr-mismatch"
+}

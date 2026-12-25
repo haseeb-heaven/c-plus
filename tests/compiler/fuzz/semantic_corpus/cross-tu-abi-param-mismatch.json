@@ -11,6 +11,7 @@
       "op": "compile_obj",
       "args": [
         "-c",
+        "--sanitize=none",
         "lib.cp",
         "-o",
         "lib.o"
