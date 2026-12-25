@@ -294,8 +294,11 @@ reports which backend it used in the capability report. For non-Apple clang the
 driver also requires LLVM Clang 20 or newer: the pinned sysroot/libsetjmp use
 the clang-20 wasm setjmp ABI, and older upstream clang lowers `setjmp` to
 emscripten-style `env.saveSetjmp` imports that no WASI host provides. An older
-backend is rejected with an explicit diagnostic (CI installs `clang-20` on the
-Linux jobs). The sysroot's `lib/clang/20` resource directory and the browser's
+backend is rejected with an explicit diagnostic. If the default backend is not
+compatible (for example macOS system clang), the driver searches PATH and
+common LLVM locations for a compatible Clang; an explicit `CPLUS_WASM_CLANG` /
+`CPLUS_CLANG` override is honoured as given and diagnosed if incompatible (CI
+installs `clang-20` on the Linux jobs and uses Homebrew LLVM on macOS). The sysroot's `lib/clang/20` resource directory and the browser's
 `src/sys/mman.h` shim header are used for parity with the playground compile.
 
 ### 6.2 Target contract

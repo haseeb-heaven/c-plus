@@ -1773,6 +1773,51 @@ static bool wasmBackendVersionCompatible(const std::string &clang,
   return false;
 }
 
+/// Resolve a backend that can drive the wasm32-wasi target: it must support
+/// the target triple and a compatible wasm setjmp lowering. The native
+/// findClangBinary() preference (e.g. Apple clang on macOS) can be a version
+/// without -wasm-enable-sjlj, so a dedicated search falls back to newer LLVM
+/// toolchains shipped on the machine. STRICT ignores the env overrides, like
+/// findClangBinary().
+static std::string findWasmClangBinary() {
+  auto usable = [](const std::string &c) {
+    if (c.empty() || !fileExists(c))
+      return false;
+    std::string verr;
+    return clangSupportsWasm(c) && wasmBackendVersionCompatible(c, &verr);
+  };
+  if (!g_strictSafePaths) {
+    // An explicit backend override is honoured as given; validation reports
+    // the incompatibility instead of silently choosing another compiler.
+    std::string env = envOr("CPLUS_WASM_CLANG");
+    if (!env.empty() && fileExists(env))
+      return env;
+    std::string legacy = envOr("CPLUS_CLANG");
+    if (!legacy.empty() && fileExists(legacy))
+      return legacy;
+  }
+  std::string base = findClangBinary();
+  if (usable(base))
+    return base;
+  for (const char *name :
+       {"clang-23", "clang-22", "clang-21", "clang-20", "clang"}) {
+    if (auto found = llvm::sys::findProgramByName(name)) {
+      if (usable(*found))
+        return *found;
+    }
+  }
+  for (const char *cand : {"/opt/homebrew/opt/llvm/bin/clang",
+                           "/usr/local/opt/llvm/bin/clang",
+                           "/usr/lib/llvm-23/bin/clang",
+                           "/usr/lib/llvm-22/bin/clang",
+                           "/usr/lib/llvm-21/bin/clang",
+                           "/usr/lib/llvm-20/bin/clang"}) {
+    if (usable(cand))
+      return cand;
+  }
+  return base;
+}
+
 /// Target flags shared by every wasm32-wasi compile and link step.
 static std::vector<std::string> wasmBackendFlags(const std::string &sysroot,
                                                  const std::string &assetDir) {
@@ -1943,6 +1988,7 @@ bool printTargetCapabilities(const std::string &target, llvm::raw_ostream &os,
   }
   if (target != "wasm32-wasi")
     return false;
+  clang = findWasmClangBinary();
   std::string assetDir = findWasmAssetDir();
   std::string sysrootErr;
   std::string sysroot = wasmSysrootDir(assetDir, &sysrootErr);
@@ -2282,7 +2328,9 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   const bool strictSafe = opts.strict && opts.mode == Mode::Safe;
   g_strictSafePaths = strictSafe;
 
-  const std::string clang = findClangBinary();
+  std::string clang = findClangBinary();
+  if (opts.target == TargetKind::Wasm32Wasi)
+    clang = findWasmClangBinary();
   // Validate the sanitizer selection before doing any work. Conflicts are
   // configuration errors, so they are diagnosed for every command, including
   // `check`. Never silently ignore an option or let an unsupported combination
