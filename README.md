@@ -258,6 +258,11 @@ Ten self-contained apps built with `build/c+`. Build and run every one with `sh 
 
 Both compile with zero C+ diagnostics in default (Modern C+) mode — not `--legacy-c`. `sh examples/games/verify.sh` builds and checks both end to end (`GAMES_TEST 9 9 0`).
 
+### App ports (`app/`)
+
+- **[DOOM (shareware, episode 1)](app/doom/README.md)** — playable 3D game, Modern C+ port of [BLOOM](https://github.com/R44VC0RP/bloom) (GPL-2.0), SDL3 host — ![DOOM gameplay](app/doom/screenshots/gameplay.gif) ![DOOM combat](app/doom/screenshots/combat.png) ![DOOM frame](app/doom/screenshots/doom.png) code: [doom.cp](app/doom/doom.cp), [doom_engine.cp](app/doom/doom_engine.cp), [doom_engine.h](app/doom/doom_engine.h) · [README](app/doom/README.md) · run: `sh app/build.sh && sh app/doom/run.sh` · proof: `sh app/doom/proof.sh` (`DOOM_CPLUS_TEST cases=15 pass=15 fail=0`). Needs the user-supplied shareware `doom1.wad` at `app/doom/doom1.wad` or via `DOOM_WAD`; it is **not** in the repository (gitignored) and the game/proof skip cleanly without it.
+- **[cedit](app/cedit/README.md)** — Markdown editor (SDL3): source/split/preview modes, live Markdown highlighting, literal find & replace, heading outline, dark/light themes, slash commands, HTML export — ![cedit split view](app/cedit/screenshots/split.png) ![cedit preview](app/cedit/screenshots/preview.png) ![cedit demo](app/cedit/screenshots/demo.gif) code: [cedit.cp](app/cedit/cedit.cp), [cedit_md.hp](app/cedit/cedit_md.hp), [cedit_hl.hp](app/cedit/cedit_hl.hp), [cedit_text.hp](app/cedit/cedit_text.hp) · [README](app/cedit/README.md) · run: `sh app/build.sh && sh app/cedit/run.sh demo.md` · proof: `sh app/cedit/tests/run_tests.sh` (`CEDIT_CORE_TESTS passed=83 failed=0`, `CEDIT_TESTS passed=38 failed=0`, `CEDIT_PROOF ok=1`). Not yet implemented: WYSIWYG editing, regex find & replace, Mermaid/math rendering, inline images and a folder sidebar/file browser.
+
 ### sokol 2D & 3D apps (`examples/sokol_demos/`)
 
 Converted from [floooh/sokol-samples](https://github.com/floooh/sokol-samples) (MIT) and compiled with Modern C+:
@@ -655,7 +660,7 @@ Identical integer-mix + 2-field struct loop anchored on the runtime argument cou
 | Goose | `goose build -O2` | `0.090s` | `10.999s` | `1.375` | yes |
 | Blood | `blood build --release --opt 3` | `0.356s` | `11.307s` | `1.413` | yes |
 
-Compile time is the median of 3 builds (Go and Blood are clean builds, since both reuse compiler caches). Toolchain versions on this host: clang 23.1.8, Apple clang 21.0.0, rustc 1.100.1, c3c 0.8.7, Zig 0.17.1, Go 1.21.1, Goose v2026.4, Blood 0.0.20, C+ 0.3.3-alpha. Rattle and Fil-C are Linux-only and were not installed on this macOS host, so they are `NOT_TESTED` and never fabricated.
+Compile time is the median of 3 builds (Go and Blood are clean builds, since both reuse compiler caches). Toolchain versions on this host: clang 23.1.8, Apple clang 21.0.0, rustc 1.100.1, c3c 0.8.7, Zig 0.17.1, Go 1.21.1, Goose v2026.4, Blood 0.0.20, C+ 0.3.3-alpha.
 
 ### C+ only — per-benchmark breakdown (macOS arm64)
 
@@ -687,8 +692,7 @@ Passing tests do not prove general memory safety. Review [docs/README.md](docs/R
 
 ## Design provenance
 
-C+ is a new language designed and handcrafted by me. It was **influenced by [Fil-C](https://github.com/pizlonator/fil-c), the [C3 language](https://github.com/c3lang/c3c), and the [Goose language](https://github.com/aardappel/goose)**:
-- **[Fil-C](https://github.com/pizlonator/fil-c)** — out-of-band pointer validity with an unchanged C pointer ABI.
+C+ is a new language designed and handcrafted by me. It was **influenced by the [C3 language](https://github.com/c3lang/c3c) and the [Goose language](https://github.com/aardappel/goose)**:
 - **[C3](https://github.com/c3lang/c3c)** — modern C-compatible syntax and diagnostic style.
 - **[Goose](https://github.com/aardappel/goose)** (Apache-2.0) — scoped/arena ideas, safe-systems ergonomics, and the cross-language benchmark reference.
 

@@ -37,3 +37,14 @@ else
     DOOM_OUT=""
 fi
 echo "CLI_TOOLS built $OUT/{cawk-rel,cjq-rel,ctools-rel,cgrep,cfd,cdu}${DOOM_OUT:+ $DOOM_OUT}"
+
+# --- cedit: Markdown editor (SDL3) -----------------------------------------
+if pkg-config --exists sdl3 2>/dev/null; then
+    # shellcheck disable=SC2086
+    nice -n 10 "$CPLUS" "$ROOT/app/cedit/cedit.cp" $FLAGS \
+        -I"$ROOT" $(pkg-config --cflags sdl3) -o "$OUT/cedit" -- \
+        $(pkg-config --libs sdl3) -Wno-unused-command-line-argument
+    echo "CEDIT built $OUT/cedit"
+else
+    echo "build.sh: skipping cedit (SDL3 development files missing)" >&2
+fi
