@@ -14,6 +14,8 @@ semantic paths the in-process dependency-free harness cannot reach:
                      overflow and division-by-zero front-end rejection
   * templates        template structs, classes, functions and drop members:
                      monomorphised instantiations and rejected invalid usage
+  * optimizer        the same well-defined program built with --debug (-O0)
+                     and --release (-O2) must agree on stdout and exit status
 
 Every generated case has a *sound* oracle, chosen so undefined C behaviour is
 never used as a differential oracle:
@@ -59,6 +61,7 @@ SUBSYSTEMS = [
     "cross-tu",
     "types",
     "templates",
+    "optimizer",
 ]
 
 CHECK_FLAGS = ["-fsyntax-only", "--strict", "--sanitize=none",
@@ -91,6 +94,8 @@ def make_case(subsystem, index, seed):
         return gen_types(rng, index, seed)
     if subsystem == "templates":
         return gen_templates(rng, index, seed)
+    if subsystem == "optimizer":
+        return gen_optimizer(rng, index, seed)
     raise ValueError("unknown subsystem: " + subsystem)
 
 
@@ -849,6 +854,108 @@ def gen_templates(rng, index, seed):
     return base_case("templates", index, seed, {"main.cp": src}, [act], cat)
 
 
+def gen_optimizer(rng, index, seed):
+    cats = ["checked-arith", "array-loop", "struct-pointer", "raii-scope",
+            "exception-catch", "template-box", "pointer-formation",
+            "unsigned-wrap"]
+    cat = cats[index % len(cats)]
+    v = rng.randrange(1, 40)
+    n = 4 + rng.randrange(0, 4)
+    if cat == "checked-arith":
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  volatile int a = %d;\n"
+            "  int b = 3;\n"
+            "  int c = (a * b) + a;\n"
+            '  printf("%%d\\n", c);\n'
+            "  return 0;\n"
+            "}\n" % v)
+        expected = "%d\n" % (v * 3 + v)
+    elif cat == "array-loop":
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  int a[%d];\n"
+            "  for (int i = 0; i < %d; i++) a[i] = i * 2;\n"
+            "  int s = 0;\n"
+            "  for (int i = 0; i < %d; i++) s += a[i];\n"
+            '  printf("%%d\\n", s);\n'
+            "  return 0;\n"
+            "}\n" % (n, n, n))
+        expected = "%d\n" % sum(i * 2 for i in range(n))
+    elif cat == "struct-pointer":
+        src = (
+            "#include <stdio.h>\n"
+            "struct P { int x; int y; };\n"
+            "int main(void) {\n"
+            "  struct P s = {%d, %d};\n"
+            "  struct P *p = &s;\n"
+            '  printf("%%d\\n", p->x + p->y);\n'
+            "  return 0;\n"
+            "}\n" % (v, v + 1))
+        expected = "%d\n" % (v + v + 1)
+    elif cat == "raii-scope":
+        r = ident(rng, "R")
+        src = (RAII_PRE % (r, r, r) +
+               "int main(void) {\n"
+               "  %s a = {%d};\n"
+               "  { %s b = {%d}; }\n"
+               '  printf("END\\n");\n'
+               "  return 0;\n"
+               "}\n" % (r, v, r, v + 1))
+        expected = "D%d\nEND\nD%d\n" % (v + 1, v)
+    elif cat == "exception-catch":
+        src = (
+            '#include <stdio.h>\n'
+            '#include "cplus/cplus.h"\n'
+            "int main(void) {\n"
+            '  try { printf("before\\n"); throw %d; printf("after\\n"); }\n'
+            '  catch (Exception e) { printf("caught %%d\\n", e.code); }\n'
+            '  printf("done\\n");\n'
+            "  return 0;\n"
+            "}\n" % (2 + (v % 20)))
+        expected = "before\ncaught %d\ndone\n" % (2 + (v % 20))
+    elif cat == "template-box":
+        b = ident(rng, "Box")
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<int> b;\n"
+            "  b.value = %d;\n"
+            '  printf("%%d\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, v))
+        expected = "%d\n" % v
+    elif cat == "pointer-formation":
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  int a[%d];\n"
+            "  for (int i = 0; i < %d; i++) a[i] = i + 1;\n"
+            "  int *p = a + 2;\n"
+            '  printf("%%d\\n", *p);\n'
+            "  return 0;\n"
+            "}\n" % (n, n))
+        expected = "3\n"
+    else:  # unsigned-wrap: defined wraparound at both optimization levels
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  unsigned u = 4294967295u;\n"
+            "  u = u + %du;\n"
+            '  printf("%%u\\n", u);\n'
+            "  return 0;\n"
+            "}\n" % v)
+        expected = "%d\n" % ((0xFFFFFFFF + v) & 0xFFFFFFFF)
+    act = {"op": "build_run_opts",
+           "args": ["--sanitize=none", "main.cp"],
+           "expect_stdout": expected, "expect_rc": 0}
+    return base_case("optimizer", index, seed, {"main.cp": src}, [act], cat)
+
+
 # ---------------------------------------------------------------------------
 # Execution
 # ---------------------------------------------------------------------------
@@ -970,6 +1077,40 @@ def run_case(case, work_root, bin_path, timeout):
                                "error": "stdout mismatch: got %r expected %r"
                                         % (out2[:400], action["expect_stdout"][:400])}
             records.append({"op": op, "rc": rc2})
+        elif op == "build_run_opts":
+            outputs = []
+            for mode, flag in (("o0", "--debug"), ("o2", "--release")):
+                exe = case_dir / ("case-%d-%s.bin" % (idx, mode))
+                rc, out, err, timed_out = run_cmd(
+                    [str(bin_path)] + action["args"] + [flag, "-o", str(exe)],
+                    case_dir, timeout)
+                if timed_out or rc != 0:
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "build failed rc=%r" % rc,
+                                   "stderr": err[:1500]}
+                rc2, out2, err2, to2 = run_cmd([str(exe)], case_dir, timeout)
+                if to2:
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "built program timed out"}
+                if rc2 != action.get("expect_rc", 0):
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "program exit %r != %r"
+                                            % (rc2, action.get("expect_rc", 0)),
+                                   "stdout": out2[:1000],
+                                   "stderr": err2[:1000]}
+                if out2 != action["expect_stdout"]:
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "stdout mismatch: got %r expected %r"
+                                            % (out2[:400],
+                                               action["expect_stdout"][:400])}
+                outputs.append((out2, rc2))
+            if outputs[0] != outputs[1]:
+                return False, {"stage": "action-%d" % idx,
+                               "error": "optimizer disagreement: --debug %r "
+                                        "vs --release %r"
+                                        % (outputs[0], outputs[1])}
+            records.append({"op": op, "rc": outputs[0][1],
+                            "modes": ["--debug", "--release"]})
         else:
             return False, {"stage": "action-%d" % idx,
                            "error": "unknown action op %r" % op}
