@@ -923,6 +923,23 @@ public:
           return it->second;
       }
     }
+    if (const auto *ase = dyn_cast<ArraySubscriptExpr>(x)) {
+      const Expr *base = ase->getBase()->IgnoreParenImpCasts();
+      const auto *ref = dyn_cast<DeclRefExpr>(base);
+      if (!ref)
+        return nullptr;
+      const auto *arr = dyn_cast<VarDecl>(ref->getDecl());
+      if (!arr || !arr->hasLocalStorage())
+        return nullptr;
+      Expr::EvalResult r;
+      if (ase->getIdx()->EvaluateAsInt(r, ctx_) && r.Val.isInt()) {
+        auto it = arraySlotLocals_.find(
+            {arr->getCanonicalDecl(), r.Val.getInt().getSExtValue()});
+        if (it != arraySlotLocals_.end())
+          return it->second;
+      }
+      return nullptr;
+    }
     return nullptr;
   }
 
@@ -4783,6 +4800,7 @@ public:
     stringPtrLens_.clear();
     localParamAliases_.clear(); // per-function alias -> parameter slot map
     localAddrVars_.clear();      // locals holding `&local` / decayed local array
+    arraySlotLocals_.clear();    // frame-local array slots holding `&local`
     forgedUnionVars_.clear();    // compile-time union-punning provenance
     forgedPointerVars_.clear();  // locals copied from a forged union pointer
     structLocalAddrVars_.clear(); // structs initialized with `&local`
@@ -6527,7 +6545,7 @@ public:
       // Kill guard-derived non-zero / lower-bound facts on a definite
       // assignment; a later division must not reuse a stale `if (d)` proof.
       const Expr *lhse = op->getLHS()->IgnoreParenImpCasts();
-      if (const auto *ref = dyn_cast<DeclRefExpr>(lhse))
+      if (const auto *ref = dyn_cast<DeclRefExpr>(lhse)) {
         if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
           nonZeroVars_.erase(vd);
           loopLowerBound_.erase(vd);
@@ -6549,6 +6567,24 @@ public:
             }
           }
         }
+      } else if (const auto *ase = dyn_cast<ArraySubscriptExpr>(lhse)) {
+        const Expr *base = ase->getBase()->IgnoreParenImpCasts();
+        const auto *bref = dyn_cast<DeclRefExpr>(base);
+        if (bref) {
+          const auto *arr = dyn_cast<VarDecl>(bref->getDecl());
+          Expr::EvalResult r;
+          if (arr && arr->hasLocalStorage() &&
+              ase->getIdx()->EvaluateAsInt(r, ctx_) && r.Val.isInt()) {
+            std::pair<const VarDecl *, long long> key{
+                arr->getCanonicalDecl(), r.Val.getInt().getSExtValue()};
+            const VarDecl *l = resolveLocalAddress(op->getRHS());
+            if (l)
+              arraySlotLocals_[key] = l;
+            else
+              arraySlotLocals_.erase(key);
+          }
+        }
+      }
     }
     if (!report_) {
       if (op->isAssignmentOp()) {
@@ -9904,6 +9940,10 @@ private:
   // Local pointer variables holding the address of a frame-local, so a store
   // through an out-parameter cannot launder the escape through a local copy.
   std::map<std::string, const VarDecl *> localAddrVars_;
+  // Constant-index slots of a frame-local array that hold the address of a
+  // frame-local (`int *slot[1]; slot[0] = &local;`).
+  std::map<std::pair<const VarDecl *, long long>, const VarDecl *>
+      arraySlotLocals_;
   // Function-pointer variable / struct-field name -> resolved callee name.
   std::map<std::string, std::string> fnPtrVarTargets_;
   // Callee name -> function-pointer parameter slot -> possible target names

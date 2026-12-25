@@ -13,6 +13,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   macos-arm64-cplus:
     # GitHub retired the macos-14 runner label on 2026-11-02; macos-15 is the

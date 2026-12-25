@@ -179,3 +179,13 @@ instrumentation is generated or silently skipped.
 - Frama-C WP and E-ACSL: **not delivered**, explicitly scoped out above. A
   green `c+ verify` run is evidence from the external tool about the lowered
   program, not a proof of the correctness of the C+ compiler.
+
+## Negative fixtures and the qualification gate (issue #441)
+
+`tests/verification/properties.json` maps each supported verification
+property to an intentional negative fixture and its expected status
+(`falsified` or `rejected`). `tests/safety_qualification/check_verification_fixtures.py`
+audits that every property has such a fixture and that both manifests use only
+the distinct status vocabulary. The qualification runner records the
+backend gate as `UNAVAILABLE` (never `PASS`) when the tool is missing; the
+overall gate contract is documented in `docs/SAFETY_QUALIFICATION.md`.

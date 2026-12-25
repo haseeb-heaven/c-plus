@@ -1,0 +1,361 @@
+{
+  "schema": 1,
+  "description": "Fail-closed safety qualification gates for issue #441. A gate is PASS only on exit code 0. Explicit unavailable/unsupported exit codes are recorded as UNAVAILABLE/UNSUPPORTED and never as PASS.",
+  "statuses": [
+    "PASS",
+    "FAIL",
+    "UNSUPPORTED",
+    "NOT_TESTED",
+    "UNAVAILABLE",
+    "INFRA_ERROR"
+  ],
+  "gates": [
+    {
+      "id": "core-safety",
+      "component": "safety-analysis",
+      "description": "Core compiler safety suite",
+      "command": [
+        "sh",
+        "tests/core/run.sh"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 900,
+      "required": true
+    },
+    {
+      "id": "strict-fail-closed",
+      "component": "strict-mode",
+      "description": "Strict-safe subset rules with positive/negative fixture pairs",
+      "command": [
+        "python3",
+        "tests/compiler/strict_rules/run_strict_rules.py"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 600,
+      "required": true
+    },
+    {
+      "id": "strict-adversarial",
+      "component": "strict-mode",
+      "description": "Strict-rule near-miss and bypass mutations",
+      "command": [
+        "python3",
+        "tests/compiler/strict_rules/run_adversarial.py"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 600,
+      "required": true
+    },
+    {
+      "id": "strict-mode-downgrade",
+      "component": "strict-mode",
+      "description": "DEFAULT vs STRICT fail-closed behaviour and downgrade attempts",
+      "command": [
+        "sh",
+        "tests/core/strict_mode.sh"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 600,
+      "required": true
+    },
+    {
+      "id": "ownership-lifetime",
+      "component": "ownership-lifetime",
+      "description": "Ownership/lifetime/escape residual audit suite",
+      "command": [
+        "python3",
+        "tests/compiler/ownership_lifetime/run_suite.py"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 600,
+      "required": true
+    },
+    {
+      "id": "provenance",
+      "component": "ownership-lifetime",
+      "description": "Pointer aliasing and provenance regression suite",
+      "command": [
+        "python3",
+        "tests/compiler/provenance/run_suite.py"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 600,
+      "required": true
+    },
+    {
+      "id": "safety-matrix",
+      "component": "safety-analysis",
+      "description": "Cross-mode static/runtime safety matrix (DEFAULT/STRICT/DEBUG/RELEASE, sanitizers)",
+      "command": [
+        "python3",
+        "tests/compiler/safety_matrix/run_safety_matrix.py"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 1200,
+      "required": true
+    },
+    {
+      "id": "conformance-spec",
+      "component": "conformance",
+      "description": "Specification conformance (docs/spec/cplus-0.3-spec.md)",
+      "command": [
+        "sh",
+        "tests/spec_conformance/run_spec_conformance.sh"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 1200,
+      "required": true
+    },
+    {
+      "id": "conformance-c",
+      "component": "conformance",
+      "description": "C+ vs Rust differential conformance cases",
+      "command": [
+        "sh",
+        "tests/conformance/run_conformance.sh"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 1200,
+      "required": true
+    },
+    {
+      "id": "runtime-crt",
+      "component": "runtime",
+      "description": "SafeCRT unit and runtime tests",
+      "command": [
+        "sh",
+        "tests/crt/unit/run_unit_tests.sh"
+      ],
+      "env": {},
+      "timeout": 1200,
+      "required": true
+    },
+    {
+      "id": "runtime-libc",
+      "component": "runtime",
+      "description": "Hardened libc+ tests",
+      "command": [
+        "sh",
+        "tests/libc/run_libc_tests.sh"
+      ],
+      "env": {},
+      "timeout": 1200,
+      "required": true
+    },
+    {
+      "id": "abi-interop",
+      "component": "abi",
+      "description": "C ABI layout, symbols, calling convention, precompiled and bidirectional interop gate",
+      "command": [
+        "bash",
+        "tests/compiler/abi_gate/run.sh"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 1200,
+      "required": true
+    },
+    {
+      "id": "generated-c",
+      "component": "lowering",
+      "description": "Generated-C source preservation and provenance",
+      "command": [
+        "python3",
+        "tests/compiler/source_preservation/run.py"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 600,
+      "required": true
+    },
+    {
+      "id": "compiler-ctest",
+      "component": "compiler",
+      "description": "Repository CTest targets (unit/integration, corpora, SDK integration)",
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build",
+        "--output-on-failure"
+      ],
+      "env": {},
+      "timeout": 1800,
+      "required": true
+    },
+    {
+      "id": "sanitizer-probes",
+      "component": "sanitizers",
+      "description": "Sanitizer compile/run probes; an unsupported sanitizer is reported distinctly",
+      "command": [
+        "sh",
+        "tests/safety_qualification/gate_sanitizers.sh"
+      ],
+      "env": {
+        "CC": "clang",
+        "SANITIZERS": "address,undefined"
+      },
+      "timeout": 600,
+      "required": true,
+      "unsupported_exit_codes": [
+        4
+      ]
+    },
+    {
+      "id": "fuzz-smoke",
+      "component": "fuzzing",
+      "description": "Deterministic bounded fuzz smoke (differential, frontend, typechecker, semantic, sanitizer, corpus replay)",
+      "command": [
+        "sh",
+        "tests/safety_qualification/gate_fuzz.sh"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}",
+        "FUZZ_BIN": "{root}/build/cplus_frontend_fuzz",
+        "TYPE_FUZZ_BIN": "{root}/build/cplus_typechecker_fuzz",
+        "SAN_FUZZ_BIN": "{root}/build-fuzz-asan/cplus_frontend_fuzz",
+        "FUZZ_WORKERS": "2",
+        "FUZZ_CASES": "20",
+        "FUZZ_SEEDS": "0x5EED1234 0xC0FFEE 0x1BADB002",
+        "FUZZ_ITERATIONS": "400",
+        "FUZZ_SEMANTIC_CASES": "6",
+        "FUZZ_MUTATIONS": "10"
+      },
+      "timeout": 2400,
+      "required": true,
+      "unsupported_exit_codes": [
+        4
+      ]
+    },
+    {
+      "id": "api-security",
+      "component": "api",
+      "description": "API contract, isolation, sandbox and adversarial security tests",
+      "command": [
+        "npm",
+        "test"
+      ],
+      "cwd": "services/api",
+      "env": {
+        "CPLUS_API_TOOLCHAIN": "{cplus}"
+      },
+      "timeout": 1800,
+      "required": true,
+      "requires_tools": [
+        "npm"
+      ]
+    },
+    {
+      "id": "wasm-browser",
+      "component": "wasm",
+      "description": "WASM compiler, sandbox and bundle provenance tests",
+      "command": [
+        "sh",
+        "tests/safety_qualification/gate_wasm.sh"
+      ],
+      "env": {},
+      "timeout": 900,
+      "required": true,
+      "requires_tools": [
+        "node"
+      ]
+    },
+    {
+      "id": "ci-policy",
+      "component": "policy",
+      "description": "CI supply-chain, permissions, action pinning and anti-weakening policy",
+      "command": [
+        "python3",
+        "tests/safety_qualification/check_ci_policy.py"
+      ],
+      "env": {},
+      "timeout": 120,
+      "required": true
+    },
+    {
+      "id": "verification-fixtures",
+      "component": "verification",
+      "description": "Every supported verification property has a negative fixture and distinct status",
+      "command": [
+        "python3",
+        "tests/safety_qualification/check_verification_fixtures.py"
+      ],
+      "env": {},
+      "timeout": 120,
+      "required": true
+    },
+    {
+      "id": "verification-esbmc",
+      "component": "verification",
+      "description": "ESBMC bounded verification (BOUNDED_PASS kept distinct from PROVEN)",
+      "command": [
+        "sh",
+        "tests/verification/run_esbmc.sh",
+        "--require",
+        "1",
+        "--json",
+        "{report_dir}/esbmc-report.json"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 1200,
+      "required": true,
+      "unavailable_exit_codes": [
+        3
+      ]
+    },
+    {
+      "id": "verification-frama-c",
+      "component": "verification",
+      "description": "Frama-C Eva independent verification with explicit assumptions",
+      "command": [
+        "sh",
+        "tests/verification/run_frama_c.sh",
+        "--require",
+        "1",
+        "--json",
+        "{report_dir}/frama-c-report.json"
+      ],
+      "env": {
+        "CPLUS_BIN": "{cplus}"
+      },
+      "timeout": 1200,
+      "required": true,
+      "unavailable_exit_codes": [
+        3
+      ]
+    },
+    {
+      "id": "release-smoke",
+      "component": "release",
+      "description": "Clean SDK install and release verification smoke",
+      "command": [
+        "sh",
+        "tests/safety_qualification/gate_release_smoke.sh"
+      ],
+      "env": {},
+      "timeout": 1200,
+      "required": true
+    }
+  ]
+}
