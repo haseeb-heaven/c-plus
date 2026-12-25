@@ -16,6 +16,9 @@ semantic paths the in-process dependency-free harness cannot reach:
                      monomorphised instantiations and rejected invalid usage
   * optimizer        the same well-defined program built with --debug (-O0)
                      and --release (-O2) must agree on stdout and exit status
+  * concurrency      data-race analysis: unsynchronised shared writes, held
+                     locks, lock-order inversions and accepted synchronised
+                     programs
 
 Every generated case has a *sound* oracle, chosen so undefined C behaviour is
 never used as a differential oracle:
@@ -62,6 +65,7 @@ SUBSYSTEMS = [
     "types",
     "templates",
     "optimizer",
+    "concurrency",
 ]
 
 CHECK_FLAGS = ["-fsyntax-only", "--strict", "--sanitize=none",
@@ -96,6 +100,8 @@ def make_case(subsystem, index, seed):
         return gen_templates(rng, index, seed)
     if subsystem == "optimizer":
         return gen_optimizer(rng, index, seed)
+    if subsystem == "concurrency":
+        return gen_concurrency(rng, index, seed)
     raise ValueError("unknown subsystem: " + subsystem)
 
 
@@ -1008,6 +1014,142 @@ def gen_optimizer(rng, index, seed):
            "args": ["--sanitize=none", "main.cp"],
            "expect_stdout": expected, "expect_rc": 0}
     return base_case("optimizer", index, seed, {"main.cp": src}, [act], cat)
+
+
+def gen_concurrency(rng, index, seed):
+    cats = ["shared-global", "volatile-shared", "missing-unlock",
+            "lock-order-inversion", "stack-borrow",
+            "shared-double-release", "safe-locked", "safe-atomic",
+            "safe-early-return", "safe-distinct-heap"]
+    cat = cats[index % len(cats)]
+    v = rng.randrange(1, 9)
+    pre = "#include <stdio.h>\n#include <pthread.h>\n"
+    if cat == "shared-global":
+        src = (pre +
+               "static int g;\n"
+               "static void *w(void *p) { (void)p; g++; return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               "  return g == 2 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["multiple threads mutate shared global"]}
+    elif cat == "volatile-shared":
+        src = (pre +
+               "static volatile int counter;\n"
+               "static void *w(void *p) { (void)p; counter++; return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               "  return counter == 2 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["multiple threads mutate shared global"]}
+    elif cat == "missing-unlock":
+        src = (pre +
+               "static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static int g;\n"
+               "static void *w(void *p) { pthread_mutex_lock(&m); g++; return p; }\n"
+               "int main(void) { pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w, 0); pthread_join(t, 0);\n"
+               "  return g == 1 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["still held on this return path"]}
+    elif cat == "lock-order-inversion":
+        src = (pre +
+               "static pthread_mutex_t a = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static pthread_mutex_t b = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static void *w1(void *p) { (void)p; pthread_mutex_lock(&a); "
+               "pthread_mutex_lock(&b); pthread_mutex_unlock(&b); "
+               "pthread_mutex_unlock(&a); return p; }\n"
+               "static void *w2(void *p) { (void)p; pthread_mutex_lock(&b); "
+               "pthread_mutex_lock(&a); pthread_mutex_unlock(&a); "
+               "pthread_mutex_unlock(&b); return p; }\n"
+               "int main(void) { pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w1, 0); pthread_join(t, 0);\n"
+               "  pthread_create(&t, 0, w2, 0); pthread_join(t, 0);\n"
+               "  return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["inconsistent lock order"]}
+    elif cat == "stack-borrow":
+        src = (pre +
+               "struct scratch { int top; int data[8]; };\n"
+               "static void *w(void *p) { struct scratch *s = (struct scratch *)p; "
+               "s->data[s->top++] = 1; return p; }\n"
+               "int main(void) { struct scratch local = {0}; pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w, &local); pthread_join(t, 0);\n"
+               "  return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["stack borrow passed to thread"]}
+    elif cat == "shared-double-release":
+        src = (pre +
+               '#include "cplus/cplus.h"\n'
+               "static void *shared_obj;\n"
+               "static void *w(void *p) { (void)p; cplus_release(shared_obj); "
+               "return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  shared_obj = cplus_alloc(64);\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0); return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["double free of shared global"]}
+    elif cat == "safe-locked":
+        src = (pre +
+               "static int g;\n"
+               "static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static void *w(void *p) { (void)p; pthread_mutex_lock(&m); g++; "
+               "pthread_mutex_unlock(&m); return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               '  printf("%d\\n", g); return 0; }\n')
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "2\n", "expect_rc": 0}
+    elif cat == "safe-atomic":
+        src = (pre +
+               "#include <stdatomic.h>\n"
+               "static atomic_int c;\n"
+               "static void *w(void *p) { (void)p; atomic_fetch_add(&c, 1); "
+               "return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               '  printf("%d\\n", atomic_load(&c)); return 0; }\n')
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "2\n", "expect_rc": 0}
+    elif cat == "safe-early-return":
+        src = (pre +
+               "static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static int g;\n"
+               "static void *w(void *p) { pthread_mutex_lock(&m);\n"
+               "  if (p) { pthread_mutex_unlock(&m); return p; }\n"
+               "  g++; pthread_mutex_unlock(&m); return p; }\n"
+               "int main(void) { pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w, 0); pthread_join(t, 0);\n"
+               "  return g == 1 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "accept"}
+    else:  # safe-distinct-heap: each worker owns its allocation
+        src = (pre +
+               '#include "cplus/cplus.h"\n'
+               "static void *w(void *p) { (void)p;\n"
+               "  void *q = cplus_alloc(64);\n"
+               "  if (q) cplus_release(q);\n"
+               "  return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               "  return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "accept"}
+    return base_case("concurrency", index, seed, {"main.cp": src}, [act], cat)
 
 
 # ---------------------------------------------------------------------------

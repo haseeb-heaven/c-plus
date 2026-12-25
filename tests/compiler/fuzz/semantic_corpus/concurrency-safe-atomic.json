@@ -1,0 +1,21 @@
+{
+  "name": "concurrency-safe-atomic",
+  "subsystem": "concurrency",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include <pthread.h>\n#include <stdatomic.h>\nstatic atomic_int c;\nstatic void *w(void *p) { (void)p; atomic_fetch_add(&c, 1); return p; }\nint main(void) { pthread_t a = 0, b = 0;\n  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n  pthread_join(a, 0); pthread_join(b, 0);\n  printf(\"%d\\n\", atomic_load(&c)); return 0; }\n"
+  },
+  "actions": [
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "2\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "safe-atomic"
+}
