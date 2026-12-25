@@ -314,11 +314,15 @@ CATEGORY_ORDER = [
     "Olive 2D",
     "Apps",
     "Graphics demos",
-    "Standard library",
     "SafeLibs",
     "C+ STL",
     "Modern C ports",
 ]
+
+# Categories left out of the public gallery.
+EXCLUDED_CATEGORIES = {
+    "Standard library",
+}
 
 LOCAL_STL_RUN = "sh tests/cplus_stl/run_all.sh"
 
@@ -338,10 +342,11 @@ def source_url(rel: str) -> str:
 
 def copy_shot(src: str) -> str | None:
     path = ROOT / src
-    if not path.exists():
-        return None
-    SHOTS_DIR.mkdir(parents=True, exist_ok=True)
     target = SHOTS_DIR / path.name
+    if not path.exists():
+        # Keep the committed copy when an example now ships a different format.
+        return "shots/" + target.name if target.exists() else None
+    SHOTS_DIR.mkdir(parents=True, exist_ok=True)
     if not target.exists() or target.stat().st_size != path.stat().st_size:
         shutil.copyfile(path, target)
     return "shots/" + target.name
@@ -352,6 +357,8 @@ def main() -> int:
     seen_sources: set[str] = set()
 
     def add(entry: dict) -> None:
+        if entry.get("category") in EXCLUDED_CATEGORIES:
+            return
         entry["sourceUrl"] = source_url(entry["source"])
         if entry.get("screenshot"):
             shot = copy_shot(entry["screenshot"])
