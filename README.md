@@ -32,7 +32,7 @@ In plain terms: if you know C, you already know how most C+ code reads. You writ
 
 C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps **SDL3** (2D), **raylib** (3D), **stb** (images/text), **sokol** (2D/3D/games), **miniaudio** (audio), and **FFmpeg** (video) behind plain-C ABI boundaries. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the [FFI guide](FFI.md), and the [examples index](examples/README.md) — browse every example interactively with `python3 examples/generate_index.py` → `examples/index.html`.
 
-> **Experimental alpha — not production-ready.** C+ 0.3.3-alpha is an
+> **Experimental alpha — not production-ready.** C+ 0.4.0-alpha is an
 > experimental compiler/SDK milestone. C+ provides compiler- and
 > runtime-assisted safety checks for supported patterns, but it is **not
 > memory-safe in every situation** and must not be represented as
@@ -53,23 +53,23 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 
 Runnable examples for every item in the table are further down in [C+ & Safe-C Examples](#-c--safe-c-examples).
 
-## 🆕 New alpha release (`v0.3.3-alpha`) - try it out
+## 🆕 New alpha release (`v0.4.0-alpha`) - try it out
 
-**C+ 0.3.3-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.3-alpha) · [CHANGELOG.md](CHANGELOG.md).
+**C+ 0.4.0-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.4.0-alpha) · [CHANGELOG.md](CHANGELOG.md).
 
 - **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
 - **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
 - **Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are completely optional**: choose original ISO C headers (`<stdio.h>`, `<stdlib.h>`), checked Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`), or zero-heap Goose-style datastacks/arenas (`stdlib/datastack.hp`, `stdlib/arena.hp`, `stdlib/mempool.hp`, `stdlib/no_heap.hp`). See [`SDK_README.md`](SDK_README.md) and [`CHANGELOG.md`](CHANGELOG.md).
-- **Native packages**: this release publishes Linux `.deb` and `.pkg.tar.zst` + `PKGBUILD` next to the tarballs, all built from the same installed stage; the Windows SDK `.zip` is produced only when a Windows runner actually builds a binary, and `v0.3.3-alpha` publishes no Windows artifact. See [Distribution packages](SDK_README.md#distribution-packages).
+- **Native packages**: this release publishes every matrix target that builds and smoke-tests green — compiler tarball and SDK `.zip` for linux x86_64/arm64, macOS arm64/x86_64 and Windows x86_64/arm64 — plus Linux `.deb` and `.pkg.tar.zst` + `PKGBUILD`, all built from the same installed stage. A target whose runner failed is named in the release notes and gets no asset. See [Distribution packages](SDK_README.md#distribution-packages).
 
 ```sh
-tar -xzf cplus-v0.3.3-alpha-macos-arm64.tar.gz
+tar -xzf cplus-v0.4.0-alpha-macos-arm64.tar.gz
 export PATH="$PWD/bin:$PATH"
-c+ --version   # C+ 0.3.3-alpha
+c+ --version   # C+ 0.4.0-alpha
 
 # Debian / Arch users can install the packaged tree instead:
-#   sudo dpkg -i cplus_0.3.3-alpha_amd64.deb
-#   sudo pacman -U cplus-0.3.3_alpha-x86_64.pkg.tar.zst
+#   sudo dpkg -i cplus_0.4.0-alpha_amd64.deb
+#   sudo pacman -U cplus-0.4.0_alpha-x86_64.pkg.tar.zst
 ```
 
 Using C+ from a project of your own — install, `find_package(cplus CONFIG)` or
