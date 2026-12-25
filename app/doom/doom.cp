@@ -264,3 +264,75 @@ static int run_interactive(int argc, char **argv, int run_frames) {
         SDL_RenderTexture(ren, tex, NULL, &dst);
         SDL_RenderPresent(ren);
 
+        if (stream) {
+            SDL_PutAudioStreamData(stream, doom_audio(), (int)(DOOM_AUDIO_FRAMES * 2 * sizeof(float)));
+        }
+
+        next += (Uint64)(perf * step_ns);
+        Uint64 now = SDL_GetPerformanceCounter();
+        if (next > now) {
+            Uint64 wait_ns = (Uint64)((double)(next - now) / perf * 1000000000.0);
+            SDL_DelayNS(wait_ns);
+        } else if ((double)(now - next) / perf > 0.25) {
+            next = now;
+        }
+    }
+    (void)tics_done;
+
+    if (stream) { SDL_DestroyAudioStream(stream); }
+    SDL_DestroyTexture(tex);
+    SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    bool proof = getenv("DOOM_PROOF") != NULL;
+    const char * CPLUS_NULLABLE shot_path = NULL;
+    const char * CPLUS_NULLABLE record_dir = NULL;
+    int steps = 84 + 800;
+    int rec_start = 84;
+    int rec_end = 84 + 280;
+    int run_frames = 0;
+    uint32_t start_level = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--proof") == 0) { proof = true; }
+        else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) { shot_path = argv[++i]; }
+        else if (strcmp(argv[i], "--record") == 0 && i + 1 < argc) { record_dir = argv[++i]; }
+        else if (strcmp(argv[i], "--steps") == 0 && i + 1 < argc) { steps = atoi(argv[++i]); }
+        else if (strcmp(argv[i], "--level") == 0 && i + 1 < argc) { start_level = (uint32_t)atoi(argv[++i]); }
+        else if (strcmp(argv[i], "--rec-start") == 0 && i + 1 < argc) { rec_start = atoi(argv[++i]); }
+        else if (strcmp(argv[i], "--rec-end") == 0 && i + 1 < argc) { rec_end = atoi(argv[++i]); }
+        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) { run_frames = atoi(argv[++i]); }
+    }
+
+    char wad_buf[1024];
+    const char *wad_path = find_wad(argc, argv, wad_buf, sizeof(wad_buf));
+    static u8 wad_data[DOOM_WAD_MAX];
+    unsigned long wad_size = read_wad_file(wad_path, wad_data, sizeof(wad_data));
+    if (wad_size == 0) {
+        printf("DOOM_CPLUS SKIP doom1.wad not found (looked for %s; set DOOM_WAD or --wad PATH)\n", wad_path);
+        fflush(stdout);
+        return 3;
+    }
+    if (!wad_is_iwad(wad_data, wad_size)) {
+        fprintf(stderr, "DOOM: %s is not an IWAD (expected shareware doom1.wad v1.9)\n", wad_path);
+        return 2;
+    }
+    if (doom_load_wad(wad_data, wad_size) != 0) {
+        fprintf(stderr, "DOOM: doom1.wad is too large (%lu bytes)\n", wad_size);
+        return 2;
+    }
+
+    if (proof) {
+        doom_bot_reset();
+        if (start_level > 0) {
+            doom_set_skill(2);
+            doom_start_level(start_level, 1);
+        }
+        int prc = run_proof(shot_path, record_dir, steps, rec_start, rec_end);
+        return prc;
+    }
+    return run_interactive(argc, argv, run_frames);
+}
