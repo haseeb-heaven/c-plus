@@ -1715,16 +1715,31 @@ static bool clangSupportsWasm(const std::string &clang) {
   std::string werr;
   if (!writeFd(fd, "int main(void){return 0;}\n", &werr))
     return false;
-  std::string capture;
-  int rc = runProgram(clang,
-                      {"--target=wasm32-wasi", "-mllvm", "-wasm-enable-sjlj",
-                       "-fsyntax-only", "-Wno-deprecated", tmp.str().str()},
-                      &capture);
+  llvm::SmallString<256> outPath, errPath;
+  if (llvm::sys::fs::createTemporaryFile("cplus-wasm-probe", ".out", outPath) ||
+      llvm::sys::fs::createTemporaryFile("cplus-wasm-probe", ".err", errPath))
+    return false;
+  TempFile outGuard;
+  outGuard.path = outPath.str().str();
+  TempFile errGuard;
+  errGuard.path = errPath.str().str();
+  std::vector<llvm::StringRef> argv = {
+      clang, "--target=wasm32-wasi", "-mllvm", "-wasm-enable-sjlj",
+      "-fsyntax-only", "-Wno-deprecated", tmp.str()};
+  std::optional<llvm::StringRef> redirects[3] = {
+      std::nullopt, llvm::StringRef(outPath.str()), llvm::StringRef(errPath.str())};
+  int rc = llvm::sys::ExecuteAndWait(
+      clang, argv, std::nullopt,
+      llvm::ArrayRef<std::optional<llvm::StringRef>>(redirects), 0, 0);
+  std::string rerr;
+  std::string output = readFile(outPath.str().str(), &rerr);
+  output += readFile(errPath.str().str(), &rerr);
   // Some clang builds (notably Apple clang before the option landed) report an
-  // unknown LLVM option on stderr but still exit 0. Treat that as unsupported.
+  // unknown LLVM option and still exit 0. Capture both streams and treat that
+  // diagnostic as unsupported.
   return rc == 0 &&
-         capture.find("Unknown command line argument") == std::string::npos &&
-         capture.find("wasm-enable-sjlj") == std::string::npos;
+         output.find("Unknown command line argument") == std::string::npos &&
+         output.find("wasm-enable-sjlj") == std::string::npos;
 }
 
 /// Read the first line of `clang --version` (stdout captured via a temp file).
