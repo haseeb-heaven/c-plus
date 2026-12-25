@@ -166,6 +166,93 @@ RUNTIME_CASES = [
 ]
 
 
+THREAD_CASES = [
+    ("thread-atomic", "#include <pthread.h>\n"
+     "#include <stdatomic.h>\n"
+     "static atomic_int c;\n"
+     "static int dummy;\n"
+     "static void *w(void *p) { (void)p; atomic_fetch_add(&c, 1); "
+     "return (void *)&dummy; }\n"
+     "int main(void) {\n"
+     "  pthread_t a = 0, b = 0;\n"
+     "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+     "  pthread_join(a, 0); pthread_join(b, 0);\n"
+     '  printf("%d\\n", atomic_load(&c));\n'
+     "  return 0;\n"
+     "}\n", "2\n"),
+    ("thread-mutex", "#include <pthread.h>\n"
+     "static int g;\n"
+     "static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n"
+     "static int dummy;\n"
+     "static void *w(void *p) { (void)p;\n"
+     "  pthread_mutex_lock(&m); g++; pthread_mutex_unlock(&m);\n"
+     "  return (void *)&dummy; }\n"
+     "int main(void) {\n"
+     "  pthread_t a = 0, b = 0;\n"
+     "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+     "  pthread_join(a, 0); pthread_join(b, 0);\n"
+     '  printf("%d\\n", g);\n'
+     "  return 0;\n"
+     "}\n", "2\n"),
+]
+
+THREAD_RACE_CONTROL = (
+    "#include <pthread.h>\n"
+    "#include <stdio.h>\n"
+    "static int g;\n"
+    "static void *w(void *p) { (void)p; g++; return p; }\n"
+    "int main(void) {\n"
+    "  pthread_t a = 0, b = 0;\n"
+    "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+    "  pthread_join(a, 0); pthread_join(b, 0);\n"
+    '  printf("%d\\n", g);\n'
+    "  return 0;\n"
+    "}\n")
+
+
+def run_thread_sanitizers(work, bin_path, supported, timeout):
+    records = []
+    for name, body, expected in THREAD_CASES:
+        src = work / ("tsan-%s.cp" % name)
+        exe = work / ("tsan-%s.bin" % name)
+        src.write_text("#include <stdio.h>\n" + body)
+        rc, out, err, to = run(
+            [str(bin_path), "--default", "--sanitize=thread", str(src),
+             "-o", str(exe)], work, timeout)
+        rec = {"case": name, "stage": "build", "rc": rc}
+        if to or rc != 0:
+            rec.update({"status": "FAIL",
+                        "detail": "build failed: " + err.strip()[:300]})
+            records.append(rec)
+            continue
+        rc2, out2, err2, to2 = run([str(exe)], work, timeout)
+        banner = "ThreadSanitizer" in err2 + out2
+        ok = (not to2 and rc2 == 0 and out2 == expected and not banner)
+        rec.update({"stage": "run", "rc": rc2, "status": "PASS" if ok else "FAIL",
+                    "detail": "" if ok else
+                    "rc=%r stdout=%r stderr=%r" % (rc2, out2[:200], err2[:400])})
+        records.append(rec)
+    return records
+
+
+def thread_negative_control(work, bin_path, timeout):
+    src = work / "tsan-control.c"
+    exe = work / "tsan-control.bin"
+    src.write_text(THREAD_RACE_CONTROL)
+    rc, out, err, to = run(
+        [str(bin_path), "--legacy-c", "--sanitize=thread", str(src),
+         "-o", str(exe)], work, timeout)
+    if to or rc != 0:
+        return {"status": "UNSUPPORTED", "reason": "TSan control build failed"}
+    rc2, out2, err2, to2 = run([str(exe)], work, timeout)
+    if to2:
+        return {"status": "FAIL", "reason": "control program timed out"}
+    if "ThreadSanitizer" not in err2 + out2:
+        return {"status": "FAIL",
+                "reason": "TSan did not report the intentional data race"}
+    return {"status": "DETECTED", "detail": "ThreadSanitizer data race reported"}
+
+
 def run_runtime_sanitizers(args, work, results, bin_path):
     records = []
     for idx in range(args.cases):
@@ -251,6 +338,7 @@ def main():
                                                           str(ROOT / "build" / "c+")))
     ap.add_argument("--seed", default="0x5EED1234")
     ap.add_argument("--cases", type=int, default=8)
+    ap.add_argument("--thread-cases", type=int, default=2)
     ap.add_argument("--timeout", type=int, default=30)
     ap.add_argument("--results", default=str(HERE / "results" / "sanitizers"))
     ap.add_argument("--strict", action="store_true",
@@ -286,19 +374,39 @@ def main():
                    for name, _, _ in RUNTIME_CASES]
     else:
         runtime = run_runtime_sanitizers(args, work, results, bin_path)
+    ts = next((m for m in matrix if m["sanitizer"] == "thread"), None)
+    if args.thread_cases <= 0:
+        thread_runtime = []
+        thread_control = {"status": "SKIPPED", "reason": "thread cases disabled"}
+    elif ts is None or ts["status"] != "SUPPORTED":
+        reason = "thread: " + (ts["reason"] if ts else "not probed")
+        thread_runtime = [{"case": name, "stage": "probe",
+                           "status": "UNSUPPORTED", "detail": reason}
+                          for name, _, _ in THREAD_CASES[:args.thread_cases]]
+        thread_control = {"status": "UNSUPPORTED", "reason": reason}
+    else:
+        thread_runtime = run_thread_sanitizers(
+            work, bin_path, ts["status"], args.timeout)[:args.thread_cases]
+        thread_control = thread_negative_control(work, bin_path, args.timeout)
     sanitized = None
     if args.sanitized_fuzzer:
         sanitized = run_sanitized_fuzzer(args, work, results)
 
     runtime_failed = sum(1 for r in runtime if r["status"] == "FAIL")
     runtime_passed = sum(1 for r in runtime if r["status"] == "PASS")
+    thread_failed = sum(1 for r in thread_runtime if r["status"] == "FAIL")
+    thread_passed = sum(1 for r in thread_runtime if r["status"] == "PASS")
     summary = {
         "cplus_bin": str(bin_path),
         "platform_probes": matrix,
         "asan_negative_control": control,
+        "thread_negative_control": thread_control,
         "runtime_cases": runtime,
         "runtime_passed": runtime_passed,
         "runtime_failed": runtime_failed,
+        "thread_cases": thread_runtime,
+        "thread_passed": thread_passed,
+        "thread_failed": thread_failed,
         "sanitized_compiler": sanitized,
         "seconds": round(time.time() - started, 2),
     }
@@ -311,6 +419,12 @@ def main():
           % (control["status"], control.get("reason", control.get("detail", ""))))
     for r in runtime:
         print("  %-18s %-6s %s" % (r["case"], r["status"], r["detail"]))
+    if thread_runtime or thread_control["status"] != "SKIPPED":
+        print("TSan negative control: %s %s"
+              % (thread_control["status"],
+                 thread_control.get("reason", thread_control.get("detail", ""))))
+        for r in thread_runtime:
+            print("  %-18s %-6s %s" % (r["case"], r["status"], r["detail"]))
     if sanitized:
         print("sanitized compiler: %s" % sanitized["status"])
         for t in sanitized.get("targets", []):
@@ -318,10 +432,16 @@ def main():
     failed = runtime_failed > 0
     if control["status"] == "FAIL":
         failed = True
+    if thread_failed > 0:
+        failed = True
+    if thread_control["status"] == "FAIL":
+        failed = True
     if sanitized and sanitized["status"] != "PASS":
         failed = True
-    print("sanitizer fuzz: %d runtime passed, %d failed, %.1fs"
-          % (summary["runtime_passed"], runtime_failed, summary["seconds"]))
+    print("sanitizer fuzz: %d runtime passed, %d failed, %d thread passed, "
+          "%d thread failed, %.1fs"
+          % (summary["runtime_passed"], runtime_failed, thread_passed,
+             thread_failed, summary["seconds"]))
     if failed:
         return 1 if args.strict else 0
     return 0
