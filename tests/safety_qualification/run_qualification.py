@@ -235,9 +235,16 @@ def read_verification_backend(report_dir, name):
     except Exception as e:
         return {"report": os.path.relpath(path, ROOT), "parse_error": str(e)}
     counts = {}
-    rows = data.get("rows") or data.get("cases") or []
+    if isinstance(data, list):
+        rows = data
+    elif isinstance(data, dict):
+        rows = data.get("rows") or data.get("cases") or data.get("results") or []
+    else:
+        rows = []
     if isinstance(rows, list):
         for row in rows:
+            if not isinstance(row, dict):
+                continue
             st = row.get("status") or row.get("observed") or "UNKNOWN"
             counts[str(st)] = counts.get(str(st), 0) + 1
     return {"report": os.path.relpath(path, ROOT), "counts": counts}
