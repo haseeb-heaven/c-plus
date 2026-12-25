@@ -277,3 +277,317 @@ static void init_kinds(void) {
     GUNS[5] = cc4("SAWG");
 }
 
+/* -- Maths ------------------------------------------------------------------ */
+
+static f32 bsin(f32 x) {
+    f32 q = x / (PI * 2.0f);
+    q -= floorf(q + 0.5f);
+    if (q > 0.25f) { q = 0.5f - q; }
+    if (q < -0.25f) { q = -0.5f - q; }
+    f32 z = q * PI * 2.0f;
+    f32 s = z * z;
+    return z * (1.0f - s * (0.16666667f - s * (0.008333333f - s * 0.00019515296f)));
+}
+
+static f32 bcos(f32 x) { return bsin(x + PI / 2.0f); }
+
+static f32 batan2(f32 y, f32 x) {
+    f32 p = fabsf(x);
+    f32 q = fabsf(y);
+    f32 a = minf(p, q) / maxf(maxf(p, q), 0.000001f);
+    f32 s = a * a;
+    f32 r = a * (0.999866f + s * (-0.3302995f + s * (0.180141f + s * (-0.085133f + s * 0.0208351f))));
+    if (q > p) { r = PI / 2.0f - r; }
+    if (x < 0.0f) { r = PI - r; }
+    return y < 0.0f ? -r : r;
+}
+
+static f32 bexp2(f32 x) {
+    f32 n = floorf(x);
+    f32 f = x - n;
+    u32 bits = ((u32)((i32)n + 127)) << 23;
+    f32 scale;
+    memcpy(&scale, &bits, sizeof(scale));
+    return (1.0f + f * (0.6931472f + f * (0.2402265f + f * (0.0555041f + f * 0.0111222f)))) * scale;
+}
+
+static f32 bhypot(f32 x, f32 y) { return sqrtf(x * x + y * y); }
+
+/* -- WAD -------------------------------------------------------------------- */
+
+static u32 wb(u32 o) { return g.wad[o & 0x7fffffu]; }
+
+static u32 rw(u32 o) { return wb(o) | (wb(o + 1) << 8); }
+
+static u32 lw(u32 o) { return rw(o) | (rw(o + 2) << 16); }
+
+static i32 shs(u32 o) {
+    u32 v = rw(o) & 0xffffu;
+    return v >= 32768u ? (i32)v - 65536 : (i32)v;
+}
+
+static f32 sh(u32 o) { return (f32)shs(o); }
+
+static u32 find_lump(const char *name, u32 add) {
+    u32 i = g.n;
+    size_t len = strlen(name);
+    while (i > 0) {
+        i--;
+        u32 j = 0;
+        while (j < 8) {
+            u32 c = j < len ? (u32)(u8)name[j] : 0;
+            if (j + 1 == len) { c += add; }
+            if (wb(g.dir + i * 16 + 8 + j) != c) { break; }
+            j++;
+        }
+        if (j == 8) { return i; }
+    }
+    return 0;
+}
+
+static u32 off(u32 i) { return lw(g.dir + i * 16); }
+
+static u32 lump(const char *name, u32 add) { return off(find_lump(name, add)); }
+
+static u32 twin(u32 o) {
+    u32 i = g.n;
+    while (i > 0) {
+        i--;
+        u32 d = g.dir + i * 16 + 8;
+        if (lw(d) == lw(o) && lw(d + 4) == lw(o + 4)) { return i; }
+    }
+    return 0;
+}
+
+static u32 texture(u32 o, u32 flip) {
+    for (u32 i = 1; i < g.tcount; i++) {
+        u32 n = g.tn[i].n;
+        if ((lw(n) ^ flip) == lw(o) && lw(n + 4) == lw(o + 4)) { return i; }
+    }
+    return 0;
+}
+
+/* -- Drawing ---------------------------------------------------------------- */
+
+static u32 px(f32 x, u32 hi) { return minu(f2u(ceilf(x - 0.5f)), hi); }
+
+static u32 wrapf(f32 v, u32 m) {
+    if (m == 0) { return 0; }
+    i32 r = (i32)floorf(v) % (i32)m;
+    return r < 0 ? (u32)(r + (i32)m) : (u32)r;
+}
+
+static u32 shade(u32 li, f32 z) {
+    if (g.pw[2] > 0) { return g.cm; }
+    u32 k = minu((li >> 4) + (g.flash > 0 ? 1u : 0u), 15);
+    f32 t = (60.0f - (f32)(k * 4)) - 1280.0f / (z + 16.0f);
+    return g.cm + minu(f2u(t), 31) * 256;
+}
+
+static void patch(u32 o, f32 x, f32 y, f32 sc, f32 z, u32 cm, bool flip) {
+    u32 pw = rw(o);
+    u32 sx_end = px(x + (f32)pw * sc, 320);
+    for (u32 sx = px(x, 320); sx < sx_end; sx++) {
+        u32 c = minu(f2u(((f32)sx + 0.5f - x) / sc), pw - 1);
+        if (flip) { c = pw - 1 - c; }
+        u32 po = o + lw(o + 8 + c * 4);
+        while (wb(po) != 255) {
+            f32 top = y + (f32)wb(po) * sc;
+            u32 n = wb(po + 1);
+            u32 sy_end = px(top + (f32)n * sc, 200);
+            for (u32 sy = px(top, 200); sy < sy_end; sy++) {
+                u32 i = sy * 320 + sx;
+                if (z <= g.zb[i]) {
+                    u32 v = po + 3 + minu(f2u(((f32)sy + 0.5f - top) / sc), n - 1);
+                    if (cm == 0) {
+                        g.fb[i] = g.wad[(g.cm + 1536 + g.fb[(i + 320 * ((i + g.t) % 3)) % 53760]) & 0x7fffffu];
+                    } else {
+                        g.fb[i] = g.wad[(cm + wb(v)) & 0x7fffffu];
+                    }
+                    g.zb[i] = z;
+                }
+            }
+            po += n + 4;
+        }
+    }
+}
+
+static void hud(const char *name, u32 add, f32 x, f32 y) {
+    u32 o = lump(name, add);
+    u32 cm = g.cm;
+    patch(o, x - sh(o + 4), y - sh(o + 6), 1.0f, -1.0f, cm, false);
+}
+
+static void center(const char *name, u32 add, f32 y) {
+    f32 x = 160.0f - sh(lump(name, add)) / 2.0f;
+    hud(name, add, x, y);
+}
+
+static void number(const char *name, u32 v, f32 x, f32 y, f32 step) {
+    u32 n = v;
+    f32 at = x;
+    for (;;) {
+        at -= step;
+        hud(name, n % 10, at, y);
+        n /= 10;
+        if (n == 0) { break; }
+    }
+}
+
+static void text(const char *s, f32 x, f32 y) {
+    f32 at = x;
+    for (size_t si = 0; s[si]; si++) {
+        u8 c = (u8)s[si];
+        if (c > ' ') {
+            char name[9];
+            u32 v = c;
+            name[0] = 'S'; name[1] = 'T'; name[2] = 'C'; name[3] = 'F'; name[4] = 'N';
+            name[5] = (char)('0' + v / 100);
+            name[6] = (char)('0' + (v / 10) % 10);
+            name[7] = (char)('0' + v % 10);
+            name[8] = 0;
+            hud(name, 0, at, y);
+            at += sh(lump(name, 0));
+        } else {
+            at += 4.0f;
+        }
+    }
+}
+
+static void flat(u32 x, u32 y0, u32 y1, f32 h, u32 f, u32 li) {
+    f32 k = (159.5f - (f32)x) / 160.0f;
+    if (f == g.sky) {
+        u32 o = g.tn[g.skyt].o + wrapf((g.a + batan2(k, 1.0f)) * 162.97466f, 256) * 128;
+        for (u32 y = y0; y < y1; y++) { g.fb[y * 320 + x] = (u8)(g.tx[o + ((y + 16) & 127)] & 255u); }
+        return;
+    }
+    u32 o = off(f);
+    if (f - g.nuke < 3) { o = off(g.nuke + (f - g.nuke + g.t / 8) % 3); }
+    f32 rx = g.cs - g.sn * k;
+    f32 ry = g.sn + g.cs * k;
+    for (u32 y = y0; y < y1; y++) {
+        f32 d = (h - g.vz) * 160.0f / (83.5f - (f32)y);
+        if (d > 0.0f) {
+            u32 i = y * 320 + x;
+            u32 u = f2i_u(floorf(g.vx + d * rx)) & 63;
+            u32 v = f2i_u(floorf(-g.vy - d * ry)) & 63;
+            g.fb[i] = (u8)wb(shade(li, d) + wb(o + v * 64 + u));
+            g.zb[i] = d * 1.15f + 8.0f;
+        }
+    }
+}
+
+static void wall(u32 x, u32 y0, u32 y1, u32 tex, f32 u, f32 top, f32 z, u32 cm, bool once) {
+    if (tex == 0) { return; }
+    u32 t = tex;
+    if (t - g.slime < 3) { t = g.slime + (t - g.slime + g.t / 8) % 3; }
+    Tex q = g.tn[t];
+    u32 o = q.o + wrapf(u, q.w) * q.h;
+    for (u32 y = y0; y < y1; y++) {
+        f32 v = top - g.vz - (83.5f - (f32)y) * z / 160.0f;
+        u32 i = y * 320 + x;
+        if (z <= g.zb[i] && !(once && (v < 0.0f || v >= (f32)q.h))) {
+            u32 p = g.tx[o + wrapf(v, q.h)];
+            if (p != 0) {
+                g.fb[i] = (u8)wb(cm + (p & 255));
+                g.zb[i] = z;
+            }
+        }
+    }
+}
+
+static void seg(u32 s, bool masked) {
+    u32 o = g.l[5] + s * 12;
+    u32 li = rw(o + 6);
+    Line ln = g.ln[li];
+    bool back = rw(o + 8) == 1;
+    Side side = g.sd[back ? ln.s1 : ln.s0];
+    u32 v1 = g.l[4] + rw(o) * 4;
+    u32 v2 = g.l[4] + rw(o + 2) * 4;
+    f32 ax = sh(v1) - g.vx;
+    f32 ay = sh(v1 + 2) - g.vy;
+    f32 bx = sh(v2) - g.vx;
+    f32 by = sh(v2 + 2) - g.vy;
+    f32 z1 = ax * g.cs + ay * g.sn;
+    f32 z2 = bx * g.cs + by * g.sn;
+    f32 s1 = ax * g.sn - ay * g.cs;
+    f32 s2 = bx * g.sn - by * g.cs;
+    f32 u1 = sh(o + 10) + side.x;
+    f32 u2 = u1 + bhypot(bx - ax, by - ay);
+    if (ln.sp == 48) {
+        u1 += (f32)g.t;
+        u2 += (f32)g.t;
+    }
+    if (z1 < 1.0f && z2 < 1.0f) { return; }
+    if (z1 < 1.0f) {
+        f32 k = (1.0f - z1) / (z2 - z1);
+        s1 += (s2 - s1) * k;
+        u1 += (u2 - u1) * k;
+        z1 = 1.0f;
+    }
+    if (z2 < 1.0f) {
+        f32 k = (1.0f - z2) / (z1 - z2);
+        s2 += (s1 - s2) * k;
+        u2 += (u1 - u2) * k;
+        z2 = 1.0f;
+    }
+    f32 p1 = 160.0f + s1 * 160.0f / z1;
+    f32 p2 = 160.0f + s2 * 160.0f / z2;
+    if (p1 >= p2) { return; }
+    g.ln[li].seen = 1;
+    Sector f = g.sec[side.s];
+    bool two = ln.b != NONE;
+    Sector r = g.sec[back ? ln.f : (two ? ln.b : ln.f)];
+    bool sky = two && f.cf == g.sky && r.cf == g.sky;
+    if (sky) { f.c = r.c; }
+    if (two && side.mid != 0 && !masked && g.mn < 512) {
+        g.ms[g.mn] = s;
+        g.mn += 1;
+    }
+    bool low = (ln.fl & 16) != 0;
+    u32 light = f.li;
+    if (ax == bx) { light += 16; }
+    if (ay == by && light > 15) { light -= 16; }
+    u32 x_end = px(p2, 320);
+    for (u32 x = px(p1, 320); x < x_end; x++) {
+        u32 hi = masked ? 0 : g.hi[x];
+        u32 lo = masked ? 168 : g.lo[x];
+        if (hi < lo) {
+            f32 k = ((f32)x + 0.5f - p1) / (p2 - p1);
+            f32 iz = 1.0f / z1 + (1.0f / z2 - 1.0f / z1) * k;
+            f32 z = 1.0f / iz;
+            f32 u = (u1 / z1 + (u2 / z2 - u1 / z1) * k) * z;
+            f32 m = iz * 160.0f;
+            u32 cm = shade(light, z);
+            u32 yc = maxu(px(84.0f - (f.c - g.vz) * m, lo), hi);
+            u32 yf = maxu(px(84.0f - (f.f - g.vz) * m, lo), yc);
+            u32 yt = maxu(px(84.0f - (r.c - g.vz) * m, yf), yc);
+            u32 yb = maxu(px(84.0f - (r.f - g.vz) * m, yf), yt);
+            f32 h = (f32)g.tn[side.mid].h;
+            if (masked) {
+                f32 top = low ? maxf(f.f, r.f) + h : minf(f.c, r.c);
+                wall(x, yt, yb, side.mid, u, top + side.y, z, cm, true);
+            } else {
+                flat(x, hi, yc, f.c, f.cf, f.li);
+                flat(x, yf, lo, f.f, f.ff, f.li);
+                if (two) {
+                    if (r.c < f.c) {
+                        f32 top = (ln.fl & 8) != 0 ? f.c : r.c + (f32)g.tn[side.up].h;
+                        wall(x, yc, yt, side.up, u, top + side.y, z, cm, false);
+                    }
+                    if (r.f > f.f) {
+                        f32 top = low ? f.c : r.f;
+                        wall(x, yb, yf, side.lo, u, top + side.y, z, cm, false);
+                    }
+                    g.hi[x] = yt;
+                    g.lo[x] = yb;
+                } else {
+                    wall(x, yc, yf, side.mid, u, (low ? f.f + h : f.c) + side.y, z, cm, false);
+                    g.hi[x] = 168;
+                }
+                if (g.hi[x] >= g.lo[x]) { g.open -= 1; }
+            }
+        }
+    }
+}
+
