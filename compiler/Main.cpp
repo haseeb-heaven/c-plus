@@ -28,6 +28,7 @@ using namespace llvm;
 namespace {
 
 struct Options {
+  TargetKind target = TargetKind::Native;
   std::string command;
   std::string input;
   std::vector<std::string> inputs;
@@ -61,6 +62,20 @@ void printVersion(raw_ostream &os) {
   os << "Language: C+ (C with memory safety, deterministic RAII, lightweight "
         "classes)\n";
   os << "Backend: host Clang/LLVM\n";
+}
+
+bool wantsJsonFormat(int argc, char **argv) {
+  for (int j = 1; j < argc; ++j) {
+    std::string fmt = argv[j];
+    if (fmt == "--")
+      break;
+    if (fmt == "--json" || fmt == "--format=json")
+      return true;
+    if (fmt == "--format" && j + 1 < argc &&
+        std::string(argv[j + 1]) == "json")
+      return true;
+  }
+  return false;
 }
 
 void printJsonStringOrNull(raw_ostream &os, const char *value) {
@@ -128,6 +143,8 @@ void printUsage(raw_ostream &os) {
   os << "  --log            enable compiler/runtime logging (off by default)\n";
   os << "  --log-level LVL  trace|debug|info|warn|error|fatal (default warn)\n";
   os << "  --print-sanitizers  print sanitizer names and backend, no build\n";
+  os << "  --target=<name>  compilation target: native (default) or wasm32-wasi\n";
+  os << "  --print-targets  list the supported targets, no build\n";
   os << "  --version        print version information\n";
   os << "  --version --format=json\n";
   os << "                   print version information as one JSON object\n";
@@ -222,6 +239,10 @@ int main(int argc, char **argv) {
     if (a == "--print-sanitizers" || a == "--list-sanitizers") {
       // Diagnostic-only: no input file, capability probe or build is needed.
       printSanitizerInfo(outs());
+      return 0;
+    }
+    if (a == "--print-targets") {
+      printTargets(outs(), wantsJsonFormat(argc, argv));
       return 0;
     }
     if (a == "--help" || a == "-h") {
@@ -482,11 +503,30 @@ int main(int argc, char **argv) {
       opts.emitC = argv[++i];
       continue;
     }
+    // Target selection is driver-owned: only the defined targets are accepted,
+    // and the flag never reaches the backend pass-through list.
+    if (a == "--target" || a.rfind("--target=", 0) == 0) {
+      std::string value;
+      if (a == "--target") {
+        if (i + 1 >= argc) {
+          errs() << "error: --target requires a value\n";
+          return 1;
+        }
+        value = argv[++i];
+      } else {
+        value = a.substr(strlen("--target="));
+      }
+      std::string terr;
+      if (!parseTargetName(value, &opts.target, &terr)) {
+        errs() << "error: " << terr << "\n";
+        return 1;
+      }
+      continue;
+    }
     // Long-form clang options are not accepted as user flags, but they must
     // reach the driver's pass-through gates so STRICT produces its own
     // diagnostic instead of an opaque unknown-option error.
-    if (a == "--sysroot" || a == "--ld-path" || a == "--language" ||
-        a == "--target") {
+    if (a == "--sysroot" || a == "--ld-path" || a == "--language") {
       if (i + 1 >= argc) {
         errs() << "error: " << a << " requires a value\n";
         return 1;
@@ -496,8 +536,7 @@ int main(int argc, char **argv) {
       continue;
     }
     if (a.rfind("--sysroot=", 0) == 0 || a.rfind("--ld-path=", 0) == 0 ||
-        a.rfind("--language=", 0) == 0 || a.rfind("--target=", 0) == 0 ||
-        a.rfind("-Xclang", 0) == 0) {
+        a.rfind("--language=", 0) == 0 || a.rfind("-Xclang", 0) == 0) {
       opts.extraArgs.emplace_back(a);
       continue;
     }
@@ -588,6 +627,7 @@ int main(int argc, char **argv) {
     opts.warningsAsErrors = false;
 
   DriverOptions d;
+  d.target = opts.target;
   d.command = opts.command;
   d.input = opts.input;
   d.inputs = opts.inputs;

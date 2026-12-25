@@ -52,7 +52,14 @@ inline Sanitizer bothAsanUbsan() {
   return Sanitizer::Address | Sanitizer::Undefined;
 }
 
+/// Compilation targets the driver knows how to produce.
+enum class TargetKind {
+  Native,     ///< host target (default)
+  Wasm32Wasi, ///< wasm32-wasi (WASI preview1, pinned sysroot + runtime)
+};
+
 struct DriverOptions {
+  TargetKind target = TargetKind::Native;
   std::string command; // "build", "run", "check"
   std::string input;
   std::vector<std::string> inputs;
@@ -107,6 +114,15 @@ std::string findClangBinary();
 /// by `--sanitize=`, the disable aliases, the Safe-mode default and the backend
 /// resolved by findClangBinary(). Used by `--print-sanitizers`.
 void printSanitizerInfo(llvm::raw_ostream &os);
+
+/// Resolve one `--target=` value to a TargetKind. `native` and the host triple
+/// select the host target; anything else is reported through `error`.
+bool parseTargetName(const std::string &value, TargetKind *out,
+                     std::string *error);
+
+/// List the supported targets (`--print-targets`).
+void printTargets(llvm::raw_ostream &os, bool json);
+
 
 /// Resolve the directory containing the C+ runtime headers.
 std::string findCPlusIncludeDir();

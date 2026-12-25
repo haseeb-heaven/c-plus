@@ -26,7 +26,9 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
+#include "llvm/Support/SHA1.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Host.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1547,6 +1549,39 @@ static std::vector<std::string> safetyWarningErrorFlags() {
           "-Werror=format-security",     "-Werror=unsequenced",
           "-Werror=shift-count-overflow", "-Werror=shift-negative-value",
           "-Werror=varargs",             "-Werror=switch"};
+}
+
+/// Resolve one `--target=` value to a TargetKind. `native` and the host triple
+/// select the host target; unsupported names are reported with a diagnostic.
+bool parseTargetName(const std::string &value, TargetKind *out,
+                     std::string *error) {
+  if (value == "native" || value == llvm::sys::getDefaultTargetTriple()) {
+    *out = TargetKind::Native;
+    return true;
+  }
+  if (value == "wasm32-wasi") {
+    *out = TargetKind::Wasm32Wasi;
+    return true;
+  }
+  if (error) {
+    *error = "unsupported target '" + value +
+             "': supported targets are native and wasm32-wasi "
+             "(wasm32-unknown-unknown, wasm64, threads, SIMD and the "
+             "component model are not supported)";
+  }
+  return false;
+}
+
+void printTargets(llvm::raw_ostream &os, bool json) {
+  std::string host = llvm::sys::getDefaultTargetTriple();
+  if (json) {
+    os << "{\"schema\":\"cplus.targets/1\",\"targets\":["
+       << "{\"name\":\"native\",\"triple\":\"" << host << "\"},"
+       << "{\"name\":\"wasm32-wasi\",\"triple\":\"wasm32-wasi\"}]}\n";
+    return;
+  }
+  os << "native      " << host << "  host C and C+ executable (default)\n";
+  os << "wasm32-wasi wasm32-wasi    WASI preview1 WebAssembly module\n";
 }
 
 void printSanitizerInfo(llvm::raw_ostream &os) {
