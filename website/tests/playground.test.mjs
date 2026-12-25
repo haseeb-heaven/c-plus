@@ -68,6 +68,9 @@ test('landing page uses GitHub Pages canonical URL', () => {
   assert.match(html, /rel="canonical" href="https:\/\/haseeb-heaven\.github\.io\/c-plus\/"/);
   assert.match(html, /href="playground\/"/);
   assert.match(html, /href="docs\/"/);
+  assert.match(html, /https:\/\/haseeb-heaven\.github\.io\/awesome-c-plus\/showcase\//);
+  assert.doesNotMatch(html, /href="demos\/"/, 'the demos page moved to the awesome-c-plus showcase');
+  assert.ok(!fs.existsSync(path.join(root, 'demos')), 'website/demos must not exist in c-plus');
   assert.match(html, /The safest next version C\+\+ never shipped/);
   const version = compilerVersion();
   const links = html.match(/https:\/\/github\.com\/haseeb-heaven\/c-plus\/releases\/tag\/v[^"/]+/g) ?? [];

@@ -10,10 +10,10 @@ An interactive index of every example is generated into
 python3 examples/generate_index.py
 ```
 
-The click-to-play [gallery](../website/demos/index.html) lists every example
-with whether it runs in the browser (WASM playground) or locally, a screenshot
-where the app has a window, and the exact run command. All suites are verified
-end to end by `sh tests/examples/run_all.sh`.
+The click-to-play [gallery](https://haseeb-heaven.github.io/awesome-c-plus/showcase/)
+lists the showcase projects and these examples with whether they run in the
+browser (WASM) or natively, a screenshot where the app has a window, and the
+exact run command. All suites are verified end to end by `sh tests/examples/run_all.sh`.
 
 > User `.cp` files only need `#include "stdlib/..."` - you do **not** need
 > `#include "cplus/cplus.h"`.
