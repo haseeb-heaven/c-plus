@@ -294,9 +294,11 @@ static inline void stdlib_meta_release_lock(void) {
 }
 
 static inline size_t stdlib_meta_hash(const void *p) {
-    uintptr_t x = (uintptr_t)p;
+    /* Hash in 64 bits on every target: uintptr_t is 32-bit on wasm32, where
+     * `x >> 33` is an out-of-range shift. */
+    uint64_t x = (uint64_t)(uintptr_t)p;
     x ^= x >> 33;
-    x *= (uintptr_t)0xff51afd7ed558ccdULL;
+    x *= 0xff51afd7ed558ccdULL;
     x ^= x >> 33;
     return (size_t)x;
 }

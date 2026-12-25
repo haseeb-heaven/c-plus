@@ -27,6 +27,8 @@ use the section names below, not those stale line numbers.
 | Windows x86-64 | yes (release workflow) | yes (release workflow smoke) | `release.yml` / `release-assets.yml` `windows-x86_64` builds `c+` against the official clang+llvm 20.1.8 archive, runs the SDK smoke step and executed the packaged plain-C and C+ programs on `windows-2022` (release dry run 51681272179); a Windows `.zip` is published only from a green job. `windows-compile-only` in `libc-portability.yml` remains a compile-only PE probe with no runtime claim. See §3. |
 | Windows arm64 | yes (release workflow) | yes (release workflow smoke) | Same pipeline on `windows-11-arm`, using the runner's preinstalled LLVM 22.1.8; the packaged plain-C and C+ programs ran in the same dry run. The `.zip` is published only from a green job. |
 | Windows x86 (32-bit DLL) | script only | unverified | DLL build script exists; no ABI/live-game proof. See [STATUS](STATUS.md). |
+| wasm32-wasi (CLI `--target=wasm32-wasi`) | yes (local evidence; CI step added, CI-ONLY) | yes, under a WASI preview1 host | Uses the pinned `sysroot.tar` and wasm runtime objects shared with the browser pipeline. C+ lowering, AST/ownership analysis and STRICT mode run before target lowering; sanitizers and threads are unsupported and rejected. See §2a and [WEBASSEMBLY](WEBASSEMBLY.md) §6. |
+| Browser playground (WASM) | yes (CI website job) | yes (browser WASI shim) | Lowering only - no AST/ownership analysis, no STRICT; see [WEBASSEMBLY](WEBASSEMBLY.md) §5. |
 
 The backend is resolved by `findClangBinary()` in
 [Driver.cpp](../compiler/Driver/Driver.cpp). `CPLUS_CLANG` overrides it in
@@ -83,6 +85,47 @@ Dynamic indices into fixed-size arrays are checked by C+ itself, not by a
 sanitizer: safe builds insert `__cplus_bounds_check` after static analysis.
 `c+ -fsyntax-only` produces no executable and `--legacy-c` inserts no checks. A clean
 UBSan run is not a memory-safety proof.
+
+## 2a. WebAssembly target (`wasm32-wasi`)
+
+`c+ --target=wasm32-wasi` produces a WASI preview1 module with the pinned
+sysroot/runtime objects from `website/playground/cplus-wasm/`
+([WEBASSEMBLY](WEBASSEMBLY.md) §6). The compiler keeps its safety analysis in
+front of target lowering, so C+ lowering, static bounds/non-null diagnostics,
+AST safety/ownership analysis and STRICT mode apply to this target. Evidence is
+the shared native/WASM conformance suite `tests/wasm/run.sh` (CI step added;
+local PASS recorded in the #438 PR).
+
+What is **not** available on `wasm32-wasi`:
+
+- **Sanitizers.** The pinned WASI sysroot has no UBSan/ASan runtime. The
+  implicit Safe-mode default is dropped; an explicit `--sanitize=` other than
+  `none` is rejected (`runtime sanitizers are not supported for target
+  wasm32-wasi`). Runtime bounds and checked-arithmetic traps still work through
+  the C+ runtime objects.
+- **Threads.** The sysroot rejects `pthread_create` at compile time with a
+  static assertion ("This mode of WASI does not have threads enabled"); no
+  thread profile, atomics-based concurrency or data-race guarantee is claimed.
+- **`--auto-runtime`.** The pinned WASM C+ runtime has no auto-runtime trap
+  handler, so the flag is rejected at the driver.
+- **`c+ run --target=wasm32-wasi`.** Build the module and run it with a WASI
+  preview1 host (the tests use Node, `tests/wasm/wasi-run.mjs`).
+- **Filesystem / network.** Only WASI preview1 preopens granted by the host
+  are available; the test runner grants none. Sockets are not in the pinned
+  sysroot. WASI isolation is a host policy, not a compiler guarantee.
+- **Raw targets.** `wasm32-unknown-unknown`, `wasm64`, SIMD, threads and the
+  component model are rejected by `--target=` and listed as unsupported by
+  `--print-target-capabilities=wasm32-wasi`.
+- **Backend version.** The pinned sysroot/libsetjmp use the clang-20 wasm
+  setjmp ABI, so non-Apple LLVM Clang must be 20 or newer; older backends are
+  rejected with a clear diagnostic instead of emitting emscripten-style setjmp
+  imports. CI installs `clang-20` on Linux for this target.
+
+A WASI runtime trap (bounds or overflow failure) terminates the module; the
+host-defined exit status differs from the native `SIGABRT` status, so
+conformance compares "non-zero + diagnostic", not the numeric code. Debug and
+release builds are reproducible for a fixed output path
+(`tests/wasm/run.sh`).
 
 ## 3. Windows PE: compile-only vs runtime
 

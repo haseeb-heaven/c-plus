@@ -1,20 +1,26 @@
-# Section 14 has no executable conformance case for its negative claim
+# Section 14 target policy after issue #438
 
-TGT-2 says the `c+` driver has no target of its own: a long-form `--target=`
-reaches the C backend instead of switching C+ targets, so a wasm32-wasi request
-fails for want of that target's sysroot. An absence cannot be expressed as a
-passing or failing program, so it is recorded here with the command and its
-output instead of being invented as a case.
+TGT-1 and TGT-2 are now enforced by executable checks:
 
 ```
-$ build/c+ --no-werror --target=wasm32-wasi \
-    tests/spec_conformance/sections/s14-targets/pass/tgt_host_native.cp -o /tmp/x
-In file included from .../runtime/cplus_runtime.c:15:
-.../runtime/include/cplus/cplus.h:16:10: fatal error: 'stdio.h' file not found
+$ build/c+ --print-targets
+native      <host-triple>      host C and C+ executable (default)
+wasm32-wasi wasm32-wasi    WASI preview1 WebAssembly module
+
+$ build/c+ --print-target-capabilities=wasm32-wasi
+target: wasm32-wasi
+...
 ```
 
-The same command without `--target=` produces a native executable
-(`s14-targets/pass/tgt_host_native.cp`). WebAssembly output for C+ programs is
-produced by the website pipeline (`website/build.sh`, clang `--target=wasm32-wasi`
-plus `wasm-ld`), documented in [docs/WEBASSEMBLY.md](../../../docs/WEBASSEMBLY.md);
-it is not a `c+` target and this document makes no wasm safety claim (TGT-4).
+`--target=wasm32-wasi` builds a pinned WASI preview1 module; `s14-targets/pass/
+tgt_host_native.cp` remains the native conformance case. The previous absence
+recorded here (a long-form `--target=` passing through to the backend and
+failing for lack of a sysroot) no longer holds: unknown target names are now
+rejected by the driver with `unsupported target`.
+
+The CLI target's conformance, negative configuration, STRICT-rejection parity
+and reproducible-build checks live in `tests/wasm/run.sh`, with the target
+contract documented in [docs/WEBASSEMBLY.md](../../../docs/WEBASSEMBLY.md) §6
+and [docs/LIMITATIONS.md](../../../docs/LIMITATIONS.md) §2a. No WASM case is
+added under `pass/` because this runner executes the produced artifact
+natively, which a `.wasm` module is not.

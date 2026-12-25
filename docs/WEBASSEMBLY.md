@@ -242,3 +242,148 @@ treating a playground `PASS` as equivalent to a `c+` `PASS`.
 - **Not a CI substitute.** Native-only checks, the ABI gate and the full test
   suite are unaffected by the playground; use `c+` and `tests/` for anything
   that must be proven.
+
+## 6. The `wasm32-wasi` compiler target (CLI)
+
+`c+` selects WebAssembly through its existing driver. The target uses the same
+pinned sysroot and runtime objects as the browser pipeline, so both paths share
+one ABI.
+
+```sh
+c+ --target=wasm32-wasi hello.cp -o hello.wasm
+c+ --print-targets
+c+ --print-target-capabilities=wasm32-wasi
+c+ --print-target-capabilities=wasm32-wasi --format=json
+```
+
+Minimal documented flow (Node 22+ is the WASI preview1 host used by the tests):
+
+```sh
+printf '#include <stdio.h>\nint main(void){ printf("hi\\n"); return 0; }\n' > hello.cp
+build/c+ --target=wasm32-wasi hello.cp -o hello.wasm
+node tests/wasm/wasi-run.mjs hello.wasm
+```
+
+`native` (the default, also selectable as `--target=native` or the host triple)
+keeps the existing behaviour. Any other name - including
+`wasm32-unknown-unknown`, `wasm64`, thread/SIMD triples and component-model
+requests - is rejected before compilation:
+`error: unsupported target '...'`.
+
+### 6.1 Pinned toolchain and assets
+
+The driver locates the pinned assets in `website/playground/cplus-wasm/` in a
+source tree, or in `share/cplus/wasm/` in an installed SDK, and extracts the
+sysroot tarball to a content-addressed cache directory (keyed by its SHA-1).
+`CPLUS_WASM_DIR` and `CPLUS_WASI_SYSROOT` override asset/sysroot discovery in
+DEFAULT/LEGACY; STRICT Safe mode ignores both.
+
+| Artefact | SHA-256 | Role |
+| --- | --- | --- |
+| `sysroot.tar` | `6d64fab3ad3495e7b7e2cf2eb009bfcfd55177d80d9e5711e3c7c949a89ba326` | wasm32-wasi libc/libm/crt/libsetjmp + clang-20 builtins |
+| `cplus-runtime.wasmobj` | `6f0906f3f6caaced57673f14b37abe1112c26b8342c83020a3bfb00c26257a6b` | C+ runtime (bounds/arithmetic checks, exceptions) |
+| `mman-shim.wasmobj` | `53cd9546e32889260ab84555b47e6dade9998720be096037ca40355da761fdc1` | calloc-backed mmap shim |
+| `safelibs-shim.wasmobj` | `edaccf2c1192a85e7d3904b5e49557094a140d9318691f3cee220ae1b8b6310f` | `*_s` shim when safe libs are lowered |
+
+The hashes are the ones recorded in
+`website/playground/cplus-wasm/build-manifest.json`; the bundle staleness gate
+(`build.sh --check`) verifies them. The compile driver passes
+`--target=wasm32-wasi` to the resolved Clang (`findClangBinary()`), which must
+support the WebAssembly target; the driver probes that before compiling and
+reports which backend it used in the capability report. For non-Apple clang the
+driver also requires LLVM Clang 20 or newer: the pinned sysroot/libsetjmp use
+the clang-20 wasm setjmp ABI, and older upstream clang lowers `setjmp` to
+emscripten-style `env.saveSetjmp` imports that no WASI host provides. An older
+backend is rejected with an explicit diagnostic. If the default backend is not
+compatible (for example macOS system clang), the driver searches PATH and
+common LLVM locations for a compatible Clang; an explicit `CPLUS_WASM_CLANG` /
+`CPLUS_CLANG` override is honoured as given and diagnosed if incompatible (CI
+installs `clang-20` on the Linux jobs and uses Homebrew LLVM + `lld` on macOS).
+`wasm-ld` (from LLVM's lld package) is required for the link step and its
+absence is reported with a clear diagnostic. The sysroot's `lib/clang/20` resource directory and the browser's
+`src/sys/mman.h` shim header are used for parity with the playground compile.
+
+### 6.2 Target contract
+
+- **ABI / runtime:** WASI preview1 (snapshot 1), 32-bit linear memory, static
+  linkage to wasi-libc, `libsetjmp`, libm, the pinned C+ runtime objects and
+  clang builtins. Output is a standalone `.wasm` module.
+- **Execution:** `c+ --target=wasm32-wasi ...` builds only. `c+ run` is
+  rejected for the target; run the module with a WASI preview1 host, for
+  example the Node runner used by the tests:
+  `node tests/wasm/wasi-run.mjs hello.wasm`.
+- **I/O and environment:** standard streams and exit status work through WASI.
+  Filesystem access exists only through host-granted preopens; the CLI test
+  runner grants none, and the browser shim grants none either. Sockets/network
+  are not provided by the pinned sysroot. The WASI capability model is a host
+  policy, not a C+ compiler guarantee.
+- **Standard library services:** allocation (`malloc`/`calloc`/`free`, C+
+  managed allocation), strings, `getenv` and `time()` work. `clock()` is not in
+  the trimmed sysroot and fails at link time with `undefined symbol: clock`.
+  Standard-library facilities outside the pinned sysroot fail at compile or
+  link time rather than being emulated.
+- **Threads:** unsupported. The sysroot's `pthread_create` is a compile-time
+  static assertion ("This mode of WASI does not have threads enabled"), so a
+  threaded program fails to compile deterministically instead of silently
+  behaving differently.
+- **Sanitizers:** the pinned WASI sysroot ships no sanitizer runtime. The
+  implicit Safe-mode default is dropped for this target; an explicit
+  `--sanitize=` other than `none` is rejected with a clear error.
+- **`--auto-runtime`:** unsupported (the pinned WASM runtime lacks the
+  trap-handler symbol); rejected at the driver instead of failing at link.
+- **`-c`, `-fsyntax-only`, `-E`:** supported. Default output for a link build
+  without `-o` is `a.wasm`.
+
+### 6.3 Safety semantics on `wasm32-wasi`
+
+The C+ front end (rewriter, RAII, STL/template lowering, static bounds,
+non-null, dynamic bounds instrumentation) and the AST safety/ownership analysis
+run **before** target lowering, so they apply to the WASM target exactly as
+they do natively. `--strict` stays fail-closed: a program rejected by STRICT
+natively is rejected for WASM with the same diagnostic (checked in
+`tests/wasm/run.sh`).
+
+Runtime checks that stay active in the module: `__cplus_bounds_check` and the
+checked-arithmetic runtime helpers. A violation prints the C+ diagnostic and
+traps the module; because a WASI trap is a host event, the process exit status
+is host-defined (the test runner reports 70) instead of the native `SIGABRT`
+status. Sanitizer-backed runtime assertions (UBSan/ASan) are *not* available on
+this target; the compiler rejects selecting them rather than claiming parity.
+
+What is guaranteed, and how it is evidenced:
+
+| Guarantee | Native | Browser WASM | CLI `wasm32-wasi` |
+| --- | --- | --- | --- |
+| C+ lowering, static bounds/non-null checks | yes | yes | yes |
+| Clang AST safety + ownership analysis | yes | **no** (lowering only) | yes |
+| STRICT fail-closed mode | yes | no (fixed Safe lowering) | yes |
+| Dynamic bounds / checked arithmetic runtime checks | yes | yes | yes |
+| UBSan/ASan runtime sanitizers | backend-dependent | no | **no**, rejected |
+| Threads | yes | no | no, compile-rejected |
+| Host sandbox (FS/network isolation) | OS process | WASI shim (no preopens) | WASI host policy |
+
+This is not a claim of full memory safety, POSIX compatibility or an audited
+sandbox. It is the set of checks that `tests/wasm/run.sh` demonstrates.
+
+### 6.4 Reproducible builds and tests
+
+By default the driver maps the generated lowered-C temp name and the sysroot
+directory to stable names in debug info, so two clean builds with the same
+output path produce byte-identical `.wasm` modules in both `--debug` and
+`--release` modes (`reproducible` and `reproducible--release` checks below).
+The output filename itself is recorded in the module's name section, so compare
+builds that use the same `-o` name.
+
+```sh
+CPLUS_BIN=build/c+ sh tests/wasm/run.sh
+```
+
+The suite builds every shared native/WASM conformance case twice, runs both,
+and compares stdout, exit status and diagnostics. It also covers negative
+target/sanitizer/`--auto-runtime`/`run`/`threads` configurations, STRICT
+rejection parity, capability reporting (text and JSON), reproducible rebuilds,
+and a bounded check that a non-terminating module can be terminated by the
+host. Cases are reported as `PASS`, `FAIL` or `UNSUPPORTED`; `UNSUPPORTED` is
+never counted as a pass. CI runs this step on the macOS and Ubuntu compiler
+jobs (`tests/wasm/run.sh`).
+

@@ -26,7 +26,9 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
+#include "llvm/Support/SHA1.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Host.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1102,6 +1104,11 @@ static std::string runtimeSourcePath() {
 static Sanitizer effectiveSanitizer(const DriverOptions &opts) {
   if (!opts.sanitizerExplicit && opts.mode == Mode::LegacyC)
     return Sanitizer::None;
+  // The pinned WASI sysroot carries no sanitizer runtime. An implicit default
+  // is dropped here; an explicit request is rejected in runDriver() instead
+  // of silently building without the requested instrumentation.
+  if (opts.target == TargetKind::Wasm32Wasi && !opts.sanitizerExplicit)
+    return Sanitizer::None;
 #if defined(_WIN32)
   // The official LLVM Windows packages ship no usable UBSan runtime (the x64
   // archive's runtime misses its dbghelp dependencies and the arm64 package
@@ -1549,6 +1556,502 @@ static std::vector<std::string> safetyWarningErrorFlags() {
           "-Werror=varargs",             "-Werror=switch"};
 }
 
+/// Location of the pinned WASI assets: the wasm32-wasi sysroot tarball and the
+/// runtime objects built against it (website/playground/cplus-wasm). The same
+/// pinned files feed the browser playground, so the CLI and browser targets
+/// share one ABI and one sysroot.
+static bool wasmAssetLayoutValid(const std::string &dir) {
+  return fileExists(joinPath(dir, "cplus-runtime.wasmobj")) &&
+         fileExists(joinPath(dir, "mman-shim.wasmobj")) &&
+         fileExists(joinPath(dir, "safelibs-shim.wasmobj")) &&
+         fileExists(joinPath(dir, "sysroot.tar"));
+}
+
+static std::string findWasmAssetDir() {
+  std::string env = g_strictSafePaths ? std::string() : envOr("CPLUS_WASM_DIR");
+  if (!env.empty() && wasmAssetLayoutValid(env))
+    return env;
+#ifdef CPLUS_SOURCE_DIR
+  std::string built = joinPath(CPLUS_SOURCE_DIR, "website/playground/cplus-wasm");
+  if (wasmAssetLayoutValid(built))
+    return built;
+#endif
+  std::string root = findSourceRoot(!g_strictSafePaths);
+  if (!root.empty()) {
+    std::string cand = joinPath(root, "website/playground/cplus-wasm");
+    if (wasmAssetLayoutValid(cand))
+      return cand;
+  }
+  std::string exe = llvm::sys::fs::getMainExecutable("c+", nullptr);
+  if (!exe.empty()) {
+    std::string dir = llvm::sys::path::parent_path(exe).str();
+    for (const char *up : {"", "../", "../../"}) {
+      std::string share = joinPath(joinPath(dir, up), "share/cplus/wasm");
+      if (wasmAssetLayoutValid(share))
+        return share;
+    }
+  }
+  return std::string();
+}
+
+static bool wasmSysrootValid(const std::string &dir) {
+  return fileExists(joinPath(dir, "include/wasm32-wasi/stdio.h")) &&
+         fileExists(joinPath(dir, "lib/wasm32-wasi/libc.a"));
+}
+
+static std::string sha1HexOfFile(const std::string &path) {
+  auto buf = llvm::MemoryBuffer::getFile(path);
+  if (!buf)
+    return std::string();
+  llvm::StringRef text = (*buf)->getBuffer();
+  auto digest = llvm::SHA1::hash(
+      llvm::ArrayRef<uint8_t>(reinterpret_cast<const uint8_t *>(text.data()),
+                              text.size()));
+  static const char *hex = "0123456789abcdef";
+  std::string out;
+  out.reserve(digest.size() * 2);
+  for (uint8_t byte : digest) {
+    out.push_back(hex[byte >> 4]);
+    out.push_back(hex[byte & 0xf]);
+  }
+  return out;
+}
+
+/// Extract the pinned wasm32-wasi sysroot tarball into a content-addressed
+/// cache directory under the system temp dir. The hash keeps two versions of
+/// the tarball from sharing a directory, and a warm cache skips extraction.
+static std::string extractWasmSysroot(const std::string &assetDir,
+                                      std::string *err) {
+  std::string tar = joinPath(assetDir, "sysroot.tar");
+  if (!fileExists(tar)) {
+    *err = "pinned WASI sysroot tarball not found: " + tar;
+    return std::string();
+  }
+  std::string hash = sha1HexOfFile(tar);
+  if (hash.empty()) {
+    *err = "cannot read pinned WASI sysroot tarball: " + tar;
+    return std::string();
+  }
+  llvm::SmallString<256> cache;
+  llvm::sys::path::system_temp_directory(true, cache);
+  llvm::sys::path::append(cache, "cplus-wasi-sysroot-" + hash.substr(0, 16));
+  std::string dir = cache.str().str();
+  if (wasmSysrootValid(dir))
+    return dir;
+  std::error_code ec = llvm::sys::fs::create_directories(dir);
+  if (ec) {
+    *err = "cannot create WASI sysroot cache directory '" + dir +
+           "': " + ec.message();
+    return std::string();
+  }
+  auto tarExe = llvm::sys::findProgramByName("tar");
+  if (!tarExe) {
+    *err = "cannot extract the pinned WASI sysroot: 'tar' is not on PATH "
+           "(set CPLUS_WASI_SYSROOT to an extracted wasm32-wasi sysroot)";
+    return std::string();
+  }
+  std::vector<std::string> args = {"tar", "xf", tar, "-C", dir};
+  std::vector<llvm::StringRef> argv;
+  for (const auto &a : args)
+    argv.push_back(a);
+  int rc = llvm::sys::ExecuteAndWait(*tarExe, argv);
+  if (rc != 0 || !wasmSysrootValid(dir)) {
+    *err = "failed to extract the pinned WASI sysroot (" + tar + ")";
+    return std::string();
+  }
+  return dir;
+}
+
+/// Resolve an extracted wasm32-wasi sysroot: CPLUS_WASI_SYSROOT when set
+/// (DEFAULT/LEGACY only), otherwise the pinned tarball extracted on demand.
+static std::string wasmSysrootDir(const std::string &assetDir,
+                                  std::string *err) {
+  std::string env =
+      g_strictSafePaths ? std::string() : envOr("CPLUS_WASI_SYSROOT");
+  if (!env.empty()) {
+    if (wasmSysrootValid(env))
+      return env;
+    *err = "CPLUS_WASI_SYSROOT='" + env +
+           "' is not an extracted wasm32-wasi sysroot (expected "
+           "include/wasm32-wasi/stdio.h and lib/wasm32-wasi/libc.a)";
+    return std::string();
+  }
+  if (assetDir.empty()) {
+    *err = "WASI toolchain assets not found (cplus-runtime.wasmobj, "
+           "mman-shim.wasmobj, safelibs-shim.wasmobj, sysroot.tar); set "
+           "CPLUS_WASM_DIR to website/playground/cplus-wasm or install the "
+           "C+ SDK share/cplus/wasm directory";
+    return std::string();
+  }
+  return extractWasmSysroot(assetDir, err);
+}
+
+/// Clang resource directory shipped inside the pinned sysroot tarball. Its
+/// builtins archive belongs to the sysroot compiler version, so it is used
+/// together with the matching clang-20 builtin headers.
+static std::string wasmResourceDir(const std::string &sysroot) {
+  std::string clangDir = joinPath(sysroot, "lib/clang");
+  std::error_code ec;
+  for (llvm::sys::fs::directory_iterator it(clangDir, ec), end; !ec && it != end;
+       it.increment(ec)) {
+    std::string candidate = it->path();
+    if (llvm::sys::fs::is_directory(joinPath(candidate,
+                                             "lib/wasm32-unknown-wasi")))
+      return candidate;
+  }
+  return std::string();
+}
+
+/// Probe whether the selected backend understands the wasm32-wasi target and
+/// the `-mllvm -wasm-enable-sjlj` lowering the C+ exception runtime uses.
+/// Runs only a syntax-only parse of an empty file: no sysroot, no link.
+static bool clangSupportsWasm(const std::string &clang) {
+  llvm::SmallString<256> tmp;
+  int fd = -1;
+  if (llvm::sys::fs::createTemporaryFile("cplus-wasm-probe", ".c", fd, tmp))
+    return false;
+  TempFile guard;
+  guard.path = tmp.str().str();
+  std::string werr;
+  if (!writeFd(fd, "int main(void){return 0;}\n", &werr))
+    return false;
+  llvm::SmallString<256> outPath, errPath;
+  if (llvm::sys::fs::createTemporaryFile("cplus-wasm-probe", ".out", outPath) ||
+      llvm::sys::fs::createTemporaryFile("cplus-wasm-probe", ".err", errPath))
+    return false;
+  TempFile outGuard;
+  outGuard.path = outPath.str().str();
+  TempFile errGuard;
+  errGuard.path = errPath.str().str();
+  std::vector<llvm::StringRef> argv = {
+      clang, "--target=wasm32-wasi", "-mllvm", "-wasm-enable-sjlj",
+      "-fsyntax-only", "-Wno-deprecated", tmp.str()};
+  std::optional<llvm::StringRef> redirects[3] = {
+      std::nullopt, llvm::StringRef(outPath.str()), llvm::StringRef(errPath.str())};
+  int rc = llvm::sys::ExecuteAndWait(
+      clang, argv, std::nullopt,
+      llvm::ArrayRef<std::optional<llvm::StringRef>>(redirects), 0, 0);
+  std::string rerr;
+  std::string output = readFile(outPath.str().str(), &rerr);
+  output += readFile(errPath.str().str(), &rerr);
+  // Some clang builds (notably Apple clang before the option landed) report an
+  // unknown LLVM option and still exit 0. Capture both streams and treat that
+  // diagnostic as unsupported.
+  return rc == 0 &&
+         output.find("Unknown command line argument") == std::string::npos &&
+         output.find("wasm-enable-sjlj") == std::string::npos;
+}
+
+/// Read the first line of `clang --version` (stdout captured via a temp file).
+static std::string clangVersionBanner(const std::string &clang) {
+  llvm::SmallString<256> outPath;
+  if (llvm::sys::fs::createTemporaryFile("cplus-clangver", ".txt", outPath))
+    return std::string();
+  TempFile guard;
+  guard.path = outPath.str().str();
+  std::vector<llvm::StringRef> argv;
+  argv.push_back(clang);
+  argv.push_back("--version");
+  std::optional<llvm::StringRef> redirects[3] = {
+      std::nullopt, llvm::StringRef(outPath.str()), std::nullopt};
+  int rc = llvm::sys::ExecuteAndWait(
+      clang, argv, std::nullopt,
+      llvm::ArrayRef<std::optional<llvm::StringRef>>(redirects), 0, 0);
+  if (rc != 0)
+    return std::string();
+  std::ifstream in(outPath.str().str());
+  std::string line;
+  std::getline(in, line);
+  return line;
+}
+
+/// The pinned WASI sysroot and libsetjmp use the clang-20 wasm setjmp ABI.
+/// Upstream Clang < 20 lowers setjmp to emscripten-style `env.saveSetjmp`
+/// imports, which no WASI host provides, so that combination is rejected
+/// instead of producing a module that traps at run time. Apple clang numbers
+/// its own versions and is not subject to the LLVM-major check.
+static bool wasmBackendVersionCompatible(const std::string &clang,
+                                         std::string *error) {
+  std::string banner = clangVersionBanner(clang);
+  if (banner.empty())
+    return true; // unknown banner: let the compile itself be the arbiter
+  if (banner.find("Apple clang") != std::string::npos)
+    return true;
+  size_t pos = banner.find("clang version ");
+  if (pos == std::string::npos)
+    return true;
+  std::string rest = banner.substr(pos + strlen("clang version "));
+  int major = std::atoi(rest.c_str());
+  if (major >= 20)
+    return true;
+  if (error) {
+    *error = "target wasm32-wasi requires LLVM Clang >= 20 (found '" + banner +
+             "'); the pinned WASI sysroot/libsetjmp use the clang-20 wasm "
+             "setjmp ABI and older clang emits incompatible emscripten-style "
+             "setjmp imports";
+  }
+  return false;
+}
+
+/// Resolve a backend that can drive the wasm32-wasi target: it must support
+/// the target triple and a compatible wasm setjmp lowering. The native
+/// findClangBinary() preference (e.g. Apple clang on macOS) can be a version
+/// without -wasm-enable-sjlj, so a dedicated search falls back to newer LLVM
+/// toolchains shipped on the machine. STRICT ignores the env overrides, like
+/// findClangBinary().
+static std::string findWasmClangBinary() {
+  auto usable = [](const std::string &c) {
+    if (c.empty() || !fileExists(c))
+      return false;
+    std::string verr;
+    return clangSupportsWasm(c) && wasmBackendVersionCompatible(c, &verr);
+  };
+  if (!g_strictSafePaths) {
+    // An explicit backend override is honoured as given; validation reports
+    // the incompatibility instead of silently choosing another compiler.
+    std::string env = envOr("CPLUS_WASM_CLANG");
+    if (!env.empty() && fileExists(env))
+      return env;
+    std::string legacy = envOr("CPLUS_CLANG");
+    if (!legacy.empty() && fileExists(legacy))
+      return legacy;
+  }
+  std::string base = findClangBinary();
+  if (usable(base))
+    return base;
+  for (const char *name :
+       {"clang-23", "clang-22", "clang-21", "clang-20", "clang"}) {
+    if (auto found = llvm::sys::findProgramByName(name)) {
+      if (usable(*found))
+        return *found;
+    }
+  }
+  for (const char *cand : {"/opt/homebrew/opt/llvm/bin/clang",
+                           "/usr/local/opt/llvm/bin/clang",
+                           "/usr/lib/llvm-23/bin/clang",
+                           "/usr/lib/llvm-22/bin/clang",
+                           "/usr/lib/llvm-21/bin/clang",
+                           "/usr/lib/llvm-20/bin/clang"}) {
+    if (usable(cand))
+      return cand;
+  }
+  return base;
+}
+
+/// Locate the wasm linker (`wasm-ld`) used by the wasm32-wasi link step.
+/// It ships in LLVM's lld package; without it clang reports an opaque
+/// posix_spawn failure, so availability is checked and reported explicitly.
+static std::string findWasmLinker(const std::string &clang) {
+  std::string dir = llvm::sys::path::parent_path(clang).str();
+  if (!dir.empty()) {
+    std::string sibling = joinPath(dir, "wasm-ld");
+    if (fileExists(sibling))
+      return sibling;
+  }
+  if (auto found = llvm::sys::findProgramByName("wasm-ld"))
+    return *found;
+  for (const char *cand : {"/opt/homebrew/bin/wasm-ld",
+                           "/usr/local/bin/wasm-ld", "/usr/bin/wasm-ld",
+                           "/usr/lib/llvm-20/bin/wasm-ld",
+                           "/usr/lib/llvm-21/bin/wasm-ld",
+                           "/usr/lib/llvm-22/bin/wasm-ld",
+                           "/usr/lib/llvm-23/bin/wasm-ld"}) {
+    if (fileExists(cand))
+      return cand;
+  }
+  return std::string();
+}
+
+/// Target flags shared by every wasm32-wasi compile and link step.
+static std::vector<std::string> wasmBackendFlags(const std::string &sysroot,
+                                                 const std::string &assetDir) {
+  std::vector<std::string> flags;
+  flags.push_back("--target=wasm32-wasi");
+  flags.push_back("-Wno-deprecated");
+  if (!sysroot.empty()) {
+    flags.push_back("--sysroot=" + sysroot);
+    std::string resourceDir = wasmResourceDir(sysroot);
+    if (!resourceDir.empty())
+      flags.push_back("-resource-dir=" + resourceDir);
+  }
+  // The browser pipeline substitutes its own <sys/mman.h> backed by
+  // mman-shim.wasmobj; the stock WASI header refuses to compile without
+  // -D_WASI_EMULATED_MMAN. Reuse the same shim header for CLI parity.
+  if (!assetDir.empty() && llvm::sys::fs::is_directory(joinPath(assetDir, "src")))
+    flags.push_back("-I" + joinPath(assetDir, "src"));
+  // Browser-parity stack/arena reservations: the default C+ headers reserve
+  // 256 MiB for the data stack, which does not fit a default wasm memory.
+  flags.push_back("-DSTDLIB_DATASTACK_RESERVE=(512u*1024u)");
+  flags.push_back("-DCPLUS_STL_STRING_RESERVE=(64u*1024u)");
+  flags.push_back("-DSTDLIB_ARENA_RESERVE=(64u*1024u)");
+  return flags;
+}
+
+bool parseTargetName(const std::string &value, TargetKind *out,
+                     std::string *error) {
+  if (value == "native" || value == llvm::sys::getDefaultTargetTriple()) {
+    *out = TargetKind::Native;
+    return true;
+  }
+  if (value == "wasm32-wasi") {
+    *out = TargetKind::Wasm32Wasi;
+    return true;
+  }
+  if (error) {
+    *error = "unsupported target '" + value +
+             "': supported targets are native and wasm32-wasi "
+             "(wasm32-unknown-unknown, wasm64, threads, SIMD and the "
+             "component model are not supported)";
+  }
+  return false;
+}
+
+namespace {
+struct TargetCapability {
+  const char *name;
+  const char *status; // supported | partial | unsupported | unavailable
+  const char *note;
+};
+} // namespace
+
+static void printWasmCapabilities(llvm::raw_ostream &os, bool json,
+                                  const std::string &clang,
+                                  const std::string &assetDir,
+                                  const std::string &sysroot,
+                                  const std::string &sysrootErr) {
+  const std::vector<TargetCapability> caps = {
+      {"c_plus_lowering", "supported",
+       "same LLVM-free frontend as native (rewriter, RAII, STL, bounds)"},
+      {"ast_safety_analysis", "supported",
+       "runs on the lowered C before target code generation"},
+      {"ownership_analysis", "supported",
+       "same per-TU analysis and cross-TU summaries as native"},
+      {"strict_mode", "supported",
+       "fail-closed; never falls back to DEFAULT or LEGACY"},
+      {"bounds_checks", "supported", "static + dynamic instrumentation"},
+      {"null_checks", "supported", "non-null analysis and runtime checks"},
+      {"raii_move_defer", "supported", "lowered before target selection"},
+      {"checked_arithmetic", "supported", "C+ runtime helpers linked in"},
+      {"exceptions", "supported", "setjmp/longjmp via -wasm-enable-sjlj"},
+      {"wasi_preview1_io", "supported", "stdin/stdout/stderr and exit status"},
+      {"time", "partial",
+       "time() is available; clock() is absent from the trimmed sysroot "
+       "(link-time undefined symbol)"},
+      {"threads", "unsupported",
+       "no threads profile in wasm32-wasi/single-threaded"},
+      {"runtime_sanitizers", "unsupported",
+       "the pinned WASI sysroot ships no sanitizer runtime"},
+      {"simd", "unsupported", "no SIMD capability is advertised or tested"},
+      {"wasm64", "unsupported", "target triple is not selectable"},
+      {"component_model", "unsupported", "no component-model support"},
+      {"filesystem", "partial",
+       "WASI preview1 only; access requires host preopens"},
+      {"network", "unsupported", "not provided by the pinned sysroot"},
+  };
+  bool available = !clang.empty() && !assetDir.empty() && sysrootErr.empty();
+  if (json) {
+    os << "{\"schema\":\"cplus.target-capabilities/1\""
+       << ",\"target\":\"wasm32-wasi\""
+       << ",\"triple\":\"wasm32-wasi\""
+       << ",\"status\":\"" << (available ? "supported" : "unavailable") << "\""
+       << ",\"backend\":\"" << clang << "\""
+       << ",\"assets\":";
+    if (assetDir.empty())
+      os << "null";
+    else
+      os << "\"" << assetDir << "\"";
+    os << ",\"sysroot\":";
+    if (sysroot.empty())
+      os << "null";
+    else
+      os << "\"" << sysroot << "\"";
+    os << ",\"capabilities\":{";
+    for (size_t i = 0; i < caps.size(); ++i) {
+      if (i)
+        os << ",";
+      os << "\"" << caps[i].name << "\":\"" << caps[i].status << "\"";
+    }
+    os << "}}\n";
+    return;
+  }
+  os << "target: wasm32-wasi\n";
+  os << "triple: wasm32-wasi\n";
+  os << "status: " << (available ? "supported" : "unavailable") << "\n";
+  os << "backend: " << clang << "\n";
+  os << "assets: " << (assetDir.empty() ? "(not found)" : assetDir) << "\n";
+  os << "sysroot: "
+     << (sysroot.empty() ? (sysrootErr.empty() ? "(not found)" : sysrootErr)
+                         : sysroot)
+     << "\n";
+  for (const auto &cap : caps)
+    os << cap.name << ": " << cap.status << " - " << cap.note << "\n";
+}
+
+void printTargets(llvm::raw_ostream &os, bool json) {
+  std::string host = llvm::sys::getDefaultTargetTriple();
+  if (json) {
+    os << "{\"schema\":\"cplus.targets/1\",\"targets\":["
+       << "{\"name\":\"native\",\"triple\":\"" << host << "\"},"
+       << "{\"name\":\"wasm32-wasi\",\"triple\":\"wasm32-wasi\"}]}\n";
+    return;
+  }
+  os << "native      " << host << "  host C and C+ executable (default)\n";
+  os << "wasm32-wasi wasm32-wasi    WASI preview1 WebAssembly module\n";
+}
+
+bool printTargetCapabilities(const std::string &target, llvm::raw_ostream &os,
+                             bool json) {
+  std::string clang = findClangBinary();
+  if (target == "native") {
+    std::string host = llvm::sys::getDefaultTargetTriple();
+    if (json) {
+      os << "{\"schema\":\"cplus.target-capabilities/1\""
+         << ",\"target\":\"native\",\"triple\":\"" << host
+         << "\",\"status\":\"supported\",\"backend\":\"" << clang
+         << "\",\"capabilities\":{"
+         << "\"c_plus_lowering\":\"supported\","
+         << "\"ast_safety_analysis\":\"supported\","
+         << "\"ownership_analysis\":\"supported\","
+         << "\"strict_mode\":\"supported\","
+         << "\"runtime_sanitizers\":\"supported\","
+         << "\"threads\":\"supported\","
+         << "\"wasm32_wasi\":\"not-applicable\"}}\n";
+      return true;
+    }
+    os << "target: native\n";
+    os << "triple: " << host << "\n";
+    os << "status: supported\n";
+    os << "backend: " << clang << "\n";
+    os << "c_plus_lowering: supported\n";
+    os << "ast_safety_analysis: supported\n";
+    os << "ownership_analysis: supported\n";
+    os << "strict_mode: supported\n";
+    os << "runtime_sanitizers: supported (host backend, compile-and-run probed)\n";
+    os << "threads: supported\n";
+    return true;
+  }
+  if (target != "wasm32-wasi")
+    return false;
+  clang = findWasmClangBinary();
+  std::string assetDir = findWasmAssetDir();
+  std::string sysrootErr;
+  std::string sysroot = wasmSysrootDir(assetDir, &sysrootErr);
+  if (!sysroot.empty() && !clangSupportsWasm(clang)) {
+    sysrootErr = "backend '" + clang +
+                 "' does not accept --target=wasm32-wasi with "
+                 "-mllvm -wasm-enable-sjlj";
+    sysroot.clear();
+  }
+  if (!sysroot.empty() && !wasmBackendVersionCompatible(clang, &sysrootErr))
+    sysroot.clear();
+  if (!sysroot.empty() && findWasmLinker(clang).empty()) {
+    sysrootErr = "wasm-ld linker not found (install LLVM lld)";
+    sysroot.clear();
+  }
+  printWasmCapabilities(os, json, clang, assetDir, sysroot, sysrootErr);
+  return true;
+}
+
 void printSanitizerInfo(llvm::raw_ostream &os) {
   os << "supported sanitizers: none";
   for (const auto &entry : kSanitizerEntries)
@@ -1784,10 +2287,12 @@ static std::vector<std::string> backendArgs(const DriverOptions &opts) {
     args.push_back("-g");
   }
   if (opts.mode == Mode::Safe) {
-#ifndef _WIN32
+#if !defined(_WIN32)
     // The MSVC/clang-cl target has no -pthread flag and rejects it as an
-    // unused argument under the warnings-as-errors policy.
-    args.push_back("-pthread");
+    // unused argument under the warnings-as-errors policy. wasm32-wasi is
+    // single-threaded: no threads profile is advertised.
+    if (opts.target != TargetKind::Wasm32Wasi)
+      args.push_back("-pthread");
 #endif
     // Issue #34: these gates are unconditional in Safe mode. `-w` is consumed
     // by the driver for gcc compatibility but is deliberately NOT forwarded:
@@ -1872,7 +2377,9 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   const bool strictSafe = opts.strict && opts.mode == Mode::Safe;
   g_strictSafePaths = strictSafe;
 
-  const std::string clang = findClangBinary();
+  std::string clang = findClangBinary();
+  if (opts.target == TargetKind::Wasm32Wasi)
+    clang = findWasmClangBinary();
   // Validate the sanitizer selection before doing any work. Conflicts are
   // configuration errors, so they are diagnosed for every command, including
   // `check`. Never silently ignore an option or let an unsupported combination
@@ -1882,6 +2389,56 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   if (!conflict.empty()) {
     errs << "error: unsupported sanitizer combination: " << conflict << "\n";
     return 1;
+  }
+  // wasm32-wasi: validate the target contract before any lowering or compile.
+  std::string wasmSysroot;
+  std::string wasmAssetDir;
+  if (opts.target == TargetKind::Wasm32Wasi) {
+    if (opts.sanitizerExplicit && san != Sanitizer::None) {
+      errs << "error: runtime sanitizers are not supported for target "
+              "wasm32-wasi: the pinned WASI sysroot ships no sanitizer "
+              "runtime; remove --sanitize/--no-sanitize or use the native "
+              "target\n";
+      return 1;
+    }
+    if (opts.command == "run") {
+      errs << "error: the `run` command is not supported for target "
+              "wasm32-wasi; build the module with `c+ --target=wasm32-wasi` "
+              "and run it under a WASI preview1 runtime (see "
+              "tests/wasm/run.sh)\n";
+      return 1;
+    }
+    if (opts.autoRuntime) {
+      errs << "error: --auto-runtime is not supported for target wasm32-wasi: "
+              "the pinned WASM C+ runtime does not provide the "
+              "auto-runtime trap handler; runtime safety violations trap the "
+              "module instead\n";
+      return 1;
+    }
+    wasmAssetDir = findWasmAssetDir();
+    std::string sysrootErr;
+    wasmSysroot = wasmSysrootDir(wasmAssetDir, &sysrootErr);
+    if (wasmSysroot.empty()) {
+      errs << "error: target wasm32-wasi toolchain unavailable: " << sysrootErr
+           << "\n";
+      return 1;
+    }
+    if (!clangSupportsWasm(clang)) {
+      errs << "error: target wasm32-wasi requires a backend that accepts "
+              "--target=wasm32-wasi with -mllvm -wasm-enable-sjlj; '"
+           << clang << "' does not\n";
+      return 1;
+    }
+    std::string versionErr;
+    if (!wasmBackendVersionCompatible(clang, &versionErr)) {
+      errs << "error: " << versionErr << "\n";
+      return 1;
+    }
+    if (findWasmLinker(clang).empty()) {
+      errs << "error: target wasm32-wasi requires the wasm-ld linker; install "
+              "LLVM's lld package or put wasm-ld on PATH\n";
+      return 1;
+    }
   }
   // Native arithmetic guards are suppressed when checkAstSafety's gate sees
   // the driver-selected Undefined sanitizer. A pass-through -fno-sanitize=
@@ -2016,7 +2573,8 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     else if (opts.assemblyOnly)
       output = defaultOutputName(inputs[0]) + ".s";
     else
-      output = "a.out";
+      output =
+          opts.target == TargetKind::Wasm32Wasi ? "a.wasm" : "a.out";
   }
   if (!opts.output.empty() && inputs.size() > 1 &&
       (opts.compileOnly || opts.assemblyOnly || opts.preprocessOnly)) {
@@ -2024,6 +2582,9 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     return 1;
   }
   std::vector<std::string> base = backendArgs(opts);
+  if (opts.target == TargetKind::Wasm32Wasi)
+    for (const auto &f : wasmBackendFlags(wasmSysroot, wasmAssetDir))
+      base.push_back(f);
   // `check` and `build` must feed the safety analyser the SAME gate tokens.
   // backendArgs() omits sanitizer flags for `check` (it only type-checks and
   // must not probe a sanitizer), but checkAstSafety uses their presence to
@@ -2516,6 +3077,26 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       objGuard.path = objPath.str().str();
       guards.push_back(std::move(objGuard));
     }
+    if (opts.target == TargetKind::Wasm32Wasi) {
+      // setjmp/longjmp (C+ exceptions) on wasm; compile-only, so it is not
+      // part of the shared link flags.
+      args.push_back("-mllvm");
+      args.push_back("-wasm-enable-sjlj");
+      // Deterministic debug info: the lowered source temp name and the sysroot
+      // cache directory otherwise leak into .debug_* sections, making two
+      // identical builds differ.
+      llvm::SmallString<256> absTemp;
+      if (llvm::sys::fs::current_path(absTemp))
+        absTemp.clear();
+      llvm::sys::path::append(absTemp, llvm::sys::path::filename(tempPath));
+      std::string inputName = llvm::sys::path::filename(input).str();
+      std::string tmpBase = llvm::sys::path::filename(tempPath).str();
+      for (const std::string &from :
+           {tempPath.str().str(), tmpBase, std::string(absTemp.str())})
+        args.push_back("-ffile-prefix-map=" + from + "=" + inputName);
+      if (!wasmSysroot.empty())
+        args.push_back("-ffile-prefix-map=" + wasmSysroot + "=wasi-sysroot");
+    }
     args.push_back(tempPath.str().str());
 
     if (opts.verbose) {
@@ -2639,7 +3220,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       continue;
     linkArgs.push_back(opts.extraArgs[i]);
   }
-  if (needsSafeLibs) {
+  if (needsSafeLibs && opts.target == TargetKind::Native) {
     // Link libcplus_safecrt.a before libcplus_hardened.a because SafeCRT
     // wrapper symbols reference upstream entries defined in hardened libc.
     if (!extraArgsMentionLib(opts.extraArgs, "cplus_safecrt")) {
@@ -2666,7 +3247,17 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       linkArgs.push_back("-lm");
 #endif
   }
-  if (!instrumentedRuntime) {
+  if (opts.target == TargetKind::Wasm32Wasi) {
+    // wasm32-wasi links the pinned wasm runtime objects: the mmap shim (the
+    // WASI sysroot has no usable mmap), the safe-libs shim when
+    // `*_s` functions are lowered, and the C+ runtime itself.
+    linkArgs.push_back(joinPath(wasmAssetDir, "mman-shim.wasmobj"));
+    if (needsSafeLibs)
+      linkArgs.push_back(joinPath(wasmAssetDir, "safelibs-shim.wasmobj"));
+    linkArgs.push_back(joinPath(wasmAssetDir, "cplus-runtime.wasmobj"));
+    linkArgs.push_back("-lsetjmp");
+    linkArgs.push_back("-lm");
+  } else if (!instrumentedRuntime) {
     std::string runtime = runtimeLibArg(!strictSafe);
     if (!runtime.empty())
       linkArgs.push_back(runtime);
