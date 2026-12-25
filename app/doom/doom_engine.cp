@@ -1448,3 +1448,297 @@ static void steer(u32 i) {
     g.th[i].dir = 8;
 }
 
+static void chase(u32 i) {
+    Thing t = g.th[i];
+    Monster m = MON[t.k - 2];
+    if (t.rt > 0) { g.th[i].rt -= 1; }
+    if (t.dir < 8) { g.th[i].a = (f32)t.dir * PI / 4.0f; }
+    if (t.tg == NONE || g.th[t.tg].hp <= 0) {
+        g.th[i].tg = 0;
+        if (g.th[0].hp <= 0) { g.th[i].st = 0; }
+        return;
+    }
+    Thing q = g.th[t.tg];
+    f32 d = bhypot(q.x - t.x, q.y - t.y);
+    bool near_ = t.k > 3 && d < 44.0f + q.r;
+    f32 far = minf(d - (t.k > 3 ? 64.0f : 192.0f), 200.0f);
+    bool shot = t.k != 5 && t.k != 6 && t.mc == 0 && t.rt == 0 && (f32)rnd() >= far;
+    if ((near_ || shot) && sees(i, t.tg)) {
+        g.th[i].st = 2;
+        g.th[i].ph = 0;
+        g.th[i].fr = 4;
+        g.th[i].tm = 8;
+        g.th[i].mc = 1;
+        g.th[i].a = batan2(q.y - t.y, q.x - t.x);
+        return;
+    }
+    g.th[i].mc -= 1;
+    if (t.mc == 0 || !step(i, t.dir)) { steer(i); }
+    if (rnd() < 3) { cry(i, m.act, 0); }
+}
+
+static void attack(u32 i) {
+    Thing t = g.th[i];
+    Thing q = g.th[t.tg];
+    f32 blur = (g.pw[0] > 0 && t.tg == 0) ? 0.6f : 0.0f;
+    f32 a = batan2(q.y - t.y, q.x - t.x) + spread(blur);
+    g.th[i].a = a;
+    bool near_ = bhypot(q.x - t.x, q.y - t.y) < 44.0f + q.r;
+    if (t.k < 4) {
+        cry(i, t.k == 2 ? "DSPISTOL" : "DSSHOTGN", 0);
+        u32 n = t.k == 2 ? 1u : 3u;
+        for (u32 k = 0; k < n; k++) {
+            f32 b = a + spread(0.39f);
+            i32 dmg = roll(5, 3);
+            (void)shoot(i, b, 2048.0f, dmg);
+        }
+    } else if (t.k == 5 || t.k == 6) {
+        cry(i, "DSSGTATK", 0);
+        i32 dmg = roll(10, 4);
+        if (near_) { hurt(t.tg, dmg, i, t.x, t.y); }
+    } else if (near_) {
+        cry(i, "DSCLAW", 0);
+        i32 dmg = roll(8, t.k == 4 ? 3u : 10u);
+        hurt(t.tg, dmg, i, t.x, t.y);
+    } else {
+        launch(i, t.k == 4 ? 8u : 10u, a, t.tg);
+    }
+}
+
+static void think(u32 i) {
+    Thing t = g.th[i];
+    Monster m = MON[t.k - 2];
+    Thing me = g.th[0];
+    g.th[i].ph += 1;
+    u32 ph = t.ph + 1;
+    if (t.st == 0) {
+        g.th[i].fr = ph & 1;
+        g.th[i].tm = 10;
+        f32 dx = me.x - t.x;
+        f32 dy = me.y - t.y;
+        bool front = dx * bcos(t.a) + dy * bsin(t.a) > 0.0f || bhypot(dx, dy) < 64.0f;
+        bool heard = g.sec[sector_at(t.x, t.y)].heard > 0;
+        if (me.hp > 0 && (heard || front) && ((heard && (t.fl & AMBUSH) == 0) || sees(i, 0))) {
+            g.th[i].st = 1;
+            g.th[i].tg = 0;
+            cry(i, m.see, m.sn);
+        }
+    } else if (t.st == 1) {
+        g.th[i].fr = (ph / 2) & 3;
+        g.th[i].tm = g.skill == 4 ? (m.tc + 1) / 2 : m.tc;
+        chase(i);
+    } else if (t.st == 2) {
+        g.th[i].tm = 8;
+        if (ph == 3) {
+            g.th[i].st = 1;
+            g.th[i].tm = 1;
+        } else {
+            g.th[i].fr = t.k < 4 ? 4 + (ph & 1) : 4 + ph;
+            if (ph == m.hit) { attack(i); }
+        }
+    } else if (t.st == 3) {
+        g.th[i].st = 1;
+        g.th[i].tm = 1;
+    } else {
+        g.th[i].tm = 6;
+        if (ph < t.rt) { g.th[i].fr += 1; } else { g.th[i].st = 5; }
+    }
+}
+
+static void thing(u32 i) {
+    Thing t = g.th[i];
+    if (t.mx != 0.0f || t.my != 0.0f) {
+        for (u32 k = 0; k < 2; k++) {
+            Thing q = g.th[i];
+            f32 x = q.x + q.mx / 2.0f;
+            f32 y = q.y + q.my / 2.0f;
+            if (q.k == t.k && !put(i, x, y)) {
+                if ((t.fl & MISSILE) != 0) {
+                    u32 j = g.ht;
+                    if (j != NONE) {
+                        i32 dmg = roll(8, t.k == 8 ? 3u : (t.k == 10 ? 8u : 20u));
+                        hurt(j, dmg, t.tg, t.x, t.y);
+                    }
+                    boom(i);
+                    return;
+                }
+                u32 hl = g.hl;
+                g.th[i].mx = 0.0f;
+                g.th[i].my = 0.0f;
+                if (i == 0) {
+                    if (hl != NONE) {
+                        Line n = g.ln[hl];
+                        f32 kk = (q.mx * n.dx + q.my * n.dy) / (n.dx * n.dx + n.dy * n.dy);
+                        g.th[i].mx = n.dx * kk;
+                        g.th[i].my = n.dy * kk;
+                    }
+                    Thing s = g.th[i];
+                    if (!put(i, s.x + s.mx / 2.0f, s.y + s.my / 2.0f) || hl == NONE) {
+                        g.th[i].mx = 0.0f;
+                        g.th[i].my = 0.0f;
+                        if (put(i, x, s.y)) { g.th[i].mx = q.mx; }
+                        else if (put(i, s.x, y)) { g.th[i].my = q.my; }
+                    }
+                }
+            }
+        }
+        if ((t.fl & MISSILE) == 0 && g.th[i].z <= g.th[i].fz) {
+            g.th[i].mx *= 0.90625f;
+            g.th[i].my *= 0.90625f;
+            if (fabsf(g.th[i].mx) + fabsf(g.th[i].my) < 0.06f) {
+                g.th[i].mx = 0.0f;
+                g.th[i].my = 0.0f;
+            }
+        }
+    }
+    if (g.moving != 0 && (t.fl & (FLOAT_ | ONCE)) == 0) {
+        Thing q = g.th[i];
+        (void)fit(i, q.x, q.y);
+        if (g.ht == NONE && g.tc < FAR) {
+            g.th[i].fz = g.tf;
+            g.th[i].cz = g.tc;
+            if (q.z == q.fz || q.z < g.tf) { g.th[i].z = g.tf; }
+        }
+    }
+    Thing q = g.th[i];
+    if (q.z != q.fz || q.mz != 0.0f) {
+        f32 z = q.z + q.mz;
+        if ((q.fl & FLOAT_) == 0) { g.th[i].mz -= 1.0f; }
+        if (z <= q.fz || z + q.h > q.cz) {
+            if ((q.fl & MISSILE) != 0) {
+                boom(i);
+                return;
+            }
+            if (i == 0 && q.mz < -8.0f && z <= q.fz) { cry(0, "DSOOF", 0); }
+            z = maxf(minf(z, q.cz - q.h), q.fz);
+            g.th[i].mz = 0.0f;
+        }
+        g.th[i].z = z;
+    }
+    if (i == 0) { return; }
+    if (t.tm > 1) {
+        g.th[i].tm -= 1;
+        return;
+    }
+    if ((t.fl & MONSTER) != 0) {
+        if (t.st < 5) { think(i); }
+        return;
+    }
+    Kind k = KINDS[t.k];
+    g.th[i].tm = k.tc;
+    g.th[i].ph += 1;
+    if (t.ph + 1 >= k.n && (k.fl & ONCE) != 0) {
+        g.th[i].k = 0;
+        g.th[i].fl = 0;
+        return;
+    }
+    u32 kn = (u32)k.n;
+    g.th[i].fr = (u32)k.f + (kn > 0 ? (t.ph + 1) % kn : 0);
+    if (t.k == 15 && t.ph == 2) { blast(i); }
+}
+
+/* -- The player ------------------------------------------------------------- */
+
+static void noise(void) {
+    u32 s = sector_at(g.th[0].x, g.th[0].y);
+    g.sec[s].heard = 2;
+    bool more = true;
+    while (more) {
+        more = false;
+        for (u32 i = 0; i < g.c[2]; i++) {
+            Line n = g.ln[i];
+            if (n.b != NONE) {
+                Sector p = g.sec[n.f];
+                Sector q = g.sec[n.b];
+                u32 v = maxu(p.heard, q.heard);
+                if ((n.fl & 64) != 0 && v > 0) { v -= 1; }
+                if (minf(p.c, q.c) > maxf(p.f, q.f) && (p.heard < v || q.heard < v)) {
+                    g.sec[n.f].heard = maxu(p.heard, v);
+                    g.sec[n.b].heard = maxu(q.heard, v);
+                    more = true;
+                }
+            }
+        }
+    }
+}
+
+static void fire(void) {
+    f32 a = g.th[0].a;
+    u32 am = AMMO[g.wp];
+    if (am < 3) {
+        if (g.am[am] == 0) { return; }
+        g.am[am] -= 1;
+        g.flash = 5;
+    }
+    noise();
+    if (g.wp == 0 || g.wp == 5) {
+        f32 b = a + spread(0.09f);
+        i32 dmg = roll(10, 2);
+        u32 j = shoot(0, b, 66.0f, dmg);
+        if (g.wp == 5) {
+            cry(0, j == NONE ? "DSSAWFUL" : "DSSAWHIT", 0);
+        } else if (j != NONE) {
+            cry(0, "DSPUNCH", 0);
+        }
+        if (j != NONE) { g.th[0].a = batan2(g.th[j].y - g.th[0].y, g.th[j].x - g.th[0].x); }
+    } else if (g.wp == 4) {
+        u32 j = aim(0, a, 1024.0f);
+        launch(0, 12, a, j);
+    } else {
+        cry(0, g.wp == 2 ? "DSSHOTGN" : "DSPISTOL", 0);
+        u32 n = g.wp == 2 ? 7u : 1u;
+        for (u32 k = 0; k < n; k++) {
+            f32 b = a;
+            if (g.wp == 2 || g.refire > 0) { b += spread(0.098f); }
+            i32 dmg = roll(3, 5);
+            (void)shoot(0, b, 2048.0f, dmg);
+        }
+    }
+}
+
+static bool loaded(u32 n) {
+    if (n >= 6) { return false; }
+    u32 am = AMMO[n];
+    return ((g.own >> (n & 31)) & 1) != 0 && (am > 2 || g.am[am] > 0);
+}
+
+static void weapon(bool held) {
+    if (g.flash > 0) { g.flash -= 1; }
+    if (g.nw != g.wp && g.ws == 0) {
+        g.wy += 12.0f;
+        if (g.wy > 95.0f) {
+            g.wp = g.nw;
+            if (g.wp == 5) { cry(0, "DSSAWUP", 0); }
+        }
+        return;
+    }
+    if (g.wy > 0.0f) {
+        g.wy -= 12.0f;
+        return;
+    }
+    if (g.wt > 1) {
+        g.wt -= 1;
+        return;
+    }
+    const char *an = ANIM[g.wp];
+    if (g.ws > 0 && g.ws * 2 < strlen(an)) {
+        g.ws += 1;
+    } else {
+        g.refire = g.ws > 0 && held ? g.refire + 1 : 0;
+        g.ws = 0;
+        if (!loaded(g.wp)) {
+            static const u32 order[5] = {3, 2, 1, 5, 0};
+            for (u32 oi = 0; oi < 5; oi++) {
+                if (loaded(order[oi])) {
+                    g.nw = order[oi];
+                    return;
+                }
+            }
+        }
+        if (!held) { return; }
+        g.ws = 1;
+    }
+    g.wt = (u32)(u8)an[g.ws * 2 - 1] - 48;
+    if ((u8)an[g.ws * 2 - 2] > 96) { fire(); }
+}
+
