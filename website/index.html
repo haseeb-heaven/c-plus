@@ -160,247 +160,16 @@
       <div class="container">
         <div class="section-head">
           <span class="section-kicker">Showcase</span>
-          <h2>29 apps &amp; games built in C+</h2>
-          <p>CLI tools, parsers, databases, AI agents, native macOS apps and 3D games — all written in C+ with source, tests, benchmarks and release binaries. Browse the full collection in <a href="https://github.com/haseeb-heaven/awesome-c-plus" target="_blank" rel="noopener noreferrer">awesome-c-plus</a>, play the WebAssembly builds in the <a href="https://haseeb-heaven.github.io/awesome-c-plus/showcase/" target="_blank" rel="noopener noreferrer">live showcase</a>, or grab the <a href="https://github.com/haseeb-heaven/awesome-c-plus/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">v1.0.0 binaries</a>.</p>
+          <h2><!-- showcase:count:start -->
+6 production apps &amp; games built in C+
+          <!-- showcase:count:end --></h2>
+          <p>Only apps and games that pass the production bar appear here: a README, passing end-to-end tests, screenshots and a release binary. More join as they reach that bar. Browse the full collection in <a href="https://github.com/haseeb-heaven/awesome-c-plus" target="_blank" rel="noopener noreferrer">awesome-c-plus</a>, play the WebAssembly builds in the <a href="https://haseeb-heaven.github.io/awesome-c-plus/showcase/" target="_blank" rel="noopener noreferrer">live showcase</a>, or grab the <a href="https://github.com/haseeb-heaven/awesome-c-plus/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">v1.0.0 binaries</a>.</p>
         </div>
 
         <div class="showcase-cards">
+          <!-- showcase:cards:start -->
+          <!-- Generated from website/showcase.projects.json by website/scripts/render-showcase.mjs. Only projects with "production": true are listed. -->
           <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/python-parser-ast.png" alt="python-parser printing a JSON AST and a line:col error for a Python sample" width="1174" height="416" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">Compilers &amp; infra</span>
-            </div>
-            <h3>python-parser</h3>
-            <p>Zero-copy Python 3 lexer and parser producing JSON, S-expressions, tokens or stats.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=python-parser" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/python-parser/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
-            <img class="showcase-shot" src="assets/showcase/cplusdb-session.png" alt="cplusdb terminal session: init, commit, branch and a three-way merge conflict" width="1254" height="853" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">Compilers &amp; infra</span>
-            </div>
-            <h3>cplusdb</h3>
-            <p>Single-file Git-style database with branches, diffs, three-way merges and restore.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=cplusdb" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cplusdb/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/rivet-actors-session.png" alt="rivet-actors script check, RPC session and data directory listing" width="1254" height="853" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">Compilers &amp; infra</span>
-            </div>
-            <h3>rivet-actors</h3>
-            <p>Durable realtime actor runtime with message and recovery benchmarks.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/rivet-actors-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/rivet-actors/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/rivet-actors &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/stillroom-backend-routes.png" alt="stillroom-backend answering every HTTP route via curl, including arena stats" width="1254" height="587" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">Compilers &amp; infra</span>
-            </div>
-            <h3>stillroom-backend</h3>
-            <p>Minimal HTTP server with a tiny binary and flat RSS under post-benchmark load.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/stillroom-backend-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/stillroom-backend/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/stillroom-backend &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
-            <img class="showcase-shot" src="assets/showcase/catatui-dashboard.png" alt="catatui live dashboard rendered as a 96x28 terminal frame" width="1200" height="778" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>catatui</h3>
-            <p>Terminal UI toolkit with a double-buffered cell grid and minimal SGR diff renders.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/catatui-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/catatui/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/catatui &amp;&amp; ./run.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/cpip-session.png" alt="cpip terminal session: install from a local wheelhouse, list, verify and uninstall" width="1316" height="928" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>cpip</h3>
-            <p>Fast pip-like wheel installer with RECORD SHA-256 verification and an installed manifest.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=cpip" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cpip/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/uq-session.png" alt="uq terminal session converting JSON to YAML and TOML, running two get queries, TOML and XML to JSON, and showing a parse error" width="4424" height="1116" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>uq</h3>
-            <p>Zero-dependency YAML / JSON / XML / TOML converter with dotted-path queries.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=uq" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/uq/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/cgrep-session.png" alt="cgrep terminal session: recursive search with -n, -i -w -c and --files flags" width="1720" height="530" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>cgrep</h3>
-            <p>Recursive file searcher with ripgrep-style flags, .gitignore rules and path:line:text output.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/apps/cgrep" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cgrep/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/cgrep &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
-            <img class="showcase-shot" src="assets/showcase/cfd-session.png" alt="cfd terminal session: fd-compatible file finding by pattern, extension and type" width="1520" height="496" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>cfd</h3>
-            <p>fd-compatible file finder that traverses directories and filters by name, extension, type, size, depth and modification time.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/apps/cfd" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cfd/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/cfd &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/cdu-session.png" alt="cdu terminal session: ranked disk-usage view and JSON summary" width="5942" height="996" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>cdu</h3>
-            <p>Disk-usage analyzer with apparent or on-disk sizes, hardlink deduplication, ranked views and a JSON summary.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/apps/cdu" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cdu/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/cdu &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/cjq-session.png" alt="cjq terminal session: JSON queries and formatted output" width="1720" height="530" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>cjq</h3>
-            <p>jq-style JSON query tool with strict RFC 8259 parsing and the Blood bjq option surface.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/apps/cjq" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cjq/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/cjq &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
-            <img class="showcase-shot" src="assets/showcase/cawk-session.png" alt="cawk terminal session: AWK program run over a sample input" width="1912" height="430" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>cawk</h3>
-            <p>AWK interpreter in Modern C+ matching Blood bawk's stdout bytes, exit codes and error wording.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/apps/cawk" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cawk/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/cawk &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/ctools-session.png" alt="ctools terminal session: init aliases, install shims and print shim status" width="1412" height="1062" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">CLI &amp; devtools</span>
-            </div>
-            <h3>ctools</h3>
-            <p>Drop-in PATH shims and interactive-shell aliases for the Blood CLI suite.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/apps/ctools" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/ctools/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/ctools &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
-            <img class="showcase-shot" src="assets/showcase/mu-terminal.png" alt="mu terminal session: one-shot mock stream, interactive /ring and /clear" width="1912" height="2040" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">AI agents</span>
-            </div>
-            <h3>mu</h3>
-            <p>Thin LLM chat CLI with HTTP/SSE streaming, context ring buffer and a mock mode for offline runs.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=mu" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/mu/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/macos-computer-use-cli.png" alt="macos-computer-use CLI exercising permissions, windows, clipboard and screenshots" width="1912" height="2040" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">AI agents</span>
-            </div>
-            <h3>macos-computer-use</h3>
-            <p>macOS Accessibility and CoreGraphics automation CLI: list windows, click, type, screenshot.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/macos-computer-use-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/macos-computer-use/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/macos-computer-use &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/cplus-anything-terminal.png" alt="cplus-anything safety checker output and differential test run" width="1912" height="2040" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">AI agents</span>
-            </div>
-            <h3>cplus-anything</h3>
-            <p>LLM porting skill: scripts and SKILL.md for translating code into idiomatic C+.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/cplus-anything-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/cplus-anything/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">open apps/cplus-anything/SKILL.md</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
             <img class="showcase-shot" src="assets/showcase/smoo-editor.png" alt="smoo native macOS text editor window editing a sample file" width="2160" height="1424" loading="lazy">
             <div class="showcase-item-meta">
               <span class="tag">apps</span>
@@ -414,8 +183,7 @@
             </div>
             <code class="showcase-run">cd apps/smoo &amp;&amp; ./build.sh &amp;&amp; ./bin/smoo</code>
           </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
             <img class="showcase-shot" src="assets/showcase/red-browser-local.png" alt="red-browser native AppKit browser rendering a local page in WebKit" width="2200" height="1584" loading="lazy">
             <div class="showcase-item-meta">
               <span class="tag">apps</span>
@@ -429,23 +197,7 @@
             </div>
             <code class="showcase-run">cd apps/red-browser &amp;&amp; ./build.sh &amp;&amp; ./bin/red-browser</code>
           </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/macos-launcher-query.png" alt="macos-launcher AppKit panel with the fuzzy query chr showing matching applications" width="1320" height="860" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">Desktop apps</span>
-            </div>
-            <h3>macos-launcher</h3>
-            <p>Fuzzy hotkey application launcher for macOS.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/macos-launcher-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/macos-launcher/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/macos-launcher &amp;&amp; ./build.sh</code>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
             <img class="showcase-shot" src="assets/showcase/theos-reader.png" alt="theos-reader reading the sample book" width="1880" height="1344" loading="lazy">
             <div class="showcase-item-meta">
               <span class="tag">apps</span>
@@ -459,37 +211,7 @@
             </div>
             <code class="showcase-run">cd apps/theos-reader &amp;&amp; ./build.sh</code>
           </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/sewing-pattern.png" alt="sewing-pattern cloth simulation preview at rest" width="2240" height="1624" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">Desktop apps</span>
-            </div>
-            <h3>sewing-pattern</h3>
-            <p>Cloth simulation and pattern layout tool.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/sewing-pattern-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/sewing-pattern/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-            <code class="showcase-run">cd apps/sewing-pattern &amp;&amp; ./build.sh</code>
-          </article>
-
           <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/tic-tac-toe-terminal.png" alt="tic-tac-toe terminal game playing a round against the computer" width="960" height="600" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">apps</span>
-              <span class="tag">Games</span>
-            </div>
-            <h3>tic-tac-toe</h3>
-            <p>Terminal tic-tac-toe against a deterministic opponent, built as a WebAssembly terminal app.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=tic-tac-toe" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps/tic-tac-toe/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
             <img class="showcase-shot" src="assets/showcase/doom-cplus-e1m1.png" alt="doom-cplus: the real DOOM Episode 1 running in Modern C+, E1M1 gameplay" width="2560" height="1664" loading="lazy">
             <div class="showcase-item-meta">
               <span class="tag">games</span>
@@ -503,22 +225,7 @@
             </div>
             <code class="showcase-run">cd games/doom-cplus &amp;&amp; ./build.sh &amp;&amp; ./bin/doom-cplus --wad /path/to/doom1.wad</code>
           </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/last-drop-flood.png" alt="last-drop FLOOD stage: a full pull unleashes the tsunami" width="960" height="600" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">games</span>
-              <span class="tag">Games 3D</span>
-            </div>
-            <h3>last-drop</h3>
-            <p>You are the last drop of blood: slingshot pull-back, heartbeat ring, blood flood that merges in real time, a surge tsunami and three bosses.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=last-drop" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games/last-drop/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
             <img class="showcase-shot" src="assets/showcase/formula-cplus-race.png" alt="formula-cplus procedural racing game on one of its five circuits" width="1920" height="1264" loading="lazy">
             <div class="showcase-item-meta">
               <span class="tag">games</span>
@@ -528,53 +235,11 @@
             <p>Procedural open-wheel racing game with 5 circuits and 20-car physics.</p>
             <div class="showcase-item-actions">
               <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=formula" target="_blank" rel="noopener noreferrer">Play in browser</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/formula-cplus-macos-arm64" target="_blank" rel="noopener noreferrer" title="macOS arm64 binary from v1.0.0">Download binary</a>
               <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games/formula-cplus/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
             </div>
           </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
-            <img class="showcase-shot" src="assets/showcase/snake-wasm.png" alt="snake game frame rendered by the C+ WASM build" width="700" height="560" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">games</span>
-              <span class="tag">Games</span>
-            </div>
-            <h3>snake</h3>
-            <p>Classic grid snake in Modern C+: eat, grow, avoid walls and your own tail.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=snake" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games/snake/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
           <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
-            <img class="showcase-shot" src="assets/showcase/maze-3d-wasm.png" alt="maze-3d first-person raycast frame rendered by the C+ WASM build" width="800" height="560" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">games</span>
-              <span class="tag">Games</span>
-            </div>
-            <h3>maze-3d</h3>
-            <p>First-person 16x16 maze in Modern C+: software raycaster shared by the SDL3 window and the WASM build.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=maze-3d" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games/maze-3d/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
-            <img class="showcase-shot" src="assets/showcase/retro-maze-3d-wasm.png" alt="retro-maze-3d GameBoy-green maze frame rendered by the C+ WASM build" width="640" height="480" loading="lazy">
-            <div class="showcase-item-meta">
-              <span class="tag">games</span>
-              <span class="tag">Games</span>
-            </div>
-            <h3>retro-maze-3d</h3>
-            <p>GameBoy-green first-person maze with title menu, minimap, stamina and a 300 s run to the exit beacon.</p>
-            <div class="showcase-item-actions">
-              <a class="btn btn-primary btn-sm" href="https://haseeb-heaven.github.io/awesome-c-plus/?app=retro-maze-3d" target="_blank" rel="noopener noreferrer">Play in browser</a>
-              <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games/retro-maze-3d/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
-            </div>
-          </article>
-
-          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
             <img class="showcase-shot" src="assets/showcase/pacman-wasm.png" alt="pacman arcade maze frame rendered by the C+ WASM build" width="560" height="666" loading="lazy">
             <div class="showcase-item-meta">
               <span class="tag">games</span>
@@ -587,6 +252,8 @@
               <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games/pacman/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
             </div>
           </article>
+          <!-- Waiting for the production bar: python-parser, cplusdb, rivet-actors, stillroom-backend, catatui, cpip, uq, cgrep, cfd, cdu, cjq, cawk, ctools, mu, macos-computer-use, cplus-anything, macos-launcher, sewing-pattern, tic-tac-toe, last-drop, snake, maze-3d, retro-maze-3d. Flip "production" to true in website/showcase.projects.json as each one is verified. -->
+          <!-- showcase:cards:end -->
         </div>
 
         <div class="showcase-actions">
