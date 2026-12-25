@@ -660,7 +660,7 @@ Identical integer-mix + 2-field struct loop anchored on the runtime argument cou
 | Goose | `goose build -O2` | `0.090s` | `10.999s` | `1.375` | yes |
 | Blood | `blood build --release --opt 3` | `0.356s` | `11.307s` | `1.413` | yes |
 
-Compile time is the median of 3 builds (Go and Blood are clean builds, since both reuse compiler caches). Toolchain versions on this host: clang 23.1.8, Apple clang 21.0.0, rustc 1.100.1, c3c 0.8.7, Zig 0.17.1, Go 1.21.1, Goose v2026.4, Blood 0.0.20, C+ 0.3.3-alpha. Rattle and Fil-C are Linux-only and were not installed on this macOS host, so they are `NOT_TESTED` and never fabricated.
+Compile time is the median of 3 builds (Go and Blood are clean builds, since both reuse compiler caches). Toolchain versions on this host: clang 23.1.8, Apple clang 21.0.0, rustc 1.100.1, c3c 0.8.7, Zig 0.17.1, Go 1.21.1, Goose v2026.4, Blood 0.0.20, C+ 0.3.3-alpha.
 
 ### C+ only — per-benchmark breakdown (macOS arm64)
 
@@ -692,8 +692,7 @@ Passing tests do not prove general memory safety. Review [docs/README.md](docs/R
 
 ## Design provenance
 
-C+ is a new language designed and handcrafted by me. It was **influenced by [Fil-C](https://github.com/pizlonator/fil-c), the [C3 language](https://github.com/c3lang/c3c), and the [Goose language](https://github.com/aardappel/goose)**:
-- **[Fil-C](https://github.com/pizlonator/fil-c)** — out-of-band pointer validity with an unchanged C pointer ABI.
+C+ is a new language designed and handcrafted by me. It was **influenced by the [C3 language](https://github.com/c3lang/c3c) and the [Goose language](https://github.com/aardappel/goose)**:
 - **[C3](https://github.com/c3lang/c3c)** — modern C-compatible syntax and diagnostic style.
 - **[Goose](https://github.com/aardappel/goose)** (Apache-2.0) — scoped/arena ideas, safe-systems ergonomics, and the cross-language benchmark reference.
 
