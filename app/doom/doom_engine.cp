@@ -2328,3 +2328,188 @@ static void boot(void) {
     go(0, "D_INTROA", 0);
 }
 
+/* -- Public API ------------------------------------------------------------- */
+
+int doom_load_wad(const void *data, unsigned long size) {
+    if (size == 0 || size > DOOM_WAD_MAX) { return -1; }
+    memset(g.wad, 0, sizeof(g.wad));
+    memcpy(g.wad, data, size);
+    g.n = 0;
+    return 0;
+}
+
+void doom_tick(uint32_t keys, float turn) {
+    if (g.n == 0) { boot(); }
+    g.t += 1;
+    u32 hit = keys & ~g.keys;
+    g.keys = keys;
+    if (g.wipe != 2) {
+        frame(keys, hit, turn);
+        if (g.wipe == 1) { frame(0, 0, 0.0f); }
+        if (g.mode == 2) {
+            if (g.map != 0) { automap(); } else { view(); }
+            for (u32 i = 0; i < 64000; i++) { g.zb[i] = FAR; }
+            status();
+        }
+        if (g.wipe == 1) { g.wipe = 2; }
+    }
+    u32 tint = 0;
+    if (g.mode == 2) {
+        if (g.pw[1] > 140 || (g.pw[1] & 8) != 0) { tint = 13; }
+        if (g.bonus > 0) { tint = 9 + minu((g.bonus + 7) / 8, 3); }
+        if (g.pain > 0) { tint = minu((g.pain + 7) / 8, 7) + 1; }
+    }
+    u32 pal = g.pal + tint * 768;
+    bool busy = false;
+    for (u32 x = 0; x < 320; x++) {
+        u32 d = g.wipe == 2 ? (u32)max_i(g.melt[x / 2], 0) : 200;
+        for (u32 y = 0; y < 200; y++) {
+            u8 c = y < d ? g.fb[y * 320 + x] : g.old[(y - d) * 320 + x];
+            u32 p = pal + (u32)c * 3;
+            g.out[y * 320 + x] = 0xff000000u | wb(p) | (wb(p + 1) << 8) | (wb(p + 2) << 16);
+        }
+        if (d < 200) { busy = true; }
+    }
+    if (g.wipe == 2) {
+        for (u32 i = 0; i < 160; i++) {
+            i32 d = g.melt[i];
+            g.melt[i] = d + (d < 0 ? 1 : (d < 16 ? d + 1 : 8));
+        }
+        if (!busy) { g.wipe = 0; }
+    }
+    mix();
+}
+
+const uint32_t *doom_framebuffer(void) { return g.out; }
+const float *doom_audio(void) { return g.aud; }
+uint32_t doom_mode(void) { return g.mode; }
+uint32_t doom_level(void) { return g.level; }
+uint32_t doom_tic(void) { return g.t; }
+
+void doom_player(float *x, float *y, float *a, int32_t *hp) {
+    *x = g.th[0].x;
+    *y = g.th[0].y;
+    *a = g.th[0].a;
+    *hp = g.th[0].hp;
+}
+
+uint32_t doom_kills(void) { return g.kills; }
+
+void doom_stats(uint32_t *kills, uint32_t *total_kills, uint32_t *items,
+                uint32_t *secrets, uint32_t *key, uint32_t *own) {
+    *kills = g.kills;
+    *total_kills = g.tk;
+    *items = g.items;
+    *secrets = g.secrets;
+    *key = g.key;
+    *own = g.own;
+}
+
+unsigned long doom_state_size(void) { return sizeof(G); }
+void doom_state_save(void *dst) { memcpy(dst, &g, sizeof(G)); }
+int doom_state_restore(const void *src) {
+    memcpy(&g, src, sizeof(G));
+    return 0;
+}
+
+void doom_start_level(uint32_t level, int fresh) {
+    if (g.n == 0) { boot(); }
+    if (level < 1) { level = 1; }
+    if (level > 9) { level = 9; }
+    start(level, fresh != 0);
+}
+
+void doom_set_skill(uint32_t skill) {
+    if (skill > 4) { skill = 4; }
+    g.skill = skill;
+}
+
+
+/* -- Deterministic autoplay driver ------------------------------------------ */
+
+static u32 bot_auto, bot_stuck, bot_turn_ticks, bot_turn_dir, bot_use_cd;
+static f32 bot_px, bot_py;
+
+void doom_bot_reset(void) {
+    bot_auto = 0;
+    bot_stuck = 0;
+    bot_turn_ticks = 0;
+    bot_turn_dir = 0;
+    bot_use_cd = 0;
+    bot_px = 0.0f;
+    bot_py = 0.0f;
+}
+
+void doom_bot_think(uint32_t *keys_out, float *turn_out) {
+    u32 keys = 0;
+    f32 turn = 0.0f;
+    u32 phase = g.t & 3u;
+    if (g.mode == 0) {
+        if (phase == 0) { keys = 64; }
+    } else if (g.mode == 1) {
+        if (phase == 0) { keys = 64; }
+    } else if (g.mode == 3 || g.mode == 4) {
+        if (phase == 0) { keys = 64; }
+    } else if (g.mode == 2 && g.wipe == 0) {
+        Thing me = g.th[0];
+        u32 target = NONE;
+        f32 best = 1500.0f;
+        for (u32 j = 1; j < 768; j++) {
+            Thing q = g.th[j];
+            if ((q.fl & MONSTER) != 0 && (q.fl & SHOOT) != 0 && q.hp > 0) {
+                f32 d = bhypot(q.x - me.x, q.y - me.y);
+                if (d < best) {
+                    best = d;
+                    target = j;
+                }
+            }
+        }
+        if (target != NONE) {
+            Thing q = g.th[target];
+            f32 want = batan2(q.y - me.y, q.x - me.x);
+            f32 diff = want - me.a;
+            while (diff > PI) { diff -= PI * 2.0f; }
+            while (diff < -PI) { diff += PI * 2.0f; }
+            turn = clampf(diff, -0.12f, 0.12f);
+            if (bot_use_cd > 0) { bot_use_cd -= 1; }
+            (void)trace(me.x, me.y, me.z + 32.0f, bcos(me.a) * 64.0f, bsin(me.a) * 64.0f, 0.0f, true);
+            if (g.hl != NONE && g.ln[g.hl].sp != 0 && bot_use_cd == 0) {
+                keys |= 128u;
+                bot_use_cd = 20;
+            }
+            if (fabsf(diff) < 0.45f && best > 80.0f) { keys |= 1u; }
+            if (fabsf(diff) < 0.12f && sees(0, target)) { keys |= 64u; }
+            bot_stuck = 0;
+            bot_turn_ticks = 0;
+        } else {
+            if (bot_use_cd > 0) { bot_use_cd -= 1; }
+            (void)trace(me.x, me.y, me.z + 32.0f, bcos(me.a) * 64.0f, bsin(me.a) * 64.0f, 0.0f, true);
+            if (g.hl != NONE && g.ln[g.hl].sp != 0 && bot_use_cd == 0) {
+                keys |= 128u;
+                bot_use_cd = 20;
+            }
+            f32 moved = fabsf(me.x - bot_px) + fabsf(me.y - bot_py);
+            bot_px = me.x;
+            bot_py = me.y;
+            if (bot_turn_ticks > 0) {
+                bot_turn_ticks -= 1;
+                keys |= bot_turn_dir == 0 ? 8u : 4u;
+            } else if (moved < 0.35f) {
+                bot_stuck += 1;
+                if (bot_stuck > 10) {
+                    bot_turn_ticks = 40;
+                    bot_turn_dir ^= 1;
+                    bot_stuck = 0;
+                    keys |= bot_turn_dir == 0 ? 8u : 4u;
+                } else {
+                    keys |= 1u;
+                }
+            } else {
+                bot_stuck = 0;
+                keys |= 1u;
+            }
+        }
+    }
+    *keys_out = keys;
+    *turn_out = turn;
+}
