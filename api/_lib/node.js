@@ -5,9 +5,10 @@ import { handle } from "./handler.js";
  * when the platform already parsed it, so the handler always validates the same
  * text whether the request arrived here or through a plain http server.
  */
-export function serve(pathname) {
+export function serve(fixedPathname) {
   return async function handler(req, res) {
     const raw = typeof req.body === "string" ? req.body : req.body === undefined || req.body === null ? "" : JSON.stringify(req.body);
+    const pathname = fixedPathname ?? new URL(req.url ?? "/", "http://localhost").pathname;
     const result = await handle({
       method: req.method,
       pathname,

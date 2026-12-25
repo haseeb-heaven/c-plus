@@ -5,7 +5,6 @@ import { LIMITS } from "../../services/api/src/config.js";
 import {
   API_VERSION,
   COMPILE_BUDGET_MS,
-  MAX_INLINE_ARTIFACT_BYTES,
   RUN_BUDGET_MS,
   SANDBOX,
   ISOLATION,
@@ -19,6 +18,7 @@ import {
   toolchainIdentity,
   validateRequest,
 } from "./contract.js";
+import { getArtifact, putArtifact } from "./artifacts.js";
 import { submit } from "./executor.js";
 import { RETENTION, admit, hashIdentity, limitConfig } from "./limits.js";
 
@@ -68,6 +68,21 @@ function send(status, body, requestId, extra = {}) {
   };
 }
 
+function sendArtifact(found, requestId) {
+  return {
+    status: 200,
+    headers: {
+      "content-type": "application/wasm",
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*",
+      "content-length": String(found.bytes.length),
+      "x-request-id": requestId,
+      "x-artifact-sha256": found.sha256,
+    },
+    body: found.bytes,
+  };
+}
+
 function sendHtml(html, requestId) {
   return {
     status: 200,
@@ -106,7 +121,8 @@ function landingPage() {
 ${endpoint("GET", "/api/version", "API version, engine, capabilities, limits, auth mode.", `curl -s ${base}/api/version`)}
 ${endpoint("GET", "/api/health", "Bundled assets the pipeline needs and the execution sandbox.", `curl -s ${base}/api/health`)}
 ${endpoint("POST", "/api/check", "Compile verdict and diagnostics.", `curl -s -X POST ${base}/api/check -H '${json}' -d '${hello}'`)}
-${endpoint("POST", "/api/compile", "Compile verdict plus the linked <code>wasm_module</code>.", `curl -s -X POST ${base}/api/compile -H '${json}' -d '${hello}'`)}
+${endpoint("POST", "/api/compile", "Compile verdict plus artifact metadata (kind, media type, size, sha256, retrieval id); add <code>\"inline_artifact\": true</code> to also return the bytes as base64.", `curl -s -X POST ${base}/api/compile -H '${json}' -d '${hello}'`)}
+${endpoint("GET", "/api/artifacts/{artifact_id}", "Fetch the compiled module by the caller-bound id from <code>/api/compile</code>; stored in memory for a short TTL, so use <code>inline_artifact</code> when bytes must be guaranteed.", `curl -s ${base}/api/artifacts/&lt;artifact_id&gt;`)}
 ${endpoint("POST", "/api/run", "Compile, then run the module in WASI and return its output.", `curl -s -X POST ${base}/api/run -H '${json}' -d '${sum}'`)}
 </ul>
 <p>POST requests are rate-limited per caller; see <a href="${REPO_URL}/blob/develop/api/README.md">api/README.md</a> for limits and the request contract.</p>
@@ -165,6 +181,15 @@ function versionBody() {
       targets: ["wasm32_wasi"],
       emit_kinds: ["wasm_module"],
       modes: ["safe"],
+      artifacts: {
+        default_inline: false,
+        inline_opt_in_field: "inline_artifact",
+        retrieval_endpoint: "/api/artifacts/{artifact_id}",
+        store: "per_instance_memory",
+        bound_to_caller: true,
+        stateless:
+          "stored artifacts live only in the function instance that compiled them and expire at artifact_ttl_seconds; a cold start or another instance returns 404, so ask for inline_artifact when the bytes must be guaranteed",
+      },
       execution: {
         runnable_targets: ["wasm32_wasi"],
         isolation: ISOLATION,
@@ -179,7 +204,11 @@ function versionBody() {
       source_bytes: LIMITS.source_bytes,
       stdin_bytes: LIMITS.stdin_bytes,
       output_bytes: OUTPUT_BYTES,
-      max_inline_artifact_bytes: MAX_INLINE_ARTIFACT_BYTES,
+      max_artifact_bytes: limits.maxArtifactBytes,
+      max_inline_artifact_bytes: limits.inlineArtifactBytes,
+      artifact_ttl_seconds: limits.artifactTtlSeconds,
+      artifact_store_entries: limits.artifactStoreEntries,
+      artifact_store_bytes: limits.artifactStoreBytes,
       max_body_bytes: MAX_BODY_BYTES,
     },
     rate_limit: {
@@ -232,17 +261,44 @@ function sha256(buffer) {
   return createHash("sha256").update(Buffer.from(buffer)).digest("hex");
 }
 
-function artifactBlock(wasm) {
+/**
+ * Artifact metadata is always returned; the bytes are not, unless the caller
+ * opts in with `inline_artifact: true`. A module that is too large for the
+ * inline limit is never truncated: the bytes are omitted and the reason and
+ * real byte_length are reported. The retrieval handle is issued only when the
+ * bounded per-instance store accepted the module.
+ */
+function artifactBlock(wasm, identity, inline) {
   const bytes = Buffer.from(wasm);
-  const inline = bytes.length <= MAX_INLINE_ARTIFACT_BYTES;
-  return {
+  const config = limitConfig();
+  const block = {
     kind: "wasm_module",
     media_type: "application/wasm",
     byte_length: bytes.length,
     sha256: sha256(bytes),
-    inline_base64: inline ? bytes.toString("base64") : null,
-    inline_truncated: !inline,
+    artifact_id: null,
+    url: null,
+    expires_at: null,
   };
+  const stored = putArtifact(identity, bytes);
+  if (stored) {
+    block.artifact_id = stored.id;
+    block.url = `/api/artifacts/${stored.id}`;
+    block.expires_at = stored.expiresAt;
+  } else {
+    block.retrieval_unavailable_reason =
+      bytes.length > config.maxArtifactBytes ? "artifact_exceeds_max_bytes" : "artifact_store_unavailable";
+  }
+  if (inline) {
+    const fits = bytes.length <= config.inlineArtifactBytes;
+    block.inline_base64 = fits ? bytes.toString("base64") : null;
+    block.inline_truncated = false;
+    if (!fits) {
+      block.inline_omitted_reason = "artifact_exceeds_inline_limit";
+      block.inline_limit_bytes = config.inlineArtifactBytes;
+    }
+  }
+  return block;
 }
 
 /** The compile budget ran out: a verdict about the build, never about the program. */
@@ -329,6 +385,20 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
     if (method === "GET" && LANDING_PATHS.has(pathname)) return sendHtml(landingPage(), id);
     if (method === "GET" && pathname === "/api/version") return send(200, versionBody(), id);
     if (method === "GET" && pathname === "/api/health") return send(200, healthBody(), id);
+    if (pathname.startsWith("/api/artifacts/")) {
+      if (method !== "GET") {
+        throw new ApiError({
+          status: 405,
+          slug: "method-not-allowed",
+          title: "Method not allowed",
+          detail: `${method} is not supported on ${pathname}.`,
+        });
+      }
+      const artifactId = pathname.slice("/api/artifacts/".length);
+      const found = getArtifact(caller(headers), artifactId);
+      if (!found) throw problems.notFound();
+      return sendArtifact(found, id);
+    }
 
     const mutating = { "/api/check": true, "/api/compile": true, "/api/run": true };
     if (mutating[pathname] && method === "POST") {
@@ -405,7 +475,10 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
         timing: { total_ms: outcome.elapsedMs },
       };
       if (pathname === "/api/compile") {
-        payload.artifact = verdict.status === "PASS" && outcome.wasm ? artifactBlock(outcome.wasm) : null;
+        payload.artifact =
+          verdict.status === "PASS" && outcome.wasm
+            ? artifactBlock(outcome.wasm, identity, outcome.request?.inlineArtifact === true)
+            : null;
       }
       return send(200, payload, id, rateHeaders);
     }

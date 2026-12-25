@@ -11,7 +11,6 @@ export { API_VERSION };
 
 export const MAX_ARGS = 16;
 export const MAX_ARG_CHARS = 128;
-export const MAX_INLINE_ARTIFACT_BYTES = 768 * 1024;
 export const BACKEND_LOG_BYTES = 8 * 1024;
 
 /**
@@ -94,7 +93,7 @@ export function limitsApplied(outputBytes) {
 }
 
 const OPTION_KEYS = new Set(["mode"]);
-const BODY_KEYS = new Set(["source", "options", "stdin", "args"]);
+const BODY_KEYS = new Set(["source", "options", "stdin", "args", "inline_artifact"]);
 const SOURCE_KEYS = new Set(["content", "filename"]);
 const FILENAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.cp$/;
 
@@ -190,7 +189,12 @@ export function validateRequest(body) {
     ]);
   }
 
-  return { content, filename, stdin, args };
+  const inlineArtifact = body.inline_artifact ?? false;
+  if (typeof inlineArtifact !== "boolean") {
+    throw problems.unprocessable([field("/inline_artifact", "must be a boolean; inline base64 is opt-in and off by default")]);
+  }
+
+  return { content, filename, stdin, args, inlineArtifact };
 }
 
 /** One compile verdict in the `/v1` shape, from the toolchain's own text. */
