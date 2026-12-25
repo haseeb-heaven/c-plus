@@ -132,6 +132,34 @@ def main():
     check_case("escape_out_indirect_array_accepted",
                ["check", "--strict"] + c("escape_out_indirect_array.cp"), 0,
                classification="UNSUPPORTED")
+    # Local-copy chain, integer round-trip and local struct/union field read
+    # (round 3): the out-parameter escape check now resolves those sources.
+    for case in ("escape_out_int_roundtrip", "escape_out_two_step",
+                 "escape_out_field_read", "escape_out_union_field"):
+        check_case(case + "_default", ["check"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
+        check_case(case + "_strict",
+                   ["check", "--strict"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
+    # Conditional ownership leaks: an early return or loop exit that keeps a
+    # live allocation is now reported; switch/goto paths stay conservative.
+    check_case("leak_possible_early_default",
+               ["check"] + c("leak_possible_early.cp"), 0,
+               ["possible memory leak"], classification="PARTIAL")
+    check_case("leak_possible_early_strict",
+               ["check", "--strict"] + c("leak_possible_early.cp"), 0,
+               ["possible memory leak"], classification="PARTIAL")
+    check_case("leak_possible_loop_strict",
+               ["check", "--strict"] + c("leak_possible_loop.cp"), 0,
+               ["possible memory leak"], classification="PARTIAL")
+    check_case("leak_null_guard_ok_strict",
+               ["check", "--strict"] + c("leak_null_guard_ok.cp"), 0)
+    check_case("leak_goto_skip_goto_warning",
+               ["check", "--strict"] + c("leak_goto_skip.cp"), 1,
+               ["bypasses C+ cleanup"], classification="UNSUPPORTED")
+    check_case("leak_switch_skip_accepted",
+               ["check", "--strict"] + c("leak_switch_skip.cp"), 0,
+               classification="UNSUPPORTED")
     check_case("escape_out_ok_strict", ["check", "--strict"] + c("escape_out_ok.cp"), 0)
     build_and_run("escape_out_ok_run", c("escape_out_ok.cp"), "7\n")
     check_case("escape_global_strict", ["check", "--strict"] + c("escape_global.cp"),
@@ -207,6 +235,24 @@ def main():
     check_case("unresolved_strict_fail_closed",
                ["check", "--strict"] + c("unresolved_ext.cp"), 1,
                ["[CPLUS-FFI]"], classification="FAIL-CLOSED")
+    check_case("unresolved_varargs_default",
+               ["check"] + c("unresolved_varargs.cp"), 0,
+               classification="UNSUPPORTED")
+    check_case("unresolved_varargs_strict_fail_closed",
+               ["check", "--strict"] + c("unresolved_varargs.cp"), 1,
+               ["[CPLUS-FFI]"], classification="FAIL-CLOSED")
+    check_case("unresolved_callback_default",
+               ["check"] + c("unresolved_callback.cp"), 0,
+               classification="UNSUPPORTED")
+    check_case("unresolved_callback_strict_fail_closed",
+               ["check", "--strict"] + c("unresolved_callback.cp"), 1,
+               ["[CPLUS-FFI]"], classification="FAIL-CLOSED")
+    check_case("xtu_store_default_accepted",
+               ["check"] + c("xtu_store_main.cp", "xtu_store_impl.c"), 0,
+               classification="UNSUPPORTED")
+    check_case("xtu_store_strict_fail_closed",
+               ["check", "--strict"] + c("xtu_store_main.cp", "xtu_store_impl.c"),
+               1, ["[CPLUS-FFI]"], classification="FAIL-CLOSED")
     check_case("unknown_release_default_silent", ["check"] + c("unknown_release.cp"), 0,
                ["release of pointer 'saved'"], classification="UNSUPPORTED")
     check_case("unknown_release_strict_fail_closed",
