@@ -213,3 +213,6 @@ tests/stdlib/scoped_mem/test_align
 
 # Compiler fuzzing output (machine-specific; see tests/compiler/fuzz/README.md)
 tests/compiler/fuzz/results/
+
+# Local shareware DOOM WAD (user-supplied, never committed)
+app/doom/doom1.wad

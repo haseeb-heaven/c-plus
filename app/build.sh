@@ -21,4 +21,19 @@ for tool in cgrep cfd cdu; do
     # shellcheck disable=SC2086
     nice -n 10 "$CPLUS" "$ROOT/app/$tool/$tool.cp" $FLAGS -I"$ROOT" -o "$OUT/$tool"
 done
-echo "CLI_TOOLS built $OUT/{cawk-rel,cjq-rel,ctools-rel,cgrep,cfd,cdu}"
+SDL_CFLAGS=""
+SDL_LIBS=""
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sdl3; then
+    SDL_CFLAGS=$(pkg-config --cflags sdl3)
+    SDL_LIBS=$(pkg-config --libs sdl3)
+fi
+if [ -n "$SDL_LIBS" ]; then
+    # shellcheck disable=SC2086
+    nice -n 10 "$CPLUS" "$ROOT/app/doom/doom.cp" "$ROOT/app/doom/doom_engine.cp" $FLAGS \
+        -I"$ROOT/app/doom" $SDL_CFLAGS -o "$OUT/doom" $SDL_LIBS -lm
+    DOOM_OUT="$OUT/doom"
+else
+    echo "build.sh: SDL3 not found; skipping app/doom (install SDL3 to build the game)" >&2
+    DOOM_OUT=""
+fi
+echo "CLI_TOOLS built $OUT/{cawk-rel,cjq-rel,ctools-rel,cgrep,cfd,cdu}${DOOM_OUT:+ $DOOM_OUT}"
