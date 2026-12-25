@@ -876,3 +876,287 @@ static void boom(u32 i) {
     if (t.k == 12) { blast(i); }
 }
 
+static void blast(u32 i) {
+    Thing t = g.th[i];
+    for (u32 j = 0; j < 768; j++) {
+        Thing q = g.th[j];
+        f32 d = maxf(maxf(fabsf(q.x - t.x), fabsf(q.y - t.y)) - q.r, 0.0f);
+        if ((q.fl & SHOOT) != 0 && d < 128.0f && sees(i, j)) {
+            hurt(j, (i32)(128.0f - d), t.tg, t.x, t.y);
+        }
+    }
+}
+
+static bool fit(u32 i, f32 x, f32 y) {
+    Thing t = g.th[i];
+    Sector s = g.sec[sector_at(x, y)];
+    g.tf = s.f;
+    g.tc = s.c;
+    g.td = s.f;
+    g.hl = NONE;
+    g.ht = NONE;
+    for (u32 j = 0; j < 768; j++) {
+        Thing q = g.th[j];
+        f32 r = t.r + q.r;
+        if ((q.fl & (SOLID | SHOOT)) != 0 && j != i && fabsf(q.x - x) < r && fabsf(q.y - y) < r &&
+            (t.fl & (SOLID | MISSILE)) != 0) {
+            if ((t.fl & MISSILE) == 0 || (j != t.tg && t.z < q.z + q.h && t.z + t.h > q.z)) {
+                g.ht = j;
+                return false;
+            }
+        }
+    }
+    for (u32 j = 0; j < g.c[2]; j++) {
+        Line n = g.ln[j];
+        f32 px = x - n.x;
+        f32 py = y - n.y;
+        bool inx = minf(n.dx, 0.0f) < px + t.r && maxf(n.dx, 0.0f) > px - t.r;
+        bool iny = minf(n.dy, 0.0f) < py + t.r && maxf(n.dy, 0.0f) > py - t.r;
+        if (inx && iny && fabsf(n.dx * py - n.dy * px) < t.r * (fabsf(n.dx) + fabsf(n.dy))) {
+            if (n.b == NONE || ((t.fl & MISSILE) == 0 && (n.fl & 1) != 0) ||
+                ((t.fl & MONSTER) != 0 && (n.fl & 2) != 0)) {
+                g.hl = j;
+                return false;
+            }
+            Sector p = g.sec[n.f];
+            Sector q = g.sec[n.b];
+            f32 top = minf(p.c, q.c);
+            f32 bot = maxf(p.f, q.f);
+            if (top - bot < t.h || bot - t.z > 24.0f || top - t.z < t.h) { g.hl = j; }
+            g.tc = minf(g.tc, top);
+            g.tf = maxf(g.tf, bot);
+            g.td = minf(g.td, minf(p.f, q.f));
+        }
+    }
+    return true;
+}
+
+static bool put(u32 i, f32 x, f32 y) {
+    if (!fit(i, x, y)) { return false; }
+    Thing t = g.th[i];
+    if ((t.fl & MISSILE) != 0) {
+        if (g.tf > t.z || g.tc < t.z + t.h) { return false; }
+    } else if (g.tc - g.tf < t.h || g.tc - t.z < t.h || g.tf - t.z > 24.0f ||
+               ((t.fl & MONSTER) != 0 && g.tf - g.td > 24.0f)) {
+        return false;
+    }
+    g.hl = NONE;
+    g.th[i].x = x;
+    g.th[i].y = y;
+    g.th[i].fz = g.tf;
+    g.th[i].cz = g.tc;
+    if ((t.fl & MISSILE) == 0) { g.th[i].z = maxf(t.z, g.tf); }
+    if (i == 0 || (t.fl & MONSTER) != 0) {
+        for (u32 j = 0; j < g.c[2]; j++) {
+            Line n = g.ln[j];
+            if (n.sp != 0) {
+                bool p = (t.y - n.y) * n.dx < (t.x - n.x) * n.dy;
+                bool q = (y - n.y) * n.dx < (x - n.x) * n.dy;
+                f32 k = ((x - n.x) * n.dx + (y - n.y) * n.dy) / (n.dx * n.dx + n.dy * n.dy);
+                if (p != q && k > -0.01f && k < 1.01f) { pull(j, 1, i, !p); }
+            }
+        }
+    }
+    return true;
+}
+
+static f32 trace(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, bool use) {
+    f32 best = 1.0f;
+    g.hl = NONE;
+    for (u32 j = 0; j < g.c[2]; j++) {
+        Line n = g.ln[j];
+        f32 d = dx * n.dy - dy * n.dx;
+        f32 px = n.x - x;
+        f32 py = n.y - y;
+        f32 t = (px * n.dy - py * n.dx) / d;
+        f32 u = (px * dy - py * dx) / d;
+        if (d != 0.0f && t > 0.0f && t < best && u >= 0.0f && u <= 1.0f) {
+            bool shut = n.b == NONE || (use && n.sp != 0);
+            if (!shut) {
+                Sector p = g.sec[n.f];
+                Sector q = g.sec[n.b];
+                f32 h = z + dz * t;
+                f32 top = minf(p.c, q.c);
+                f32 bot = maxf(p.f, q.f);
+                shut = use ? top <= bot : (h <= bot || h >= top);
+            }
+            if (shut) {
+                best = t;
+                g.hl = j;
+            }
+        }
+    }
+    return best;
+}
+
+static bool sees(u32 i, u32 j) {
+    Thing t = g.th[i];
+    Thing q = g.th[j];
+    f32 z = t.z + t.h * 0.75f;
+    return trace(t.x, t.y, z, q.x - t.x, q.y - t.y, q.z + q.h * 0.9f - z, false) >= 1.0f ||
+           trace(t.x, t.y, z, q.x - t.x, q.y - t.y, q.z + 8.0f - z, false) >= 1.0f;
+}
+
+static u32 aim(u32 i, f32 a, f32 range) {
+    Thing t = g.th[i];
+    f32 c = bcos(a);
+    f32 s = bsin(a);
+    f32 best = range;
+    u32 hit = NONE;
+    for (u32 j = 0; j < 768; j++) {
+        Thing q = g.th[j];
+        f32 dx = q.x - t.x;
+        f32 dy = q.y - t.y;
+        f32 d = dx * c + dy * s;
+        if ((q.fl & SHOOT) != 0 && j != i && d > 0.0f && d - q.r < best &&
+            fabsf(dx * s - dy * c) < q.r && fabsf(q.z - t.z) < d * 0.7f + 32.0f && sees(i, j)) {
+            best = d - q.r;
+            hit = j;
+        }
+    }
+    return hit;
+}
+
+static u32 shoot(u32 i, f32 a, f32 range, i32 dmg) {
+    Thing t = g.th[i];
+    f32 c = bcos(a);
+    f32 s = bsin(a);
+    u32 j = aim(i, a, range);
+    if (j != NONE) {
+        Thing q = g.th[j];
+        f32 d = bhypot(q.x - t.x, q.y - t.y) - q.r;
+        u32 k = ((q.fl & MONSTER) != 0 || j == 0) ? 17u : 16u;
+        f32 up = spread(8.0f);
+        (void)spawn(k, t.x + c * d, t.y + s * d, q.z + q.h * 0.6f + up);
+        hurt(j, dmg, i, t.x, t.y);
+        return j;
+    }
+    f32 z = t.z + 36.0f;
+    f32 d = trace(t.x, t.y, z, c * range, s * range, 0.0f, false) * range - 4.0f;
+    if (g.hl != NONE) {
+        u32 hl = g.hl;
+        f32 up = spread(4.0f);
+        (void)spawn(16, t.x + c * d, t.y + s * d, z + up);
+        pull(hl, 2, i, true);
+    }
+    return j;
+}
+
+static void launch(u32 i, u32 k, f32 a, u32 j) {
+    Thing t = g.th[i];
+    u32 m = spawn(k, t.x, t.y, t.z + 32.0f);
+    f32 spd = (f32)KINDS[k].hp;
+    f32 ang = a;
+    if (j != NONE) {
+        Thing q = g.th[j];
+        f32 d = bhypot(q.x - t.x, q.y - t.y);
+        g.th[m].mz = (q.z - t.z) / maxf(d, 1.0f) * spd;
+        if (i != 0) {
+            ang = batan2(q.y - t.y, q.x - t.x);
+            if (g.pw[0] > 0) { ang += spread(0.4f); }
+        }
+    }
+    g.th[m].a = ang;
+    g.th[m].mx = bcos(ang) * spd;
+    g.th[m].my = bsin(ang) * spd;
+    g.th[m].tg = i;
+    if (k == 12) { cry(i, "DSRLAUNC", 0); } else { cry(i, "DSFIRSHT", 0); }
+}
+
+static void hurt(u32 j, i32 amount, u32 src, f32 x, f32 y) {
+    Thing t = g.th[j];
+    if ((t.fl & SHOOT) == 0) { return; }
+    i32 dmg = amount;
+    f32 mass = t.k == 7 ? 1000.0f : (t.k == 5 || t.k == 6 ? 400.0f : 100.0f);
+    f32 a = batan2(t.y - y, t.x - x);
+    if (x != t.x || y != t.y) {
+        g.th[j].mx += bcos(a) * (f32)dmg * 12.5f / mass;
+        g.th[j].my += bsin(a) * (f32)dmg * 12.5f / mass;
+    }
+    if (j == 0) {
+        if (g.skill == 0) { dmg /= 2; }
+        if (g.at > 0) {
+            i32 denom = (i32)(4 - g.at);
+            i32 save = denom > 0 ? min_i(dmg / denom, (i32)g.ar) : 0;
+            g.ar -= (u32)save;
+            if (g.ar == 0) { g.at = 0; }
+            dmg -= save;
+        }
+        g.pain = minu(g.pain + (u32)dmg, 100);
+    }
+    i32 hp = t.hp - dmg;
+    g.th[j].hp = hp;
+    if (hp <= 0) {
+        if (t.k == 14) {
+            g.th[j].tg = src;
+            boom(j);
+            return;
+        }
+        g.th[j].fl = t.fl & ~3u;
+        g.th[j].h = t.h / 4.0f;
+        g.th[j].st = 4;
+        g.th[j].ph = 0;
+        if (j == 0) {
+            cry(0, "DSPLDETH", 0);
+            return;
+        }
+        g.kills += 1;
+        Monster m = MON[t.k - 2];
+        g.th[j].tm = 6;
+        g.th[j].fr = m.df;
+        if (m.xn > 0 && hp < -(i32)KINDS[t.k].hp) {
+            g.th[j].fr = (u32)m.df + m.dn;
+            g.th[j].rt = m.xn;
+            cry(j, "DSSLOP", 0);
+        } else {
+            g.th[j].rt = m.dn;
+            cry(j, m.die, m.kn);
+        }
+        if (t.k < 4) {
+            u32 d = spawn(t.k == 2 ? 24 : 20, t.x, t.y, -32000.0f);
+            g.th[d].fl |= DROPPED;
+        }
+        if (t.k == 7) {
+            u32 left = 0;
+            for (u32 qi = 0; qi < 768; qi++) {
+                if (g.th[qi].k == 7 && g.th[qi].hp > 0) { left += 1; }
+            }
+            if (left == 0) { tagged(666, 'l', 0); }
+        }
+        return;
+    }
+    if ((t.fl & MONSTER) == 0) {
+        if (j == 0) { cry(0, "DSPLPAIN", 0); }
+        return;
+    }
+    if (src != NONE && src != j && (src == 0 || (src < 768 && g.th[src].k != t.k))) { g.th[j].tg = src; }
+    Monster m = MON[t.k - 2];
+    if (rnd() < m.pc) {
+        g.th[j].st = 3;
+        g.th[j].fr = m.pf;
+        g.th[j].tm = 6;
+        cry(j, m.pain, 0);
+    } else if (t.st == 0) {
+        g.th[j].st = 1;
+    }
+}
+
+/* -- Doors, lifts and switches ---------------------------------------------- */
+
+static f32 near(u32 s, u32 how) {
+    Sector me = g.sec[s];
+    f32 v = how == 0 ? me.f : (how == 1 ? -500.0f : (how == 4 ? (f32)me.base : FAR));
+    for (u32 i = 0; i < g.c[2]; i++) {
+        Line n = g.ln[i];
+        if (n.b != NONE && (n.f == s || n.b == s)) {
+            Sector o = g.sec[n.f == s ? n.b : n.f];
+            if (how == 0) { v = minf(v, o.f); }
+            else if (how == 1) { v = maxf(v, o.f); }
+            else if (how == 2) { if (o.f > me.f) { v = minf(v, o.f); } }
+            else if (how == 3) { v = minf(v, o.c); }
+            else { v = minf(v, (f32)o.base); }
+        }
+    }
+    return v;
+}
+
