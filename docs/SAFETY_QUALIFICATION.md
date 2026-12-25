@@ -48,7 +48,7 @@ Baseline suite results on this host before this change:
 | CRT unit | `sh tests/crt/unit/run_unit_tests.sh` | PASS: 107 passed / 0 failed |
 | libc+ | `sh tests/libc/run_libc_tests.sh` | PASS: 118 passed / 0 failed |
 | full tests | `sh tests/run_tests.sh` | PASS on clean baseline (343 passed in the #407 record; see note) |
-| strict adversarial | `python3 tests/compiler/strict_rules/run_adversarial.py` | **FAIL on this host**: 5 near-miss fixtures fail with a pre-existing `[CPLUS-LIFETIME] variable 'a' is uninitialized` false positive on `pthread_create`/`pthread_join` pairs; 13/18 pass. Recorded, not hidden. |
+| strict adversarial | `python3 tests/compiler/strict_rules/run_adversarial.py` | **Initial FAIL exposed a fixture bug**: 5 near-miss fixtures ignored the `pthread_create` return value, which C+'s uninitialized-output contract correctly rejects. The fixtures now check the return value (`if (pthread_create(...) != 0) return 1;`) and the suite passes 18/18 (9 mutations rejected, 9 near-misses accepted, 0 FP / 0 FN). |
 
 Note: the first local baseline run of `tests/run_tests.sh` counted 1 failure
 because the ownership suite was edited before the compiler was rebuilt; after
@@ -78,8 +78,8 @@ across targets.
 | `abi-interop` | `tests/compiler/abi_gate/run.sh` |
 | `generated-c` | `tests/compiler/source_preservation/run.py` |
 | `compiler-ctest` | `ctest --test-dir build --output-on-failure` |
-| `sanitizer-probes` | `tools/verify_toolchain.sh` with `address,undefined`; unsupported maps to `UNSUPPORTED` |
-| `fuzz-smoke` | `tests/compiler/fuzz/run_ci.sh` with fixed seeds and bounded counts |
+| `sanitizer-probes` | `gate_sanitizers.sh` wrapping `tools/verify_toolchain.sh` with `address,undefined`; unsupported maps to `UNSUPPORTED` |
+| `fuzz-smoke` | `gate_fuzz.sh` requires all three harnesses (missing harness = `UNSUPPORTED`), then runs `tests/compiler/fuzz/run_ci.sh` with fixed seeds and bounded counts |
 | `api-security` | `npm test` in `services/api` |
 | `wasm-browser` | WASM compiler/sandbox tests and bundle provenance check |
 | `ci-policy` | `check_ci_policy.py` |
@@ -201,22 +201,23 @@ wrong-code rc=1, ABI break rc=1, security regression rc=1).
    wired into the deterministic PR smoke gate and the scheduled campaign;
    smoke run passed (3 seeds × 20 differential cases, 400 frontend iterations
    per target, semantic 60 + corpus 40 cases, 10 mutations, sanitizer runtime
-   4/4 + thread 2/2; sanitized ASan frontend harness not built locally and
-   recorded `UNSUPPORTED` inside the run).
+   4/4 + thread 2/2, with the ASan frontend harness built and required by the
+   gate wrapper).
 
 ## Limits and explicit gaps
 
 - Passing gates are not a proof of complete memory safety or production
   readiness.
-- The local `macos-arm64` run records `strict-adversarial` as `FAIL` because
-  five near-miss `pthread_create`/`pthread_join` fixtures trigger a
-  pre-existing uninitialized-variable false positive on the Homebrew LLVM
-  23.1.8 toolchain. The gate remains required and fails closed; the CI job
-  runs on the pinned `ubuntu-24.04` toolchain and its result is authoritative.
+- `strict-adversarial` initially failed on both the local host and CI because
+  five near-miss fixtures ignored the `pthread_create` return value; the
+  compiler's uninitialized-output contract correctly rejected them. The
+  fixtures were corrected to check the return value (the strict rule itself
+  was not weakened) and the suite now passes 18/18.
 - The local `macos-arm64` run records `api-security` as `FAIL` because one
   sandbox-attacks test expects a Linux sandbox and the server refuses to start
   sandboxed on darwin (190/192 tests pass). The gate stays required and fails
-  closed; the Linux CI job runs the sandbox suites.
+  closed; the Linux CI job runs the sandbox suites and passed in CI (see PR
+  checks).
 - ESBMC and Frama-C are `UNAVAILABLE` on the local macOS host (NOT a pass);
   CI installs pinned versions and keeps their statuses distinct.
 - Targets other than those claimed in the coverage matrix (Windows runtime,
