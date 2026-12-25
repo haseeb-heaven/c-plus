@@ -669,7 +669,7 @@ pre {
 
 /* Showcase section */
 
-.showcase-items {
+.showcase-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
@@ -721,13 +721,13 @@ pre {
 }
 
 @media (max-width: 900px) {
-  .showcase-items {
+  .showcase-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 600px) {
-  .showcase-items {
+  .showcase-cards {
     grid-template-columns: 1fr;
   }
 }
