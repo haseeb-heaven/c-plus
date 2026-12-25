@@ -356,6 +356,14 @@ private:
           bit != b.roots.end())
         kv.second.freedBy = bit->second.freedBy;
     }
+    // Keep roots first created inside the second snapshot.  addrRoots_ maps
+    // an address-of variable to its root id for the whole function, so a root
+    // created inside a loop body must stay resolvable after the loop merges
+    // back to the pre-loop variable state; dropping it made a later
+    // assignment reference a missing id and read it as an owned heap root.
+    for (const auto &kv : b.roots)
+      if (m.roots.find(kv.first) == m.roots.end())
+        m.roots[kv.first] = kv.second;
     for (auto it = m.varRoot.begin(); it != m.varRoot.end();) {
       auto bit = b.varRoot.find(it->first);
       if (bit == b.varRoot.end() || bit->second != it->second)
