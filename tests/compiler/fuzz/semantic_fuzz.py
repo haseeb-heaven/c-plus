@@ -12,6 +12,8 @@ semantic paths the in-process dependency-free harness cannot reach:
   * cross-tu         ownership summary sidecars and interface manifests
   * types            C+ type rules: resource destructor, constant conversions,
                      overflow and division-by-zero front-end rejection
+  * templates        template structs, classes, functions and drop members:
+                     monomorphised instantiations and rejected invalid usage
 
 Every generated case has a *sound* oracle, chosen so undefined C behaviour is
 never used as a differential oracle:
@@ -56,6 +58,7 @@ SUBSYSTEMS = [
     "exceptions",
     "cross-tu",
     "types",
+    "templates",
 ]
 
 CHECK_FLAGS = ["-fsyntax-only", "--strict", "--sanitize=none",
@@ -86,6 +89,8 @@ def make_case(subsystem, index, seed):
         return gen_cross_tu(rng, index, seed)
     if subsystem == "types":
         return gen_types(rng, index, seed)
+    if subsystem == "templates":
+        return gen_templates(rng, index, seed)
     raise ValueError("unknown subsystem: " + subsystem)
 
 
@@ -711,6 +716,137 @@ def gen_types(rng, index, seed):
         act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
                "expect": "accept"}
     return base_case("types", index, seed, {"main.cp": src}, [act], cat)
+
+
+def gen_templates(rng, index, seed):
+    cats = ["struct-field-int", "struct-field-double", "class-method",
+            "function-template", "template-drop", "unknown-type-arg",
+            "missing-field", "value-roundtrip"]
+    cat = cats[index % len(cats)]
+    b = ident(rng, "Box")
+    c = ident(rng, "Counter")
+    v = rng.randrange(1, 40)
+    if cat == "struct-field-int":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<int> b;\n"
+            "  b.value = %d;\n"
+            '  printf("%%d\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, v))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d\n" % v, "expect_rc": 0}
+    elif cat == "struct-field-double":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<double> b;\n"
+            "  b.value = 2.5;\n"
+            '  printf("%%.1f\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "2.5\n", "expect_rc": 0}
+    elif cat == "class-method":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "class %s {\n"
+            "    T value;\n"
+            "public:\n"
+            "    %s(T start) { this->value = start; }\n"
+            "    T get(void) { return this->value; }\n"
+            "    void add(T amount) { this->value = this->value + amount; }\n"
+            "};\n"
+            "int main(void) {\n"
+            "  %s<int> c = %s<int>(%d);\n"
+            "  c.add(5);\n"
+            '  printf("%%d\\n", c.get());\n'
+            "  return 0;\n"
+            "}\n" % (c, c, c, c, v))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d\n" % (v + 5), "expect_rc": 0}
+    elif cat == "function-template":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "T twice(T value) { return value + value; }\n"
+            "int main(void) {\n"
+            '  printf("%%d %%.1f\\n", twice(%d), twice(1.5));\n'
+            "  return 0;\n"
+            "}\n" % v)
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d 3.0\n" % (v * 2), "expect_rc": 0}
+    elif cat == "template-drop":
+        src = (
+            "#include <stdio.h>\n"
+            "int drops = 0;\n"
+            "class Buffer {\n"
+            "    int value;\n"
+            "public:\n"
+            "    Buffer(int v) { this->value = v; }\n"
+            "    int get(void) { return this->value; }\n"
+            '    void drop(void) { drops = drops + 1; printf("drop %%d\\n", this->value); }\n'
+            "};\n"
+            "template <typename T>\n"
+            "class %s {\n"
+            "    T item;\n"
+            "public:\n"
+            "    %s(T value) { this->item = value; }\n"
+            "    int peek(void) { return this->item.get(); }\n"
+            "    void drop(void) { this->item.drop(); }\n"
+            "};\n"
+            "int main(void) {\n"
+            "  { %s<Buffer> box = %s<Buffer>(Buffer(%d));\n"
+            '    printf("peek %%d\\n", box.peek()); }\n'
+            '  printf("drops %%d\\n", drops);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, b, b, v))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "peek %d\ndrop %d\ndrops 1\n" % (v, v),
+               "expect_rc": 0}
+    elif cat == "unknown-type-arg":
+        t = ident(rng, "Missing")
+        src = (
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) { %s<%s> b; return 0; }\n" % (b, b, t))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject"}
+    elif cat == "missing-field":
+        src = (
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) { %s<int> b; b.%s = 1; return 0; }\n"
+            % (b, b, ident(rng, "nope")))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject"}
+    else:  # value-roundtrip: an instantiated struct is an ordinary value
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<int> a;\n"
+            "  a.value = %d;\n"
+            "  %s<int> b = a;\n"
+            '  printf("%%d\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, v, b))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d\n" % v, "expect_rc": 0}
+    return base_case("templates", index, seed, {"main.cp": src}, [act], cat)
 
 
 # ---------------------------------------------------------------------------

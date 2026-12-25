@@ -1,0 +1,21 @@
+{
+  "name": "templates-template-drop",
+  "subsystem": "templates",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdio.h>\nint drops = 0;\nclass Buffer {\n    int value;\npublic:\n    Buffer(int v) { this->value = v; }\n    int get(void) { return this->value; }\n    void drop(void) { drops = drops + 1; printf(\"drop %d\\n\", this->value); }\n};\ntemplate <typename T>\nclass Box_6a2d {\n    T item;\npublic:\n    Box_6a2d(T value) { this->item = value; }\n    int peek(void) { return this->item.get(); }\n    void drop(void) { this->item.drop(); }\n};\nint main(void) {\n  { Box_6a2d<Buffer> box = Box_6a2d<Buffer>(Buffer(5));\n    printf(\"peek %d\\n\", box.peek()); }\n  printf(\"drops %d\\n\", drops);\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "peek 5\ndrop 5\ndrops 1\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "template-drop"
+}
