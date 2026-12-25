@@ -79,9 +79,10 @@ test('site pages link to the demos gallery', () => {
 test('demos manifest covers every showcase category', () => {
   const demos = loadDemos();
   const categories = new Set(demos.map((demo) => demo.category));
-  for (const required of ['Games', 'Olive 2D', 'Apps', 'Graphics demos', 'Standard library', 'SafeLibs', 'C+ STL', 'Modern C ports']) {
+  for (const required of ['Games', 'Olive 2D', 'Apps', 'Graphics demos', 'SafeLibs', 'C+ STL', 'Modern C ports']) {
     assert.ok(categories.has(required), 'missing category: ' + required);
   }
+  assert.ok(!categories.has('Standard library'), 'Standard library demos must stay out of the gallery');
   const ids = new Set();
   for (const demo of demos) {
     assert.equal(typeof demo.id, 'string');
@@ -127,7 +128,7 @@ test('games, Olive and graphics demos are honestly marked local with run command
 
 test('every in-browser demo maps to a playground example with the same source', () => {
   const demos = loadDemos().filter((demo) => demo.mode === 'browser');
-  assert.ok(demos.length >= 20, 'expected the browser playground set');
+  assert.ok(demos.length >= 19, 'expected the browser playground set');
   const examples = loadPlaygroundExamples();
   const byId = new Map(examples.map((example) => [example.id, example]));
   for (const demo of demos) {

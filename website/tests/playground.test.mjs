@@ -70,10 +70,10 @@ test('landing page uses GitHub Pages canonical URL', () => {
   assert.match(html, /href="docs\/"/);
   assert.match(html, /The safest next version C\+\+ never shipped/);
   const version = compilerVersion();
-  const links = html.match(/releases\/tag\/v[^"/]+/g) ?? [];
+  const links = html.match(/https:\/\/github\.com\/haseeb-heaven\/c-plus\/releases\/tag\/v[^"/]+/g) ?? [];
   assert.ok(links.length > 0, 'landing page must link a release');
   for (const link of links) {
-    assert.equal(link, `releases/tag/v${version}`, `landing page must link the compiler's release, not ${link}`);
+    assert.equal(link, `https://github.com/haseeb-heaven/c-plus/releases/tag/v${version}`, `landing page must link the compiler's release, not ${link}`);
   }
 });
 
