@@ -47,11 +47,11 @@ static unsigned long g_seq;
 /* Stronger 3-round mix; also used by the libc-layer recent cache.  Distribution
  * only: no exported value or layout depends on it. */
 static size_t hash_ptr(const void *p) {
-    uintptr_t x = (uintptr_t)p;
+    uint64_t x = (uint64_t)(uintptr_t)p;
     x ^= x >> 33;
-    x *= (uintptr_t)0xff51afd7ed558ccdULL;
+    x *= 0xff51afd7ed558ccdULL;
     x ^= x >> 33;
-    x *= (uintptr_t)0xc4ceb9fe1a85ec53ULL;
+    x *= 0xc4ceb9fe1a85ec53ULL;
     x ^= x >> 33;
     return (size_t)x;
 }

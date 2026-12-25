@@ -65,9 +65,10 @@ static inline void stdlib_view_unlock(void) {
 }
 
 static inline size_t stdlib_view_hash(const void *p) {
-    uintptr_t x = (uintptr_t)p;
+    /* 64-bit mix on every target: uintptr_t is 32-bit on wasm32. */
+    uint64_t x = (uint64_t)(uintptr_t)p;
     x ^= x >> 33;
-    x *= (uintptr_t)0xff51afd7ed558ccdULL;
+    x *= 0xff51afd7ed558ccdULL;
     x ^= x >> 33;
     return (size_t)x & STDLIB_VIEW_TABLE_MASK;
 }
