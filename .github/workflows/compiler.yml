@@ -42,6 +42,13 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build --target c+ --parallel
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: WASI target conformance (issue #438)
+        # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
+        # checks, capability reporting and reproducible rebuilds.
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
       - name: CLI port suites (app/)
         # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
@@ -288,6 +295,13 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build --target c+ --parallel
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: WASI target conformance (issue #438)
+        # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
+        # checks, capability reporting and reproducible rebuilds.
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
       - name: CLI port suites (app/)
         # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
@@ -530,6 +544,8 @@ jobs:
         # Only the driver: the API suite compiles fixtures itself, so the
         # runtime libraries and every other target are not needed here.
         run: cmake --build build --target c+ --parallel
+      - name: WASI target conformance (issue #438)
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
       - name: Build Linux sandbox helper and enable user namespaces
         # The OS-enforced sandbox (issue #408) is a small C launcher beside the
         # service. Ubuntu 24.04 restricts unprivileged user namespaces through
@@ -598,6 +614,13 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build --target c+ --parallel
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: WASI target conformance (issue #438)
+        # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
+        # checks, capability reporting and reproducible rebuilds.
+        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
       - name: CLI port suites (app/)
         # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
