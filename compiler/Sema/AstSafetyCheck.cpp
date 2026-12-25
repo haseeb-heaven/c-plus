@@ -2713,7 +2713,7 @@ public:
   /// pointer ABI is unchanged: the generated C wraps the call in an ordinary
   /// function that returns the same pointer.
   void recordAllocSite(const CallExpr *call, long long bytes) {
-    if (!recordPtrSites_ || !report_ || !call || bytes <= 0)
+    if (!recordPtrSites_ || !report_ || !call || bytes < 0)
       return;
     SourceLocation b = call->getBeginLoc(), e = call->getEndLoc();
     if (b.isInvalid() || e.isInvalid() || b.isMacroID() || e.isMacroID() ||
@@ -8078,8 +8078,13 @@ public:
           }
           recordAllocSite(call, n);
         } else {
-          // Runtime element count: check the multiplication for wraparound.
+          // Runtime element count: check the multiplication for wraparound
+          // and still register the block (bytes 0 means the runtime clamps to
+          // the allocator's usable size) so a later free() of this pointer is
+          // matched against its live entry rather than stale retirement
+          // history.
           recordAllocExtentSite(call, argIdx);
+          recordAllocSite(call, 0);
         }
       }
     }

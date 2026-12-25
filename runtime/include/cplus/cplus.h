@@ -116,6 +116,81 @@ void cplus_check_nonnull(const void *ptr, const char *file, int line,
 void cplus_check_ptr_formation(const void *base, size_t count, int64_t index,
                                const char *file, int line, const char *expr);
 
+/* Fast paths for the guard entry points.  The range test runs inline so a
+ * provable check folds away and the hot path avoids a cross-TU call; every
+ * failing check still reaches the runtime helper that reports and aborts.
+ * The runtime implementation defines CPLUS_RUNTIME_IMPL before including
+ * this header so it keeps defining the exported symbols themselves. */
+#ifndef CPLUS_RUNTIME_IMPL
+/* Inline-only definitions (gnu_inline semantics) so the compiler can fold a
+ * provable check and avoid a cross-TU call, while non-inlined references
+ * still link to the exported runtime helper.  No macro shadows the function
+ * names, so generated declarations of these entry points stay valid. */
+#if defined(__GNUC__) || defined(__clang__)
+#define CPLUS_GUARD_INLINE __attribute__((gnu_inline)) extern inline
+#elif defined(_MSC_VER)
+#define CPLUS_GUARD_INLINE __inline
+#else
+#define CPLUS_GUARD_INLINE inline
+#endif
+static inline void cplus_inline_guard_bounds_report(const void *base,
+                                                    size_t count,
+                                                    size_t index,
+                                                    const char *file, int line,
+                                                    const char *expr) {
+  (void)base;
+  char buf[256];
+  snprintf(buf, sizeof(buf), "index %zu is out of bounds for %zu elements (%s)",
+           index, count, expr ? expr : "");
+  cplus_fatal(CPLUS_EXIT_BOUNDS, "out-of-bounds access", file, line, buf);
+}
+static inline void cplus_inline_guard_nonnull_report(const void *ptr,
+                                                     const char *file,
+                                                     int line,
+                                                     const char *expr) {
+  (void)ptr;
+  char buf[256];
+  snprintf(buf, sizeof(buf), "null pointer dereference (%s)",
+           expr ? expr : "");
+  cplus_fatal(CPLUS_EXIT_NULL_POINTER, "null pointer dereference", file, line,
+              buf);
+}
+static inline void cplus_inline_guard_ptr_report(const void *base,
+                                                 size_t count, int64_t index,
+                                                 const char *file, int line,
+                                                 const char *expr) {
+  (void)base;
+  (void)expr;
+  char buf[192];
+  snprintf(buf, sizeof(buf),
+           "pointer offset %lld is outside [0, %llu] elements",
+           (long long)index, (unsigned long long)count);
+  cplus_fatal(CPLUS_EXIT_BOUNDS, "out-of-bounds pointer formation", file, line,
+              buf);
+}
+CPLUS_GUARD_INLINE void cplus_check_bounds(const void *base, size_t count,
+                                            size_t index, const char *file,
+                                            int line, const char *expr) {
+  if (index < count)
+    return;
+  cplus_inline_guard_bounds_report(base, count, index, file, line, expr);
+}
+CPLUS_GUARD_INLINE void cplus_check_nonnull(const void *ptr, const char *file,
+                                            int line, const char *expr) {
+  if (ptr != NULL)
+    return;
+  cplus_inline_guard_nonnull_report(ptr, file, line, expr);
+}
+CPLUS_GUARD_INLINE void cplus_check_ptr_formation(const void *base,
+                                                  size_t count, int64_t index,
+                                                  const char *file, int line,
+                                                  const char *expr) {
+  if (index >= 0 && (uintmax_t)index <= (uintmax_t)count)
+    return;
+  cplus_inline_guard_ptr_report(base, count, index, file, line, expr);
+}
+#endif
+
 /* ABI-preserving registration of ordinary C allocations.  These helpers
  * return/accept plain pointers; no pointer representation is changed. */
 void *cplus_register_allocation(void *p, size_t bytes, const char *file,
@@ -295,7 +370,11 @@ void cplus_live_table_stats(size_t *capacity, size_t *live,
 /* Inserted by the C+ compiler for dynamic indices into fixed-size arrays.
  * Returns the index when it is in range; otherwise prints a diagnostic and
  * aborts before the out-of-bounds access happens. */
+#ifndef __cplus_bounds_check
+/* The generated-C prelude routes this name through an inline wrapper and
+ * defines the macro itself; skip the raw prototype in that case. */
 size_t __cplus_bounds_check(size_t index, size_t length, const char *name);
+#endif
 size_t cplus_alloc_count(const void *ptr, size_t elem_size);
 
 /* Checked array index.  Returns `index` when it is in range and terminates
@@ -303,6 +382,26 @@ size_t cplus_alloc_count(const void *ptr, size_t elem_size);
  * where the compiler cannot prove the extent. */
 size_t cplus_check_index(size_t index, size_t count, const char *file,
                          int line, const char *expr);
+#ifndef CPLUS_RUNTIME_IMPL
+static inline size_t cplus_inline_guard_index_report(size_t index,
+                                                     size_t count,
+                                                     const char *file,
+                                                     int line,
+                                                     const char *expr) {
+  char buf[256];
+  snprintf(buf, sizeof(buf), "index %zu is out of bounds for %zu elements (%s)",
+           index, count, expr ? expr : "");
+  cplus_fatal(CPLUS_EXIT_BOUNDS, "out-of-bounds access", file, line, buf);
+  return index;
+}
+CPLUS_GUARD_INLINE size_t cplus_check_index(size_t index, size_t count,
+                                              const char *file, int line,
+                                              const char *expr) {
+  if (index < count)
+    return index;
+  return cplus_inline_guard_index_report(index, count, file, line, expr);
+}
+#endif
 
 /* Allocate a zeroed managed object of type T. */
 #define cplus_new(T)                                                          \
