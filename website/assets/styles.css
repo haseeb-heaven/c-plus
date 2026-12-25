@@ -671,14 +671,14 @@ pre {
 
 .showcase-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .showcase-item {
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  padding: 12px;
 }
 
 .showcase-shot {
@@ -700,17 +700,45 @@ pre {
 
 .showcase-item h3 {
   margin: 0 0 6px;
-  font-size: 1.02rem;
+  font-size: 1rem;
 }
 
 .showcase-item p {
-  margin: 0 0 14px;
-  font-size: 0.9rem;
+  margin: 0 0 12px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.showcase-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: auto;
 }
 
 .showcase-item .text-link {
-  margin-top: auto;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
+.showcase-run {
+  display: block;
+  margin-top: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--inline-code-bg);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .showcase-actions {
@@ -718,6 +746,12 @@ pre {
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 28px;
+}
+
+@media (max-width: 1040px) {
+  .showcase-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {
