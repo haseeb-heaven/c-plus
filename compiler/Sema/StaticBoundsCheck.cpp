@@ -7902,8 +7902,33 @@ private:
                             isPunct(before, "*") && !flowDeclStar(before);
           bool element = after < toks_.size() && isPunct(after, "[");
           if (!field && !throughPtr && !element &&
-              !globals_.count(toks_[lhs].text))
+              !globals_.count(toks_[lhs].text)) {
             flowAssign(state, toks_[lhs].text, i);
+          } else if (field || throughPtr || element) {
+            // Storing an owned local into a struct field, an array element or
+            // an out-parameter transfers ownership out of this function's
+            // local tracking; it is no longer this name's own live block.
+            std::vector<size_t> r;
+            for (size_t k = nextSig(i); k < toks_.size() &&
+                                      !isPunct(k, ";") && !isPunct(k, ","); ++k)
+              if (!trivia(k))
+                r.push_back(k);
+            size_t src = kNPos;
+            if (r.size() == 1 && toks_[r[0]].kind == TokKind::Identifier) {
+              src = r[0];
+            } else if (r.size() >= 3 && isPunct(r[0], "(") &&
+                       isPunct(r[r.size() - 2], ")") &&
+                       toks_[r.back()].kind == TokKind::Identifier) {
+              src = r.back();
+            }
+            if (src != kNPos) {
+              auto it = state.find(toks_[src].text);
+              if (it != state.end() && it->second.own == FlowOwn::Live) {
+                it->second.own = FlowOwn::None;
+                it->second.allocPos = kNPos;
+              }
+            }
+          }
         }
       }
 

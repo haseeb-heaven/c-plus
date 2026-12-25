@@ -37,16 +37,19 @@ def main():
     records = []
 
     def check_case(name, args, want_rc, want_diags=(), want_out=None,
-                   classification="FIXED"):
+                   forbid_diags=(), classification="FIXED"):
         rc, out, err = run(args)
         combined = out + err
         ok = rc == want_rc
         missing = [d for d in want_diags if d not in combined]
-        if missing or want_out is not None and want_out not in out:
+        present = [d for d in forbid_diags if d in combined]
+        if missing or present or want_out is not None and want_out not in out:
             ok = False
         detail = "rc=%d want=%d" % (rc, want_rc)
         if missing:
             detail += " missing_diag=%r" % (missing,)
+        if present:
+            detail += " unexpected_diag=%r" % (present,)
         if want_out is not None and want_out not in out:
             detail += " missing_out=%r" % (want_out,)
         if not ok:
@@ -166,6 +169,9 @@ def main():
                ["possible memory leak"], classification="PARTIAL")
     check_case("leak_null_guard_ok_strict",
                ["check", "--strict"] + c("leak_null_guard_ok.cp"), 0)
+    check_case("leak_field_transfer_ok_default",
+               ["check"] + c("leak_field_transfer_ok.cp"), 0,
+               forbid_diags=["memory leak"])
     check_case("leak_goto_skip_goto_warning",
                ["check", "--strict"] + c("leak_goto_skip.cp"), 1,
                ["bypasses C+ cleanup"], classification="UNSUPPORTED")
