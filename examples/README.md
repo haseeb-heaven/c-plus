@@ -69,71 +69,24 @@ views (`string`, `string_arena`, `string_methods`, `span`, `string_view`,
 |---|---|
 | `modern_string.cp` | Issue #250: allocator-aware `string` / `string_view` on the scoped data stack, with an FNV-1a checksum proof |
 
-## 2. Apps and GUIs
-
-### [`apps/`](apps/README.md) - apps
-
-Ten targets that print a machine-readable proof line (GUI apps also write a
-screenshot). Build with `sh examples/apps/build.sh [target]`.
-
-| App | Kind |
-|---|---|
-| `calculator_cli`, `calculator_tui`, `calculator_gui` | CLI / TUI / Nuklear GUI calculator |
-| `tic_tac_toe_cli`, `snake_gui`, `maze3d_gui` | CLI game, 2D SDL3 game, 3D raylib game |
-| `image_proof`, `text_proof`, `audio_proof`, `video_proof` | stb_image, stb_truetype, miniaudio, FFmpeg |
-
-### [`microui/`](microui/README.md) - real microui GUI
-
-`calculator.cp` and `microui_app.cp` on the vendored microui library with an
-SDL3 renderer; screenshots in `microui/screenshots/`.
-
-### [`nuklear_gui/`](nuklear_gui/README.md) - real Nuklear GUI
-
-`nuklear_gui.cp` with the official SDL3 renderer backend; screenshot in
-`nuklear_gui/screenshots/`.
-
-## 3. Games
-
-### [`games/`](games/README.md) - single-file C games
-
-| Game | Origin | Backend |
-|---|---|---|
-| `pacman/pacman.cp` | [floooh/pacman.c](https://github.com/floooh/pacman.c) (MIT) | sokol |
-| `retro_maze_3d/retro_maze_3d.cp` | [raysan5/raylib-games](https://github.com/raysan5/raylib-games) (zlib) | raylib |
-
-```sh
-sh examples/games/run.sh pacman
-sh examples/games/run.sh retro_maze_3d
-```
-
-## 4. Library apps
-
-### [`stb_demos/`](stb_demos/README.md) - stb image and text apps
-
-| File | stb libraries | Screenshot |
-|---|---|---|
-| `text_poster.cp` | stb_truetype, stb_image_write | `screenshots/stb_text_poster.png` |
-| `image_lab.cp` | stb_image, stb_image_write | `screenshots/stb_image_plasma.png`, `screenshots/stb_image_blurred.png` |
-
-### [`sokol_demos/`](sokol_demos/README.md) - sokol 2D and 3D apps
-
-| File | Sample | Screenshot |
-|---|---|---|
-| `triangle.cp` | `sokol-samples/glfw/triangle-glfw.c` | `screenshots/sokol_triangle.png` |
-| `cube.cp` | `sokol-samples/glfw/cube-glfw.c` | `screenshots/sokol_cube.png` |
+## 2. Modern C ports
 
 ### [`modern_c_ports/`](modern_c_ports/README.md) - standalone C ports
 
 Thirty self-contained C11 programs reimplementing the workloads of the
 inspiration language's numbered samples (`tour`, `memory`, `strings`,
 `errors`, `shapes`, `functions`, `sieve`, `sorting`, `sudoku`, `maze`,
-`huffman`, `linked_list`, `bst`, `word_freq`, `records`, `life`, ...), plus
-[`olive_demo/`](modern_c_ports/olive_demo/README.md), the olive.c 2D software
-renderer with SDL screenshots.
+`huffman`, `linked_list`, `bst`, `word_freq`, `records`, `life`, ...).
 
-## 5. Tooling
+## 3. Tooling
 
 | File | Purpose |
 |---|---|
 | `generate_index.py` | Scans `examples/` and rewrites `index.html` |
 | `index.html` | Generated interactive index of every example |
+
+## Apps and games moved out
+
+The showcase apps and games (calculator, media proofs, GUI examples, sokol and
+stb demos, Pac-Man, Retro Maze 3D, cedit, DOOM/BLOOM) live in
+[haseeb-heaven/awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus).

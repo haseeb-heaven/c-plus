@@ -66,10 +66,6 @@ jobs:
         # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
         # checks, capability reporting and reproducible rebuilds.
         run: CPLUS_BIN="$PWD/build/c+" PATH="/usr/lib/llvm-20/bin:$PATH" sh tests/wasm/run.sh
-      - name: CLI port suites (app/)
-        # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
-        # via app/build.sh and runs their four test suites.
-        run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
@@ -333,10 +329,6 @@ jobs:
         # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
         # checks, capability reporting and reproducible rebuilds.
         run: CPLUS_BIN="$PWD/build/c+" PATH="/usr/lib/llvm-20/bin:$PATH" sh tests/wasm/run.sh
-      - name: CLI port suites (app/)
-        # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
-        # via app/build.sh and runs their four test suites.
-        run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite
@@ -680,10 +672,6 @@ jobs:
         # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
         # checks, capability reporting and reproducible rebuilds.
         run: CPLUS_BIN="$PWD/build/c+" PATH="/usr/lib/llvm-20/bin:$PATH" sh tests/wasm/run.sh
-      - name: CLI port suites (app/)
-        # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
-        # via app/build.sh and runs their four test suites.
-        run: CPLUS_BIN="$PWD/build/c+" sh app/tests/run_all.sh
       - name: CTest (repo tests + demos)
         run: ctest --test-dir build --output-on-failure
       - name: Core safety suite

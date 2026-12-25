@@ -8,14 +8,9 @@
 # Prints: EXAMPLES_ALL <suites> <pass> <fail> <skip>
 # Every suite result is also written to $CPLUS_EXAMPLES_LOG/results.txt.
 #
-# Runner matrix:
-#   * CPU / offscreen suites must PASS on every runner.
-#   * The OpenGL GUI suites (sokol-demos, games, and maze3d_gui inside apps)
-#     need a real OpenGL 3.2 core context. Headless hosted macOS runners do
-#     not provide one, so tests/examples/gl_probe.sh detects that and those
-#     suites are reported as explicit SKIPs with the probe reason. A SKIP is
-#     never counted as a PASS. The supported-runner test for them is
-#     tests/examples/run_gui.sh, run by the workflow_dispatch examples-gui job.
+# The GUI app suites (Nuklear, microui, sokol, the games and media proofs)
+# moved to the C+ Apps & Games Showcase repository; this gate covers the
+# language examples that remain here.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -76,58 +71,10 @@ if [ "$fail" -ne 0 ]; then
     exit 1
 fi
 
-# OpenGL capability of this runner (see the runner matrix above).
-gl_probe_out=$(sh "$ROOT/tests/examples/gl_probe.sh" 2>&1) || true
-printf '%s\n' "$gl_probe_out" >"$LOG/gl_probe.log"
-case "$gl_probe_out" in
-    *"GL_PROBE available"*)
-        gl_ok=1
-        gl_reason=
-        ;;
-    *)
-        gl_ok=0
-        gl_reason=$(printf '%s\n' "$gl_probe_out" | sed -n '1p' | sed 's/^GL_PROBE unavailable //')
-        [ -n "$gl_reason" ] || gl_reason="probe-failed"
-        ;;
-esac
-
 run_suite cli-examples "^EXAMPLES_CLI [0-9]+ [0-9]+ 0$" sh "$ROOT/tests/examples/run_examples.sh"
 run_suite stdlib-migration "^MODERN_STRING_TEST [0-9]+ [0-9]+ 0$" sh "$ROOT/tests/stdlib_migration/run_modern_string.sh"
 run_suite modern-c-ports "^PORTS_MODERN_C [0-9]+ [0-9]+ 0$" sh "$ROOT/examples/modern_c_ports/run.sh"
-run_suite olive-still "^OLIVE_DEMO PASS" sh "$ROOT/examples/modern_c_ports/olive_demo/run.sh"
-run_suite olive-examples "^OLIVE_EXAMPLES [0-9]+ [0-9]+ 0$" sh "$ROOT/examples/modern_c_ports/olive_demo/run_examples.sh"
 run_suite cplus-stl "^CPLUS_STL_ALL [0-9]+ [0-9]+ 0$" sh "$ROOT/tests/cplus_stl/run_all.sh"
-
-if have_pkg sdl3 && have_pkg libavformat && have_pkg raylib; then
-    if [ "$gl_ok" = 1 ]; then
-        apps_pattern="PROOF_SUMMARY pass=10 fail=0 skip=0"
-    else
-        apps_pattern="PROOF_SUMMARY pass=9 fail=0 skip=1"
-    fi
-    run_suite apps "$apps_pattern" sh -c "sh '$ROOT/examples/apps/build.sh' && sh '$ROOT/examples/apps/run.sh'"
-    run_suite stb-demos "IMAGE_LAB" sh "$ROOT/examples/stb_demos/run.sh"
-    if [ "$gl_ok" = 1 ]; then
-        run_suite sokol-demos "SOKOL_CUBE" sh "$ROOT/examples/sokol_demos/run.sh"
-    else
-        skip_suite sokol-demos "$gl_reason; OpenGL GUI suite needs a GUI-capable runner (tests/examples/run_gui.sh)"
-    fi
-    run_suite microui "^MICROUI_TEST [0-9]+ [0-9]+ 0$" sh "$ROOT/examples/microui/run.sh"
-    run_suite nuklear "^NUKLEAR_GUI_TEST [0-9]+ [0-9]+ 0$" sh "$ROOT/examples/nuklear_gui/run.sh"
-    run_suite olive-sdl "^OLIVE_SDL_TEST [0-9]+ [0-9]+ 0$" sh "$ROOT/examples/modern_c_ports/olive_demo/run_sdl.sh"
-    if [ "$gl_ok" = 1 ]; then
-        run_suite games "^GAMES_TEST [0-9]+ [0-9]+ 0$" sh "$ROOT/examples/games/verify.sh"
-    else
-        skip_suite games "$gl_reason; OpenGL GUI suite needs a GUI-capable runner (tests/examples/run_gui.sh)"
-    fi
-else
-    missing=""
-    have_pkg sdl3 || missing="$missing sdl3"
-    have_pkg raylib || missing="$missing raylib"
-    have_pkg libavformat || missing="$missing ffmpeg"
-    echo "EXAMPLES_ALL FAIL missing-required-dependencies:$missing" | tee -a "$RESULTS"
-    echo "EXAMPLES_ALL $suites $pass $((fail + 1)) $skip"
-    exit 1
-fi
 
 echo "--- results (log: $RESULTS)"
 cat "$RESULTS"

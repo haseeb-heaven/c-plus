@@ -4,7 +4,7 @@
 The page embeds each example's source, so it works from file:// with no
 network access.  Features: search, category filter, syntax highlighting,
 copy, in-place edit and a Run panel that shows the exact shell command plus
-the recorded proof output (examples/apps/out/proof.txt).
+the recorded proof output when present.
 """
 from __future__ import annotations
 
@@ -18,44 +18,15 @@ OUT = EXAMPLES / "index.html"
 PROOF = EXAMPLES / "apps" / "out" / "proof.txt"
 
 CATEGORY_NAMES = {
-    "apps/calculator": "Calculator",
-    "apps/games": "Games",
-    "apps/media": "Media",
     "cplus_stl": "STL containers",
     "stdlibs": "Standard library",
-    "nuklear_gui": "Nuklear GUI",
-    "microui": "microui GUI",
     "safelibs": "SafeLibs",
     "modern_c_ports": "Modern C ports",
-    "stb_demos": "stb demos",
-    "sokol_demos": "sokol demos",
 }
 
-APP_BUILD = {
-    "calculator_cli": "sh examples/apps/build.sh calculator_cli",
-    "calculator_tui": "sh examples/apps/build.sh calculator_tui",
-    "calculator_gui": "sh examples/apps/build.sh calculator_gui",
-    "tic_tac_toe_cli": "sh examples/apps/build.sh tic_tac_toe_cli",
-    "snake_gui": "sh examples/apps/build.sh snake_gui",
-    "maze3d_gui": "sh examples/apps/build.sh maze3d_gui",
-    "image_proof": "sh examples/apps/build.sh image_proof",
-    "text_proof": "sh examples/apps/build.sh text_proof",
-    "audio_proof": "sh examples/apps/build.sh audio_proof",
-    "video_proof": "sh examples/apps/build.sh video_proof",
-}
+APP_BUILD = {}
 
-APP_RUN = {
-    "calculator_cli": "CPLUS_PROOF=1 ./examples/apps/out/calculator_cli",
-    "calculator_tui": "CPLUS_PROOF=1 ./examples/apps/out/calculator_tui",
-    "calculator_gui": "GUI_PROOF=1 SDL_VIDEODRIVER=dummy ./examples/apps/out/calculator_gui",
-    "tic_tac_toe_cli": "CPLUS_PROOF=1 ./examples/apps/out/tic_tac_toe_cli",
-    "snake_gui": "GUI_PROOF=1 SDL_VIDEODRIVER=dummy ./examples/apps/out/snake_gui",
-    "maze3d_gui": "RAYLIB_PROOF=1 ./examples/apps/out/maze3d_gui",
-    "image_proof": "./examples/apps/out/image_proof",
-    "text_proof": "./examples/apps/out/text_proof",
-    "audio_proof": "./examples/apps/out/audio_proof",
-    "video_proof": "./examples/apps/out/video_proof",
-}
+APP_RUN = {}
 
 KEYWORDS = [
     "class", "struct", "enum", "union", "typedef", "template", "typename",
@@ -310,7 +281,7 @@ function renderView(item) {
     panel.innerHTML = `<div class="runbox">
       <div><b>Build</b> <code>${esc(item.build)}</code></div>
       <div style="margin-top:6px"><b>Run</b> <code>${esc(item.run)}</code></div>
-      <div class="out">${esc(item.proof || "No recorded proof line yet. Run `sh examples/apps/run.sh`.")}</div>
+      <div class="out">${esc(item.proof || "No recorded proof line yet. Run its build script to record a proof line.")}</div>
     </div>`;
   };
 }

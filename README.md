@@ -239,87 +239,19 @@ int main(void) {
 }
 ```
 
-See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/`, `examples/safelibs/`, `examples/cplus_stl/`, `examples/apps/`, `examples/games/`, `examples/stb_demos/`, `examples/sokol_demos/`, `examples/modern_c_ports/`).
+See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/`, `examples/safelibs/`, `examples/cplus_stl/`, `examples/modern_c_ports/`).
 
 ## 🎨 Apps and games
 
-Every entry below builds and runs end to end on this host. All screenshots are captured from real runs of the app's own script — actual framebuffer or window output — and committed under each app's `screenshots/` folder. The libraries underneath are prebuilt C libraries with unchanged C `sizeof`/`alignof`.
+The apps and games that used to live here — the GUI apps (Nuklear, microui,
+olive, stb demos, sokol demos, cedit, the DOOM/BLOOM port), the calculator and
+media proofs, and the Pac-Man / Retro Maze 3D / Snake / Maze 3D / tic-tac-toe
+games — now live in the C+ Apps & Games Showcase:
+**[haseeb-heaven/awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus)**.
 
-To see more apps and games in the showcase, head over to [awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus).
-
-### GUI apps — real libraries, real C ABI
-
-- **Nuklear GUI (SDL3)** — ![Nuklear GUI](examples/nuklear_gui/screenshots/nuklear_gui.png) code: [nuklear_gui.cp](examples/nuklear_gui/nuklear_gui.cp) · [README](examples/nuklear_gui/README.md) · run: `sh examples/nuklear_gui/run.sh` (`NUKLEAR_GUI_TEST 8 8 0`)
-- **microui calculator & notes (SDL3)** — ![microui calculator and notes](examples/microui/screenshots/microui.png) code: [microui_app.cp](examples/microui/microui_app.cp), [calculator.cp](examples/microui/calculator.cp) · [README](examples/microui/README.md) · run: `sh examples/microui/run.sh` (`MICROUI_TEST 6 6 0`)
-- **Olive 2D software renderer (SDL3)** — ![Olive UI](examples/modern_c_ports/olive_demo/screenshots/olive_sdl_view.png) code: [olive_sdl_demo.cp](examples/modern_c_ports/olive_demo/olive_sdl_demo.cp), [olive.c](examples/modern_c_ports/olive_demo/olive.c) · [README](examples/modern_c_ports/olive_demo/README.md) · run: `sh examples/modern_c_ports/olive_demo/run_sdl.sh` (`OLIVE_SDL_TEST 6 6 0`)
-
-### Apps (`examples/apps/`)
-
-Ten self-contained apps built with `build/c+`. Build and run every one with `sh examples/apps/build.sh && sh examples/apps/run.sh` (`PROOF_SUMMARY pass=10 fail=0`):
-
-- **Calculator** — CLI, ANSI TUI and Nuklear GUI — ![Nuklear calculator](examples/apps/calculator/screenshots/calculator_gui.png) code: [calculator_cli.cp](examples/apps/calculator/calculator_cli.cp), [calculator_tui.cp](examples/apps/calculator/calculator_tui.cp), [calculator_gui.cp](examples/apps/calculator/calculator_gui.cp), [calculator_engine.hp](examples/apps/calculator/calculator_engine.hp)
-- **Tic-tac-toe** — CLI game — `TIC_TAC_TOE moves= 5  winner= 1` — code: [tic_tac_toe_cli.cp](examples/apps/games/tic_tac_toe_cli.cp)
-- **Snake** — SDL3 2D game with audio — ![Snake](examples/apps/games/screenshots/snake_gui.png) code: [snake_gui.cp](examples/apps/games/snake_gui.cp)
-- **Maze 3D** — raylib 3D game — ![Maze 3D](examples/apps/games/screenshots/maze3d_gui.png) code: [maze3d_gui.cp](examples/apps/games/maze3d_gui.cp)
-- **Media apps** — image round-trip (stb_image), TrueType text (stb_truetype), WAV synthesis (miniaudio), MP4 encode/decode (FFmpeg) — ![TrueType text](examples/apps/media/screenshots/text_proof.png) ![image round-trip](examples/apps/media/screenshots/image_proof.png) code: [image_proof.cp](examples/apps/media/image_proof.cp), [text_proof.cp](examples/apps/media/text_proof.cp), [audio_proof.cp](examples/apps/media/audio_proof.cp), [video_proof.cp](examples/apps/media/video_proof.cp)
-- [examples/apps README](examples/apps/README.md)
-
-### Games (`examples/games/`)
-
-- **[Retro Maze 3D](examples/games/retro_maze_3d/README.md)** — first-person 3D maze game, backend raylib, origin [raysan5/raylib-games](https://github.com/raysan5/raylib-games) (zlib) — ![Retro Maze 3D](examples/games/retro_maze_3d/screenshots/retro_maze_3d.gif) code: [retro_maze_3d.cp](examples/games/retro_maze_3d/retro_maze_3d.cp) · run: `sh examples/games/run.sh retro_maze_3d`
-- **[Pac-Man](examples/games/pacman/README.md)** — classic 2D arcade game, backend sokol, origin [floooh/pacman.c](https://github.com/floooh/pacman.c) (MIT) — ![Pac-Man](examples/games/pacman/screenshots/pacman.gif) code: [pacman.cp](examples/games/pacman/pacman.cp) · run: `sh examples/games/run.sh pacman`
-
-Both compile with zero C+ diagnostics in default (Modern C+) mode — not `--legacy-c`. `sh examples/games/verify.sh` builds and checks both end to end (`GAMES_TEST 9 9 0`).
-
-### App ports (`app/`)
-
-- **[DOOM (shareware, episode 1)](app/doom/README.md)** — playable 3D game, Modern C+ port of [BLOOM](https://github.com/R44VC0RP/bloom) (GPL-2.0), SDL3 host — ![DOOM gameplay](app/doom/screenshots/gameplay.gif) ![DOOM combat](app/doom/screenshots/combat.png) ![DOOM frame](app/doom/screenshots/doom.png) code: [doom.cp](app/doom/doom.cp), [doom_engine.cp](app/doom/doom_engine.cp), [doom_engine.h](app/doom/doom_engine.h) · [README](app/doom/README.md) · run: `sh app/build.sh && sh app/doom/run.sh` · proof: `sh app/doom/proof.sh` (`DOOM_CPLUS_TEST cases=15 pass=15 fail=0`). Needs the user-supplied shareware `doom1.wad` at `app/doom/doom1.wad` or via `DOOM_WAD`; it is **not** in the repository (gitignored) and the game/proof skip cleanly without it.
-- **[cedit](app/cedit/README.md)** — Markdown editor (SDL3): source/split/preview modes, live Markdown highlighting, literal find & replace, heading outline, dark/light themes, slash commands, HTML export — ![cedit split view](app/cedit/screenshots/split.png) ![cedit preview](app/cedit/screenshots/preview.png) ![cedit demo](app/cedit/screenshots/demo.gif) code: [cedit.cp](app/cedit/cedit.cp), [cedit_md.hp](app/cedit/cedit_md.hp), [cedit_hl.hp](app/cedit/cedit_hl.hp), [cedit_text.hp](app/cedit/cedit_text.hp) · [README](app/cedit/README.md) · run: `sh app/build.sh && sh app/cedit/run.sh demo.md` · proof: `sh app/cedit/tests/run_tests.sh` (`CEDIT_CORE_TESTS passed=83 failed=0`, `CEDIT_TESTS passed=38 failed=0`, `CEDIT_PROOF ok=1`). Not yet implemented: WYSIWYG editing, regex find & replace, Mermaid/math rendering, inline images and a folder sidebar/file browser.
-
-### sokol 2D & 3D apps (`examples/sokol_demos/`)
-
-Converted from [floooh/sokol-samples](https://github.com/floooh/sokol-samples) (MIT) and compiled with Modern C+:
-
-- **sokol Triangle (2D)** — ![sokol triangle](examples/sokol_demos/screenshots/sokol_triangle.png) code: [triangle.cp](examples/sokol_demos/triangle.cp)
-- **sokol Spinning Cube (3D)** — ![sokol 3D cube](examples/sokol_demos/screenshots/sokol_cube.png) code: [cube.cp](examples/sokol_demos/cube.cp)
-- [sokol_demos README](examples/sokol_demos/README.md)
-
-```sh
-sh examples/sokol_demos/run.sh              # both apps, proof mode
-sh examples/sokol_demos/run.sh cube         # spinning 3D cube
-SOKOL_PROOF= sh examples/sokol_demos/run.sh cube   # interactive window
-```
-
-### stb image & text apps (`examples/stb_demos/`)
-
-Built on [nothings/stb](https://github.com/nothings/stb) single-file C libraries wrapped by `stdlib/image.hp` and `stdlib/text.hp`:
-
-- **`stb_truetype` poster** — ![stb truetype poster](examples/stb_demos/screenshots/stb_text_poster.png)
-- **`stb_image` plasma** — ![stb image plasma](examples/stb_demos/screenshots/stb_image_plasma.png)
-- **`stb_image` box blur** — ![stb image blurred](examples/stb_demos/screenshots/stb_image_blurred.png)
-- Code: [image_lab.cp](examples/stb_demos/image_lab.cp) · [README](examples/stb_demos/README.md)
-
-```sh
-sh examples/stb_demos/run.sh                # text_poster + image_lab
-sh examples/stb_demos/run.sh text_poster    # single app
-```
-
-### Olive 2D software-renderer apps (`examples/modern_c_ports/olive_demo/`)
-
-- **Still frame** — ![Olive still frame](examples/modern_c_ports/olive_demo/screenshots/frame.png)
-- **Lines & shapes** — ![Olive lines](examples/modern_c_ports/olive_demo/screenshots/lines.png)
-- **Bitmap font** — ![Olive text](examples/modern_c_ports/olive_demo/screenshots/text.png)
-- **Gradient squish** — ![Olive squish](examples/modern_c_ports/olive_demo/screenshots/squish.png)
-- Code: [olive.c](examples/modern_c_ports/olive_demo/olive.c), [triangle_demo.cp](examples/modern_c_ports/olive_demo/triangle_demo.cp) · [examples](examples/modern_c_ports/olive_demo/examples) · [README](examples/modern_c_ports/olive_demo/README.md)
-
-```sh
-sh examples/modern_c_ports/olive_demo/run.sh           # OLIVE_DEMO PASS
-sh examples/modern_c_ports/olive_demo/run_examples.sh  # OLIVE_EXAMPLES 12 12 0
-```
-
-### Previous raylib suite (archived in git history)
-
-The earlier `examples/raylib_demos/` suite was removed from `alpha-version` in commit `50901f55` in favor of the single-file [`retro_maze_3d`](examples/games/retro_maze_3d/README.md) and [`sokol_demos`](examples/sokol_demos/README.md) above. The captured screenshots from the previous README are preserved in git history at commit [`373ba896`](https://github.com/haseeb-heaven/c-plus/tree/373ba89613a32f5432b6d1fe65c22cf8e1b62758/examples/raylib_demos).
+This repository keeps the language examples: `examples/stdlibs/`,
+`examples/safelibs/`, `examples/cplus_stl/`, `examples/modern_c_ports/` — see
+[examples/README.md](examples/README.md).
 
 ## ▶️ Click-to-play gallery
 
@@ -576,34 +508,13 @@ if (stdlib_view_validate(view, token) == 0) {
 - **No heap by default:** datastack arenas bump-allocate and rewind with one store; RAII `drop()` is deterministic. No GC, no malloc on the hot path.
 - **Fast where it counts:** measured datastack bump allocation `22 ns/op` vs checked heap `75 ns/op` (and `49 ns/op` vs `19.43 ns/op` raw in small hardened-allocator loops). Guards have a cost (`--release --sanitize=none` opts out); see [Benchmarks](#-benchmarks-and-proof-measured-this-host).
 
-## 🧰 Blood CLI ports (C+ vs Blood)
+## 🧰 Blood CLI ports
 
-All six Blood CLI tools are ported to C+ under [`app/`](app/README.md) under C+
-names — `cawk` (bawk), `cjq` (bjq), `ctools` (blood-tools), `cgrep` (bgrep),
-`cfd` (bfd), and `cdu` (bdu) — each with its own tests and differential checks
-against the Blood binaries. Build all six with `sh app/build.sh` and run the
-suites with `sh app/tests/run_all.sh`; details are in
-[`app/README.md`](app/README.md).
-
-Measured 2026-12-24 on macOS arm64 (Apple M2, 8 GiB) with
-`benchmarks/cli/measure.py --repeats 5 --min-seconds 10`, so every timed sample
-lasts at least 10 s and each run is digest-verified. The host was shared with
-other workloads during the run (load average 12-30), so treat the ratios, not
-the absolute seconds, as the signal:
-
-| Port | Blood reference | C+ binary bytes | Blood binary bytes | C+ median s | Blood median s | Time ratio (C+/Blood) |
-|---|---|---:|---:|---:|---:|---:|
-| cawk | bawk 0.1.3 | 291,528 | 1,332,672 | 0.0356 | 0.0212 | 1.68x slower |
-| cjq | bjq 0.1.2 | 291,160 | 3,020,928 | 0.0520 | 0.0350 | 1.49x slower |
-| ctools | blood-tools 0.2.1 | 273,528 | 369,648 | 0.0068 | 0.0380 | 0.18x (5.6x faster) |
-| cgrep | bgrep 0.1.9 | 129,144 | 4,004,480 | 0.0329 | 0.0190 | 1.73x slower |
-| cfd | bfd 0.1.5 | 110,048 | 1,599,088 | 0.0126 | 0.0089 | 1.42x slower |
-| cdu | bdu 0.1.3 | 126,480 | 1,351,088 | 0.0087 | 0.0086 | 1.01x (parity) |
-
-The cgrep/cfd/cdu differential is a digest match on the benchmark workload
-(1/1, exit 0) rather than a case-by-case script. The C+ binaries are 1.4-36x
-smaller than the Blood releases. See [`app/README.md`](app/README.md) for build
-commands, exact measurement commands and the before/after profile notes.
+The six Blood CLI ports (`cawk`, `cjq`, `ctools`, `cgrep`, `cfd`, `cdu`) moved
+to the showcase repository together with their sources, build scripts, tests,
+differential checks, the benchmark harness and the measured comparisons against
+the Blood binaries:
+**[cli-devtools in awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/cli-devtools)**.
 
 ## 📊 Development status
 
@@ -678,7 +589,7 @@ Compile time is the median of 3 builds (Go and Blood are clean builds, since bot
 
 ### C+ only — per-benchmark breakdown (macOS arm64)
 
-Real end-to-end medians recorded on Apple Silicon arm64 (3 timed runs, host-local; `c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). The original `run_bench.sh` and `run_modern_allocators.sh` harnesses were removed with the legacy applications in `a5cec626`; the checked-in, rerunnable benchmark harness in this repository is [`benchmarks/cli/`](benchmarks/cli/README.md):
+Real end-to-end medians recorded on Apple Silicon arm64 (3 timed runs, host-local; `c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). The original `run_bench.sh` and `run_modern_allocators.sh` harnesses were removed with the legacy applications in `a5cec626`; the Blood CLI benchmark harness moved to the showcase with the ports ([`benchmarks/cli-ports/`](https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/benchmarks/cli-ports)):
 
 | Benchmark | `c+ --release` (safe) | `c+ --release --legacy-c` | `clang -O2` | Safe vs C | Legacy vs C |
 |---|---|---|---|---|---|
@@ -696,10 +607,6 @@ Real end-to-end medians recorded on Apple Silicon arm64 (3 timed runs, host-loca
 
 ```sh
 ./tests/run_tests.sh
-sh examples/games/run.sh retro_maze_3d
-sh examples/games/run.sh pacman
-sh examples/sokol_demos/run.sh
-sh examples/stb_demos/run.sh
 ```
 
 Passing tests do not prove general memory safety. Review [docs/README.md](docs/README.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and [CXX26_ROADMAP.md](CXX26_ROADMAP.md).

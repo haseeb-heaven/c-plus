@@ -41,22 +41,9 @@ need_dir_cp() {
 for s in \
     examples/bounded.sh \
     tests/examples/run_examples.sh \
-    tests/examples/run_gui.sh \
-    tests/examples/gl_probe.sh \
     tests/stdlib_migration/run_modern_string.sh \
     examples/modern_c_ports/run.sh \
-    examples/modern_c_ports/olive_demo/run.sh \
-    examples/modern_c_ports/olive_demo/run_examples.sh \
-    examples/modern_c_ports/olive_demo/run_sdl.sh \
-    tests/cplus_stl/run_all.sh \
-    examples/apps/build.sh \
-    examples/apps/run.sh \
-    examples/stb_demos/run.sh \
-    examples/sokol_demos/run.sh \
-    examples/microui/run.sh \
-    examples/nuklear_gui/run.sh \
-    examples/games/verify.sh \
-    examples/games/run.sh
+    tests/cplus_stl/run_all.sh
 do
     need "$s"
 done
@@ -64,36 +51,7 @@ done
 # Sources named explicitly by the suite scripts.
 for f in \
     examples/stdlib_migration/modern_string.cp \
-    examples/cplus_stl/memory_allocators_crud.cp \
-    examples/modern_c_ports/olive_demo/olive.c \
-    examples/modern_c_ports/olive_demo/triangle_demo.cp \
-    examples/modern_c_ports/olive_demo/olive_sdl_demo.cp \
-    examples/modern_c_ports/olive_demo/examples/lines_demo.cp \
-    examples/modern_c_ports/olive_demo/examples/text_demo.cp \
-    examples/modern_c_ports/olive_demo/examples/squish_demo.cp \
-    examples/apps/gui_common.hp \
-    examples/apps/media/image_proof.cp \
-    examples/apps/media/text_proof.cp \
-    examples/apps/media/audio_proof.cp \
-    examples/apps/media/video_proof.cp \
-    examples/apps/calculator/calculator_cli.cp \
-    examples/apps/calculator/calculator_tui.cp \
-    examples/apps/calculator/calculator_gui.cp \
-    examples/apps/calculator/calculator_engine.hp \
-    examples/apps/games/tic_tac_toe_cli.cp \
-    examples/apps/games/snake_gui.cp \
-    examples/apps/games/maze3d_gui.cp \
-    examples/stb_demos/image_lab.cp \
-    examples/stb_demos/text_poster.cp \
-    examples/sokol_demos/triangle.cp \
-    examples/sokol_demos/cube.cp \
-    examples/sokol_demos/sokol/sokol.c \
-    examples/microui/microui_app.cp \
-    examples/microui/calculator.cp \
-    examples/nuklear_gui/nuklear_gui.cp \
-    examples/games/retro_maze_3d/retro_maze_3d.cp \
-    examples/games/pacman/pacman.cp \
-    examples/games/pacman/sokol.c
+    examples/cplus_stl/memory_allocators_crud.cp
 do
     need "$f"
 done
