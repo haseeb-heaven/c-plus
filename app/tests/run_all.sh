@@ -28,5 +28,6 @@ run "cgrep/cfd/cdu e2e" sh "$ROOT/app/tests/run_cli_tests.sh"
 run "cawk" python3 "$ROOT/app/tests/cawk_test.py"
 run "cjq" python3 "$ROOT/app/tests/cjq_test.py"
 run "ctools" python3 "$ROOT/app/tests/ctools_test.py"
+run "doom proof" sh "$ROOT/app/doom/proof.sh"
 
 exit "$status"
