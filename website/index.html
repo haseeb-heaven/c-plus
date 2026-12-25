@@ -38,6 +38,7 @@
       <div class="header-actions">
         <nav class="site-nav" id="site-nav" aria-label="Primary">
           <a href="./" aria-current="page">Home</a>
+          <a href="#showcase">Showcase</a>
           <a href="docs/">Docs</a>
           <a href="demos/">Demos</a>
           <a href="#api">API</a>
@@ -151,6 +152,107 @@
               <span class="tag">native code</span>
             </div>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Showcase -->
+    <section class="section" id="showcase">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Showcase</span>
+          <h2>21 apps &amp; games built in C+</h2>
+          <p>CLI tools, parsers, databases, AI agents, native macOS apps and 3D games — all written in C+ with source, tests, benchmarks and release binaries. Browse the full collection in <a href="https://github.com/haseeb-heaven/awesome-c-plus" target="_blank" rel="noopener noreferrer">awesome-c-plus</a> or grab the <a href="https://github.com/haseeb-heaven/awesome-c-plus/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">v1.0.0 binaries</a>.</p>
+        </div>
+
+        <div class="showcase-cards">
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
+            <img class="showcase-shot" src="assets/showcase/doom-cplus-gameplay.png" alt="doom-cplus window rendering a brick corridor with a HUD showing health, ammo and kills" width="2012" height="1356" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">games-3d</span>
+            </div>
+            <h3>doom-cplus</h3>
+            <p>Doom-style raycaster with a software renderer running at 180+ fps.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games-3d/doom-cplus/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
+            <img class="showcase-shot" src="assets/showcase/formula-cplus-race.png" alt="formula-cplus race view with leaderboard, track map and 207 km/h speed readout" width="2012" height="1356" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">games-3d</span>
+            </div>
+            <h3>formula-cplus</h3>
+            <p>Procedural open-wheel racing game with 5 circuits and 20-car physics.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/games-3d/formula-cplus/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
+            <img class="showcase-shot" src="assets/showcase/smoo-editor.png" alt="smoo native macOS text editor window showing welcome.txt with a word and character status bar" width="1800" height="1304" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">apps-desktop</span>
+            </div>
+            <h3>smoo</h3>
+            <p>Minimal native AppKit text editor backed by a piece-table buffer.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/apps-desktop/smoo/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
+            <img class="showcase-shot" src="assets/showcase/macos-computer-use-cli.png" alt="macos-computer-use terminal session listing windows, setting the clipboard and saving a screenshot" width="1912" height="2040" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">ai-agents</span>
+            </div>
+            <h3>macos-computer-use</h3>
+            <p>Accessibility and CoreGraphics automation CLI: list windows, click, type, screenshot.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/ai-agents/macos-computer-use/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
+            <img class="showcase-shot" src="assets/showcase/mu-terminal.png" alt="mu terminal session streaming a mock LLM reply with token rate and ring buffer output" width="1912" height="2040" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">ai-agents</span>
+            </div>
+            <h3>mu</h3>
+            <p>Thin LLM chat CLI with HTTP/SSE streaming, context ring buffer and 5.86 ms cold start.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/ai-agents/mu/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="160">
+            <img class="showcase-shot" src="assets/showcase/batatui-dashboard.png" alt="batatui live dashboard with CPU and memory gauges, a process table and an events panel" width="1686" height="1094" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">cli-devtools</span>
+            </div>
+            <h3>batatui</h3>
+            <p>Terminal UI toolkit with a double-buffered cell grid — 1,263 fps diff renders at 200×60.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/cli-devtools/batatui/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="0">
+            <img class="showcase-shot" src="assets/showcase/python-parser-ast.png" alt="python-parser terminal output showing token stats, an S-expression and a JSON AST" width="1174" height="416" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">compilers-infra</span>
+            </div>
+            <h3>python-parser</h3>
+            <p>Zero-copy Python parser and AST, 1.44× faster than CPython's ast on a 793-line file.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/compilers-infra/python-parser/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+
+          <article class="feature-card showcase-item" data-reveal data-reveal-delay="80">
+            <img class="showcase-shot" src="assets/showcase/cplusdb-session.png" alt="cplusdb terminal session showing commit, branch, checkout and a three-way merge conflict" width="1254" height="853" loading="lazy">
+            <div class="showcase-item-meta">
+              <span class="tag">compilers-infra</span>
+            </div>
+            <h3>cplusdb</h3>
+            <p>Single-file, Git-style database with branches, diffs, three-way merges and restore.</p>
+            <a class="text-link" href="https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/compilers-infra/cplusdb/README.md" target="_blank" rel="noopener noreferrer">Read the README →</a>
+          </article>
+        </div>
+
+        <div class="showcase-actions">
+          <a class="btn btn-primary btn-lg" href="https://github.com/haseeb-heaven/awesome-c-plus" target="_blank" rel="noopener noreferrer">View the showcase</a>
+          <a class="btn btn-secondary btn-lg" href="https://github.com/haseeb-heaven/awesome-c-plus/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+            Download binaries
+          </a>
         </div>
       </div>
     </section>
