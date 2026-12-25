@@ -65,6 +65,31 @@ Using C+ from a project of your own — install, `find_package(cplus CONFIG)` or
 `pkg-config`, build — is covered in [docs/INTEGRATING.md](docs/INTEGRATING.md),
 with a buildable [CMake consumer example](examples/integration/cmake-consumer).
 
+## 🚀 Quick start
+
+**Requirements:** CMake, a C++20 compiler, and LLVM/Clang development packages.
+
+```sh
+git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
+cd c-plus
+cmake -S . -B build
+cmake --build build --target c+ -- -j4
+./build/c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
+```
+
+### CLI
+
+`c+` is a gcc-style compiler driver: flags and input files may appear in any
+order.
+
+| Command | Action |
+|:--|:--|
+| `./build/c+ file.cp -o app` | Compile and link |
+| `./build/c+ file.cp` | Compile and link to `a.out` |
+| `./build/c+ -c file.cp -o file.o` | Compile to an object file |
+| `./build/c+ -fsyntax-only file.cp` | Check source without writing output |
+| `./build/c+ --help` | Show every driver option |
+
 ## 🚀 C+ & Safe-C Examples
 
 ### Modern C+ CTL / STL ([`examples/stdlibs/`](examples/stdlibs/README.md))
@@ -228,8 +253,8 @@ Ten self-contained apps built with `build/c+`. Build and run every one with `sh 
 
 ### Games (`examples/games/`)
 
-- **[Retro Maze 3D](examples/games/retro_maze_3d/README.md)** — first-person 3D maze game, backend raylib, origin [raysan5/raylib-games](https://github.com/raysan5/raylib-games) (zlib) — ![Retro Maze 3D](examples/games/retro_maze_3d/screenshots/retro_maze_3d.png) code: [retro_maze_3d.cp](examples/games/retro_maze_3d/retro_maze_3d.cp) · run: `sh examples/games/run.sh retro_maze_3d`
-- **[Pac-Man](examples/games/pacman/README.md)** — classic 2D arcade game, backend sokol, origin [floooh/pacman.c](https://github.com/floooh/pacman.c) (MIT) — ![Pac-Man](examples/games/pacman/screenshots/pacman.png) code: [pacman.cp](examples/games/pacman/pacman.cp) · run: `sh examples/games/run.sh pacman`
+- **[Retro Maze 3D](examples/games/retro_maze_3d/README.md)** — first-person 3D maze game, backend raylib, origin [raysan5/raylib-games](https://github.com/raysan5/raylib-games) (zlib) — ![Retro Maze 3D](examples/games/retro_maze_3d/screenshots/retro_maze_3d.gif) code: [retro_maze_3d.cp](examples/games/retro_maze_3d/retro_maze_3d.cp) · run: `sh examples/games/run.sh retro_maze_3d`
+- **[Pac-Man](examples/games/pacman/README.md)** — classic 2D arcade game, backend sokol, origin [floooh/pacman.c](https://github.com/floooh/pacman.c) (MIT) — ![Pac-Man](examples/games/pacman/screenshots/pacman.gif) code: [pacman.cp](examples/games/pacman/pacman.cp) · run: `sh examples/games/run.sh pacman`
 
 Both compile with zero C+ diagnostics in default (Modern C+) mode — not `--legacy-c`. `sh examples/games/verify.sh` builds and checks both end to end (`GAMES_TEST 9 9 0`).
 
@@ -532,31 +557,6 @@ if (stdlib_view_validate(view, token) == 0) {
 - **No heap by default:** datastack arenas bump-allocate and rewind with one store; RAII `drop()` is deterministic. No GC, no malloc on the hot path.
 - **Fast where it counts:** measured datastack bump allocation `22 ns/op` vs checked heap `75 ns/op` (and `49 ns/op` vs `19.43 ns/op` raw in small hardened-allocator loops). Guards have a cost (`--release --sanitize=none` opts out); see [Benchmarks](#-benchmarks-and-proof-measured-this-host).
 
-## 🚀 Quick start
-
-**Requirements:** CMake, a C++20 compiler, and LLVM/Clang development packages.
-
-```sh
-git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
-cd c-plus
-cmake -S . -B build
-cmake --build build --target c+ -- -j4
-./build/c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
-```
-
-### CLI
-
-`c+` is a gcc-style compiler driver: flags and input files may appear in any
-order.
-
-| Command | Action |
-|:--|:--|
-| `./build/c+ file.cp -o app` | Compile and link |
-| `./build/c+ file.cp` | Compile and link to `a.out` |
-| `./build/c+ -c file.cp -o file.o` | Compile to an object file |
-| `./build/c+ -fsyntax-only file.cp` | Check source without writing output |
-| `./build/c+ --help` | Show every driver option |
-
 ## 🧰 Blood CLI ports (C+ vs Blood)
 
 All six Blood CLI tools are ported to C+ under [`app/`](app/README.md) under C+
@@ -641,20 +641,19 @@ All workloads are checksum-verified. Identical checksums across all builds guara
 
 ### Cross-language benchmark — one row per language (macOS arm64, checksum-verified)
 
-Identical integer-mix + 2-field struct loop anchored on the runtime argument count (`N = base + (argc - 1)` to prevent compile-time folding), 1B iterations per timed run so each timed phase runs for 1.3–1.7 s on this host, 1 warmup + 5 timed runs median, measured 2026-12-24 on Apple Silicon arm64 (C+ 0.3.3-alpha, loaded host). Every build printed the same checksum: `16059193280515420789`. Each language uses its own optimised build:
+Identical integer-mix + 2-field struct loop anchored on the runtime argument count (`N = base + (argc - 1)` to prevent compile-time folding), 8B iterations per timed run so each timed run lasts 10.5–15.4 s on this host, 1 warmup + 5 timed runs median (interleaved rounds), measured 2026-12-24 on Apple Silicon arm64 (C+ 0.3.3-alpha, loaded host). Every build printed the same checksum: `3187699423751928313`. Each language uses its own optimised build:
 
-| Language | Optimised build | Compile | 1B median | 1B ns/iter | Checksum verified |
+| Language | Optimised build | Compile | 8B median (s) | ns/iter | Checksum verified |
 |---|---|---:|---:|---:|---|
-| C++ | `clang++ -std=c++20 -O2` | `0.154s` | `1613.5ms` | `1.614` | yes |
-| Rust | `rustc -C opt-level=3` | `0.117s` | `1693.9ms` | `1.694` | yes |
-| C | `/usr/bin/clang -O2` | `0.049s` | `1393.0ms` | `1.393` | yes |
-| C+ | `c+ --release` (safe guards) | `0.304s` | `1394.3ms` | `1.394` | yes |
-| C3 | `c3c compile -O3` | `0.978s` | `1395.9ms` | `1.396` | yes |
-| Zig | `zig build-exe -O ReleaseFast` | `5.408s` | `1647.2ms` | `1.647` | yes |
-| Go | `go build` | `2.031s` | `1348.0ms` | `1.348` | yes |
-| Goose | `goose build -O2` | `0.090s` | `1354.2ms` | `1.354` | yes |
-| Blood | `blood build --release --opt 3` | `0.356s` | `1370.1ms` | `1.370` | yes |
-| Rattle | — | — | `NOT_TESTED` | `NOT_TESTED` | x86-64 Linux only (needs Bazel + AnTT bootstrap) |
+| C++ | `clang++ -std=c++20 -O2` | `0.154s` | `15.132s` | `1.891` | yes |
+| Rust | `rustc -C opt-level=3` | `0.117s` | `15.393s` | `1.924` | yes |
+| C | `/usr/bin/clang -O2` | `0.049s` | `12.498s` | `1.562` | yes |
+| C+ | `c+ --release` (safe guards) | `0.304s` | `12.492s` | `1.561` | yes |
+| C3 | `c3c compile -O3` | `0.978s` | `13.195s` | `1.649` | yes |
+| Zig | `zig build-exe -O ReleaseFast` | `5.408s` | `13.367s` | `1.671` | yes |
+| Go | `go build` | `2.031s` | `11.287s` | `1.411` | yes |
+| Goose | `goose build -O2` | `0.090s` | `10.999s` | `1.375` | yes |
+| Blood | `blood build --release --opt 3` | `0.356s` | `11.307s` | `1.413` | yes |
 
 Compile time is the median of 3 builds (Go and Blood are clean builds, since both reuse compiler caches). Toolchain versions on this host: clang 23.1.8, Apple clang 21.0.0, rustc 1.100.1, c3c 0.8.7, Zig 0.17.1, Go 1.21.1, Goose v2026.4, Blood 0.0.20, C+ 0.3.3-alpha. Rattle and Fil-C are Linux-only and were not installed on this macOS host, so they are `NOT_TESTED` and never fabricated.
 
@@ -673,24 +672,6 @@ Real end-to-end medians measured on Apple Silicon arm64 with `run_bench.sh` (`CP
 | `parallel_scale` | `0.0160s` | `0.0175s` | `0.0152s` | `1.05x` | `1.15x` |
 | `pointer_chase` | `0.1303s` | `0.0524s` | `0.0524s` | `2.48x` | `1.00x` |
 | `raii_loop` | `0.0436s` | `0.0116s` | `0.0119s` | `3.66x` | `0.97x` |
-
-Further C+-only measurements (not tables):
-
-- **The cross-language loop across C+ modes (1B iterations, identical checksum, separate run):** `c+ --release` (safe guards) `1.359 ns/iter`, `c+ --release --legacy-c --no-sanitize` `1.332 ns/iter`, `c+ --release --no-sanitize` `1.741 ns/iter`.
-- **Paired C+ vs Rust** (`cplus_vs_rust/run_benchmark.py`, 5 samples after warmup, identical stdout): `bounds_sum` C+ `0.1768s` vs Rust `0.0062s` (`28.46x`, peak RSS 1680/1840 KiB); `call_chain` `0.1876s` vs `0.1934s` (`0.97x`, 1648/1824 KiB); `lcg` `0.1884s` vs `0.1900s` (`0.99x`, 1648/1840 KiB); `struct_sum` `0.0355s` vs `0.0165s` (`2.15x`, 1680/1840 KiB).
-- **Allocator microbenchmark** (`run_modern_allocators.sh`, 7 runs after warmup): `BENCH_MEDIAN heap=1155000 arena=11216000 scratch=1031000 (ns/2000 rounds)` (`scratch=1.12x` vs `heap`).
-- **Container comparison** (`tests/stdlib/bench_compare.sh`, `checksum=20000120000`): `plain_safe` vector `4.945 ms`, string `1.740 ms`; `cplus_safe` vector `15.872 ms`, string `23.802 ms`; `plain_fast` vector `0.844 ms`, string `1.391 ms`; `cplus_fast` vector `1.528 ms`, string `3.264 ms`.
-- **Hardened allocator** (`allocator_bench --runs 11 --warmup 2 --seed 314159265`, 200k ops, 4k large), raw libc / tracked / query ns/op: `alloc` 5.19 / 859.44 / 843.72; `free` 7.44 / 1009.29 / 1010.35; `realloc` 52.45 / 65.66 / 84.96; `small` 19.43 / 49.16 / 63.61; `large` 103.75 / 127.00 / 142.50; `grow` 490.09 / 513.45 / 527.91.
-- **Complex 6-phase workload** (`CPLUS_BENCH_SCALE=5 CPLUS_BENCH_RUNS=3 python3 run_complex_bench.py`, all 6 phase checksums identical across builds), `c+ safe` / `c+ legacy` / `clang -O2` ns: `matrix` 2,598,049,000 / 1,927,280,000 / 376,250,000; `hash` 520,000 / 498,000 / 98,000; `sort` 102,000 / 92,000 / 81,000; `arena` 29,688,000 / 21,680,000 / 6,150,000; `primes` 61,000 / 66,000 / 62,000; `bubble` 915,000 / 684,000 / 109,000; **TOTAL** 2,629,956,000 / 1,950,537,000 / 382,771,000.
-- **Datastack bump** (`scoped_bump/run.sh`, `BENCH_SCOPED 4 4 0`): `22 ns/op` vs checked heap `75 ns/op`, one-store scope release `73,000 ns`.
-
-### Evidence gates (`v0.3.0-alpha`)
-
-- Compiler tests: `202 passed, 0 failed`; Core safety: `163 passed, 0 failed`.
-- C runtime / libc: `118 passed, 0 failed` (`run_libc_tests.sh`); CRT unit: `106 passed, 0 failed`; ABI layout parity: `70/70`; deep stdlib: `87 passed, 0 failed`.
-- Heap-free CTL & C++ syntax: `214 passed, 0 failed` (`CPLUS_STL_ALL 214 214 0`, `MEMORY_MODEL_TEST 3 3 0`).
-- Samples & syntax examples: `CPLUS_SAMPLES 40 40 0`, all `tests/cplus_syntax/run*.sh` suites pass (`100%`).
-- Real GPU 3D games & GUIs (historical baseline at `v0.3.0-alpha`): `DOOM3D 10 10 0`, `DOOM_PICO_CPLUS 12 12 0`, `MINECRAFT3D 12 12 0`, `CRAFT_CPLUS 10 10 0`, `RAYLIB_DEMOS 12 12 0`, `NUKLEAR_GUI_TEST 7 7 0`, `MICROUI_TEST 6 6 0`, `PORTS_MODERN_C 32 32 0`.
 
 ## 🧪 Verify
 
