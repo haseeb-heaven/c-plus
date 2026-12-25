@@ -667,6 +667,71 @@ pre {
   }
 }
 
+/* Showcase section */
+
+.showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.showcase-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+
+.showcase-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #0c100e;
+}
+
+.showcase-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 8px;
+}
+
+.showcase-card h3 {
+  margin: 0 0 6px;
+  font-size: 1.02rem;
+}
+
+.showcase-card p {
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+}
+
+.showcase-card .text-link {
+  margin-top: auto;
+  font-size: 0.85rem;
+}
+
+.showcase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+@media (max-width: 900px) {
+  .showcase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .showcase-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Code example section */
 
 .code-showcase {
