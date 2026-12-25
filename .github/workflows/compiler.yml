@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
-        run: brew install llvm cmake ninja rust
+        run: brew install llvm lld cmake ninja rust
       - name: Expose Homebrew LLVM tools on PATH
         # `brew install llvm` is keg-only: llvm-config/clang from that prefix
         # must be on PATH for exact version reporting and the SDK configure.

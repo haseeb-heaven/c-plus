@@ -1838,6 +1838,30 @@ static std::string findWasmClangBinary() {
   return base;
 }
 
+/// Locate the wasm linker (`wasm-ld`) used by the wasm32-wasi link step.
+/// It ships in LLVM's lld package; without it clang reports an opaque
+/// posix_spawn failure, so availability is checked and reported explicitly.
+static std::string findWasmLinker(const std::string &clang) {
+  std::string dir = llvm::sys::path::parent_path(clang).str();
+  if (!dir.empty()) {
+    std::string sibling = joinPath(dir, "wasm-ld");
+    if (fileExists(sibling))
+      return sibling;
+  }
+  if (auto found = llvm::sys::findProgramByName("wasm-ld"))
+    return *found;
+  for (const char *cand : {"/opt/homebrew/bin/wasm-ld",
+                           "/usr/local/bin/wasm-ld", "/usr/bin/wasm-ld",
+                           "/usr/lib/llvm-20/bin/wasm-ld",
+                           "/usr/lib/llvm-21/bin/wasm-ld",
+                           "/usr/lib/llvm-22/bin/wasm-ld",
+                           "/usr/lib/llvm-23/bin/wasm-ld"}) {
+    if (fileExists(cand))
+      return cand;
+  }
+  return std::string();
+}
+
 /// Target flags shared by every wasm32-wasi compile and link step.
 static std::vector<std::string> wasmBackendFlags(const std::string &sysroot,
                                                  const std::string &assetDir) {
@@ -2020,6 +2044,10 @@ bool printTargetCapabilities(const std::string &target, llvm::raw_ostream &os,
   }
   if (!sysroot.empty() && !wasmBackendVersionCompatible(clang, &sysrootErr))
     sysroot.clear();
+  if (!sysroot.empty() && findWasmLinker(clang).empty()) {
+    sysrootErr = "wasm-ld linker not found (install LLVM lld)";
+    sysroot.clear();
+  }
   printWasmCapabilities(os, json, clang, assetDir, sysroot, sysrootErr);
   return true;
 }
@@ -2404,6 +2432,11 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     std::string versionErr;
     if (!wasmBackendVersionCompatible(clang, &versionErr)) {
       errs << "error: " << versionErr << "\n";
+      return 1;
+    }
+    if (findWasmLinker(clang).empty()) {
+      errs << "error: target wasm32-wasi requires the wasm-ld linker; install "
+              "LLVM's lld package or put wasm-ld on PATH\n";
       return 1;
     }
   }

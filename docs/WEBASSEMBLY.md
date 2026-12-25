@@ -298,7 +298,9 @@ backend is rejected with an explicit diagnostic. If the default backend is not
 compatible (for example macOS system clang), the driver searches PATH and
 common LLVM locations for a compatible Clang; an explicit `CPLUS_WASM_CLANG` /
 `CPLUS_CLANG` override is honoured as given and diagnosed if incompatible (CI
-installs `clang-20` on the Linux jobs and uses Homebrew LLVM on macOS). The sysroot's `lib/clang/20` resource directory and the browser's
+installs `clang-20` on the Linux jobs and uses Homebrew LLVM + `lld` on macOS).
+`wasm-ld` (from LLVM's lld package) is required for the link step and its
+absence is reported with a clear diagnostic. The sysroot's `lib/clang/20` resource directory and the browser's
 `src/sys/mman.h` shim header are used for parity with the playground compile.
 
 ### 6.2 Target contract
