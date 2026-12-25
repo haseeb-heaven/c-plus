@@ -1,0 +1,46 @@
+{
+  "name": "cplus",
+  "displayName": "C+",
+  "description": "C+ language support: syntax highlighting via TextMate",
+  "version": "0.1.0",
+  "publisher": "haseeb-heaven",
+  "license": "MIT",
+  "homepage": "https://github.com/haseeb-heaven/c-plus#readme",
+  "bugs": {
+    "url": "https://github.com/haseeb-heaven/c-plus/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haseeb-heaven/c-plus.git",
+    "directory": "editors/textmate"
+  },
+  "keywords": [
+    "cplus",
+    "c-plus",
+    "syntax-highlighting",
+    "grammar"
+  ],
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "cplus",
+        "aliases": ["C+", "cplus"],
+        "extensions": [".cp", ".hp"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cplus",
+        "scopeName": "source.cplus",
+        "path": "./cplus.tmLanguage.json"
+      }
+    ]
+  }
+}
