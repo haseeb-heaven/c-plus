@@ -3,14 +3,17 @@ import { createHash } from "node:crypto";
 /**
  * The hosted functions are stateless and shared across callers, so the only
  * cheap abuse control that needs no external store is a per-instance counter:
- * each warm function instance keeps a fixed-window allowance per caller and
- * forgets it on cold start. That bounds a single instance's spend, not a
+ * each warm function instance keeps fixed-window allowances per caller and
+ * forgets them on cold start. That bounds a single instance's spend, not a
  * deployment-wide quota, and the docs say so.
  */
 const DEFAULTS = {
   rateRequests: 10,
   rateWindowMs: 60_000,
   dailyQuota: 100,
+  compileRequests: 10,
+  runRequests: 4,
+  maxConcurrentJobs: 4,
 };
 
 /** Nothing from a request is persisted: only a hashed caller id and counts stay in memory. */
@@ -31,6 +34,9 @@ export function limitConfig() {
     rateRequests: envInt("CPLUS_API_RATE_LIMIT_REQUESTS", DEFAULTS.rateRequests, 1),
     rateWindowMs: envInt("CPLUS_API_RATE_LIMIT_WINDOW_MS", DEFAULTS.rateWindowMs, 1000),
     dailyQuota: envInt("CPLUS_API_DAILY_QUOTA", DEFAULTS.dailyQuota, 1),
+    compileRequests: envInt("CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS", DEFAULTS.compileRequests, 1),
+    runRequests: envInt("CPLUS_API_RATE_LIMIT_RUN_REQUESTS", DEFAULTS.runRequests, 1),
+    maxConcurrentJobs: envInt("CPLUS_API_MAX_CONCURRENT_JOBS", DEFAULTS.maxConcurrentJobs, 1),
   };
 }
 
@@ -42,9 +48,11 @@ export function hashIdentity(kind, value) {
 
 const buckets = new Map();
 const MAX_BUCKETS = 4096;
+let activeJobs = 0;
 
 export function resetLimitState() {
   buckets.clear();
+  activeJobs = 0;
 }
 
 function dayKey(nowMs) {
@@ -54,6 +62,10 @@ function dayKey(nowMs) {
 function secondsUntilUtcMidnight(day, nowMs) {
   const nextDay = Date.parse(`${day}T00:00:00.000Z`) + 86_400_000;
   return Math.max(1, Math.ceil((nextDay - nowMs) / 1000));
+}
+
+function secondsUntil(start, windowMs, nowMs) {
+  return Math.max(1, Math.ceil((start + windowMs - nowMs) / 1000));
 }
 
 function prune(nowMs, config) {
@@ -67,20 +79,42 @@ function prune(nowMs, config) {
   }
 }
 
+/** A scope window starts at its own first request and ends one window later. */
+function scopeWindow(bucket, name, nowMs, windowMs) {
+  if (nowMs - bucket[name].start >= windowMs) {
+    bucket[name] = { start: nowMs, count: 0 };
+  }
+  return bucket[name];
+}
+
 /**
  * One admitted request per call. `rate` denies past the per-window allowance,
- * `quota` past the per-UTC-day allowance; both return the seconds until the
- * counter resets so the response can carry `Retry-After`.
+ * `quota` past the per-UTC-day allowance, and `compile`/`run` past the
+ * per-scope allowance; each returns the seconds until the counter that refused
+ * resets so the response can carry `Retry-After`.
+ *
+ * The scope is `compile` for `/api/check` and `/api/compile`, and `run` for
+ * `/api/run`, which compiles as well as executes and is charged to both.
  */
-export function admit(identity, nowMs = Date.now()) {
+export function admit(identity, options = {}) {
+  const nowMs = options.nowMs ?? Date.now();
+  const scope = options.scope ?? "compile";
   const config = limitConfig();
   const day = dayKey(nowMs);
+  const windowMs = config.rateWindowMs;
   let bucket = buckets.get(identity);
   if (!bucket) {
-    bucket = { windowStart: nowMs, windowCount: 0, day, dayCount: 0 };
+    bucket = {
+      windowStart: nowMs,
+      windowCount: 0,
+      day,
+      dayCount: 0,
+      compile: { start: nowMs, count: 0 },
+      run: { start: nowMs, count: 0 },
+    };
     buckets.set(identity, bucket);
   }
-  if (nowMs - bucket.windowStart >= config.rateWindowMs) {
+  if (nowMs - bucket.windowStart >= windowMs) {
     bucket.windowStart = nowMs;
     bucket.windowCount = 0;
   }
@@ -88,16 +122,17 @@ export function admit(identity, nowMs = Date.now()) {
     bucket.day = day;
     bucket.dayCount = 0;
   }
-  const windowSeconds = Math.max(1, Math.round(config.rateWindowMs / 1000));
+  const windowSeconds = Math.max(1, Math.round(windowMs / 1000));
 
   if (bucket.windowCount >= config.rateRequests) {
+    const retryAfterSeconds = secondsUntil(bucket.windowStart, windowMs, nowMs);
     return {
       allowed: false,
       reason: "rate",
       limit: config.rateRequests,
       remaining: 0,
       windowSeconds,
-      retryAfterSeconds: Math.max(1, Math.ceil((bucket.windowStart + config.rateWindowMs - nowMs) / 1000)),
+      retryAfterSeconds,
     };
   }
   if (bucket.dayCount >= config.dailyQuota) {
@@ -110,9 +145,36 @@ export function admit(identity, nowMs = Date.now()) {
       retryAfterSeconds: secondsUntilUtcMidnight(day, nowMs),
     };
   }
+  const compile = scopeWindow(bucket, "compile", nowMs, windowMs);
+  if (compile.count >= config.compileRequests) {
+    return {
+      allowed: false,
+      reason: "compile",
+      limit: config.compileRequests,
+      remaining: 0,
+      windowSeconds,
+      retryAfterSeconds: secondsUntil(compile.start, windowMs, nowMs),
+    };
+  }
+  let run = null;
+  if (scope === "run") {
+    run = scopeWindow(bucket, "run", nowMs, windowMs);
+    if (run.count >= config.runRequests) {
+      return {
+        allowed: false,
+        reason: "run",
+        limit: config.runRequests,
+        remaining: 0,
+        windowSeconds,
+        retryAfterSeconds: secondsUntil(run.start, windowMs, nowMs),
+      };
+    }
+  }
 
   bucket.windowCount += 1;
   bucket.dayCount += 1;
+  compile.count += 1;
+  if (run) run.count += 1;
   if (buckets.size > MAX_BUCKETS) prune(nowMs, config);
   return {
     allowed: true,
@@ -120,9 +182,32 @@ export function admit(identity, nowMs = Date.now()) {
     limit: config.rateRequests,
     remaining: config.rateRequests - bucket.windowCount,
     windowSeconds,
-    resetSeconds: Math.max(1, Math.ceil((bucket.windowStart + config.rateWindowMs - nowMs) / 1000)),
+    resetSeconds: secondsUntil(bucket.windowStart, windowMs, nowMs),
     dailyQuota: config.dailyQuota,
     quotaRemaining: config.dailyQuota - bucket.dayCount,
     quotaResetSeconds: secondsUntilUtcMidnight(day, nowMs),
   };
+}
+
+/**
+ * One compile or execution job in this instance. The count is per warm
+ * function instance; it does not cap the deployment, whose instances hold
+ * separate counters and never see each other's jobs.
+ */
+export function acquireJob() {
+  const config = limitConfig();
+  if (activeJobs >= config.maxConcurrentJobs) {
+    return {
+      allowed: false,
+      limit: config.maxConcurrentJobs,
+      active: activeJobs,
+      retryAfterSeconds: 1,
+    };
+  }
+  activeJobs += 1;
+  return { allowed: true, limit: config.maxConcurrentJobs, active: activeJobs, retryAfterSeconds: 1 };
+}
+
+export function releaseJob() {
+  if (activeJobs > 0) activeJobs -= 1;
 }

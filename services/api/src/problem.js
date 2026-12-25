@@ -65,6 +65,33 @@ export const problems = {
       retryable: true,
       retryAfterSeconds,
     }),
+  compileRateLimited: (detail, retryAfterSeconds = 1) =>
+    new ApiError({
+      status: 429,
+      slug: "compile-rate-limited",
+      title: "Compile rate limit exceeded",
+      detail,
+      retryable: true,
+      retryAfterSeconds,
+    }),
+  executionRateLimited: (detail, retryAfterSeconds = 1) =>
+    new ApiError({
+      status: 429,
+      slug: "execution-rate-limited",
+      title: "Execution rate limit exceeded",
+      detail,
+      retryable: true,
+      retryAfterSeconds,
+    }),
+  concurrencyLimited: (limit, retryAfterSeconds = 1) =>
+    new ApiError({
+      status: 429,
+      slug: "concurrency-limited",
+      title: "This instance is running its full share of jobs",
+      detail: `this function instance is already running ${limit} jobs; retry shortly. Other instances hold their own counters.`,
+      retryable: true,
+      retryAfterSeconds,
+    }),
   notFound: () =>
     new ApiError({
       status: 404,

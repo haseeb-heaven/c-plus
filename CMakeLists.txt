@@ -503,6 +503,12 @@ add_test(NAME cplus_campaign_regression
           python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/campaign_regression/run_suite.py)
 set_tests_properties(cplus_campaign_regression PROPERTIES RUN_SERIAL TRUE)
 
+# Editor grammars (editors/): the TextMate grammar must list every C+ keyword
+# and punctuator the compiler sources define, and the Sublime plist must match
+# it.  Pure Python, so it runs without a built compiler.
+add_test(NAME editors_grammar
+  COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/editors/check_grammar.py)
+
 # The #252 data-stack test binds the thread data stack to _stdlib_tls_datastack
 # from the hardened libc archive.  That archive is not a CMake target (it is
 # built by tests/libc/build_libc.sh), and the run.sh builds it on demand, so
