@@ -116,6 +116,10 @@ What is **not** available on `wasm32-wasi`:
 - **Raw targets.** `wasm32-unknown-unknown`, `wasm64`, SIMD, threads and the
   component model are rejected by `--target=` and listed as unsupported by
   `--print-target-capabilities=wasm32-wasi`.
+- **Backend version.** The pinned sysroot/libsetjmp use the clang-20 wasm
+  setjmp ABI, so non-Apple LLVM Clang must be 20 or newer; older backends are
+  rejected with a clear diagnostic instead of emitting emscripten-style setjmp
+  imports. CI installs `clang-20` on Linux for this target.
 
 A WASI runtime trap (bounds or overflow failure) terminates the module; the
 host-defined exit status differs from the native `SIGABRT` status, so

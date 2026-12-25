@@ -290,9 +290,13 @@ The hashes are the ones recorded in
 (`build.sh --check`) verifies them. The compile driver passes
 `--target=wasm32-wasi` to the resolved Clang (`findClangBinary()`), which must
 support the WebAssembly target; the driver probes that before compiling and
-reports which backend it used in the capability report. The sysroot's
-`lib/clang/20` resource directory and the browser's `src/sys/mman.h` shim header
-are used for parity with the playground compile.
+reports which backend it used in the capability report. For non-Apple clang the
+driver also requires LLVM Clang 20 or newer: the pinned sysroot/libsetjmp use
+the clang-20 wasm setjmp ABI, and older upstream clang lowers `setjmp` to
+emscripten-style `env.saveSetjmp` imports that no WASI host provides. An older
+backend is rejected with an explicit diagnostic (CI installs `clang-20` on the
+Linux jobs). The sysroot's `lib/clang/20` resource directory and the browser's
+`src/sys/mman.h` shim header are used for parity with the playground compile.
 
 ### 6.2 Target contract
 

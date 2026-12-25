@@ -199,6 +199,11 @@ if "$CPLUS" --print-target-capabilities=wasm32-wasi | grep -q "target: wasm32-wa
 else
   fail "print-target-capabilities" "missing capability report"
 fi
+if "$CPLUS" --print-target-capabilities=wasm32-wasi | grep -q "status: supported"; then
+  pass "target-available"
+else
+  fail "target-available" "wasm32-wasi toolchain reported unavailable"
+fi
 if "$CPLUS" --print-target-capabilities=wasm32-wasi --format=json >"$OUT/caps.json" 2>"$OUT/caps.err"; then
   if "$NODE" -e "JSON.parse(require('fs').readFileSync('$OUT/caps.json','utf8'))" 2>/dev/null; then
     pass "print-target-capabilities-json"

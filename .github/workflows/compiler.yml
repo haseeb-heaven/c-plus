@@ -45,10 +45,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install Clang 20 for the wasm32-wasi target
+        # The pinned WASI sysroot/libsetjmp use the clang-20 wasm setjmp ABI;
+        # Ubuntu's default clang-18 is rejected by the driver for this target.
+        if: runner.os == 'Linux'
+        run: |
+          if ! /usr/lib/llvm-20/bin/clang --version >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y clang-20 lld-20 || {
+              curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+              chmod +x /tmp/llvm.sh
+              sudo /tmp/llvm.sh 20
+            }
+          fi
+          /usr/lib/llvm-20/bin/clang --version | head -1
       - name: WASI target conformance (issue #438)
         # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
         # checks, capability reporting and reproducible rebuilds.
-        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
+        run: CPLUS_BIN="$PWD/build/c+" PATH="/usr/lib/llvm-20/bin:$PATH" sh tests/wasm/run.sh
       - name: CLI port suites (app/)
         # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
@@ -298,10 +312,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install Clang 20 for the wasm32-wasi target
+        # The pinned WASI sysroot/libsetjmp use the clang-20 wasm setjmp ABI;
+        # Ubuntu's default clang-18 is rejected by the driver for this target.
+        if: runner.os == 'Linux'
+        run: |
+          if ! /usr/lib/llvm-20/bin/clang --version >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y clang-20 lld-20 || {
+              curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+              chmod +x /tmp/llvm.sh
+              sudo /tmp/llvm.sh 20
+            }
+          fi
+          /usr/lib/llvm-20/bin/clang --version | head -1
       - name: WASI target conformance (issue #438)
         # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
         # checks, capability reporting and reproducible rebuilds.
-        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
+        run: CPLUS_BIN="$PWD/build/c+" PATH="/usr/lib/llvm-20/bin:$PATH" sh tests/wasm/run.sh
       - name: CLI port suites (app/)
         # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.
@@ -544,8 +572,22 @@ jobs:
         # Only the driver: the API suite compiles fixtures itself, so the
         # runtime libraries and every other target are not needed here.
         run: cmake --build build --target c+ --parallel
+      - name: Install Clang 20 for the wasm32-wasi target
+        # The pinned WASI sysroot/libsetjmp use the clang-20 wasm setjmp ABI;
+        # Ubuntu's default clang-18 is rejected by the driver for this target.
+        if: runner.os == 'Linux'
+        run: |
+          if ! /usr/lib/llvm-20/bin/clang --version >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y clang-20 lld-20 || {
+              curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+              chmod +x /tmp/llvm.sh
+              sudo /tmp/llvm.sh 20
+            }
+          fi
+          /usr/lib/llvm-20/bin/clang --version | head -1
       - name: WASI target conformance (issue #438)
-        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
+        run: CPLUS_BIN="$PWD/build/c+" PATH="/usr/lib/llvm-20/bin:$PATH" sh tests/wasm/run.sh
       - name: Build Linux sandbox helper and enable user namespaces
         # The OS-enforced sandbox (issue #408) is a small C launcher beside the
         # service. Ubuntu 24.04 restricts unprivileged user namespaces through
@@ -617,10 +659,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install Clang 20 for the wasm32-wasi target
+        # The pinned WASI sysroot/libsetjmp use the clang-20 wasm setjmp ABI;
+        # Ubuntu's default clang-18 is rejected by the driver for this target.
+        if: runner.os == 'Linux'
+        run: |
+          if ! /usr/lib/llvm-20/bin/clang --version >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y clang-20 lld-20 || {
+              curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+              chmod +x /tmp/llvm.sh
+              sudo /tmp/llvm.sh 20
+            }
+          fi
+          /usr/lib/llvm-20/bin/clang --version | head -1
       - name: WASI target conformance (issue #438)
         # Shared native/WASM corpus, negative target/sanitizer/thread/STRICT
         # checks, capability reporting and reproducible rebuilds.
-        run: CPLUS_BIN="$PWD/build/c+" sh tests/wasm/run.sh
+        run: CPLUS_BIN="$PWD/build/c+" PATH="/usr/lib/llvm-20/bin:$PATH" sh tests/wasm/run.sh
       - name: CLI port suites (app/)
         # Builds all six C+ CLI ports (cawk, cjq, ctools, cgrep, cfd, cdu)
         # via app/build.sh and runs their four test suites.

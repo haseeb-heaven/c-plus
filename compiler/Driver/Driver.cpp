@@ -1722,6 +1722,57 @@ static bool clangSupportsWasm(const std::string &clang) {
   return rc == 0;
 }
 
+/// Read the first line of `clang --version` (stdout captured via a temp file).
+static std::string clangVersionBanner(const std::string &clang) {
+  llvm::SmallString<256> outPath;
+  if (llvm::sys::fs::createTemporaryFile("cplus-clangver", ".txt", outPath))
+    return std::string();
+  TempFile guard;
+  guard.path = outPath.str().str();
+  std::vector<llvm::StringRef> argv;
+  argv.push_back(clang);
+  argv.push_back("--version");
+  std::optional<llvm::StringRef> redirects[3] = {
+      std::nullopt, llvm::StringRef(outPath.str()), std::nullopt};
+  int rc = llvm::sys::ExecuteAndWait(
+      clang, argv, std::nullopt,
+      llvm::ArrayRef<std::optional<llvm::StringRef>>(redirects), 0, 0);
+  if (rc != 0)
+    return std::string();
+  std::ifstream in(outPath.str().str());
+  std::string line;
+  std::getline(in, line);
+  return line;
+}
+
+/// The pinned WASI sysroot and libsetjmp use the clang-20 wasm setjmp ABI.
+/// Upstream Clang < 20 lowers setjmp to emscripten-style `env.saveSetjmp`
+/// imports, which no WASI host provides, so that combination is rejected
+/// instead of producing a module that traps at run time. Apple clang numbers
+/// its own versions and is not subject to the LLVM-major check.
+static bool wasmBackendVersionCompatible(const std::string &clang,
+                                         std::string *error) {
+  std::string banner = clangVersionBanner(clang);
+  if (banner.empty())
+    return true; // unknown banner: let the compile itself be the arbiter
+  if (banner.find("Apple clang") != std::string::npos)
+    return true;
+  size_t pos = banner.find("clang version ");
+  if (pos == std::string::npos)
+    return true;
+  std::string rest = banner.substr(pos + strlen("clang version "));
+  int major = std::atoi(rest.c_str());
+  if (major >= 20)
+    return true;
+  if (error) {
+    *error = "target wasm32-wasi requires LLVM Clang >= 20 (found '" + banner +
+             "'); the pinned WASI sysroot/libsetjmp use the clang-20 wasm "
+             "setjmp ABI and older clang emits incompatible emscripten-style "
+             "setjmp imports";
+  }
+  return false;
+}
+
 /// Target flags shared by every wasm32-wasi compile and link step.
 static std::vector<std::string> wasmBackendFlags(const std::string &sysroot,
                                                  const std::string &assetDir) {
@@ -1900,6 +1951,8 @@ bool printTargetCapabilities(const std::string &target, llvm::raw_ostream &os,
                  "' does not accept --target=wasm32-wasi";
     sysroot.clear();
   }
+  if (!sysroot.empty() && !wasmBackendVersionCompatible(clang, &sysrootErr))
+    sysroot.clear();
   printWasmCapabilities(os, json, clang, assetDir, sysroot, sysrootErr);
   return true;
 }
@@ -2277,6 +2330,11 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       errs << "error: target wasm32-wasi requires a backend that accepts "
               "--target=wasm32-wasi; '"
            << clang << "' does not\n";
+      return 1;
+    }
+    std::string versionErr;
+    if (!wasmBackendVersionCompatible(clang, &versionErr)) {
+      errs << "error: " << versionErr << "\n";
       return 1;
     }
   }
