@@ -98,6 +98,45 @@ test('docs and playground pages exist with expected content', () => {
   assert.match(playground, /id="example-select"/);
 });
 
+test('showcase cards cover every project and link live browser demos', () => {
+  const html = read('index.html');
+  const start = html.indexOf('id="showcase"');
+  const end = html.indexOf('id="examples"');
+  assert.ok(start > 0 && end > start, 'showcase section must sit between showcase and examples');
+  const section = html.slice(start, end);
+  const cards = section.split('<article').slice(1);
+  assert.equal(cards.length, 29, 'showcase must list all 29 projects');
+
+  const browserSlugs = [
+    'python-parser', 'cplusdb', 'cpip', 'uq', 'mu', 'tic-tac-toe',
+    'doom', 'last-drop', 'formula', 'snake', 'maze-3d', 'retro-maze-3d', 'pacman'
+  ];
+  const links = [...section.matchAll(/https:\/\/haseeb-heaven\.github\.io\/awesome-c-plus\/\?app=([a-z0-9-]+)/g)].map((match) => match[1]);
+  assert.deepEqual(links.sort(), [...browserSlugs].sort());
+
+  const projects = new Set();
+  for (const card of cards) {
+    assert.match(card, /<h3>[a-z0-9-]+<\/h3>/, 'card needs a project name');
+    const shot = card.match(/<img class="showcase-shot" src="assets\/showcase\/([^"]+)"/);
+    assert.ok(shot, 'card needs a screenshot');
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'showcase', shot[1])), 'missing screenshot asset: ' + shot[1]);
+    const readme = card.match(/href="https:\/\/github\.com\/haseeb-heaven\/awesome-c-plus\/blob\/develop\/(?:apps|games)\/([a-z0-9-]+)\/README\.md"/);
+    assert.ok(readme, 'card needs a README link');
+    projects.add(readme[1]);
+  }
+  for (const slug of ['doom-cplus', 'pacman', 'cgrep', 'cfd', 'cdu', 'cjq', 'cawk', 'ctools']) {
+    assert.ok(projects.has(slug), 'missing showcase card for ' + slug);
+  }
+
+  const doom = cards.find((card) => card.includes('<h3>doom-cplus</h3>'));
+  assert.match(doom, /href="https:\/\/haseeb-heaven\.github\.io\/awesome-c-plus\/\?app=doom"/, 'doom-cplus must be playable in the browser');
+  assert.match(doom, /--wad \/path\/to\/doom1\.wad/, 'doom-cplus must keep its native run line');
+  assert.doesNotMatch(doom, /releases\/tag\//, 'doom-cplus is no longer a release-page-only card');
+
+  const pacman = cards.find((card) => card.includes('<h3>pacman</h3>'));
+  assert.match(pacman, /href="https:\/\/haseeb-heaven\.github\.io\/awesome-c-plus\/\?app=pacman"/, 'pacman card must point at the pacman app slug');
+});
+
 // ---------- Examples ----------
 
 test('examples are unique and look like C+ programs', () => {
