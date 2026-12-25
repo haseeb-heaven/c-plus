@@ -156,8 +156,15 @@ test("version reports the rate limit, quota, body cap and retention policy in fo
   assert.equal(response.json.rate_limit.requests, 10);
   assert.equal(response.json.rate_limit.window_seconds, 60);
   assert.equal(response.json.rate_limit.scope, "per_api_key_or_client_ip");
+  assert.equal(response.json.rate_limit.storage, "warm_function_instance_memory");
+  assert.equal(response.json.rate_limit.scopes.compile.requests, 10);
+  assert.equal(response.json.rate_limit.scopes.run.requests, 4);
+  assert.equal(response.json.rate_limit.scopes.run.window_seconds, 60);
   assert.equal(response.json.quota.requests_per_day, 100);
   assert.equal(response.json.quota.reset, "utc_midnight");
+  assert.equal(response.json.quota.storage, "warm_function_instance_memory");
+  assert.equal(response.json.concurrency.max_concurrent_jobs, 4);
+  assert.equal(response.json.concurrency.scope, "per_warm_function_instance");
   assert.equal(response.json.limits.max_body_bytes, 1024 * 1024 + 256 * 1024);
   assert.equal(response.json.retention.source, "request_only");
   assert.equal(response.json.retention.artifacts, "response_only");

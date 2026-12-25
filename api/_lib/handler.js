@@ -109,7 +109,7 @@ ${endpoint("POST", "/api/check", "Compile verdict and diagnostics.", `curl -s -X
 ${endpoint("POST", "/api/compile", "Compile verdict plus the linked <code>wasm_module</code>.", `curl -s -X POST ${base}/api/compile -H '${json}' -d '${hello}'`)}
 ${endpoint("POST", "/api/run", "Compile, then run the module in WASI and return its output.", `curl -s -X POST ${base}/api/run -H '${json}' -d '${sum}'`)}
 </ul>
-<p>POST requests are rate-limited per caller; see <a href="${REPO_URL}/blob/develop/api/README.md">api/README.md</a> for limits and the request contract.</p>
+<p>POST requests are rate-limited per caller within each warm function instance; see <a href="${REPO_URL}/blob/develop/api/README.md">api/README.md</a> for limits, the request contract and what those counters do not guarantee.</p>
 </body>
 </html>
 `;
@@ -158,6 +158,8 @@ function caller(headers) {
 
 function versionBody() {
   const limits = limitConfig();
+  const windowSeconds = Math.max(1, Math.round(limits.rateWindowMs / 1000));
+  const storage = "warm_function_instance_memory";
   return {
     api: { version: API_VERSION, prefix: "/api" },
     compiler: toolchainIdentity(),
@@ -184,13 +186,23 @@ function versionBody() {
     },
     rate_limit: {
       requests: limits.rateRequests,
-      window_seconds: Math.max(1, Math.round(limits.rateWindowMs / 1000)),
+      window_seconds: windowSeconds,
       scope: "per_api_key_or_client_ip",
+      storage,
+      scopes: {
+        compile: { requests: limits.compileRequests, window_seconds: windowSeconds },
+        run: { requests: limits.runRequests, window_seconds: windowSeconds },
+      },
     },
     quota: {
       requests_per_day: limits.dailyQuota,
       reset: "utc_midnight",
       scope: "per_api_key_or_client_ip",
+      storage,
+    },
+    concurrency: {
+      max_concurrent_jobs: limits.maxConcurrentJobs,
+      scope: "per_warm_function_instance",
     },
     retention: RETENTION,
   };
