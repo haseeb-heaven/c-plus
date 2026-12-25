@@ -33,6 +33,13 @@ enforced, and the non-claims.
 | `POST /v1/run` | yes, Linux sandbox where available | Yes under the OS sandbox; `NOT_RUN` when disabled or sandbox setup fails |
 | `GET /v1/artifacts/{id}` | yes | No |
 
+The hosted serverless surface (`/api` on `cplus-api.vercel.app`) is described
+in [`api/README.md`](../../api/README.md) and in the `hosted`-tagged paths of
+[openapi.yaml](openapi.yaml): it returns wasm artifact metadata only by default,
+makes inline bytes opt-in (`inline_artifact: true`), and serves
+`GET /api/artifacts/{artifact_id}` from a bounded, caller-bound per-instance
+store.
+
 ## The result model, in one table
 
 This is the part of the design that matters most: the toolchain can end a

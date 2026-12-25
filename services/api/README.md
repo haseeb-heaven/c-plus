@@ -73,7 +73,10 @@ curl -s -X POST $BASE/api/run -H 'content-type: application/json' \
 The run answers `200` with `compile.status: "PASS"`, `execution.status: "EXITED"`,
 `exit_code: 0` and `execution.stdout: "sum=42\n"`. The deployed functions take
 `/api` paths and return `wasm_module` artifacts; they do not serve
-`/v1/artifacts/{id}`, because there is no store behind a serverless function.
+`/v1/artifacts/{id}`. Their artifact bytes are opt-in
+(`inline_artifact: true`) and their own `GET /api/artifacts/{artifact_id}`
+reads a bounded per-instance memory store bound to the caller digest — see
+[`api/README.md`](../../api/README.md#artifacts).
 
 ## Run the native service locally (development only)
 
