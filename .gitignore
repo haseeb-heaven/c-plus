@@ -215,4 +215,3 @@ tests/stdlib/scoped_mem/test_align
 tests/compiler/fuzz/results/
 
 # Local shareware DOOM WAD (user-supplied, never committed)
-app/doom/doom1.wad

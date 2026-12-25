@@ -24,7 +24,7 @@ library layer: a checked, additive C API that keeps the ordinary C ABI.
 | **Standard gfx libraries (Nuklear + microui)** | [GFX_LIBRARIES.md](GFX_LIBRARIES.md) |
 | **FFI / binding C libraries** | [FFI.md](FFI.md) |
 | **C++26-inspired roadmap status (#276)** | [CXX26_ROADMAP.md](CXX26_ROADMAP.md) |
-| **Proof-backed example apps** | [../examples/apps/README.md](../examples/apps/README.md), browser index `examples/index.html` |
+| **Proof-backed example apps** | [awesome-c-plus showcase](https://github.com/haseeb-heaven/awesome-c-plus), browser index `examples/index.html` |
 | Architecture and layout | [ARCHITECTURE.md](ARCHITECTURE.md), [STRUCTURE.md](STRUCTURE.md) |
 | Standard library API | [STDLIB.md](STDLIB.md), [MODERN_STDLIB.md](MODERN_STDLIB.md) |
 | Checked C layer | [SAFE_CRT.md](SAFE_CRT.md), [LOGGING.md](LOGGING.md) |
