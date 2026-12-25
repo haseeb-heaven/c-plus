@@ -1,0 +1,679 @@
+{
+  "schema": 1,
+  "description": "Source of truth for the #showcase section in website/index.html. A project is rendered as a card only when production is true; flip the flag once the project meets the quality bar.",
+  "qualityBar": [
+    "README.md in the project folder",
+    "end-to-end tests under tests/<project>/",
+    "screenshots under docs/screenshots/<project>/",
+    "release binary at dist/<project>/<project>-macos-arm64"
+  ],
+  "projects": [
+    {
+      "slug": "python-parser",
+      "folder": "apps/python-parser",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Zero-copy Python 3 lexer and parser producing JSON, S-expressions, tokens or stats.",
+      "tags": [
+        "apps",
+        "Compilers & infra"
+      ],
+      "screenshot": "python-parser-ast.png",
+      "screenshotAlt": "python-parser printing a JSON AST and a line:col error for a Python sample",
+      "screenshotWidth": 1174,
+      "screenshotHeight": 416,
+      "browserApp": "python-parser",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "cplusdb",
+      "folder": "apps/cplusdb",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Single-file Git-style database with branches, diffs, three-way merges and restore.",
+      "tags": [
+        "apps",
+        "Compilers & infra"
+      ],
+      "screenshot": "cplusdb-session.png",
+      "screenshotAlt": "cplusdb terminal session: init, commit, branch and a three-way merge conflict",
+      "screenshotWidth": 1254,
+      "screenshotHeight": 853,
+      "browserApp": "cplusdb",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "rivet-actors",
+      "folder": "apps/rivet-actors",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Durable realtime actor runtime with message and recovery benchmarks.",
+      "tags": [
+        "apps",
+        "Compilers & infra"
+      ],
+      "screenshot": "rivet-actors-session.png",
+      "screenshotAlt": "rivet-actors script check, RPC session and data directory listing",
+      "screenshotWidth": 1254,
+      "screenshotHeight": 853,
+      "browserApp": null,
+      "releaseAsset": "rivet-actors-macos-arm64",
+      "run": "cd apps/rivet-actors && ./build.sh"
+    },
+    {
+      "slug": "stillroom-backend",
+      "folder": "apps/stillroom-backend",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Minimal HTTP server with a tiny binary and flat RSS under post-benchmark load.",
+      "tags": [
+        "apps",
+        "Compilers & infra"
+      ],
+      "screenshot": "stillroom-backend-routes.png",
+      "screenshotAlt": "stillroom-backend answering every HTTP route via curl, including arena stats",
+      "screenshotWidth": 1254,
+      "screenshotHeight": 587,
+      "browserApp": null,
+      "releaseAsset": "stillroom-backend-macos-arm64",
+      "run": "cd apps/stillroom-backend && ./build.sh"
+    },
+    {
+      "slug": "catatui",
+      "folder": "apps/catatui",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Terminal UI toolkit with a double-buffered cell grid and minimal SGR diff renders.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "catatui-dashboard.png",
+      "screenshotAlt": "catatui live dashboard rendered as a 96x28 terminal frame",
+      "screenshotWidth": 1200,
+      "screenshotHeight": 778,
+      "browserApp": null,
+      "releaseAsset": "catatui-macos-arm64",
+      "run": "cd apps/catatui && ./run.sh"
+    },
+    {
+      "slug": "cpip",
+      "folder": "apps/cpip",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Fast pip-like wheel installer with RECORD SHA-256 verification and an installed manifest.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "cpip-session.png",
+      "screenshotAlt": "cpip terminal session: install from a local wheelhouse, list, verify and uninstall",
+      "screenshotWidth": 1316,
+      "screenshotHeight": 928,
+      "browserApp": "cpip",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "uq",
+      "folder": "apps/uq",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Zero-dependency YAML / JSON / XML / TOML converter with dotted-path queries.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "uq-session.png",
+      "screenshotAlt": "uq terminal session converting JSON to YAML and TOML, running two get queries, TOML and XML to JSON, and showing a parse error",
+      "screenshotWidth": 4424,
+      "screenshotHeight": 1116,
+      "browserApp": "uq",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "cgrep",
+      "folder": "apps/cgrep",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Recursive file searcher with ripgrep-style flags, .gitignore rules and path:line:text output.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "cgrep-session.png",
+      "screenshotAlt": "cgrep terminal session: recursive search with -n, -i -w -c and --files flags",
+      "screenshotWidth": 1720,
+      "screenshotHeight": 530,
+      "browserApp": null,
+      "releaseAsset": null,
+      "run": "cd apps/cgrep && ./build.sh"
+    },
+    {
+      "slug": "cfd",
+      "folder": "apps/cfd",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "fd-compatible file finder that traverses directories and filters by name, extension, type, size, depth and modification time.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "cfd-session.png",
+      "screenshotAlt": "cfd terminal session: fd-compatible file finding by pattern, extension and type",
+      "screenshotWidth": 1520,
+      "screenshotHeight": 496,
+      "browserApp": null,
+      "releaseAsset": null,
+      "run": "cd apps/cfd && ./build.sh"
+    },
+    {
+      "slug": "cdu",
+      "folder": "apps/cdu",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Disk-usage analyzer with apparent or on-disk sizes, hardlink deduplication, ranked views and a JSON summary.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "cdu-session.png",
+      "screenshotAlt": "cdu terminal session: ranked disk-usage view and JSON summary",
+      "screenshotWidth": 5942,
+      "screenshotHeight": 996,
+      "browserApp": null,
+      "releaseAsset": null,
+      "run": "cd apps/cdu && ./build.sh"
+    },
+    {
+      "slug": "cjq",
+      "folder": "apps/cjq",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "jq-style JSON query tool with strict RFC 8259 parsing and the Blood bjq option surface.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "cjq-session.png",
+      "screenshotAlt": "cjq terminal session: JSON queries and formatted output",
+      "screenshotWidth": 1720,
+      "screenshotHeight": 530,
+      "browserApp": null,
+      "releaseAsset": null,
+      "run": "cd apps/cjq && ./build.sh"
+    },
+    {
+      "slug": "cawk",
+      "folder": "apps/cawk",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "AWK interpreter in Modern C+ matching Blood bawk's stdout bytes, exit codes and error wording.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "cawk-session.png",
+      "screenshotAlt": "cawk terminal session: AWK program run over a sample input",
+      "screenshotWidth": 1912,
+      "screenshotHeight": 430,
+      "browserApp": null,
+      "releaseAsset": null,
+      "run": "cd apps/cawk && ./build.sh"
+    },
+    {
+      "slug": "ctools",
+      "folder": "apps/ctools",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Drop-in PATH shims and interactive-shell aliases for the Blood CLI suite.",
+      "tags": [
+        "apps",
+        "CLI & devtools"
+      ],
+      "screenshot": "ctools-session.png",
+      "screenshotAlt": "ctools terminal session: init aliases, install shims and print shim status",
+      "screenshotWidth": 1412,
+      "screenshotHeight": 1062,
+      "browserApp": null,
+      "releaseAsset": null,
+      "run": "cd apps/ctools && ./build.sh"
+    },
+    {
+      "slug": "mu",
+      "folder": "apps/mu",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Thin LLM chat CLI with HTTP/SSE streaming, context ring buffer and a mock mode for offline runs.",
+      "tags": [
+        "apps",
+        "AI agents"
+      ],
+      "screenshot": "mu-terminal.png",
+      "screenshotAlt": "mu terminal session: one-shot mock stream, interactive /ring and /clear",
+      "screenshotWidth": 1912,
+      "screenshotHeight": 2040,
+      "browserApp": "mu",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "macos-computer-use",
+      "folder": "apps/macos-computer-use",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "macOS Accessibility and CoreGraphics automation CLI: list windows, click, type, screenshot.",
+      "tags": [
+        "apps",
+        "AI agents"
+      ],
+      "screenshot": "macos-computer-use-cli.png",
+      "screenshotAlt": "macos-computer-use CLI exercising permissions, windows, clipboard and screenshots",
+      "screenshotWidth": 1912,
+      "screenshotHeight": 2040,
+      "browserApp": null,
+      "releaseAsset": "macos-computer-use-macos-arm64",
+      "run": "cd apps/macos-computer-use && ./build.sh"
+    },
+    {
+      "slug": "cplus-anything",
+      "folder": "apps/cplus-anything",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "LLM porting skill: scripts and SKILL.md for translating code into idiomatic C+.",
+      "tags": [
+        "apps",
+        "AI agents"
+      ],
+      "screenshot": "cplus-anything-terminal.png",
+      "screenshotAlt": "cplus-anything safety checker output and differential test run",
+      "screenshotWidth": 1912,
+      "screenshotHeight": 2040,
+      "browserApp": null,
+      "releaseAsset": "cplus-anything-macos-arm64",
+      "run": "open apps/cplus-anything/SKILL.md"
+    },
+    {
+      "slug": "smoo",
+      "folder": "apps/smoo",
+      "production": true,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Minimal native text editor with a piece-table buffer.",
+      "tags": [
+        "apps",
+        "Desktop apps"
+      ],
+      "screenshot": "smoo-editor.png",
+      "screenshotAlt": "smoo native macOS text editor window editing a sample file",
+      "screenshotWidth": 2160,
+      "screenshotHeight": 1424,
+      "browserApp": null,
+      "releaseAsset": "smoo-macos-arm64",
+      "run": "cd apps/smoo && ./build.sh && ./bin/smoo"
+    },
+    {
+      "slug": "red-browser",
+      "folder": "apps/red-browser",
+      "production": true,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Native AppKit + WebKit browser with a tiny idle footprint.",
+      "tags": [
+        "apps",
+        "Desktop apps"
+      ],
+      "screenshot": "red-browser-local.png",
+      "screenshotAlt": "red-browser native AppKit browser rendering a local page in WebKit",
+      "screenshotWidth": 2200,
+      "screenshotHeight": 1584,
+      "browserApp": null,
+      "releaseAsset": "red-browser-macos-arm64",
+      "run": "cd apps/red-browser && ./build.sh && ./bin/red-browser"
+    },
+    {
+      "slug": "macos-launcher",
+      "folder": "apps/macos-launcher",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Fuzzy hotkey application launcher for macOS.",
+      "tags": [
+        "apps",
+        "Desktop apps"
+      ],
+      "screenshot": "macos-launcher-query.png",
+      "screenshotAlt": "macos-launcher AppKit panel with the fuzzy query chr showing matching applications",
+      "screenshotWidth": 1320,
+      "screenshotHeight": 860,
+      "browserApp": null,
+      "releaseAsset": "macos-launcher-macos-arm64",
+      "run": "cd apps/macos-launcher && ./build.sh"
+    },
+    {
+      "slug": "theos-reader",
+      "folder": "apps/theos-reader",
+      "production": true,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Memory-mapped reading app for Theos Study Bible with sustained scroll performance.",
+      "tags": [
+        "apps",
+        "Desktop apps"
+      ],
+      "screenshot": "theos-reader.png",
+      "screenshotAlt": "theos-reader reading the sample book",
+      "screenshotWidth": 1880,
+      "screenshotHeight": 1344,
+      "browserApp": null,
+      "releaseAsset": "theos-reader-macos-arm64",
+      "run": "cd apps/theos-reader && ./build.sh"
+    },
+    {
+      "slug": "sewing-pattern",
+      "folder": "apps/sewing-pattern",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Cloth simulation and pattern layout tool.",
+      "tags": [
+        "apps",
+        "Desktop apps"
+      ],
+      "screenshot": "sewing-pattern.png",
+      "screenshotAlt": "sewing-pattern cloth simulation preview at rest",
+      "screenshotWidth": 2240,
+      "screenshotHeight": 1624,
+      "browserApp": null,
+      "releaseAsset": "sewing-pattern-macos-arm64",
+      "run": "cd apps/sewing-pattern && ./build.sh"
+    },
+    {
+      "slug": "tic-tac-toe",
+      "folder": "apps/tic-tac-toe",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": false,
+        "releaseBinary": false
+      },
+      "summary": "Terminal tic-tac-toe against a deterministic opponent, built as a WebAssembly terminal app.",
+      "tags": [
+        "apps",
+        "Games"
+      ],
+      "screenshot": "tic-tac-toe-terminal.png",
+      "screenshotAlt": "tic-tac-toe terminal game playing a round against the computer",
+      "screenshotWidth": 960,
+      "screenshotHeight": 600,
+      "browserApp": "tic-tac-toe",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "doom-cplus",
+      "folder": "games/doom-cplus",
+      "production": true,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "The real DOOM Episode 1 (shareware) in Modern C+, ported from R44VC0RP/bloom: 320x200 software renderer, all nine maps, monsters, weapons, automap and FM-synth audio. Now compiled to WebAssembly with the shareware WAD bundled, so it runs in the browser as well as natively.",
+      "tags": [
+        "games",
+        "Games 3D"
+      ],
+      "screenshot": "doom-cplus-e1m1.png",
+      "screenshotAlt": "doom-cplus: the real DOOM Episode 1 running in Modern C+, E1M1 gameplay",
+      "screenshotWidth": 2560,
+      "screenshotHeight": 1664,
+      "browserApp": "doom",
+      "releaseAsset": null,
+      "run": "cd games/doom-cplus && ./build.sh && ./bin/doom-cplus --wad /path/to/doom1.wad"
+    },
+    {
+      "slug": "last-drop",
+      "folder": "games/last-drop",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "You are the last drop of blood: slingshot pull-back, heartbeat ring, blood flood that merges in real time, a surge tsunami and three bosses.",
+      "tags": [
+        "games",
+        "Games 3D"
+      ],
+      "screenshot": "last-drop-flood.png",
+      "screenshotAlt": "last-drop FLOOD stage: a full pull unleashes the tsunami",
+      "screenshotWidth": 960,
+      "screenshotHeight": 600,
+      "browserApp": "last-drop",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "formula-cplus",
+      "folder": "games/formula-cplus",
+      "production": true,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Procedural open-wheel racing game with 5 circuits and 20-car physics.",
+      "tags": [
+        "games",
+        "Games 3D"
+      ],
+      "screenshot": "formula-cplus-race.png",
+      "screenshotAlt": "formula-cplus procedural racing game on one of its five circuits",
+      "screenshotWidth": 1920,
+      "screenshotHeight": 1264,
+      "browserApp": "formula",
+      "releaseAsset": "formula-cplus-macos-arm64",
+      "run": null
+    },
+    {
+      "slug": "snake",
+      "folder": "games/snake",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": false,
+        "screenshots": false,
+        "releaseBinary": false
+      },
+      "summary": "Classic grid snake in Modern C+: eat, grow, avoid walls and your own tail.",
+      "tags": [
+        "games",
+        "Games"
+      ],
+      "screenshot": "snake-wasm.png",
+      "screenshotAlt": "snake game frame rendered by the C+ WASM build",
+      "screenshotWidth": 700,
+      "screenshotHeight": 560,
+      "browserApp": "snake",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "maze-3d",
+      "folder": "games/maze-3d",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": false,
+        "screenshots": false,
+        "releaseBinary": false
+      },
+      "summary": "First-person 16x16 maze in Modern C+: software raycaster shared by the SDL3 window and the WASM build.",
+      "tags": [
+        "games",
+        "Games"
+      ],
+      "screenshot": "maze-3d-wasm.png",
+      "screenshotAlt": "maze-3d first-person raycast frame rendered by the C+ WASM build",
+      "screenshotWidth": 800,
+      "screenshotHeight": 560,
+      "browserApp": "maze-3d",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "retro-maze-3d",
+      "folder": "games/retro-maze-3d",
+      "production": false,
+      "checks": {
+        "readme": true,
+        "tests": false,
+        "screenshots": false,
+        "releaseBinary": false
+      },
+      "summary": "GameBoy-green first-person maze with title menu, minimap, stamina and a 300 s run to the exit beacon.",
+      "tags": [
+        "games",
+        "Games"
+      ],
+      "screenshot": "retro-maze-3d-wasm.png",
+      "screenshotAlt": "retro-maze-3d GameBoy-green maze frame rendered by the C+ WASM build",
+      "screenshotWidth": 640,
+      "screenshotHeight": 480,
+      "browserApp": "retro-maze-3d",
+      "releaseAsset": null,
+      "run": null
+    },
+    {
+      "slug": "pacman",
+      "folder": "games/pacman",
+      "production": true,
+      "checks": {
+        "readme": true,
+        "tests": true,
+        "screenshots": true,
+        "releaseBinary": true
+      },
+      "summary": "Arcade Pac-Man: 28x31 maze, 244 pellets, four ghosts with chase targets, frightened mode, lives and levels.",
+      "tags": [
+        "games",
+        "Games"
+      ],
+      "screenshot": "pacman-wasm.png",
+      "screenshotAlt": "pacman arcade maze frame rendered by the C+ WASM build",
+      "screenshotWidth": 560,
+      "screenshotHeight": 666,
+      "browserApp": "pacman",
+      "releaseAsset": null,
+      "run": null
+    }
+  ]
+}
