@@ -51,22 +51,35 @@ understands one understands the other.
 | Compile budget | 20 s |
 | Run budget | 25 s, then `TIMEOUT` |
 | Rate limit | 10 requests per 60 s per caller |
+| Compile scope | 10 requests per 60 s per caller (`/api/check`, `/api/compile`) |
+| Execution scope | 4 requests per 60 s per caller (`/api/run`, which also spends the compile scope) |
+| Concurrent jobs | 4 per warm function instance |
 | Daily quota | 100 requests per UTC day per caller |
 
 A caller is an API key when `CPLUS_API_KEYS` is set, otherwise the client IP
 from `x-forwarded-for` (first address) or `x-real-ip`. A missing address shares
 one anonymous bucket. Admitted responses carry `x-ratelimit-limit`,
-`x-ratelimit-remaining` and `x-ratelimit-reset`; over the limit the response is
-`429` with `urn:cplus:problem:rate-limited`, over the quota it is `429` with
-`urn:cplus:problem:quota-exceeded`, both with `Retry-After`.
+`x-ratelimit-remaining` and `x-ratelimit-reset`; over the overall limit the
+response is `429` with `urn:cplus:problem:rate-limited`, over the quota it is
+`429` with `urn:cplus:problem:quota-exceeded`, over the compile scope it is
+`429` with `urn:cplus:problem:compile-rate-limited` and over the execution
+scope `429` with `urn:cplus:problem:execution-rate-limited`, all with
+`Retry-After`. A request refused because the instance is already running its
+share of jobs is `429` `urn:cplus:problem:concurrency-limited` with
+`Retry-After: 1`.
 
 These counters live in the memory of one warm function instance. A cold start
-resets them and parallel instances do not share them, so this bounds one
-instance's spend rather than acting as a deployment-wide hard quota, and a
-caller who rotates IP addresses can exceed it. Set keys to make callers
-accountable. The defaults can be changed with `CPLUS_API_RATE_LIMIT_REQUESTS`,
-`CPLUS_API_RATE_LIMIT_WINDOW_MS` (minimum 1000) and `CPLUS_API_DAILY_QUOTA`
-(minimum 1); `GET /api/version` reports the values in force.
+resets them, parallel instances do not share them, and a caller who rotates IP
+addresses can exceed them. So this bounds one instance's rate and spent
+compute: it is **not** a deployment-wide request quota and **not** a
+deployment-wide concurrency limit, and no such guarantee is claimed. Set keys
+to make callers accountable. The defaults can be changed with
+`CPLUS_API_RATE_LIMIT_REQUESTS`, `CPLUS_API_RATE_LIMIT_WINDOW_MS` (minimum
+1000), `CPLUS_API_DAILY_QUOTA` (minimum 1), `CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS`,
+`CPLUS_API_RATE_LIMIT_RUN_REQUESTS` and `CPLUS_API_MAX_CONCURRENT_JOBS`;
+`GET /api/version` reports the values in force, the storage
+(`warm_function_instance_memory`) and the concurrency scope
+(`per_warm_function_instance`).
 
 A program that never returns cannot be signalled once it is inside
 `wasi.start`, so the pipeline runs in a worker thread the handler terminates
@@ -102,9 +115,9 @@ Nothing from a request is persisted by the service:
 - Application logs contain neither source nor program output. The hosting
   platform's own access logs (request metadata such as path and status) are
   outside the function's control.
-- Rate-limit and quota counters hold only a SHA-256 digest of the caller key or
-  IP plus window counts, in the function instance's memory; they disappear when
-  the instance recycles.
+- Rate-limit, quota and concurrency counters hold only a SHA-256 digest of the
+  caller key or IP plus counts, in the function instance's memory; they
+  disappear when the instance recycles.
 
 `GET /api/version` reports these as `retention`.
 

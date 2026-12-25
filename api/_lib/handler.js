@@ -20,7 +20,7 @@ import {
   validateRequest,
 } from "./contract.js";
 import { submit } from "./executor.js";
-import { RETENTION, admit, hashIdentity, limitConfig } from "./limits.js";
+import { RETENTION, acquireJob, admit, hashIdentity, limitConfig, releaseJob } from "./limits.js";
 
 const BUNDLE = new URL("../../website/playground/cplus-wasm/", import.meta.url);
 const MAX_BODY_BYTES = LIMITS.source_bytes + 256 * 1024;
@@ -109,7 +109,7 @@ ${endpoint("POST", "/api/check", "Compile verdict and diagnostics.", `curl -s -X
 ${endpoint("POST", "/api/compile", "Compile verdict plus the linked <code>wasm_module</code>.", `curl -s -X POST ${base}/api/compile -H '${json}' -d '${hello}'`)}
 ${endpoint("POST", "/api/run", "Compile, then run the module in WASI and return its output.", `curl -s -X POST ${base}/api/run -H '${json}' -d '${sum}'`)}
 </ul>
-<p>POST requests are rate-limited per caller; see <a href="${REPO_URL}/blob/develop/api/README.md">api/README.md</a> for limits and the request contract.</p>
+<p>POST requests are rate-limited per caller within each warm function instance; see <a href="${REPO_URL}/blob/develop/api/README.md">api/README.md</a> for limits, the request contract and what those counters do not guarantee.</p>
 </body>
 </html>
 `;
@@ -158,6 +158,8 @@ function caller(headers) {
 
 function versionBody() {
   const limits = limitConfig();
+  const windowSeconds = Math.max(1, Math.round(limits.rateWindowMs / 1000));
+  const storage = "warm_function_instance_memory";
   return {
     api: { version: API_VERSION, prefix: "/api" },
     compiler: toolchainIdentity(),
@@ -184,13 +186,23 @@ function versionBody() {
     },
     rate_limit: {
       requests: limits.rateRequests,
-      window_seconds: Math.max(1, Math.round(limits.rateWindowMs / 1000)),
+      window_seconds: windowSeconds,
       scope: "per_api_key_or_client_ip",
+      storage,
+      scopes: {
+        compile: { requests: limits.compileRequests, window_seconds: windowSeconds },
+        run: { requests: limits.runRequests, window_seconds: windowSeconds },
+      },
     },
     quota: {
       requests_per_day: limits.dailyQuota,
       reset: "utc_midnight",
       scope: "per_api_key_or_client_ip",
+      storage,
+    },
+    concurrency: {
+      max_concurrent_jobs: limits.maxConcurrentJobs,
+      scope: "per_warm_function_instance",
     },
     retention: RETENTION,
   };
@@ -349,7 +361,7 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
       if (bodyBytes > MAX_BODY_BYTES) {
         throw problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes (received ${bodyBytes})`);
       }
-      const decision = admit(identity);
+      const decision = admit(identity, { scope: pathname === "/api/run" ? "run" : "compile" });
       if (!decision.allowed) {
         rateHeaders = {
           "x-ratelimit-limit": String(decision.limit),
@@ -366,6 +378,18 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
             retryAfterSeconds: decision.retryAfterSeconds,
           });
         }
+        if (decision.reason === "compile") {
+          throw problems.compileRateLimited(
+            `compile rate limit of ${decision.limit} requests per ${decision.windowSeconds} s exceeded for this caller`,
+            decision.retryAfterSeconds,
+          );
+        }
+        if (decision.reason === "run") {
+          throw problems.executionRateLimited(
+            `execution rate limit of ${decision.limit} requests per ${decision.windowSeconds} s exceeded for this caller`,
+            decision.retryAfterSeconds,
+          );
+        }
         throw problems.rateLimited(
           `rate limit of ${decision.limit} requests per ${decision.windowSeconds} s exceeded for this caller`,
           decision.retryAfterSeconds,
@@ -379,35 +403,40 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
       const contentType = String(headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
       if (contentType !== "application/json") throw problems.unsupportedMediaType();
       const parsed = parseBody(body);
+      const slot = acquireJob();
+      if (!slot.allowed) throw problems.concurrencyLimited(slot.limit, slot.retryAfterSeconds);
+      try {
+        if (pathname === "/api/run") {
+          const outcome = await runOnce(parsed);
+          const compile = outcome.timedOut ? exhaustedVerdict() : outcome.compile;
+          const execution = outcome.timedOut ? timedOutBlock(RUN_BUDGET_MS) : outcome.execution;
+          return send(200, {
+            request_id: id,
+            api_version: API_VERSION,
+            compile,
+            execution,
+            toolchain: toolchainIdentity(),
+            limits_applied: limitsApplied(OUTPUT_BYTES),
+            timing: { total_ms: outcome.elapsedMs },
+          }, id, rateHeaders);
+        }
 
-      if (pathname === "/api/run") {
-        const outcome = await runOnce(parsed);
-        const compile = outcome.timedOut ? exhaustedVerdict() : outcome.compile;
-        const execution = outcome.timedOut ? timedOutBlock(RUN_BUDGET_MS) : outcome.execution;
-        return send(200, {
+        const outcome = await compileOnly(parsed, COMPILE_BUDGET_MS);
+        const verdict = outcome.timedOut ? exhaustedVerdict() : outcome.verdict;
+        const payload = {
           request_id: id,
           api_version: API_VERSION,
-          compile,
-          execution,
-          toolchain: toolchainIdentity(),
+          ...verdict,
           limits_applied: limitsApplied(OUTPUT_BYTES),
           timing: { total_ms: outcome.elapsedMs },
-        }, id, rateHeaders);
+        };
+        if (pathname === "/api/compile") {
+          payload.artifact = verdict.status === "PASS" && outcome.wasm ? artifactBlock(outcome.wasm) : null;
+        }
+        return send(200, payload, id, rateHeaders);
+      } finally {
+        releaseJob();
       }
-
-      const outcome = await compileOnly(parsed, COMPILE_BUDGET_MS);
-      const verdict = outcome.timedOut ? exhaustedVerdict() : outcome.verdict;
-      const payload = {
-        request_id: id,
-        api_version: API_VERSION,
-        ...verdict,
-        limits_applied: limitsApplied(OUTPUT_BYTES),
-        timing: { total_ms: outcome.elapsedMs },
-      };
-      if (pathname === "/api/compile") {
-        payload.artifact = verdict.status === "PASS" && outcome.wasm ? artifactBlock(outcome.wasm) : null;
-      }
-      return send(200, payload, id, rateHeaders);
     }
 
     if (LANDING_PATHS.has(pathname) || ["/api/check", "/api/compile", "/api/run", "/api/version", "/api/health"].includes(pathname)) {
