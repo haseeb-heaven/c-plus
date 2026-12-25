@@ -13,6 +13,11 @@ delete process.env.CPLUS_API_GIT_SHA;
 delete process.env.CPLUS_API_RATE_LIMIT_REQUESTS;
 delete process.env.CPLUS_API_RATE_LIMIT_WINDOW_MS;
 delete process.env.CPLUS_API_DAILY_QUOTA;
+delete process.env.CPLUS_API_MAX_ARTIFACT_BYTES;
+delete process.env.CPLUS_API_INLINE_ARTIFACT_BYTES;
+delete process.env.CPLUS_API_ARTIFACT_TTL_SECONDS;
+delete process.env.CPLUS_API_ARTIFACT_STORE_ENTRIES;
+delete process.env.CPLUS_API_ARTIFACT_STORE_BYTES;
 
 const { test, after, beforeEach } = await import("node:test");
 const assert = (await import("node:assert/strict")).default;
@@ -23,8 +28,12 @@ const { compileVerdict } = await import("../../api/_lib/contract.js");
 const { default: landingHandler } = await import("../../api/index.js");
 const { shutdown } = await import("../../api/_lib/executor.js");
 const { resetLimitState } = await import("../../api/_lib/limits.js");
+const { resetArtifactState } = await import("../../api/_lib/artifacts.js");
 
-beforeEach(() => resetLimitState());
+beforeEach(() => {
+  resetLimitState();
+  resetArtifactState();
+});
 
 async function withLimitEnv(values, run) {
   const saved = {};
@@ -33,6 +42,7 @@ async function withLimitEnv(values, run) {
     process.env[name] = String(value);
   }
   resetLimitState();
+  resetArtifactState();
   try {
     await run();
   } finally {
@@ -41,6 +51,7 @@ async function withLimitEnv(values, run) {
       else process.env[name] = value;
     }
     resetLimitState();
+    resetArtifactState();
   }
 }
 
@@ -51,7 +62,7 @@ routes.set("/", landingHandler);
 
 const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
-  const handler = routes.get(pathname);
+  const handler = routes.get(pathname) ?? (pathname.startsWith("/api/artifacts/") ? serve(pathname) : null);
   if (!handler) {
     res.statusCode = 404;
     res.end("no such route");
@@ -82,6 +93,19 @@ async function call(path, { method = "POST", body, headers = {} } = {}) {
     headers: response.headers,
     text,
     json: type.includes("json") && text ? JSON.parse(text) : null,
+  };
+}
+
+async function callRaw(path, { method = "GET", headers = {} } = {}) {
+  const response = await fetch(`${origin}${path}`, { method, headers });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const type = response.headers.get("content-type") ?? "";
+  return {
+    status: response.status,
+    type,
+    headers: response.headers,
+    bytes,
+    json: type.includes("json") && bytes.length ? JSON.parse(bytes.toString("utf8")) : null,
   };
 }
 
@@ -156,8 +180,16 @@ test("version reports the rate limit, quota, body cap and retention policy in fo
   assert.equal(response.json.quota.requests_per_day, 100);
   assert.equal(response.json.quota.reset, "utc_midnight");
   assert.equal(response.json.limits.max_body_bytes, 1024 * 1024 + 256 * 1024);
+  assert.equal(response.json.limits.max_artifact_bytes, 8 * 1024 * 1024);
+  assert.equal(response.json.limits.max_inline_artifact_bytes, 768 * 1024);
+  assert.equal(response.json.limits.artifact_ttl_seconds, 300);
+  assert.equal(response.json.limits.artifact_store_entries, 64);
+  assert.equal(response.json.limits.artifact_store_bytes, 32 * 1024 * 1024);
+  assert.equal(response.json.capabilities.artifacts.default_inline, false);
+  assert.equal(response.json.capabilities.artifacts.inline_opt_in_field, "inline_artifact");
+  assert.equal(response.json.capabilities.artifacts.retrieval_endpoint, "/api/artifacts/{artifact_id}");
   assert.equal(response.json.retention.source, "request_only");
-  assert.equal(response.json.retention.artifacts, "response_only");
+  assert.equal(response.json.retention.artifacts, "in_memory_ttl_only");
   assert.equal(response.json.retention.request_logs, "no_source_or_output");
 });
 
@@ -235,18 +267,118 @@ test("a compile that exhausts its budget is UNKNOWN with limits_only and keeps t
   assert.equal(run.execution.timed_out_at_ms, 5);
 });
 
-test("compile returns the linked module with a digest that matches its bytes", async () => {
+test("compile returns artifact metadata only by default and issues a retrieval handle", async () => {
   const response = await call("/api/compile", { body: { source: { content: HELLO } } });
   assert.equal(response.status, 200);
   assert.equal(response.json.status, "PASS");
   const artifact = response.json.artifact;
   assert.equal(artifact.kind, "wasm_module");
   assert.equal(artifact.media_type, "application/wasm");
+  assert.ok(artifact.byte_length > 0);
+  assert.match(artifact.sha256, /^[0-9a-f]{64}$/);
+  assert.equal("inline_base64" in artifact, false, "inline bytes must not be returned by default");
+  assert.equal("inline_truncated" in artifact, false);
+  assert.match(artifact.artifact_id, /^[0-9a-f]{32}$/);
+  assert.equal(artifact.url, `/api/artifacts/${artifact.artifact_id}`);
+  assert.ok(Date.parse(artifact.expires_at) > Date.now());
+});
+
+test("inline_artifact opt-in returns exact wasm bytes and retrieval returns the identical module", async () => {
+  const headers = { "x-forwarded-for": "198.51.100.70" };
+  const response = await call("/api/compile", { body: { source: { content: HELLO }, inline_artifact: true }, headers });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.status, "PASS");
+  const artifact = response.json.artifact;
+  assert.equal(artifact.inline_truncated, false);
+  assert.equal(artifact.inline_omitted_reason, undefined);
   const bytes = Buffer.from(artifact.inline_base64, "base64");
   assert.equal(bytes.length, artifact.byte_length);
   const { createHash } = await import("node:crypto");
   assert.equal(createHash("sha256").update(bytes).digest("hex"), artifact.sha256);
-  assert.equal(response.json.artifact.inline_truncated, false);
+  assert.equal(WebAssembly.validate(bytes), true, "opt-in bytes must be a valid wasm module");
+  assert.ok(new WebAssembly.Module(bytes) instanceof WebAssembly.Module);
+
+  const retrieved = await callRaw(artifact.url, { headers });
+  assert.equal(retrieved.status, 200);
+  assert.equal(retrieved.type, "application/wasm");
+  assert.equal(retrieved.headers.get("x-artifact-sha256"), artifact.sha256);
+  assert.equal(retrieved.bytes.length, artifact.byte_length);
+  assert.ok(retrieved.bytes.equals(bytes), "stored artifact bytes must equal the inline bytes");
+});
+
+test("an artifact id is bound to its caller: a different identity gets 404, never the bytes", async () => {
+  const owner = { "x-forwarded-for": "198.51.100.71" };
+  const response = await call("/api/compile", { body: { source: { content: HELLO } }, headers: owner });
+  const artifact = response.json.artifact;
+  assert.equal((await callRaw(artifact.url, { headers: owner })).status, 200);
+
+  const stranger = await callRaw(artifact.url, { headers: { "x-forwarded-for": "198.51.100.72" } });
+  assert.equal(stranger.status, 404);
+  assert.equal(stranger.json.type, "urn:cplus:problem:artifact-not-found");
+  assert.match(stranger.json.detail, /not issued by this service|reclaimed/);
+
+  const unknown = await callRaw("/api/artifacts/00000000000000000000000000000000", { headers: owner });
+  assert.equal(unknown.status, 404);
+  const malformed = await callRaw("/api/artifacts/not-an-id", { headers: owner });
+  assert.equal(malformed.status, 404);
+  assert.equal((await callRaw(artifact.url, { method: "POST", headers: owner })).status, 405);
+});
+
+test("a module over the inline limit omits the bytes, reports why, and never truncates", async () => {
+  await withLimitEnv({ CPLUS_API_INLINE_ARTIFACT_BYTES: 512 }, async () => {
+    const headers = { "x-forwarded-for": "198.51.100.73" };
+    const response = await call("/api/compile", { body: { source: { content: HELLO }, inline_artifact: true }, headers });
+    assert.equal(response.status, 200);
+    const artifact = response.json.artifact;
+    assert.ok(artifact.byte_length > 512);
+    assert.equal(artifact.inline_base64, null);
+    assert.equal(artifact.inline_omitted_reason, "artifact_exceeds_inline_limit");
+    assert.equal(artifact.inline_limit_bytes, 512);
+    assert.equal(artifact.inline_truncated, false);
+    assert.match(artifact.artifact_id, /^[0-9a-f]{32}$/);
+    const retrieved = await callRaw(artifact.url, { headers });
+    assert.equal(retrieved.status, 200);
+    assert.equal(retrieved.bytes.length, artifact.byte_length);
+    const { createHash } = await import("node:crypto");
+    assert.equal(createHash("sha256").update(retrieved.bytes).digest("hex"), artifact.sha256);
+  });
+});
+
+test("a module over the max artifact size is not stored but metadata stays complete", async () => {
+  await withLimitEnv({ CPLUS_API_MAX_ARTIFACT_BYTES: 512 }, async () => {
+    const headers = { "x-forwarded-for": "198.51.100.74" };
+    const response = await call("/api/compile", { body: { source: { content: HELLO }, inline_artifact: true }, headers });
+    assert.equal(response.status, 200);
+    const artifact = response.json.artifact;
+    assert.ok(artifact.byte_length > 512);
+    assert.equal(artifact.artifact_id, null);
+    assert.equal(artifact.url, null);
+    assert.equal(artifact.expires_at, null);
+    assert.equal(artifact.retrieval_unavailable_reason, "artifact_exceeds_max_bytes");
+    const bytes = Buffer.from(artifact.inline_base64, "base64");
+    assert.equal(bytes.length, artifact.byte_length);
+    const { createHash } = await import("node:crypto");
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), artifact.sha256);
+  });
+});
+
+test("an expired artifact returns 404 after the TTL", async () => {
+  await withLimitEnv({ CPLUS_API_ARTIFACT_TTL_SECONDS: 1 }, async () => {
+    const headers = { "x-forwarded-for": "198.51.100.75" };
+    const response = await call("/api/compile", { body: { source: { content: HELLO } }, headers });
+    const artifact = response.json.artifact;
+    assert.equal((await callRaw(artifact.url, { headers })).status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const expired = await callRaw(artifact.url, { headers });
+    assert.equal(expired.status, 404);
+    assert.equal(expired.json.type, "urn:cplus:problem:artifact-not-found");
+  });
+});
+
+test("inline_artifact must be a boolean", async () => {
+  const response = await call("/api/compile", { body: { source: { content: HELLO }, inline_artifact: "yes" } });
+  assert.equal(response.status, 422);
+  assert.ok(response.json.errors.some((error) => error.location === "/inline_artifact"));
 });
 
 test("run compiles, executes and returns the program's stdout", async () => {
