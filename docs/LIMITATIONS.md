@@ -304,8 +304,10 @@ not implemented. See [known gaps](../tests/known_gaps/README.md) and
 [RUST_COMPARISON](RUST_COMPARISON.md).
 
 `--legacy-c` turns every check off and is for compatibility experiments, not
-safe code. Performance numbers in [benchmarks](../benchmarks/run_bench.sh)
-are host-specific measurements, not portability or safety evidence.
+safe code. Performance numbers in the [README benchmarks table](../README.md#-benchmarks-and-proof-measured-this-host)
+are host-specific measurements, not portability or safety evidence; the
+checked-in, rerunnable benchmark harness is
+[benchmarks/cli](../benchmarks/cli/README.md).
 
 ## 8. Evidence index
 

@@ -42,6 +42,17 @@ C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (M
 > warning. See [Limitations](docs/LIMITATIONS.md) before relying on any
 > guarantee.
 
+## 🧱 The four pillars — what C+ delivers today, and where each stops
+
+| Pillar | Delivered today | Evidence in this repo | Honest limit |
+| --- | --- | --- | --- |
+| 🔒 **Memory safety** | Compile-time lifetime/ownership, bounds, nullability and `[CPLUS-RACE]` lock checks; runtime bounds, double-free and invalid-release guards; `--strict` fails closed on unverifiable pointer effects. | `tests/compiler/ownership_lifetime/run_suite.py` (82/82 case-mode checks across DEFAULT/STRICT/LEGACY), `tests/compiler/data_race/run_suite.py` (7 unsafe rejected, 8 safe controls accepted in STRICT), `tests/compiler/nonnull/run.sh`, `tests/compiler/runtime_memory_safety/run_suite.py` (28 cases × 2 modes), [Limitations §7](docs/LIMITATIONS.md#7-language-and-safety-limits-condensed). | Not general memory safety. Plain `T*` has no generation tag (a stale cross-TU handle after allocator address reuse is UNSUPPORTED-BY-DESIGN), there is no borrow checker or typed lifetimes, escapes through memory (`slot[0] = &local`) are accepted, conditional leaks are advisory notes, races through a global pointer are not diagnosed, and the hosted WASM API runs lowering guards without the native ownership analysis (`memory_safety_checked: false`). |
+| ⚡ **Performance** | Native code through Clang/LLVM: at parity with C on the 8B loop (1.561 vs 1.562 ns/iter), and 1.01–1.05x C on `function_call`, `integer_compute` and `parallel_scale`. | [Cross-language and per-benchmark tables](#-benchmarks-and-proof-measured-this-host); CLI ports measured by the checked-in `benchmarks/cli/` harness (`app/tests/bench_results.md`). | Safe guards cost 2.4–10.7x on `bounds_sum`, `pointer_chase`, `raii_loop`, `complex_workload`, `alloc_churn` and `method_dispatch`. `--legacy-c` / `--sanitize=none` opt out of the guards and are unsafe (legacy remains 5.4–5.8x on `alloc_churn` and `complex_workload`). Numbers are host-specific records, not a portability claim. |
+| 🚀 **Fast compilation** | One lowering pass plus one host clang invocation: 0.304 s for the 8B benchmark program, versus 0.049 s plain C, 0.154 s C++ and 0.117 s Rust on the same host. | Compile column of the [cross-language table](#cross-language-benchmark--one-row-per-language-macos-arm64-checksum-verified); six CLI ports build with [`app/build.sh`](app/build.sh). | About 6x clang's compile time for plain C because the driver lowers C+ and then invokes clang; there is no incremental compilation or object cache, so every invocation re-lowers the translation unit and recompiles. No portfolio-wide build-time table is recorded in the repository. |
+| ✍️ **Easy syntax** | C syntax plus `class` with constructor and RAII `drop()`, generic containers with allocation policies, CTL `scan`/`getline` into managed strings, and `defer`. | [`example_011_language_tour.cp`](examples/stdlibs/example_011_language_tour.cp), [`example_002_arrays.cp`](examples/stdlibs/example_002_arrays.cp), [`template_vector.cp`](tests/cplus_stl/examples/template_vector.cp) (`tests/cplus_stl/run_all.sh`, 242/242), [`ctl_string_input.cp`](tests/cases/ctl_string_input.cp), [`ctl_defer_lifo.cp`](tests/spec_conformance/sections/s05-control-flow/pass/ctl_defer_lifo.cp). | Method bodies must spell `this->field` ([#323](https://github.com/haseeb-heaven/c-plus/issues/323)); exceptions are `setjmp`/`longjmp` and do not run destructors during propagation; CTL policy tags (`arena`, `stack`, `data_stack`) must match where the container lives. |
+
+Runnable examples for every item in the table are further down in [C+ & Safe-C Examples](#-c--safe-c-examples).
+
 ## 🆕 New alpha release (`v0.3.3-alpha`) - try it out
 
 **C+ 0.3.3-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.3.3-alpha) · [CHANGELOG.md](CHANGELOG.md).
@@ -361,6 +372,7 @@ Before native code generation, C+ rewrites its language extensions and runs stat
 - Provable constant and supported counted-loop out-of-bounds array accesses.
 - Supported provable null dereferences.
 - Ownership copies, use-after-move and borrowed-pointer escape checks.
+- Data-race and lock-discipline checks promoted to errors in `--strict` (`[CPLUS-RACE]`, `[CPLUS-BORROW]`, `[CPLUS-FFI]`): shared-global writes from a thread entry, one object passed to two threads, a stack borrow passed to a thread, an unbalanced unlock, and inconsistent lock order. These are shape-based checks, not a happens-before analysis — see [data-races.md](docs/spec/models/data-races.md).
 - Selected Clang diagnostics promoted to errors, such as array bounds and uninitialized reads.
 - Deterministic cleanup insertion for supported resource scopes.
 
@@ -664,7 +676,7 @@ Compile time is the median of 3 builds (Go and Blood are clean builds, since bot
 
 ### C+ only — per-benchmark breakdown (macOS arm64)
 
-Real end-to-end medians measured on Apple Silicon arm64 with `run_bench.sh` (`CPLUS_BENCH_RUNS=3`) and `run_modern_allocators.sh` (`c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`):
+Real end-to-end medians recorded on Apple Silicon arm64 (3 timed runs, host-local; `c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). The original `run_bench.sh` and `run_modern_allocators.sh` harnesses were removed with the legacy applications in `a5cec626`; the checked-in, rerunnable benchmark harness in this repository is [`benchmarks/cli/`](benchmarks/cli/README.md):
 
 | Benchmark | `c+ --release` (safe) | `c+ --release --legacy-c` | `clang -O2` | Safe vs C | Legacy vs C |
 |---|---|---|---|---|---|
