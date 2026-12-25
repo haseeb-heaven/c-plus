@@ -591,3 +591,288 @@ static void seg(u32 s, bool masked) {
     }
 }
 
+static u32 behind(u32 o, f32 x, f32 y) {
+    return (y - sh(o + 2)) * sh(o + 4) < sh(o + 6) * (x - sh(o)) ? 0 : 1;
+}
+
+static void bsp(u32 n) {
+    if (g.open == 0) { return; }
+    if (n >= 0x8000) {
+        u32 o = g.l[6] + (n - 0x8000) * 4;
+        u32 cnt = rw(o);
+        for (u32 i = 0; i < cnt; i++) { seg(rw(o + 2) + i, false); }
+        return;
+    }
+    u32 o = g.l[7] + n * 28;
+    u32 s = behind(o, g.vx, g.vy);
+    bsp(rw(o + 24 + s * 2));
+    bsp(rw(o + 26 - s * 2));
+}
+
+static u32 sector_at(f32 x, f32 y) {
+    u32 n = g.c[7] - 1;
+    while (n < 0x8000) {
+        u32 o = g.l[7] + n * 28;
+        n = rw(o + 24 + behind(o, x, y) * 2);
+    }
+    u32 o = g.l[5] + rw(g.l[6] + (n - 0x8000) * 4 + 2) * 12;
+    Line ln = g.ln[rw(o + 6)];
+    return rw(o + 8) == 1 ? ln.b : ln.f;
+}
+
+static void sprite(u32 sp, u32 fr, u32 rot, f32 x, f32 y, f32 sc, f32 z, u32 cm) {
+    u32 i = g.s0;
+    while (i + 1 < g.n) {
+        i++;
+        u32 o = g.dir + i * 16 + 8;
+        if (lw(o) == sp) {
+            bool one = wb(o + 4) == 65u + fr && (wb(o + 5) == 48 || wb(o + 5) == 49 + rot);
+            if (one || (wb(o + 6) == 65u + fr && wb(o + 7) == 49 + rot)) {
+                u32 po = off(i);
+                f32 left = one ? sh(po + 4) : sh(po) - sh(po + 4);
+                patch(po, x - left * sc, y - sh(po + 6) * sc, sc, z, cm, !one);
+                return;
+            }
+        }
+    }
+}
+
+static void view(void) {
+    Thing me = g.th[0];
+    g.vx = me.x;
+    g.vy = me.y;
+    g.vz = minf(g.ez, me.cz - 4.0f);
+    g.a = me.a;
+    g.cs = bcos(g.a);
+    g.sn = bsin(g.a);
+    for (u32 i = 0; i < 64000; i++) { g.zb[i] = FAR; }
+    for (u32 x = 0; x < 320; x++) {
+        g.hi[x] = 0;
+        g.lo[x] = 168;
+    }
+    g.open = 320;
+    g.mn = 0;
+    bsp(g.c[7] - 1);
+    for (u32 i = 0; i < g.mn; i++) { seg(g.ms[i], true); }
+    for (u32 i = 1; i < 768; i++) {
+        Thing t = g.th[i];
+        Kind k = KINDS[t.k];
+        f32 dx = t.x - g.vx;
+        f32 dy = t.y - g.vy;
+        f32 z = dx * g.cs + dy * g.sn;
+        if (t.k > 0 && z > 4.0f) {
+            f32 sc = 160.0f / z;
+            u32 rot = wrapf((batan2(dy, dx) - t.a) * 4.0f / PI + 4.5f, 8);
+            bool lit = (t.fl & BRIGHT) != 0 || (t.st == 2 && t.ph == 1 && t.k < 4);
+            u32 cm;
+            if ((t.fl & FUZZ) != 0) { cm = 0; }
+            else if (lit) { cm = g.cm; }
+            else { cm = shade(g.sec[sector_at(t.x, t.y)].li, z); }
+            sprite(k.sp, t.fr, rot, 160.0f + (dx * g.sn - dy * g.cs) * sc,
+                   84.0f - (t.z - g.vz) * sc, sc, z, cm);
+        }
+    }
+    if (me.hp > 0) {
+        f32 bob = minf((me.mx * me.mx + me.my * me.my) / 4.0f, 16.0f);
+        f32 ph = (f32)g.t * PI / 35.0f;
+        bool up = g.ws == 0;
+        f32 x = up ? 1.0f + bob * bcos(ph) : 1.0f;
+        f32 y = 16.0f + g.wy + (up ? bob * fabsf(bsin(ph)) : 0.0f);
+        u32 gun = GUNS[g.wp];
+        u32 fr;
+        if (up) {
+            fr = g.wp == 5 ? 2 + (g.t / 4) % 2 : 0;
+        } else {
+            const char *an = ANIM[g.wp];
+            fr = ((u32)(u8)an[g.ws * 2 - 2] & 31) - 1;
+        }
+        u32 cm = g.pw[0] > 0 ? 0 : shade(g.sec[sector_at(me.x, me.y)].li, 64.0f);
+        sprite(gun, fr, 0, x, y, 1.0f, -1.0f, cm);
+        if (g.flash > 0 && AMMO[g.wp] < 3) {
+            u32 fcm = g.cm;
+            sprite((gun & 0xffffffu) | 0x46000000u, g.wp == 3 ? fr : 0, 0, x, y, 1.0f, -1.0f, fcm);
+        }
+    }
+}
+
+static void automap(void) {
+    Thing me = g.th[0];
+    for (u32 i = 0; i < 64000; i++) { g.fb[i] = 0; }
+    for (u32 i = 0; i < g.c[2] + 3; i++) {
+        Line q = g.ln[minu(i, 1535)];
+        u8 c;
+        if (q.b == NONE) { c = 176; }
+        else if (g.sec[q.f].f != g.sec[q.b].f) { c = 64; }
+        else if (g.sec[q.f].c != g.sec[q.b].c) { c = 231; }
+        else { c = 0; }
+        if (q.seen == 0 && g.pw[3] == 0) { c = 0; }
+        if (i >= g.c[2]) {
+            f32 a = me.a + (f32)(i - g.c[2]) * 2.4f;
+            q.x = me.x;
+            q.y = me.y;
+            q.dx = bcos(a) * 24.0f;
+            q.dy = bsin(a) * 24.0f;
+            c = 209;
+        }
+        f32 n = maxf(fabsf(q.dx), fabsf(q.dy)) / 8.0f;
+        if (c > 0) {
+            u32 nj = f2u(n) + 1;
+            for (u32 j = 0; j < nj; j++) {
+                f32 k = minf((f32)j / n, 1.0f);
+                u32 x = f2i_u(floorf(160.0f + (q.x + q.dx * k - me.x) / 8.0f));
+                u32 y = f2i_u(floorf(84.0f - (q.y + q.dy * k - me.y) / 8.0f));
+                if (x < 320 && y < 168) { g.fb[y * 320 + x] = c; }
+            }
+        }
+    }
+}
+
+static void status(void) {
+    u32 hp = max_i(g.th[0].hp, 0) ? (u32)max_i(g.th[0].hp, 0) : 0;
+    hud("STBAR", 0, 0.0f, 168.0f);
+    hud("STARMS", 0, 104.0f, 168.0f);
+    if (AMMO[g.wp] < 3) { number("STTNUM0", g.am[AMMO[g.wp]], 44.0f, 171.0f, 14.0f); }
+    number("STTNUM0", hp, 90.0f, 171.0f, 14.0f);
+    hud("STTPRCNT", 0, 90.0f, 171.0f);
+    number("STTNUM0", g.ar, 221.0f, 171.0f, 14.0f);
+    hud("STTPRCNT", 0, 221.0f, 171.0f);
+    for (u32 i = 0; i < 6; i++) {
+        f32 x = 111.0f + (f32)(i % 3) * 12.0f;
+        f32 y = 172.0f + (f32)(i / 3) * 10.0f;
+        if (i < 4 && ((g.own >> ((i + 1) & 31)) & 1) != 0) { hud("STYSNUM2", i, x, y); }
+        else { hud("STGNUM2", i, x, y); }
+    }
+    for (u32 i = 0; i < 3; i++) {
+        f32 y = 173.0f + (f32)i * 6.0f;
+        number("STYSNUM0", g.am[i], 288.0f, y, 4.0f);
+        number("STYSNUM0", MAXAMMO[i] << (g.bag & 31), 314.0f, y, 4.0f);
+        if (((g.key >> (i & 31)) & 1) != 0) { hud("STKEYS0", i, 239.0f, 171.0f + (f32)i * 10.0f); }
+    }
+    number("STYSNUM0", 0, 288.0f, 191.0f, 4.0f);
+    number("STYSNUM0", 300u << (g.bag & 31), 314.0f, 191.0f, 4.0f);
+    u32 hurt = minu((100 - minu(hp, 100)) / 20, 4);
+    if (hp == 0) {
+        hud("STFDEAD0", 0, 143.0f, 168.0f);
+    } else if (g.pain > 0 || g.refire > 9) {
+        hud("STFKILL0", hurt, 143.0f, 168.0f);
+    } else if (g.bonus > 6) {
+        hud("STFEVL0", hurt, 143.0f, 168.0f);
+    } else {
+        char name[9];
+        memcpy(name, "STFST00", 8);
+        name[5] = (char)(name[5] + (int)hurt);
+        name[8] = 0;
+        hud(name, (g.t / 17 * 7 / 3) % 3, 143.0f, 168.0f);
+    }
+    if (g.msg > 0) { text("YOU NEED A KEY", 0.0f, 0.0f); }
+}
+
+/* -- World ------------------------------------------------------------------ */
+
+static void sound(const char *name, u32 many, f32 x, f32 y);
+static void cry(u32 i, const char *name, u32 many);
+static void boom(u32 i);
+static void blast(u32 i);
+static bool fit(u32 i, f32 x, f32 y);
+static bool put(u32 i, f32 x, f32 y);
+static void hurt(u32 j, i32 amount, u32 src, f32 x, f32 y);
+static bool sees(u32 i, u32 j);
+static void send_sector(u32 s, u32 mv, f32 dst, f32 spd, u32 wait, f32 ret);
+static void act(u32 s, u8 a, u32 n);
+static void tagged(u32 tag, u8 a, u32 n);
+static void press(u32 s);
+static void pull(u32 n, u32 how, u32 i, bool front);
+static void sectors(void);
+static void go(u32 mode, const char *song, u32 add);
+static void leave(bool secret);
+static void start(u32 level, bool fresh);
+
+static u32 rnd(void) {
+    g.seed = g.seed * 1103515245u + 12345u;
+    return (g.seed >> 16) & 255;
+}
+
+static f32 spread(f32 k) {
+    f32 p = (f32)rnd();
+    f32 q = (f32)rnd();
+    return (p - q) / 255.0f * k;
+}
+
+static i32 roll(u32 n, u32 m) {
+    if (n == 0) { return 0; }
+    return (i32)((rnd() % n + 1) * m);
+}
+
+static void sound(const char *name, u32 many, f32 x, f32 y) {
+    u32 v = 0;
+    if (many > 1) { v = rnd() % many; }
+    u32 o = lump(name, v);
+    f32 dx = x - g.th[0].x;
+    f32 dy = y - g.th[0].y;
+    f32 d = bhypot(dx, dy);
+    f32 vol = clampf((1200.0f - d) / 1040.0f, 0.0f, 1.0f) * 0.4f;
+    if (vol == 0.0f) { return; }
+    f32 pan = d < 1.0f ? 0.0f : (dx * bsin(g.th[0].a) - dy * bcos(g.th[0].a)) / d * 0.6f;
+    g.ch = (g.ch + 1) % 8;
+    g.sfx[g.ch].p = 0.0f;
+    g.sfx[g.ch].o = o + 24;
+    g.sfx[g.ch].n = (f32)lw(o + 4) - 34.0f;
+    g.sfx[g.ch].l = vol * (1.0f - pan);
+    g.sfx[g.ch].r = vol * (1.0f + pan);
+}
+
+static void cry(u32 i, const char *name, u32 many) {
+    Thing t = g.th[i];
+    sound(name, many, t.x, t.y);
+}
+
+static u32 spawn(u32 k, f32 x, f32 y, f32 z) {
+    u32 i = 1;
+    while (i < 767 && g.th[i].k > 0) { i++; }
+    Kind q = KINDS[k];
+    Sector s = g.sec[sector_at(x, y)];
+    Thing nt;
+    memset(&nt, 0, sizeof(nt));
+    nt.k = k;
+    nt.x = x;
+    nt.y = y;
+    nt.z = z < -30000.0f ? s.f : z;
+    nt.mx = 0.0f;
+    nt.my = 0.0f;
+    nt.mz = 0.0f;
+    nt.a = 0.0f;
+    nt.r = (f32)q.r;
+    nt.h = (f32)q.h;
+    nt.fz = s.f;
+    nt.cz = s.c;
+    nt.hp = (i32)q.hp;
+    nt.fl = (u32)q.fl;
+    nt.st = 0;
+    nt.ph = 0;
+    nt.fr = (u32)q.f;
+    nt.tm = (u32)q.tc;
+    nt.tg = NONE;
+    nt.dir = 8;
+    nt.mc = 0;
+    nt.rt = 8;
+    g.th[i] = nt;
+    return i;
+}
+
+static void boom(u32 i) {
+    Thing t = g.th[i];
+    Kind q = KINDS[t.k + 1];
+    Thing nt = t;
+    nt.k = t.k + 1;
+    nt.mx = 0.0f;
+    nt.my = 0.0f;
+    nt.mz = 0.0f;
+    nt.fl = (u32)q.fl;
+    nt.fr = (u32)q.f;
+    nt.tm = (u32)q.tc;
+    nt.ph = 0;
+    g.th[i] = nt;
+    if (t.k > 11) { cry(i, "DSBAREXP", 0); } else { cry(i, "DSFIRXPL", 0); }
+    if (t.k == 12) { blast(i); }
+}
+
