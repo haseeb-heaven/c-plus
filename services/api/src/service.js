@@ -13,6 +13,7 @@ import { assertRequest } from "./validate.js";
 
 const INLINE_LIMIT = 16 * 1024;
 const BACKEND_LOG_LIMIT = 8 * 1024;
+const COMPILE_FILE_SIZE_BYTES = 4 * 1024 * 1024;
 
 export function newRequestId() {
   return "req_" + randomBytes(16).toString("hex").slice(0, 26);
@@ -259,6 +260,7 @@ export function createService(config) {
           // host down. Both are inherited by what the compiler spawns (the
           // backend `clang`, the sanitizer probe program).
           cpuTimeSec: Math.ceil(request.limits.wall_time_ms / 1000),
+          fileSizeBlocks: Math.ceil(COMPILE_FILE_SIZE_BYTES / 512),
           addressSpaceKb: addressSpaceCeiling(request, config),
         });
       } catch (error) {

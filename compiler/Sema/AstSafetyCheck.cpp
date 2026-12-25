@@ -888,6 +888,44 @@ public:
            structLocalAddrVars_.count(vd->getNameAsString()) != 0;
   }
 
+  /// The automatic local whose address an expression carries through a local
+  /// pointer/integer copy, a conditional arm, a comma expression, or a local
+  /// struct/union field that was assigned `&local`. Extends
+  /// automaticLocalOfAddress with the function-scoped localAddrVars_ and
+  /// stackFieldOwner_ facts so `*out = (int*)(uintptr_t)&local` and the
+  /// two-step copy `q = &local; r = q; *out = r` are treated as the escape
+  /// they are.
+  const VarDecl *resolveLocalAddress(const Expr *e, unsigned depth = 0) const {
+    if (!e || depth > 8)
+      return nullptr;
+    if (const VarDecl *l = automaticLocalOfAddress(e))
+      return l;
+    const Expr *x = e->IgnoreParenCasts();
+    if (const auto *co = dyn_cast<ConditionalOperator>(x)) {
+      if (const VarDecl *l = resolveLocalAddress(co->getTrueExpr(), depth + 1))
+        return l;
+      return resolveLocalAddress(co->getFalseExpr(), depth + 1);
+    }
+    if (const auto *bo = dyn_cast<BinaryOperator>(x))
+      if (bo->getOpcode() == BO_Comma)
+        return resolveLocalAddress(bo->getRHS(), depth + 1);
+    if (const auto *me = dyn_cast<MemberExpr>(x)) {
+      auto it = stackFieldOwner_.find(fieldLvalueKey(
+          me->getBase(), dyn_cast<FieldDecl>(me->getMemberDecl())));
+      if (it != stackFieldOwner_.end() && it->second)
+        return it->second;
+      return nullptr;
+    }
+    if (const auto *ref = dyn_cast<DeclRefExpr>(x)) {
+      if (const auto *vd = dyn_cast<VarDecl>(ref->getDecl())) {
+        auto it = localAddrVars_.find(vd->getNameAsString());
+        if (it != localAddrVars_.end())
+          return it->second;
+      }
+    }
+    return nullptr;
+  }
+
   /// True when an aggregate initializer contains an `&local` element (also
   /// looks into nested init lists such as `struct S s = { { &x } };`).
   bool exprContainsLocalAddress(const Expr *e, unsigned depth = 0) const {
@@ -5723,15 +5761,18 @@ public:
         negativeSignedVars_.insert(vd->getNameAsString());
     }
     if (report_ && vd->getInit() && vd->hasLocalStorage() &&
-        vd->getType()->isPointerType()) {
-      const VarDecl *l = automaticLocalOfAddress(vd->getInit());
+        (vd->getType()->isPointerType() ||
+         vd->getType()->isIntegerType())) {
+      const VarDecl *l = resolveLocalAddress(vd->getInit());
       if (l)
         localAddrVars_[vd->getNameAsString()] = l;
       else
         localAddrVars_.erase(vd->getNameAsString());
-      int slot = paramIndexOf(vd->getInit());
-      if (slot >= 0)
-        localParamAliases_[vd->getNameAsString()] = slot;
+      if (vd->getType()->isPointerType()) {
+        int slot = paramIndexOf(vd->getInit());
+        if (slot >= 0)
+          localParamAliases_[vd->getNameAsString()] = slot;
+      }
     }
     if (!report_ && vd->getInit()) {
       // `int (*fn)(const char*, ...) = printf;` — calling through fn must
@@ -6491,17 +6532,21 @@ public:
           nonZeroVars_.erase(vd);
           loopLowerBound_.erase(vd);
           invalidatedNonZero_.insert(vd);
-          if (vd->hasLocalStorage() && vd->getType()->isPointerType()) {
-            const VarDecl *l = automaticLocalOfAddress(op->getRHS());
+          if (vd->hasLocalStorage() &&
+              (vd->getType()->isPointerType() ||
+               vd->getType()->isIntegerType())) {
+            const VarDecl *l = resolveLocalAddress(op->getRHS());
             if (l)
               localAddrVars_[vd->getNameAsString()] = l;
             else
               localAddrVars_.erase(vd->getNameAsString());
-            int slot = paramIndexOf(op->getRHS());
-            if (slot >= 0)
-              localParamAliases_[vd->getNameAsString()] = slot;
-            else
-              localParamAliases_.erase(vd->getNameAsString());
+            if (vd->getType()->isPointerType()) {
+              int slot = paramIndexOf(op->getRHS());
+              if (slot >= 0)
+                localParamAliases_[vd->getNameAsString()] = slot;
+              else
+                localParamAliases_.erase(vd->getNameAsString());
+            }
           }
         }
     }
@@ -6605,16 +6650,7 @@ public:
           break;
         }
       }
-      const VarDecl *local = automaticLocalOfAddress(op->getRHS());
-      if (!local) {
-        const Expr *rhs = op->getRHS()->IgnoreParenCasts();
-        if (const auto *rr = dyn_cast<DeclRefExpr>(rhs))
-          if (const auto *rvd = dyn_cast<VarDecl>(rr->getDecl())) {
-            auto it = localAddrVars_.find(rvd->getNameAsString());
-            if (it != localAddrVars_.end())
-              local = it->second;
-          }
-      }
+      const VarDecl *local = resolveLocalAddress(op->getRHS());
       if (throughOutParam)
           if (local)
             reportNamed(local->getBeginLoc(), "CPLUS-LIFETIME",

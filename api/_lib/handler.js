@@ -351,6 +351,11 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
       }
       const decision = admit(identity);
       if (!decision.allowed) {
+        rateHeaders = {
+          "x-ratelimit-limit": String(decision.limit),
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": String(decision.retryAfterSeconds),
+        };
         if (decision.reason === "quota") {
           throw new ApiError({
             status: 429,
@@ -371,8 +376,8 @@ export async function handle({ method, pathname, headers = {}, body = "" }) {
         "x-ratelimit-remaining": String(decision.remaining),
         "x-ratelimit-reset": String(decision.resetSeconds),
       };
-      const contentType = String(headers["content-type"] ?? "").toLowerCase();
-      if (!contentType.startsWith("application/json")) throw problems.unsupportedMediaType();
+      const contentType = String(headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      if (contentType !== "application/json") throw problems.unsupportedMediaType();
       const parsed = parseBody(body);
 
       if (pathname === "/api/run") {

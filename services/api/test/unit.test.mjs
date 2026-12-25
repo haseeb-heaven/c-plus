@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { chmodSync, existsSync, rmSync } from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -260,27 +261,88 @@ test("an oversized chunked body without a declared length is 413", async () => {
   await once(server, "listening");
   const { port } = server.address();
   try {
-    const status = await new Promise((resolve, reject) => {
-      const request = http.request({
-        host: "127.0.0.1",
-        port,
-        method: "POST",
-        path: "/v1/check",
-        headers: { "content-type": "application/json" },
+    const reply = await new Promise((resolve) => {
+      const socket = net.connect(port, "127.0.0.1", () => {
+        socket.write(
+          "POST /v1/check HTTP/1.1\r\n" +
+            "Host: 127.0.0.1\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Transfer-Encoding: chunked\r\n" +
+            "Connection: close\r\n\r\n",
+        );
+        const chunk = `4000\r\n${" ".repeat(0x4000)}\r\n`;
+        for (let index = 0; index < 90; index += 1) socket.write(chunk);
+        socket.write("0\r\n\r\n");
       });
-      request.on("response", (response) => {
-        response.resume();
-        resolve(response.statusCode);
+      let text = "";
+      socket.on("data", (data) => {
+        text += data.toString("latin1");
       });
-      request.on("error", (error) => {
-        if (error.code === "EPIPE" || error.code === "ECONNRESET") resolve(413);
-        else reject(error);
-      });
-      const chunk = Buffer.alloc(64 * 1024, 0x20);
-      for (let index = 0; index < 24; index += 1) request.write(chunk);
-      request.end();
+      socket.on("error", () => {});
+      socket.on("close", () => resolve(text));
     });
-    assert.equal(status, 413);
+    const [statusLine] = reply.split("\r\n");
+    const body = JSON.parse(reply.split("\r\n\r\n")[1]);
+    assert.match(statusLine, /^HTTP\/1\.1 413 /);
+    assert.equal(body.type, "urn:cplus:problem:payload-too-large");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("a malformed Host header is ignored instead of throwing before routing", async () => {
+  const config = loadConfig({ host: "127.0.0.1", port: 0, toolchain: "/bin/true", artifactDir: tmpdir("hostile-host") });
+  const service = { admit: () => true, release: () => {}, close: () => {}, check: async () => ({ status: "PASS" }) };
+  const server = createServer(config, service);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  try {
+    const reply = await new Promise((resolve) => {
+      const socket = net.connect(port, "127.0.0.1", () => {
+        socket.write(
+          "POST /v1/check HTTP/1.1\r\nHost: [\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+        );
+      });
+      let text = "";
+      socket.on("data", (chunk) => {
+        text += chunk;
+      });
+      socket.on("end", () => resolve(text));
+      socket.on("error", () => resolve(text));
+    });
+    assert.match(reply, /^HTTP\/1\.1 200/);
+    assert.equal(server.listening, true);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("a media type that only starts with application/json is 415", async () => {
+  const config = loadConfig({ host: "127.0.0.1", port: 0, toolchain: "/bin/true", artifactDir: tmpdir("jsonp") });
+  let called = 0;
+  const service = {
+    admit: () => true,
+    release: () => {},
+    close: () => {},
+    check: async () => {
+      called += 1;
+      return { status: "PASS" };
+    },
+  };
+  const server = createServer(config, service);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/v1/check`, {
+      method: "POST",
+      headers: { "content-type": "application/jsonp" },
+      body: "{}",
+    });
+    assert.equal(response.status, 415);
+    assert.equal((await response.json()).type, "urn:cplus:problem:unsupported-media-type");
+    assert.equal(called, 0);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

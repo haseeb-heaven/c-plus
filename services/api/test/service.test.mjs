@@ -78,6 +78,27 @@ test("a toolchain that exists but cannot execute is a 500, not a verdict", async
   }
 });
 
+test("the compile worker's 4 MiB file-size ceiling stops a runaway artifact", async () => {
+  const dir = scratch("compile-fsize");
+  const stub = path.join(dir, "c+");
+  writeFileSync(
+    stub,
+    "#!/bin/sh\n" +
+      'if [ "$1" = "--version" ]; then printf "C+ 1.0.0-stub\\n"; exit 0; fi\n' +
+      'if [ "$1" = "--print-sanitizers" ]; then printf "supported sanitizers:\\n"; exit 0; fi\n' +
+      "exec dd if=/dev/zero of=big.out bs=1048576 count=16 2>/dev/null\n",
+    { mode: 0o755 },
+  );
+  const { service } = serviceWith({ toolchain: stub });
+  try {
+    const result = await service.check(unit(), undefined, "req_0123456789abcdef01234567");
+    assert.equal(result.status, "UNKNOWN");
+    assert.equal(result.reason, "analyzer_crashed");
+  } finally {
+    service.close();
+  }
+});
+
 test("capabilities follow the deployment's execution policy", async () => {
   const off = serviceWith({ execution: "disabled" });
   const on = serviceWith({ execution: "local" });

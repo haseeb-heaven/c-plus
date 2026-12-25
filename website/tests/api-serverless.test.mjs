@@ -381,6 +381,9 @@ test("a caller is rate-limited after the per-minute allowance and told when to r
       assert.equal(third.status, 429);
       assert.equal(third.json.type, "urn:cplus:problem:rate-limited");
       assert.equal(third.json.retryable, true);
+      assert.equal(third.headers.get("x-ratelimit-limit"), "2");
+      assert.equal(third.headers.get("x-ratelimit-remaining"), "0");
+      assert.ok(Number(third.headers.get("x-ratelimit-reset")) >= 1);
       const retryAfter = Number(third.headers.get("retry-after"));
       assert.ok(retryAfter >= 1 && retryAfter <= 60);
       const other = await call("/api/check", { body, headers: { "x-forwarded-for": "198.51.100.8" } });
@@ -400,6 +403,9 @@ test("a caller that exhausts the daily quota gets 429 quota-exceeded with a rese
       assert.equal(second.status, 429);
       assert.equal(second.json.type, "urn:cplus:problem:quota-exceeded");
       assert.equal(second.json.retryable, true);
+      assert.equal(second.headers.get("x-ratelimit-limit"), "1");
+      assert.equal(second.headers.get("x-ratelimit-remaining"), "0");
+      assert.ok(Number(second.headers.get("x-ratelimit-reset")) >= 1);
       const retryAfter = Number(second.headers.get("retry-after"));
       assert.ok(retryAfter >= 1 && retryAfter <= 86400);
     },
@@ -425,9 +431,39 @@ test("each configured key has its own rate-limit bucket", async () => {
 test("a wrong media type is 415 and malformed JSON is 400", async () => {
   const wrongType = await call("/api/check", { body: "{}", headers: { "content-type": "text/plain" } });
   assert.equal(wrongType.status, 415);
+  const jsonp = await call("/api/check", { body: "{}", headers: { "content-type": "application/jsonp" } });
+  assert.equal(jsonp.status, 415);
   const badJson = await call("/api/check", { body: "{" });
   assert.equal(badJson.status, 400);
   assert.equal(badJson.json.type, "urn:cplus:problem:invalid-json");
+});
+
+test("unknown fields and unsafe filenames are refused by the closed request schema", async () => {
+  const headers = { "x-forwarded-for": "198.51.100.61" };
+  const unknownBody = await call("/api/check", {
+    body: { source: { content: HELLO }, extra: true },
+    headers,
+  });
+  assert.equal(unknownBody.status, 422);
+  assert.ok(unknownBody.json.errors.some((error) => error.location === "/extra"));
+  const unknownSource = await call("/api/check", {
+    body: { source: { content: HELLO, flags: ["-O3"] } },
+    headers,
+  });
+  assert.equal(unknownSource.status, 422);
+  assert.ok(unknownSource.json.errors.some((error) => error.location === "/source/flags"));
+  const unsafeName = await call("/api/check", {
+    body: { source: { content: HELLO, filename: "..cp" } },
+    headers,
+  });
+  assert.equal(unsafeName.status, 422);
+  assert.ok(unsafeName.json.errors.some((error) => error.location === "/source/filename"));
+});
+
+test("an empty source string is a contract-valid request and reaches the compiler", async () => {
+  const response = await call("/api/check", { body: { source: { content: "" } } });
+  assert.equal(response.status, 200);
+  assert.equal(response.json.status, "PASS");
 });
 
 test("an unknown path is a 404 problem and a known path rejects GET", async () => {
