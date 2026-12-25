@@ -1720,7 +1720,11 @@ static bool clangSupportsWasm(const std::string &clang) {
                       {"--target=wasm32-wasi", "-mllvm", "-wasm-enable-sjlj",
                        "-fsyntax-only", "-Wno-deprecated", tmp.str().str()},
                       &capture);
-  return rc == 0;
+  // Some clang builds (notably Apple clang before the option landed) report an
+  // unknown LLVM option on stderr but still exit 0. Treat that as unsupported.
+  return rc == 0 &&
+         capture.find("Unknown command line argument") == std::string::npos &&
+         capture.find("wasm-enable-sjlj") == std::string::npos;
 }
 
 /// Read the first line of `clang --version` (stdout captured via a temp file).
