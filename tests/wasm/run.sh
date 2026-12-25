@@ -12,6 +12,7 @@
 set -u
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+. "$ROOT/scripts/portable_timeout.sh"
 CPLUS=${CPLUS_BIN:-"$ROOT/build/c+"}
 NODE=${NODE:-node}
 OUT=${WASM_TEST_OUT:-"$ROOT/tests/out/wasm"}
@@ -245,26 +246,22 @@ repro_case ""
 repro_case "--release"
 
 # --- host containment: a non-terminating module is killable by the host -----
-if command -v timeout >/dev/null 2>&1; then
-  cat >"$OUT/wasm/loop.cp" <<'EOF'
+cat >"$OUT/wasm/loop.cp" <<'EOF'
 int main(void) {
   volatile int keep = 1;
   while (keep) { }
   return 0;
 }
 EOF
-  if "$CPLUS" --release --target=wasm32-wasi "$OUT/wasm/loop.cp" -o "$OUT/wasm/loop.wasm" >"$OUT/loop.build.log" 2>&1; then
-    timeout 3 "$NODE" "$RUNNER" "$OUT/wasm/loop.wasm" >"$OUT/loop.out" 2>"$OUT/loop.err"; lrc=$?
-    if [ "$lrc" = 124 ] || [ "$lrc" = 137 ]; then
-      pass "host-timeout-contains-loop"
-    else
-      fail "host-timeout-contains-loop" "expected timeout termination, exit $lrc"
-    fi
+if "$CPLUS" --release --target=wasm32-wasi "$OUT/wasm/loop.cp" -o "$OUT/wasm/loop.wasm" >"$OUT/loop.build.log" 2>&1; then
+  timeout 3 "$NODE" "$RUNNER" "$OUT/wasm/loop.wasm" >"$OUT/loop.out" 2>"$OUT/loop.err"; lrc=$?
+  if [ "$lrc" = 124 ] || [ "$lrc" = 137 ]; then
+    pass "host-timeout-contains-loop"
   else
-    fail "host-timeout-contains-loop" "build failed"
+    fail "host-timeout-contains-loop" "expected timeout termination, exit $lrc"
   fi
 else
-  infra "host-timeout-contains-loop" "GNU timeout unavailable"
+  fail "host-timeout-contains-loop" "build failed"
 fi
 
 echo
