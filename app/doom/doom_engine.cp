@@ -1742,3 +1742,301 @@ static void weapon(bool held) {
     if ((u8)an[g.ws * 2 - 2] > 96) { fire(); }
 }
 
+static bool ammo(u32 a, u32 n) {
+    u32 most = MAXAMMO[a] << (g.bag & 31);
+    if (g.am[a] >= most) { return false; }
+    g.am[a] = minu(g.am[a] + ((g.skill == 0 || g.skill == 4) ? n * 2 : n), most);
+    return true;
+}
+
+static bool heal(i32 n, i32 most) {
+    if (g.th[0].hp >= most) { return false; }
+    g.th[0].hp = min_i(g.th[0].hp + n, most);
+    return true;
+}
+
+static bool power(u32 i, u32 n) {
+    g.pw[i] = n;
+    cry(0, "DSGETPOW", 0);
+    return true;
+}
+
+static void take(u32 j) {
+    Thing t = g.th[j];
+    bool half = (t.fl & DROPPED) != 0;
+    u32 id = KINDS[t.k].id;
+    bool ok = false;
+    switch (id) {
+        case 2001: case 2002: case 2003: case 2005: {
+            u32 n = id == 2005 ? 5 : id - 1999;
+            bool new_ = ((g.own >> (n & 31)) & 1) == 0;
+            u32 add = n == 3 ? 20 : (n == 4 ? 2 : (half ? 4 : 8));
+            bool more = AMMO[n] < 3 && ammo(AMMO[n], add);
+            if (new_) {
+                g.own |= 1u << (n & 31);
+                g.nw = n;
+                g.bonus = 12;
+                cry(0, "DSWPNUP", 0);
+            }
+            ok = new_ || more;
+            break;
+        }
+        case 2007: ok = ammo(0, half ? 5 : 10); break;
+        case 2048: ok = ammo(0, 50); break;
+        case 2008: ok = ammo(1, 4); break;
+        case 2049: ok = ammo(1, 20); break;
+        case 2010: ok = ammo(2, 1); break;
+        case 2046: ok = ammo(2, 5); break;
+        case 8:
+            g.bag = 1;
+            (void)ammo(0, 10);
+            (void)ammo(1, 4);
+            (void)ammo(2, 1);
+            ok = true;
+            break;
+        case 2011: ok = heal(10, 100); break;
+        case 2012: ok = heal(25, 100); break;
+        case 2014: ok = heal(1, 200) || true; break;
+        case 2013: ok = heal(100, 200) || true; break;
+        case 2015:
+            g.ar = minu(g.ar + 1, 200);
+            g.at = maxu(g.at, 1);
+            ok = true;
+            break;
+        case 2018: case 2019: {
+            u32 n = id - 2017;
+            bool better = g.ar < n * 100;
+            if (better) {
+                g.ar = n * 100;
+                g.at = n;
+            }
+            ok = better;
+            break;
+        }
+        case 5: case 6: case 13:
+            g.key |= id == 5 ? 1u : (id == 6 ? 2u : 4u);
+            ok = true;
+            break;
+        case 2024: ok = power(0, 2100); break;
+        case 2025: ok = power(1, 2100); break;
+        case 2045: ok = power(2, 4200); break;
+        default: ok = power(3, 1); break;
+    }
+    if (ok) {
+        if ((t.fl & COUNT) != 0) { g.items += 1; }
+        g.bonus = maxu(g.bonus, 6);
+        if (id > 2003 || id < 2001) { cry(0, "DSITEMUP", 0); }
+        g.th[j].k = 0;
+        g.th[j].fl = 0;
+    }
+}
+
+static void player(u32 keys, u32 hit, f32 turn) {
+    Thing me = g.th[0];
+    for (u32 i = 0; i < 3; i++) { if (g.pw[i] > 0) { g.pw[i] -= 1; } }
+    if (g.pain > 0) { g.pain -= 1; }
+    if (g.bonus > 0) { g.bonus -= 1; }
+    if (g.msg > 0) { g.msg -= 1; }
+    if (me.hp <= 0) {
+        g.ez = maxf(g.ez - 1.0f, me.z + 6.0f);
+        if ((hit & 192) != 0) { start(g.level, true); }
+        return;
+    }
+    f32 a = me.a + turn;
+    bool slow = (keys & 256) != 0;
+    f32 spin = slow ? 0.031f : 0.061f;
+    if ((keys & 4) != 0) { a += spin; }
+    if ((keys & 8) != 0) { a -= spin; }
+    g.th[0].a = a;
+    if (me.z <= me.fz) {
+        f32 f = (keys & 1) != 0 ? 1.5625f : ((keys & 2) != 0 ? -1.5625f : 0.0f);
+        f32 s = (keys & 32) != 0 ? 1.25f : ((keys & 16) != 0 ? -1.25f : 0.0f);
+        if (slow) {
+            f /= 2.0f;
+            s *= 0.6f;
+        }
+        g.th[0].mx += bcos(a) * f + bsin(a) * s;
+        g.th[0].my += bsin(a) * f - bcos(a) * s;
+    }
+    f32 bob = minf((me.mx * me.mx + me.my * me.my) / 4.0f, 16.0f) / 2.0f * bsin((f32)g.t * PI / 10.0f);
+    g.ez += (me.z + 41.0f + bob - g.ez) * 0.5f;
+    u32 n = (keys >> 9) & 7;
+    if (n > 0 && n < 6) {
+        n -= 1;
+        if (n == 0 && (g.own & 32) != 0 && g.wp != 5) { n = 5; }
+        if ((hit & 0xe00) != 0 && ((g.own >> (n & 31)) & 1) != 0) { g.nw = n; }
+    }
+    if ((hit & 128) != 0) {
+        (void)trace(me.x, me.y, me.z + 32.0f, bcos(a) * 64.0f, bsin(a) * 64.0f, 0.0f, true);
+        u32 hl = g.hl;
+        if (hl != NONE) {
+            Line q = g.ln[hl];
+            if (q.sp == 0) { cry(0, "DSNOWAY", 0); }
+            else if ((me.y - q.y) * q.dx < (me.x - q.x) * q.dy) { pull(hl, 0, 0, true); }
+        }
+    }
+    weapon((keys & 64) != 0);
+    for (u32 j = 1; j < 768; j++) {
+        Thing t = g.th[j];
+        if ((t.fl & ITEM) != 0 && fabsf(t.x - me.x) < 36.0f && fabsf(t.y - me.y) < 36.0f &&
+            t.z - me.z < 56.0f && me.z - t.z < 8.0f) {
+            take(j);
+        }
+    }
+    u32 s = sector_at(me.x, me.y);
+    Sector q = g.sec[s];
+    if (me.z <= q.f) {
+        if (q.sp == 9) {
+            g.secrets += 1;
+            g.sec[s].sp = 0;
+        }
+        i32 burn = 0;
+        if (q.sp == 7) { burn = 5; }
+        else if (q.sp == 5) { burn = 10; }
+        else if (q.sp == 4 || q.sp == 16 || q.sp == 11) { burn = 20; }
+        if (burn > 0 && g.t % 32 == 0 && (g.pw[1] == 0 || q.sp == 11)) { hurt(0, burn, NONE, me.x, me.y); }
+        if (q.sp == 11 && g.th[0].hp < 11) { leave(false); }
+    }
+}
+
+/* -- The game --------------------------------------------------------------- */
+
+static void go(u32 mode, const char *song, u32 add) {
+    g.mode = mode;
+    g.wipe = 1;
+    for (u32 i = 0; i < 64000; i++) { g.old[i] = g.fb[i]; }
+    u32 d = rnd() % 16;
+    for (u32 i = 0; i < 160; i++) {
+        d = minu(d + rnd() % 3 - 1, 16);
+        if (d == 16) { d = 0; }
+        g.melt[i] = -(i32)d;
+    }
+    u32 o = lump(song, add);
+    g.mus = o;
+    g.mp = o + rw(o + 6);
+    g.mw = 0;
+    for (u32 i = 0; i < 24; i++) { g.vo[i].on = 0; }
+    for (u32 i = 0; i < 16; i++) {
+        g.vol[i] = 0.8f;
+        g.bend[i] = 0.0f;
+    }
+}
+
+static void leave(bool secret) {
+    g.next = secret ? 9 : (g.level == 9 ? 4 : g.level + 1);
+    go(3, "D_INTER", 0);
+}
+
+static void start(u32 level, bool fresh) {
+    if (fresh || g.th[0].hp <= 0) {
+        g.th[0].hp = 100;
+        g.own = 3;
+        g.wp = 1;
+        g.nw = 1;
+        g.bag = 0;
+        g.ar = 0;
+        g.at = 0;
+        g.am[0] = 50;
+        g.am[1] = 0;
+        g.am[2] = 0;
+    }
+    i32 hp = g.th[0].hp;
+    g.level = level;
+    g.key = 0;
+    for (u32 i = 0; i < 4; i++) { g.pw[i] = 0; }
+    g.kills = 0;
+    g.items = 0;
+    g.secrets = 0;
+    g.tk = 0;
+    g.ti = 0;
+    g.ts = 0;
+    g.pain = 0;
+    g.ws = 0;
+    g.wt = 0;
+    g.wy = 96.0f;
+    g.swt = 0;
+    g.map = 0;
+    u32 m = find_lump("E1M0", level);
+    for (u32 i = 1; i < 9; i++) {
+        g.l[i] = off(m + i);
+        g.c[i] = lw(g.dir + (m + i) * 16 + 4) / MAP_SIZE[i];
+    }
+    for (u32 i = 0; i < g.c[8]; i++) {
+        u32 o = g.l[8] + i * 26;
+        f32 f = sh(o);
+        Sector ns;
+        memset(&ns, 0, sizeof(ns));
+        ns.f = f;
+        ns.c = sh(o + 2);
+        ns.ff = twin(o + 4);
+        ns.cf = twin(o + 12);
+        ns.base = rw(o + 20);
+        ns.li = 0;
+        ns.sp = rw(o + 22);
+        ns.tag = rw(o + 24);
+        g.sec[i] = ns;
+        if (rw(o + 22) == 9) { g.ts += 1; }
+    }
+    for (u32 i = 0; i < g.c[3]; i++) {
+        u32 o = g.l[3] + i * 30;
+        Side ns;
+        ns.x = sh(o);
+        ns.y = sh(o + 2);
+        ns.up = texture(o + 4, 0);
+        ns.lo = texture(o + 12, 0);
+        ns.mid = texture(o + 20, 0);
+        ns.s = rw(o + 28);
+        g.sd[i] = ns;
+    }
+    for (u32 i = 0; i < g.c[2]; i++) {
+        u32 o = g.l[2] + i * 14;
+        u32 p = g.l[4] + rw(o) * 4;
+        u32 q = g.l[4] + rw(o + 2) * 4;
+        u32 s1 = rw(o + 12);
+        Line nl;
+        nl.x = sh(p);
+        nl.y = sh(p + 2);
+        nl.dx = sh(q) - sh(p);
+        nl.dy = sh(q + 2) - sh(p + 2);
+        nl.fl = rw(o + 4);
+        nl.sp = rw(o + 6);
+        nl.tag = rw(o + 8);
+        nl.s0 = rw(o + 10);
+        nl.s1 = s1;
+        nl.f = g.sd[rw(o + 10)].s;
+        nl.b = s1 == NONE ? NONE : g.sd[s1].s;
+        nl.seen = 0;
+        g.ln[i] = nl;
+    }
+    for (u32 i = 0; i < 768; i++) {
+        g.th[i].k = 0;
+        g.th[i].fl = 0;
+    }
+    u32 want = g.skill < 2 ? 1 : (g.skill == 2 ? 2 : 4);
+    for (u32 i = 0; i < g.c[1]; i++) {
+        u32 o = g.l[1] + i * 10;
+        u32 id = rw(o + 6);
+        u32 fl = rw(o + 8);
+        for (u32 k = 1; k < 54; k++) {
+            Kind q = KINDS[k];
+            if (q.id == id && (fl & want) != 0 && (fl & 16) == 0) {
+                u32 j = spawn(k, sh(o), sh(o + 2), -32000.0f);
+                g.th[j].a = (f32)(rw(o + 4) / 45) * PI / 4.0f;
+                g.th[j].tm = rnd() % 8 + 1;
+                if ((fl & 8) != 0) { g.th[j].fl |= AMBUSH; }
+                if ((q.fl & MONSTER) != 0) { g.tk += 1; }
+                if ((q.fl & COUNT) != 0) { g.ti += 1; }
+                if (k == 1) {
+                    g.th[0] = g.th[j];
+                    g.th[0].hp = hp;
+                    g.ez = g.th[j].z + 41.0f;
+                    g.th[j].k = 0;
+                    g.th[j].fl = 0;
+                }
+            }
+        }
+    }
+    sectors();
+    go(2, "D_E1M0", level);
+}
+
