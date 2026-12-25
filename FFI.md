@@ -68,7 +68,7 @@ when a divisor comes from an API or user input, check it explicitly
 | 3D | `stdlib/math3d.hp`, `stdlib/mesh3d.hp`, `stdlib/scene3d.hp`, raylib | first-party + raylib | first-party / system | MIT (first-party), zlib (raylib) |
 
 Every wrapper keeps the upstream licence and attribution. See
-`examples/apps/THIRD_PARTY.md` for the per-example list.
+the showcase repository's per-project `THIRD_PARTY.md` files (the media examples moved to `haseeb-heaven/awesome-c-plus`).
 
 ## 4. Build recipes
 
@@ -99,27 +99,28 @@ clang -c third_party/miniaudio/miniaudio.c -o out/miniaudio.o -O2 \
 ```
 
 FFmpeg 9 headers contain union type-punning helpers (`libavutil/intfloat.h`)
-that the C+ lifetime checker reports as false positives. `examples/apps/build.sh`
+that the C+ lifetime checker reports as false positives. the showcase's `apps-desktop/media-proofs/build.sh`
 therefore retries the video proof in `--legacy-c` mode and prints a `note`.
 This is a header-compatibility fallback, not a licence or safety bypass; the
 rest of the suite is built in `--default` mode.
 
 ## 5. Worked examples
 
-- `examples/apps/media/image_proof.cp` — build pixels, write PNG, decode it
+- `apps-desktop/media-proofs` `image_proof.cp` — build pixels, write PNG, decode it
   back, compare all 64×64 pixels, print `IMAGE_PROOF ... mismatches=0`.
-- `examples/apps/media/text_proof.cp` — load a system TrueType font, measure a
+- `apps-desktop/media-proofs` `text_proof.cp` — load a system TrueType font, measure a
   string, rasterise it, count ink pixels, write `text_proof.png`.
-- `examples/apps/media/audio_proof.cp` — synthesise a 440 Hz WAV, decode it
+- `apps-desktop/media-proofs` `audio_proof.cp` — synthesise a 440 Hz WAV, decode it
   with miniaudio, measure the peak, play it on the null backend.
-- `examples/apps/media/video_proof.cp` — generate a 1 s clip with the ffmpeg
+- `apps-desktop/media-proofs` `video_proof.cp` — generate a 1 s clip with the ffmpeg
   CLI, demux/decode every frame, report streams, size, duration and count.
 
 Run all of them with:
 
 ```sh
-sh examples/apps/build.sh
-sh examples/apps/run.sh        # writes examples/apps/out/proof.txt
+# run inside haseeb-heaven/awesome-c-plus/apps-desktop/media-proofs/
+./build.sh
+python3 -m unittest tests/media-proofs/test_media_proofs.py -v
 ```
 
 ## 6. Checklist for a new binding
@@ -132,5 +133,5 @@ sh examples/apps/run.sh        # writes examples/apps/out/proof.txt
    error mapping through `stdlib/error.hp`.
 4. Add a proof example that exercises the real code path and prints a
    machine-readable line.
-5. Record the licence in `examples/apps/THIRD_PARTY.md` and the build flags in
-   `examples/apps/build.sh`.
+5. Record the licence in the project's `THIRD_PARTY.md` and the build flags in
+   the showcase's `apps-desktop/media-proofs/build.sh`.

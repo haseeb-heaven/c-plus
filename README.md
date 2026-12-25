@@ -239,371 +239,27 @@ int main(void) {
 }
 ```
 
-See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/`, `examples/safelibs/`, `examples/cplus_stl/`, `examples/apps/`, `examples/games/`, `examples/stb_demos/`, `examples/sokol_demos/`, `examples/modern_c_ports/`).
+See [examples/README.md](examples/README.md) for the full runnable list (`examples/stdlibs/`, `examples/safelibs/`, `examples/cplus_stl/`, `examples/modern_c_ports/`).
 
 ## 🎨 Apps and games
 
-Every entry below builds and runs end to end on this host. All screenshots are captured from real runs of the app's own script — actual framebuffer or window output — and committed under each app's `screenshots/` folder. The libraries underneath are prebuilt C libraries with unchanged C `sizeof`/`alignof`.
-
-To see more apps and games in the showcase, head over to [awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus).
-
-### GUI apps — real libraries, real C ABI
-
-- **Nuklear GUI (SDL3)** — ![Nuklear GUI](examples/nuklear_gui/screenshots/nuklear_gui.png) code: [nuklear_gui.cp](examples/nuklear_gui/nuklear_gui.cp) · [README](examples/nuklear_gui/README.md) · run: `sh examples/nuklear_gui/run.sh` (`NUKLEAR_GUI_TEST 8 8 0`)
-- **microui calculator & notes (SDL3)** — ![microui calculator and notes](examples/microui/screenshots/microui.png) code: [microui_app.cp](examples/microui/microui_app.cp), [calculator.cp](examples/microui/calculator.cp) · [README](examples/microui/README.md) · run: `sh examples/microui/run.sh` (`MICROUI_TEST 6 6 0`)
-- **Olive 2D software renderer (SDL3)** — ![Olive UI](examples/modern_c_ports/olive_demo/screenshots/olive_sdl_view.png) code: [olive_sdl_demo.cp](examples/modern_c_ports/olive_demo/olive_sdl_demo.cp), [olive.c](examples/modern_c_ports/olive_demo/olive.c) · [README](examples/modern_c_ports/olive_demo/README.md) · run: `sh examples/modern_c_ports/olive_demo/run_sdl.sh` (`OLIVE_SDL_TEST 6 6 0`)
-
-### Apps (`examples/apps/`)
-
-Ten self-contained apps built with `build/c+`. Build and run every one with `sh examples/apps/build.sh && sh examples/apps/run.sh` (`PROOF_SUMMARY pass=10 fail=0`):
-
-- **Calculator** — CLI, ANSI TUI and Nuklear GUI — ![Nuklear calculator](examples/apps/calculator/screenshots/calculator_gui.png) code: [calculator_cli.cp](examples/apps/calculator/calculator_cli.cp), [calculator_tui.cp](examples/apps/calculator/calculator_tui.cp), [calculator_gui.cp](examples/apps/calculator/calculator_gui.cp), [calculator_engine.hp](examples/apps/calculator/calculator_engine.hp)
-- **Tic-tac-toe** — CLI game — `TIC_TAC_TOE moves= 5  winner= 1` — code: [tic_tac_toe_cli.cp](examples/apps/games/tic_tac_toe_cli.cp)
-- **Snake** — SDL3 2D game with audio — ![Snake](examples/apps/games/screenshots/snake_gui.png) code: [snake_gui.cp](examples/apps/games/snake_gui.cp)
-- **Maze 3D** — raylib 3D game — ![Maze 3D](examples/apps/games/screenshots/maze3d_gui.png) code: [maze3d_gui.cp](examples/apps/games/maze3d_gui.cp)
-- **Media apps** — image round-trip (stb_image), TrueType text (stb_truetype), WAV synthesis (miniaudio), MP4 encode/decode (FFmpeg) — ![TrueType text](examples/apps/media/screenshots/text_proof.png) ![image round-trip](examples/apps/media/screenshots/image_proof.png) code: [image_proof.cp](examples/apps/media/image_proof.cp), [text_proof.cp](examples/apps/media/text_proof.cp), [audio_proof.cp](examples/apps/media/audio_proof.cp), [video_proof.cp](examples/apps/media/video_proof.cp)
-- [examples/apps README](examples/apps/README.md)
-
-### Games (`examples/games/`)
-
-- **[Retro Maze 3D](examples/games/retro_maze_3d/README.md)** — first-person 3D maze game, backend raylib, origin [raysan5/raylib-games](https://github.com/raysan5/raylib-games) (zlib) — ![Retro Maze 3D](examples/games/retro_maze_3d/screenshots/retro_maze_3d.gif) code: [retro_maze_3d.cp](examples/games/retro_maze_3d/retro_maze_3d.cp) · run: `sh examples/games/run.sh retro_maze_3d`
-- **[Pac-Man](examples/games/pacman/README.md)** — classic 2D arcade game, backend sokol, origin [floooh/pacman.c](https://github.com/floooh/pacman.c) (MIT) — ![Pac-Man](examples/games/pacman/screenshots/pacman.gif) code: [pacman.cp](examples/games/pacman/pacman.cp) · run: `sh examples/games/run.sh pacman`
-
-Both compile with zero C+ diagnostics in default (Modern C+) mode — not `--legacy-c`. `sh examples/games/verify.sh` builds and checks both end to end (`GAMES_TEST 9 9 0`).
-
-### App ports (`app/`)
-
-- **[DOOM (shareware, episode 1)](app/doom/README.md)** — playable 3D game, Modern C+ port of [BLOOM](https://github.com/R44VC0RP/bloom) (GPL-2.0), SDL3 host — ![DOOM gameplay](app/doom/screenshots/gameplay.gif) ![DOOM combat](app/doom/screenshots/combat.png) ![DOOM frame](app/doom/screenshots/doom.png) code: [doom.cp](app/doom/doom.cp), [doom_engine.cp](app/doom/doom_engine.cp), [doom_engine.h](app/doom/doom_engine.h) · [README](app/doom/README.md) · run: `sh app/build.sh && sh app/doom/run.sh` · proof: `sh app/doom/proof.sh` (`DOOM_CPLUS_TEST cases=15 pass=15 fail=0`). Needs the user-supplied shareware `doom1.wad` at `app/doom/doom1.wad` or via `DOOM_WAD`; it is **not** in the repository (gitignored) and the game/proof skip cleanly without it.
-- **[cedit](app/cedit/README.md)** — Markdown editor (SDL3): source/split/preview modes, live Markdown highlighting, literal find & replace, heading outline, dark/light themes, slash commands, HTML export — ![cedit split view](app/cedit/screenshots/split.png) ![cedit preview](app/cedit/screenshots/preview.png) ![cedit demo](app/cedit/screenshots/demo.gif) code: [cedit.cp](app/cedit/cedit.cp), [cedit_md.hp](app/cedit/cedit_md.hp), [cedit_hl.hp](app/cedit/cedit_hl.hp), [cedit_text.hp](app/cedit/cedit_text.hp) · [README](app/cedit/README.md) · run: `sh app/build.sh && sh app/cedit/run.sh demo.md` · proof: `sh app/cedit/tests/run_tests.sh` (`CEDIT_CORE_TESTS passed=83 failed=0`, `CEDIT_TESTS passed=38 failed=0`, `CEDIT_PROOF ok=1`). Not yet implemented: WYSIWYG editing, regex find & replace, Mermaid/math rendering, inline images and a folder sidebar/file browser.
-
-### sokol 2D & 3D apps (`examples/sokol_demos/`)
-
-Converted from [floooh/sokol-samples](https://github.com/floooh/sokol-samples) (MIT) and compiled with Modern C+:
-
-- **sokol Triangle (2D)** — ![sokol triangle](examples/sokol_demos/screenshots/sokol_triangle.png) code: [triangle.cp](examples/sokol_demos/triangle.cp)
-- **sokol Spinning Cube (3D)** — ![sokol 3D cube](examples/sokol_demos/screenshots/sokol_cube.png) code: [cube.cp](examples/sokol_demos/cube.cp)
-- [sokol_demos README](examples/sokol_demos/README.md)
-
-```sh
-sh examples/sokol_demos/run.sh              # both apps, proof mode
-sh examples/sokol_demos/run.sh cube         # spinning 3D cube
-SOKOL_PROOF= sh examples/sokol_demos/run.sh cube   # interactive window
-```
-
-### stb image & text apps (`examples/stb_demos/`)
-
-Built on [nothings/stb](https://github.com/nothings/stb) single-file C libraries wrapped by `stdlib/image.hp` and `stdlib/text.hp`:
-
-- **`stb_truetype` poster** — ![stb truetype poster](examples/stb_demos/screenshots/stb_text_poster.png)
-- **`stb_image` plasma** — ![stb image plasma](examples/stb_demos/screenshots/stb_image_plasma.png)
-- **`stb_image` box blur** — ![stb image blurred](examples/stb_demos/screenshots/stb_image_blurred.png)
-- Code: [image_lab.cp](examples/stb_demos/image_lab.cp) · [README](examples/stb_demos/README.md)
-
-```sh
-sh examples/stb_demos/run.sh                # text_poster + image_lab
-sh examples/stb_demos/run.sh text_poster    # single app
-```
-
-### Olive 2D software-renderer apps (`examples/modern_c_ports/olive_demo/`)
-
-- **Still frame** — ![Olive still frame](examples/modern_c_ports/olive_demo/screenshots/frame.png)
-- **Lines & shapes** — ![Olive lines](examples/modern_c_ports/olive_demo/screenshots/lines.png)
-- **Bitmap font** — ![Olive text](examples/modern_c_ports/olive_demo/screenshots/text.png)
-- **Gradient squish** — ![Olive squish](examples/modern_c_ports/olive_demo/screenshots/squish.png)
-- Code: [olive.c](examples/modern_c_ports/olive_demo/olive.c), [triangle_demo.cp](examples/modern_c_ports/olive_demo/triangle_demo.cp) · [examples](examples/modern_c_ports/olive_demo/examples) · [README](examples/modern_c_ports/olive_demo/README.md)
-
-```sh
-sh examples/modern_c_ports/olive_demo/run.sh           # OLIVE_DEMO PASS
-sh examples/modern_c_ports/olive_demo/run_examples.sh  # OLIVE_EXAMPLES 12 12 0
-```
-
-### Previous raylib suite (archived in git history)
-
-The earlier `examples/raylib_demos/` suite was removed from `alpha-version` in commit `50901f55` in favor of the single-file [`retro_maze_3d`](examples/games/retro_maze_3d/README.md) and [`sokol_demos`](examples/sokol_demos/README.md) above. The captured screenshots from the previous README are preserved in git history at commit [`373ba896`](https://github.com/haseeb-heaven/c-plus/tree/373ba89613a32f5432b6d1fe65c22cf8e1b62758/examples/raylib_demos).
-
-## ▶️ Click-to-play gallery
-
-Every runnable app, game and library example in the repository is listed in the [**gallery**](website/demos/index.html) (`website/demos/` — served under `/demos/` on the site). Each entry has a one-line description, a link to its source, and the exact command to run it.
-
-- **Runs in browser** — the stdlib, SafeLibs, C+ STL and terminal tic-tac-toe entries open in the WASM playground and execute in the browser.
-- **Runs locally** — games ([Pac-Man](examples/games/pacman/README.md), [Retro Maze 3D](examples/games/retro_maze_3d/README.md)), [Olive 2D](examples/modern_c_ports/olive_demo/README.md), Nuklear/microui, sokol, stb and the media apps need SDL3, raylib, sokol or FFmpeg (or a window), so they show a real screenshot and the local command instead of a dead Play button.
-
-Every entry is built and executed end to end by `sh tests/examples/run_all.sh` (wired into `.github/workflows/examples.yml`, `EXAMPLES_ALL 13 13 0 0`), and the gallery itself is tested by `node website/tests/demos.test.mjs`.
-
-## 📚 Examples index
-
-The full index of every runnable example is [`examples/README.md`](examples/README.md) (interactive gallery: [`examples/index.html`](examples/index.html), regenerated by `python3 examples/generate_index.py`). The click-to-play gallery with in-browser vs local-only badges is at [`website/demos/`](website/demos/index.html).
-
-- [`examples/stdlibs/`](examples/stdlibs/README.md) — 11 Modern C+ stdlib examples: [print/scan](examples/stdlibs/example_001_print_scan.cp), [arrays](examples/stdlibs/example_002_arrays.cp), [vectors](examples/stdlibs/example_003_vectors.cp), [strings](examples/stdlibs/example_004_strings.cp), [deque/list](examples/stdlibs/example_005_deque_list.cp), [stack/queue](examples/stdlibs/example_006_stack_queue.cp), [maps/sets](examples/stdlibs/example_007_maps_sets.cp), [try/catch](examples/stdlibs/example_008_try_catch.cp), [RAII](examples/stdlibs/example_009_raii_scope.cp), [text I/O](examples/stdlibs/example_010_text_io_files.cp), [language tour](examples/stdlibs/example_011_language_tour.cp)
-- [`examples/safelibs/`](examples/safelibs/README.md) — 6 Safe-C `_s` examples: [alloc](examples/safelibs/example_001_alloc_s.cp), [memory](examples/safelibs/example_002_memory_s.cp), [strings](examples/safelibs/example_003_string_s.cp), [format](examples/safelibs/example_004_format_s.cp), [file I/O](examples/safelibs/example_005_file_io_s.cp), [drop-in](examples/safelibs/example_006_safe_c_dropin.cp)
-- [`examples/cplus_stl/`](examples/cplus_stl/README.md) — full CTL container showcase and allocator policies (`arena`, `pool`, `data_stack`)
-- [`examples/stdlib_migration/`](examples/stdlib_migration/) — [modern_string.cp](examples/stdlib_migration/modern_string.cp): `string`/`string_view` with a data stack and one-store RAII scope
-- [`examples/apps/`](examples/apps/README.md) — 10 CLI, TUI, GUI, 2D/3D game and media apps (links above)
-- [`examples/games/`](examples/games/README.md) — [retro_maze_3d.cp](examples/games/retro_maze_3d/retro_maze_3d.cp), [pacman.cp](examples/games/pacman/pacman.cp)
-- [`examples/nuklear_gui/`](examples/nuklear_gui/README.md) — [nuklear_gui.cp](examples/nuklear_gui/nuklear_gui.cp)
-- [`examples/microui/`](examples/microui/README.md) — [microui_app.cp](examples/microui/microui_app.cp), [calculator.cp](examples/microui/calculator.cp)
-- [`examples/sokol_demos/`](examples/sokol_demos/README.md) — [triangle.cp](examples/sokol_demos/triangle.cp), [cube.cp](examples/sokol_demos/cube.cp)
-- [`examples/stb_demos/`](examples/stb_demos/README.md) — [image_lab.cp](examples/stb_demos/image_lab.cp)
-- [`examples/modern_c_ports/`](examples/modern_c_ports/README.md) — 30 standalone C11 sample ports and the [olive.c 2D software renderer](examples/modern_c_ports/olive_demo/README.md)
-
-## 🛡️ Safety architecture
-
-C+ applies checks at more than one stage. The compiler rejects violations it can prove before execution. Runtime instrumentation catches supported violations that depend on values only known while the program runs. Safer library interfaces add checks at API boundaries.
-
-```mermaid
-flowchart TD
-    A[C+ source] --> B[C+ lexer and rewriter]
-    B --> C[C+ static analysis]
-    C --> D{Provable violation?}
-    D -->|Yes| E[Compile-time diagnostic]
-    D -->|No| F[RAII and ownership lowering]
-    F --> G[Generated C and C+ runtime]
-    G --> H[Clang checks and UBSan]
-    H --> I[LLVM optimization and code generation]
-    I --> J[Native executable]
-    J --> K{Runtime violation?}
-    K -->|Yes| L[Diagnostic and fail-fast exit]
-    K -->|No| M[Continue execution]
-    N[C+ standard and safer libraries] -.->|Checked API boundaries| G
-```
-
-### 1. Compile-time safety — C+ analysis + Clang
-
-Before native code generation, C+ rewrites its language extensions and runs static checks. Its current checks include:
-
-- Provable constant and supported counted-loop out-of-bounds array accesses.
-- Supported provable null dereferences.
-- Ownership copies, use-after-move and borrowed-pointer escape checks.
-- Data-race and lock-discipline checks promoted to errors in `--strict` (`[CPLUS-RACE]`, `[CPLUS-BORROW]`, `[CPLUS-FFI]`): shared-global writes from a thread entry, one object passed to two threads, a stack borrow passed to a thread, an unbalanced unlock, and inconsistent lock order. These are shape-based checks, not a happens-before analysis — see [data-races.md](docs/spec/models/data-races.md).
-- Selected Clang diagnostics promoted to errors, such as array bounds and uninitialized reads.
-- Deterministic cleanup insertion for supported resource scopes.
-
-Clang handles C parsing, type checking and diagnostics. LLVM handles optimization and native code generation. **LLVM is not, by itself, a proof that a program is memory-safe.**
-
-### 2. Runtime safety — instrumentation + C+ runtime
-
-Some invalid values cannot be known at compile time. Safe builds use Clang's supported sanitizer instrumentation, including undefined-behaviour, bounds, null and alignment checks. The C+ runtime also provides:
-
-- Checked array-index and pointer helpers.
-- Managed allocation tracking and allocation-size metadata.
-- Detection of managed double-free and invalid release.
-- Explicit checks that a managed allocation is still live.
-- Reverse-order cleanup for managed allocations and resource destructors.
-- Fail-fast diagnostics with deterministic exit codes.
-
-```mermaid
-flowchart TD
-    A["Runtime input / computed index"] --> B["Instrumented array access"]
-    B --> C{"Index within bounds?"}
-    C -- Yes --> D["Perform access"]
-    C -- No --> E["UBSan / C+ runtime diagnostic"]
-    E --> F["Abort: non-zero exit"]
-```
-
-### 3. Standard library and safer APIs
-
-The library layer reduces common risks at the point where programs use APIs:
-
-- `String` uses managed storage and scope cleanup.
-- `IntVec` tracks length and capacity.
-- Format-free `print` / `scan` helpers reduce format-string mistakes; string input is bounded.
-- Checked library functions validate supported sizes, arguments and operation results.
-
-The standard library and hardened libc are **in progress**, not a complete ISO C replacement. Library checks complement compiler analysis; they do not make arbitrary raw pointers safe. See [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
-
-### 4. Two library models — checked vs modern (issue #250)
-
-- **CHECKED `_s`** — plain C wrappers under `stdlib/safe/`; checked heap, capacity proven at each call; exported C ABI and legacy symbols unchanged. Use when hardening existing C source, public C boundaries or precompiled C libraries you cannot rewrite.
-- **MODERN Goose-style C+** — `.hp` modules with RAII `drop()`, datastack/arena allocation, one-store release and stable handles. Use when writing new C+ source where you own the call sites and want no per-object malloc on the hot path.
-
-Neither is a complete ISO C replacement: the checked layer covers a catalogued
-subset, and "no heap" is an opt-in policy for C+ source, not a claim about C or
-library internals. Full map in the
-[migration overview](examples/stdlib_migration/), call-by-call choices in the
-[compatibility matrix](docs/SAFE_S_COMPATIBILITY_MATRIX.md), and verification in
-the [ABI gate](docs/abi/STRICT_C_ABI_BOUNDARY.md) / `tests/compiler/abi_gate/run.sh`.
-
-## 🧪 Safety examples
-
-The following examples show the difference between a violation that can be proven before execution and one that is only known at runtime.
-
-**A. Compile-time rejection - known out-of-bounds loop**
-
-```c
-static int grid[4][4];
-
-int main(void) {
-    for (int cell_index = 0; cell_index < 20; cell_index++) {
-        grid[cell_index / 4][cell_index % 4] = cell_index;
-    }
-    return 0;
-}
-```
-
-The C+ static-bounds check proves that the loop reaches row 4 in a four-row
-array and reports an out-of-bounds compile error. No executable is produced.
-
-**Compiler output**
-
-```text
-c+ demo.cp -o demo
-demo.cp:5:13: error: [CPLUS-BOUNDS] out-of-bounds access: index 4 reaches past array 'grid' of length 4
-          grid[cell_index / 4][cell_index % 4] = cell_index;
-              ^
-help: use a bound of grid.len or a smaller index
-```
-
-**B. Runtime rejection - index only known during execution**
-
-```c
-#include <stdio.h>
-
-static volatile int runtime_index = 7;
-
-int main(void) {
-    int values[4] = { 10, 20, 30, 40 };
-
-    printf("valid: %d\n", values[2]);
-    printf("invalid: %d\n", values[runtime_index]);
-    puts("This line must not be reached");
-    return 0;
-}
-```
-
-The `volatile` value prevents the compiler from treating the index as a
-known constant. The program compiles, but the instrumented runtime detects
-the invalid index and terminates with a diagnostic; the final line never
-executes.
-
-**Runtime output**
-
-```text
-demo.cp:10:30: runtime error: index 7 out of bounds for type 'int[4]'
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior demo.cp:10:30
-valid: 30
-Abort trap: 6
-```
-
-## Why C+ is not just strict C
-
-Strict C catches syntax and type errors. C+ adds **compile-time proof**,
-**runtime guards**, and a **no-heap datastack model inspired by GooseLang**:
-scoped arenas with one-store release, so most code never calls malloc.
-
-- `values[20]` on `int values[4]` — caught at compile time — `[CPLUS-BOUNDS]` error, no binary.
-- `message[0xFFFFF]` on a string literal — caught at compile time — bounds error (proven extent).
-- `item` used after `cplus_free(item)` — caught at compile and run time — `[CPLUS-FREE]` refusal, trap 104.
-- datastack frame overflow — caught at run time — chained block, never overflows.
-- view after arena reset — caught at run time — stale token fails `stdlib_view_validate`.
-
-**1. Compile-time bounds**
-
-```c
-int values[4] = { 0 };
-const int index = 20;
-
-values[index] = 1;
-/* error: [CPLUS-BOUNDS] index 20 outside bounds of 'values' */
-```
-
-**2. String-literal extent**
-
-```c
-#include <stdio.h>
-
-const char *message = "Heaven";
-const int offset = 0xFFFFF;
-
-printf("%c\n", message[offset]);
-/* error: index outside the proven extent of the string literal */
-```
-
-**3. Use after free**
-
-```c
-#include "stdlib/safe/safe_c.h"
-
-int *item = (int *)malloc_s(sizeof(int));
-
-free_s(item);
-*item = 3;   /* [CPLUS-LIFETIME] use-after-free refused */
-```
-
-**4. Datastack arena (no heap, GooseLang-style)**
-
-```c
-#include "stdlib/datastack.hp"
-#include "stdlib/scoped_mem.hp"
-
-error status = error();
-stdlib_datastack arena;
-
-stdlib_datastack_init(&arena, 4096u, &status);
-stdlib_scratch_scope scope = stdlib_scratch_scope(&arena);
-
-unsigned char *buffer =
-    (unsigned char *)stdlib_datastack_alloc(&arena, 64u, 16u, &status);
-
-scope.drop();   /* one-store rewind; 0xDD poison in debug */
-```
-
-**5. Stale view after reset**
-
-```c
-#include "stdlib/arena.hp"
-#include "stdlib/view_lifetime.hp"
-
-error status = error();
-stdlib_arena arena;
-unsigned char *view;
-unsigned long long token = 0;
-
-stdlib_arena_init(&arena, 128u, &status);
-view = stdlib_arena_take_checked(&arena, 32u, 16u, &token, &status);
-
-stdlib_arena_destroy(&arena, &status);
-if (stdlib_view_validate(view, token) == 0) {
-    /* false: the reset retired the token */
-}
-```
-
-## Why choose C+
-
-- **Same C source:** `.cp` files stay C-compatible; `LEGACY` keeps your bytes unchanged. Existing C libraries link as-is.
-- **Same C ABI:** `sizeof`/`alignof` of C structs, unions and raw pointers never change. Metadata lives in side tables, so raylib/Nuklear/SDL3 just work.
-- **Compile-time + runtime safety:** proven bounds/lifetime diagnostics before execution, then runtime guards and a live-pointer table after it.
-- **Not Rust-style safety:** borrow checking would need pointer/layout changes and break the C ABI. C+ uses GooseLang-style side tables and scoped arenas instead.
-- **No heap by default:** datastack arenas bump-allocate and rewind with one store; RAII `drop()` is deterministic. No GC, no malloc on the hot path.
-- **Fast where it counts:** measured datastack bump allocation `22 ns/op` vs checked heap `75 ns/op` (and `49 ns/op` vs `19.43 ns/op` raw in small hardened-allocator loops). Guards have a cost (`--release --sanitize=none` opts out); see [Benchmarks](#-benchmarks-and-proof-measured-this-host).
-
-## 🧰 Blood CLI ports (C+ vs Blood)
-
-All six Blood CLI tools are ported to C+ under [`app/`](app/README.md) under C+
-names — `cawk` (bawk), `cjq` (bjq), `ctools` (blood-tools), `cgrep` (bgrep),
-`cfd` (bfd), and `cdu` (bdu) — each with its own tests and differential checks
-against the Blood binaries. Build all six with `sh app/build.sh` and run the
-suites with `sh app/tests/run_all.sh`; details are in
-[`app/README.md`](app/README.md).
-
-Measured 2026-12-24 on macOS arm64 (Apple M2, 8 GiB) with
-`benchmarks/cli/measure.py --repeats 5 --min-seconds 10`, so every timed sample
-lasts at least 10 s and each run is digest-verified. The host was shared with
-other workloads during the run (load average 12-30), so treat the ratios, not
-the absolute seconds, as the signal:
-
-| Port | Blood reference | C+ binary bytes | Blood binary bytes | C+ median s | Blood median s | Time ratio (C+/Blood) |
-|---|---|---:|---:|---:|---:|---:|
-| cawk | bawk 0.1.3 | 291,528 | 1,332,672 | 0.0356 | 0.0212 | 1.68x slower |
-| cjq | bjq 0.1.2 | 291,160 | 3,020,928 | 0.0520 | 0.0350 | 1.49x slower |
-| ctools | blood-tools 0.2.1 | 273,528 | 369,648 | 0.0068 | 0.0380 | 0.18x (5.6x faster) |
-| cgrep | bgrep 0.1.9 | 129,144 | 4,004,480 | 0.0329 | 0.0190 | 1.73x slower |
-| cfd | bfd 0.1.5 | 110,048 | 1,599,088 | 0.0126 | 0.0089 | 1.42x slower |
-| cdu | bdu 0.1.3 | 126,480 | 1,351,088 | 0.0087 | 0.0086 | 1.01x (parity) |
-
-The cgrep/cfd/cdu differential is a digest match on the benchmark workload
-(1/1, exit 0) rather than a case-by-case script. The C+ binaries are 1.4-36x
-smaller than the Blood releases. See [`app/README.md`](app/README.md) for build
-commands, exact measurement commands and the before/after profile notes.
+The apps and games that used to live here — the GUI apps (Nuklear, microui,
+olive, stb demos, sokol demos, cedit, the DOOM/BLOOM port), the calculator and
+media proofs, and the Pac-Man / Retro Maze 3D / Snake / Maze 3D / tic-tac-toe
+games — now live in the C+ Apps & Games Showcase:
+**[haseeb-heaven/awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus)**.
+
+This repository keeps the language examples: `examples/stdlibs/`,
+`examples/safelibs/`, `examples/cplus_stl/`, `examples/modern_c_ports/` — see
+[examples/README.md](examples/README.md).
+
+## 🧰 Blood CLI ports
+
+The six Blood CLI ports (`cawk`, `cjq`, `ctools`, `cgrep`, `cfd`, `cdu`) moved
+to the showcase repository together with their sources, build scripts, tests,
+differential checks, the benchmark harness and the measured comparisons against
+the Blood binaries:
+**[cli-devtools in awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/cli-devtools)**.
 
 ## 📊 Development status
 
@@ -678,7 +334,7 @@ Compile time is the median of 3 builds (Go and Blood are clean builds, since bot
 
 ### C+ only — per-benchmark breakdown (macOS arm64)
 
-Real end-to-end medians recorded on Apple Silicon arm64 (3 timed runs, host-local; `c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). The original `run_bench.sh` and `run_modern_allocators.sh` harnesses were removed with the legacy applications in `a5cec626`; the checked-in, rerunnable benchmark harness in this repository is [`benchmarks/cli/`](benchmarks/cli/README.md):
+Real end-to-end medians recorded on Apple Silicon arm64 (3 timed runs, host-local; `c+ safe` = runtime guards on, `c+ legacy` = `--legacy-c` without runtime guards, compared against `/usr/bin/clang -O2`). The original `run_bench.sh` and `run_modern_allocators.sh` harnesses were removed with the legacy applications in `a5cec626`; the Blood CLI benchmark harness moved to the showcase with the ports ([`benchmarks/cli-ports/`](https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/benchmarks/cli-ports)):
 
 | Benchmark | `c+ --release` (safe) | `c+ --release --legacy-c` | `clang -O2` | Safe vs C | Legacy vs C |
 |---|---|---|---|---|---|
@@ -696,10 +352,6 @@ Real end-to-end medians recorded on Apple Silicon arm64 (3 timed runs, host-loca
 
 ```sh
 ./tests/run_tests.sh
-sh examples/games/run.sh retro_maze_3d
-sh examples/games/run.sh pacman
-sh examples/sokol_demos/run.sh
-sh examples/stb_demos/run.sh
 ```
 
 Passing tests do not prove general memory safety. Review [docs/README.md](docs/README.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and [CXX26_ROADMAP.md](CXX26_ROADMAP.md).

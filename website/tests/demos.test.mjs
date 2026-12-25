@@ -79,7 +79,7 @@ test('site pages link to the demos gallery', () => {
 test('demos manifest covers every showcase category', () => {
   const demos = loadDemos();
   const categories = new Set(demos.map((demo) => demo.category));
-  for (const required of ['Games', 'Olive 2D', 'Apps', 'Graphics demos', 'SafeLibs', 'C+ STL', 'Modern C ports']) {
+  for (const required of ['SafeLibs', 'C+ STL', 'Modern C ports']) {
     assert.ok(categories.has(required), 'missing category: ' + required);
   }
   assert.ok(!categories.has('Standard library'), 'Standard library demos must stay out of the gallery');
@@ -111,16 +111,13 @@ test('every demo source and screenshot resolves to a real file', () => {
   }
 });
 
-test('games, Olive and graphics demos are honestly marked local with run commands', () => {
+test('moved showcase apps are no longer listed in the gallery', () => {
   const demos = loadDemos();
   for (const id of ['pacman', 'retro-maze-3d', 'olive-sdl', 'olive-still', 'nuklear-gui', 'microui', 'sokol-cube']) {
-    const demo = demos.find((item) => item.id === id);
-    assert.ok(demo, 'missing demo: ' + id);
-    assert.equal(demo.mode, 'local', id + ' must be marked local');
-    assert.ok(demo.reason, id + ' needs an honest reason');
-    assert.ok(demo.run, id + ' needs a run command');
-    assert.ok(demo.screenshot, id + ' needs a screenshot');
-    assert.equal(demo.playground, undefined, id + ' must not ship a dead Play button');
+    assert.ok(!demos.some((item) => item.id === id), 'moved demo still listed: ' + id);
+  }
+  for (const demo of demos) {
+    assert.ok(!demo.source.startsWith('examples/apps/'), 'moved source still listed: ' + demo.source);
   }
 });
 
@@ -128,7 +125,7 @@ test('games, Olive and graphics demos are honestly marked local with run command
 
 test('every in-browser demo maps to a playground example with the same source', () => {
   const demos = loadDemos().filter((demo) => demo.mode === 'browser');
-  assert.ok(demos.length >= 19, 'expected the browser playground set');
+  assert.ok(demos.length >= 18, 'expected the browser playground set');
   const examples = loadPlaygroundExamples();
   const byId = new Map(examples.map((example) => [example.id, example]));
   for (const demo of demos) {
