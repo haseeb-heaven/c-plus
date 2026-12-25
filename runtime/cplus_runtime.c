@@ -221,6 +221,7 @@ static void cplus_log_impl(int level, const char *file, int line,
 #if !defined(CPLUS_FORCE_NO_THREAD_BACKEND) &&                                  \
     (defined(__unix__) || defined(__APPLE__))
 #include <pthread.h>
+#include <sched.h>
 #include <unistd.h>
 #define CPLUS_POSIX 1
 #endif
@@ -261,7 +262,10 @@ static size_t cplus_malloc_capacity(const void *p) {
  * handed out.  A smaller declared size is kept verbatim. */
 static size_t cplus_clamp_registered_size(const void *p, size_t bytes) {
   size_t usable = cplus_malloc_capacity(p);
-  if (usable != 0u && bytes > usable)
+  /* bytes == 0 means the compiler could not fold the extent (dynamic-size
+   * malloc/calloc/realloc); when the platform exposes the usable size use it
+   * so the metadata is still accurate. */
+  if (usable != 0u && (bytes == 0u || bytes > usable))
     return usable;
   return bytes;
 }
@@ -797,6 +801,7 @@ static int cplus_quarantine_contains(const void *p) {
 }
 
 static uint64_t cplus_retired_generation(const void *p); /* defined below */
+static int cplus_recent_has(const void *p);              /* defined below */
 
 /* Called with the allocator lock held.  A retired address is a stale alias
  * unless the allocator proves a *new* block currently lives there.  macOS
@@ -817,7 +822,7 @@ static uint64_t cplus_retired_generation(const void *p); /* defined below */
  * F2 open limit.  cplus_malloc_capacity() itself remains available for the
  * *live* clamp path, where the pointer is known to be allocated. */
 static int cplus_retired_address_stale(const void *p) {
-  if (cplus_retired_generation(p) == 0u)
+  if (cplus_retired_generation(p) == 0u && !cplus_recent_has(p))
     return 0;
   if (cplus_quarantine_contains(p))
     return 1;
@@ -838,10 +843,24 @@ static int cplus_retired_address_stale(const void *p) {
 static void cplus_alloc_lock(void) {}
 static void cplus_alloc_unlock(void) {}
 #elif defined(CPLUS_POSIX)
-static pthread_mutex_t cplus_alloc_mutex = PTHREAD_MUTEX_INITIALIZER;
-static void cplus_alloc_lock(void) { pthread_mutex_lock(&cplus_alloc_mutex); }
+/* The side table is mutated for a few hash probes on every managed alloc and
+ * release.  A short spinlock turns those critical sections into an atomic
+ * exchange and a release store; a contended waiter yields after a bounded
+ * spin instead of burning a core.  Mutual exclusion is unchanged. */
+static int cplus_alloc_spin = 0;
+static void cplus_alloc_lock(void) {
+  unsigned spins = 0;
+  while (__atomic_exchange_n(&cplus_alloc_spin, 1, __ATOMIC_ACQUIRE) != 0) {
+    while (__atomic_load_n(&cplus_alloc_spin, __ATOMIC_RELAXED) != 0) {
+      if (++spins == 64u) {
+        sched_yield();
+        spins = 0;
+      }
+    }
+  }
+}
 static void cplus_alloc_unlock(void) {
-  pthread_mutex_unlock(&cplus_alloc_mutex);
+  __atomic_store_n(&cplus_alloc_spin, 0, __ATOMIC_RELEASE);
 }
 
 /* fork() in a multi-threaded process inherits only the calling thread.  If
@@ -855,7 +874,7 @@ static void cplus_alloc_unlock(void) {
 static void cplus_atfork_prepare(void) { cplus_alloc_lock(); }
 static void cplus_atfork_parent(void) { cplus_alloc_unlock(); }
 static void cplus_atfork_child(void) {
-  pthread_mutex_init(&cplus_alloc_mutex, NULL);
+  __atomic_store_n(&cplus_alloc_spin, 0, __ATOMIC_RELEASE);
 }
 __attribute__((constructor)) static void cplus_atfork_install(void) {
   pthread_atfork(cplus_atfork_prepare, cplus_atfork_parent, cplus_atfork_child);
@@ -887,6 +906,12 @@ static size_t cplus_hash(const void *p) {
 
 static size_t cplus_recent_index(const void *p) {
   return (size_t)(cplus_hash(p) & (CPLUS_RECENT_SLOTS - 1u));
+}
+
+/* The recent cache is the first-level retirement record; ledger entries for
+ * evicted recent slots keep the persistent coverage. */
+static int cplus_recent_has(const void *p) {
+  return cplus_recent[cplus_recent_index(p)].ptr == (void *)p;
 }
 
 /* Called with the allocator lock held.  Never returns zero. */
@@ -937,6 +962,42 @@ static void cplus_live_insert(const void *p, size_t size, uint64_t generation) {
   cplus_live[i].size = size;
   cplus_live[i].generation = generation;
   ++cplus_live_count;
+}
+
+static void cplus_live_grow(void);
+
+/* Combined duplicate check and insert for a fresh allocation.  Returns 0 when
+ * the address is already live (the caller reports it) and 1 after inserting.
+ * One probe sequence replaces the separate find_live + live_insert scans. */
+static int cplus_live_insert_fresh(const void *p, size_t size,
+                                   uint64_t generation) {
+  if (cplus_live_cap == 0)
+    cplus_live_grow();
+  size_t mask = cplus_live_cap - 1u;
+  size_t i = cplus_hash(p) & mask;
+  size_t tombstone = cplus_live_cap;
+  for (size_t probe = 0; probe <= mask; ++probe) {
+    void *slot = cplus_live[i].ptr;
+    if (slot == p)
+      return 0;
+    if (slot == NULL) {
+      if (tombstone != cplus_live_cap) {
+        --cplus_live_deleted;
+        i = tombstone;
+      }
+      cplus_live[i].ptr = (void *)p;
+      cplus_live[i].size = size;
+      cplus_live[i].generation = generation;
+      ++cplus_live_count;
+      return 1;
+    }
+    if (slot == CPLUS_TOMBSTONE && tombstone == cplus_live_cap)
+      tombstone = i;
+    i = (i + 1u) & mask;
+  }
+  /* Completely full probe chain: purge tombstones / grow once, then retry. */
+  cplus_live_grow();
+  return cplus_live_insert_fresh(p, size, generation);
 }
 
 /* Persistent retired-address ledger --------------------------------------- */
@@ -1069,6 +1130,20 @@ static void cplus_retired_insert(const void *p, uint64_t generation) {
   ++cplus_retired_count;
 }
 
+/* Called with the allocator lock held.  Records one retirement in the
+ * direct-mapped recent cache.  The previous occupant's ledger entry is
+ * written only when a different address evicts its slot, so churn on a few
+ * hot addresses costs one direct-mapped store per release while every evicted
+ * address still keeps persistent ledger coverage.  Double-free and retired
+ * queries consult the recent cache together with the ledger. */
+static void cplus_record_retired(const void *p, uint64_t generation) {
+  cplus_recent_slot *slot = &cplus_recent[cplus_recent_index(p)];
+  if (slot->ptr != NULL && slot->ptr != p)
+    cplus_retired_insert(slot->ptr, slot->generation);
+  slot->ptr = (void *)p;
+  slot->generation = generation;
+}
+
 /* Called with the allocator lock held.  Only grow when the *live* set needs
  * the room.  Tombstone churn (allocate/free one object repeatedly) used to
  * double the table every time the load threshold was crossed, growing without
@@ -1173,9 +1248,7 @@ void *cplus_realloc_registered(void *oldp, void *newp, size_t bytes,
     old->ptr = CPLUS_TOMBSTONE;
     --cplus_live_count;
     ++cplus_live_deleted;
-    cplus_recent[cplus_recent_index(oldp)].ptr = oldp;
-    cplus_recent[cplus_recent_index(oldp)].generation = old_generation;
-    cplus_retired_insert(oldp, old_generation);
+    cplus_record_retired(oldp, old_generation);
   }
   uint64_t gen = cplus_next_generation();
   if (cplus_live_count + cplus_live_deleted + 1 > cplus_live_cap * 3 / 4)
@@ -1218,9 +1291,7 @@ void cplus_free_registered(void *p, const char *file, int line) {
   slot->ptr = CPLUS_TOMBSTONE;
   --cplus_live_count;
   ++cplus_live_deleted;
-  cplus_recent[cplus_recent_index(p)].ptr = p;
-  cplus_recent[cplus_recent_index(p)].generation = generation;
-  cplus_retired_insert(p, generation);
+  cplus_record_retired(p, generation);
   /* Free while the side-table lock is still held.  Releasing it first lets a
    * concurrent registration insert the same address into the live table
    * before the free lands, leaving a stale live entry and a real double free. */
@@ -1241,16 +1312,15 @@ void *cplus_alloc(size_t size) {
    * never already be live (a second slot would survive one release), and a
    * stale quarantine entry for this address must be dropped so ring eviction
    * cannot free a block that is live again (issue #76). */
-  if (cplus_find_live(p)) {
-    cplus_alloc_unlock();
-    cplus_print_fatal(CPLUS_EXIT_DOUBLE_FREE, "allocation registration", NULL,
-                      0, "allocator returned an already-live address");
-  }
   cplus_quarantine_drop(p);
   uint64_t gen = cplus_next_generation();
   if (cplus_live_count + cplus_live_deleted + 1 > cplus_live_cap * 3 / 4)
     cplus_live_grow();
-  cplus_live_insert(p, size, gen);
+  if (!cplus_live_insert_fresh(p, size, gen)) {
+    cplus_alloc_unlock();
+    cplus_print_fatal(CPLUS_EXIT_DOUBLE_FREE, "allocation registration", NULL,
+                      0, "allocator returned an already-live address");
+  }
   cplus_alloc_unlock();
   return p;
 }
@@ -1320,9 +1390,7 @@ void *cplus_realloc(void *ptr, size_t size) {
   slot->ptr = CPLUS_TOMBSTONE;
   --cplus_live_count;
   ++cplus_live_deleted;
-  cplus_recent[cplus_recent_index(ptr)].ptr = ptr;
-  cplus_recent[cplus_recent_index(ptr)].generation = old_generation;
-  cplus_retired_insert(ptr, old_generation);
+  cplus_record_retired(ptr, old_generation);
 
   if (cplus_find_live(fresh)) {
     free(fresh);
@@ -1384,9 +1452,7 @@ void cplus_release(void *ptr) {
   slot->ptr = CPLUS_TOMBSTONE;
   --cplus_live_count;
   ++cplus_live_deleted;
-  cplus_recent[cplus_recent_index(ptr)].ptr = ptr;
-  cplus_recent[cplus_recent_index(ptr)].generation = generation;
-  cplus_retired_insert(ptr, generation);
+  cplus_record_retired(ptr, generation);
   if (cplus_quarantine_enabled()) {
     void *oldest = cplus_quarantine[cplus_quarantine_next];
     cplus_quarantine[cplus_quarantine_next] = ptr;
@@ -1456,7 +1522,7 @@ int cplus_address_retired(const void *ptr) {
   if (!ptr)
     return 0;
   cplus_alloc_lock();
-  int retired = cplus_retired_generation(ptr) != 0u;
+  int retired = cplus_retired_generation(ptr) != 0u || cplus_recent_has(ptr);
   cplus_alloc_unlock();
   return retired;
 }
