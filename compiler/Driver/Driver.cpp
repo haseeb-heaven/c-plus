@@ -1104,6 +1104,11 @@ static std::string runtimeSourcePath() {
 static Sanitizer effectiveSanitizer(const DriverOptions &opts) {
   if (!opts.sanitizerExplicit && opts.mode == Mode::LegacyC)
     return Sanitizer::None;
+  // The pinned WASI sysroot carries no sanitizer runtime. An implicit default
+  // is dropped here; an explicit request is rejected in runDriver() instead
+  // of silently building without the requested instrumentation.
+  if (opts.target == TargetKind::Wasm32Wasi && !opts.sanitizerExplicit)
+    return Sanitizer::None;
 #if defined(_WIN32)
   // The official LLVM Windows packages ship no usable UBSan runtime (the x64
   // archive's runtime misses its dbghelp dependencies and the arm64 package
@@ -2134,10 +2139,12 @@ static std::vector<std::string> backendArgs(const DriverOptions &opts) {
     args.push_back("-g");
   }
   if (opts.mode == Mode::Safe) {
-#ifndef _WIN32
+#if !defined(_WIN32)
     // The MSVC/clang-cl target has no -pthread flag and rejects it as an
-    // unused argument under the warnings-as-errors policy.
-    args.push_back("-pthread");
+    // unused argument under the warnings-as-errors policy. wasm32-wasi is
+    // single-threaded: no threads profile is advertised.
+    if (opts.target != TargetKind::Wasm32Wasi)
+      args.push_back("-pthread");
 #endif
     // Issue #34: these gates are unconditional in Safe mode. `-w` is consumed
     // by the driver for gcc compatibility but is deliberately NOT forwarded:
@@ -2232,6 +2239,46 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
   if (!conflict.empty()) {
     errs << "error: unsupported sanitizer combination: " << conflict << "\n";
     return 1;
+  }
+  // wasm32-wasi: validate the target contract before any lowering or compile.
+  std::string wasmSysroot;
+  std::string wasmAssetDir;
+  if (opts.target == TargetKind::Wasm32Wasi) {
+    if (opts.sanitizerExplicit && san != Sanitizer::None) {
+      errs << "error: runtime sanitizers are not supported for target "
+              "wasm32-wasi: the pinned WASI sysroot ships no sanitizer "
+              "runtime; remove --sanitize/--no-sanitize or use the native "
+              "target\n";
+      return 1;
+    }
+    if (opts.command == "run") {
+      errs << "error: the `run` command is not supported for target "
+              "wasm32-wasi; build the module with `c+ --target=wasm32-wasi` "
+              "and run it under a WASI preview1 runtime (see "
+              "tests/wasm/run.sh)\n";
+      return 1;
+    }
+    if (opts.autoRuntime) {
+      errs << "error: --auto-runtime is not supported for target wasm32-wasi: "
+              "the pinned WASM C+ runtime does not provide the "
+              "auto-runtime trap handler; runtime safety violations trap the "
+              "module instead\n";
+      return 1;
+    }
+    wasmAssetDir = findWasmAssetDir();
+    std::string sysrootErr;
+    wasmSysroot = wasmSysrootDir(wasmAssetDir, &sysrootErr);
+    if (wasmSysroot.empty()) {
+      errs << "error: target wasm32-wasi toolchain unavailable: " << sysrootErr
+           << "\n";
+      return 1;
+    }
+    if (!clangSupportsWasm(clang)) {
+      errs << "error: target wasm32-wasi requires a backend that accepts "
+              "--target=wasm32-wasi; '"
+           << clang << "' does not\n";
+      return 1;
+    }
   }
   // Native arithmetic guards are suppressed when checkAstSafety's gate sees
   // the driver-selected Undefined sanitizer. A pass-through -fno-sanitize=
@@ -2366,7 +2413,8 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     else if (opts.assemblyOnly)
       output = defaultOutputName(inputs[0]) + ".s";
     else
-      output = "a.out";
+      output =
+          opts.target == TargetKind::Wasm32Wasi ? "a.wasm" : "a.out";
   }
   if (!opts.output.empty() && inputs.size() > 1 &&
       (opts.compileOnly || opts.assemblyOnly || opts.preprocessOnly)) {
@@ -2374,6 +2422,9 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     return 1;
   }
   std::vector<std::string> base = backendArgs(opts);
+  if (opts.target == TargetKind::Wasm32Wasi)
+    for (const auto &f : wasmBackendFlags(wasmSysroot, wasmAssetDir))
+      base.push_back(f);
   // `check` and `build` must feed the safety analyser the SAME gate tokens.
   // backendArgs() omits sanitizer flags for `check` (it only type-checks and
   // must not probe a sanitizer), but checkAstSafety uses their presence to
@@ -2866,6 +2917,26 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       objGuard.path = objPath.str().str();
       guards.push_back(std::move(objGuard));
     }
+    if (opts.target == TargetKind::Wasm32Wasi) {
+      // setjmp/longjmp (C+ exceptions) on wasm; compile-only, so it is not
+      // part of the shared link flags.
+      args.push_back("-mllvm");
+      args.push_back("-wasm-enable-sjlj");
+      // Deterministic debug info: the lowered source temp name and the sysroot
+      // cache directory otherwise leak into .debug_* sections, making two
+      // identical builds differ.
+      llvm::SmallString<256> absTemp;
+      if (llvm::sys::fs::current_path(absTemp))
+        absTemp.clear();
+      llvm::sys::path::append(absTemp, llvm::sys::path::filename(tempPath));
+      std::string inputName = llvm::sys::path::filename(input).str();
+      std::string tmpBase = llvm::sys::path::filename(tempPath).str();
+      for (const std::string &from :
+           {tempPath.str().str(), tmpBase, std::string(absTemp.str())})
+        args.push_back("-ffile-prefix-map=" + from + "=" + inputName);
+      if (!wasmSysroot.empty())
+        args.push_back("-ffile-prefix-map=" + wasmSysroot + "=wasi-sysroot");
+    }
     args.push_back(tempPath.str().str());
 
     if (opts.verbose) {
@@ -2989,7 +3060,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       continue;
     linkArgs.push_back(opts.extraArgs[i]);
   }
-  if (needsSafeLibs) {
+  if (needsSafeLibs && opts.target == TargetKind::Native) {
     // Link libcplus_safecrt.a before libcplus_hardened.a because SafeCRT
     // wrapper symbols reference upstream entries defined in hardened libc.
     if (!extraArgsMentionLib(opts.extraArgs, "cplus_safecrt")) {
@@ -3016,7 +3087,17 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
       linkArgs.push_back("-lm");
 #endif
   }
-  if (!instrumentedRuntime) {
+  if (opts.target == TargetKind::Wasm32Wasi) {
+    // wasm32-wasi links the pinned wasm runtime objects: the mmap shim (the
+    // WASI sysroot has no usable mmap), the safe-libs shim when
+    // `*_s` functions are lowered, and the C+ runtime itself.
+    linkArgs.push_back(joinPath(wasmAssetDir, "mman-shim.wasmobj"));
+    if (needsSafeLibs)
+      linkArgs.push_back(joinPath(wasmAssetDir, "safelibs-shim.wasmobj"));
+    linkArgs.push_back(joinPath(wasmAssetDir, "cplus-runtime.wasmobj"));
+    linkArgs.push_back("-lsetjmp");
+    linkArgs.push_back("-lm");
+  } else if (!instrumentedRuntime) {
     std::string runtime = runtimeLibArg(!strictSafe);
     if (!runtime.empty())
       linkArgs.push_back(runtime);

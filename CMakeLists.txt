@@ -405,6 +405,20 @@ install(DIRECTORY runtime/include/cplus/ DESTINATION include/cplus
 # it the installed compiler warns that the runtime is not instrumented.
 install(FILES runtime/cplus_runtime.c DESTINATION runtime)
 install(FILES compiler/Analysis/libc_contracts.json DESTINATION share/cplus)
+# Pinned wasm32-wasi target assets (issue #438): the driver resolves the
+# sysroot tarball and runtime objects from share/cplus/wasm in an install tree,
+# mirroring website/playground/cplus-wasm in a source checkout.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/website/playground/cplus-wasm/sysroot.tar")
+  install(FILES
+    website/playground/cplus-wasm/sysroot.tar
+    website/playground/cplus-wasm/cplus-runtime.wasmobj
+    website/playground/cplus-wasm/mman-shim.wasmobj
+    website/playground/cplus-wasm/safelibs-shim.wasmobj
+    DESTINATION share/cplus/wasm)
+  install(DIRECTORY website/playground/cplus-wasm/src/
+    DESTINATION share/cplus/wasm/src
+    FILES_MATCHING PATTERN "mman.h")
+endif()
 install(DIRECTORY stdlib DESTINATION .
   FILES_MATCHING PATTERN "*.h" PATTERN "*.hp" PATTERN "*.cp" PATTERN "*.c" PATTERN "*.md")
 install(DIRECTORY third_party/ctl/ctl DESTINATION third_party/ctl
