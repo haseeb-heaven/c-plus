@@ -62,6 +62,7 @@ export function send(baseUrl, request, options = {}) {
             headers: res.headers,
             contentType,
             text,
+            raw,
             json,
             parseError,
             timedOut: false,

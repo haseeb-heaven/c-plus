@@ -91,7 +91,7 @@ const toolchain = obj({
     git_sha: str({ nullable: true, required: false }),
     build_id: str({ nullable: true, required: false }),
   }),
-  backend: obj({ family: str(), version: str(), sanitizer_runtime: str({ nullable: true }) }),
+  backend: obj({ family: str(), version: str({ nullable: true }), sanitizer_runtime: str({ nullable: true }) }),
   frontend: obj({ id: str(), parity: str() }),
   api_version: str(),
 });
@@ -129,8 +129,14 @@ const artifact = obj({
   media_type: str({ enum: ["application/wasm"] }),
   byte_length: num(),
   sha256: str({ pattern: /^[0-9a-f]{64}$/ }),
-  inline_base64: str({ nullable: true }),
-  inline_truncated: bool(),
+  artifact_id: str({ nullable: true, required: false }),
+  url: str({ nullable: true, required: false }),
+  expires_at: str({ nullable: true, required: false }),
+  retrieval_unavailable_reason: str({ nullable: true, required: false }),
+  inline_base64: str({ nullable: true, required: false }),
+  inline_truncated: bool({ required: false }),
+  inline_omitted_reason: str({ nullable: true, required: false }),
+  inline_limit_bytes: num({ required: false }),
 });
 
 const execution = obj({
@@ -190,6 +196,17 @@ export const SCHEMAS = {
         unenforced_limits: arr(str()),
         time_budget_ms: num(),
       }),
+      artifacts: obj(
+        {
+          default_inline: bool(),
+          inline_opt_in_field: str(),
+          retrieval_endpoint: str(),
+          store: str(),
+          bound_to_caller: bool(),
+          stateless: str(),
+        },
+        { required: false },
+      ),
     }),
     auth: str({ enum: ["none", "keys"] }),
     limits: obj({
@@ -198,6 +215,10 @@ export const SCHEMAS = {
       output_bytes: num(),
       max_inline_artifact_bytes: num(),
       max_body_bytes: num(),
+      max_artifact_bytes: num({ required: false }),
+      artifact_ttl_seconds: num({ required: false }),
+      artifact_store_entries: num({ required: false }),
+      artifact_store_bytes: num({ required: false }),
     }),
     rate_limit: obj({ requests: num(), window_seconds: num(), scope: str() }),
     quota: obj({ requests_per_day: num(), reset: str(), scope: str() }),
