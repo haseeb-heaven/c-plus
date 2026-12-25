@@ -131,10 +131,16 @@ frama-c -eva -eva-precision 4 -eva-no-alloc-returns-null -main main \
   proof of C+ compiler correctness, and not a whole-program memory-safety
   guarantee. Loops are analyzed by widening/automatic unrolling, not by a
   bounded search; a `FAIL` alarm can be a false positive. The model mirrors the
-  lowered C+ runtime checks (array bounds, non-null, pointer formation and the
-  checked add/sub/mul/size helpers); the checked div/rem/shift/narrow helpers,
-  float-to-int conversions and exception-runtime entries remain unmodelled and
-  produce `UNSUPPORTED` when reachable.
+  lowered C+ runtime checks (array bounds, non-null, pointer formation, index
+  guard, resource borrow, all checked integer/float helpers, and the size
+  helpers). Exception lowering (`cplus_exception_*`), the live-allocation side
+  table (`cplus_check_live` / `cplus_release`), logging/print/scan and the
+  mutex/TLS wrappers remain unmodelled and produce `UNSUPPORTED` when
+  reachable. The precise proof boundaries are listed in
+  `tests/verification/README.md`; in short, Eva covers one translation unit
+  with one `main`, checks callee pointer bounds only against the declared
+  length, and its model says nothing about whether C+'s checks are the right
+  checks.
 
 #### Reproducing on CI
 

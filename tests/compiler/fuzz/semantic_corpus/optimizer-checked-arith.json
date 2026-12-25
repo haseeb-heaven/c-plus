@@ -1,0 +1,20 @@
+{
+  "name": "optimizer-checked-arith",
+  "subsystem": "optimizer",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdio.h>\nint main(void) {\n  volatile int a = 23;\n  int b = 3;\n  int c = (a * b) + a;\n  printf(\"%d\\n\", c);\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "build_run_opts",
+      "args": [
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "92\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "checked-arith"
+}

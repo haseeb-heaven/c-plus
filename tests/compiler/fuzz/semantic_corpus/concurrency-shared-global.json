@@ -1,0 +1,25 @@
+{
+  "name": "concurrency-shared-global",
+  "subsystem": "concurrency",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include <pthread.h>\nstatic int g;\nstatic void *w(void *p) { (void)p; g++; return p; }\nint main(void) { pthread_t a = 0, b = 0;\n  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n  pthread_join(a, 0); pthread_join(b, 0);\n  return g == 2 ? 0 : 1; }\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject",
+      "contains": [
+        "multiple threads mutate shared global"
+      ]
+    }
+  ],
+  "note": "shared-global"
+}

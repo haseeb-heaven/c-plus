@@ -1,0 +1,33 @@
+{
+  "name": "cross-tu-fnptr-param-ok",
+  "subsystem": "cross-tu",
+  "seed": 1592594996,
+  "files": {
+    "lib.cp": "int triple(int x) { return x * 3; }\nint apply(int (*fn)(int), int x) { return fn(x); }\n",
+    "main.cp": "#include <stdio.h>\nint triple(int);\nint apply(int (*fn)(int), int x);\nint main(void) {\n  printf(\"%d\\n\", apply(triple, 10));\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "compile_obj",
+      "args": [
+        "-c",
+        "--sanitize=none",
+        "lib.cp",
+        "-o",
+        "lib.o"
+      ]
+    },
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp",
+        "lib.o"
+      ],
+      "expect_stdout": "30\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "fnptr-param-ok"
+}

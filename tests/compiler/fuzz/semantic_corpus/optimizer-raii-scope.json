@@ -1,0 +1,20 @@
+{
+  "name": "optimizer-raii-scope",
+  "subsystem": "optimizer",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdio.h>\n#include \"cplus/cplus.h\"\nresource struct R_afd8 { int id; };\nvoid R_afd8_drop(R_afd8 *r) { if (r->id) { printf(\"D%d\\n\", r->id); r->id = 0; } }\nint main(void) {\n  R_afd8 a = {23};\n  { R_afd8 b = {24}; }\n  printf(\"END\\n\");\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "build_run_opts",
+      "args": [
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "D24\nEND\nD23\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "raii-scope"
+}

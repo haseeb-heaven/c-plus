@@ -45,11 +45,14 @@ an exact expected stdout.
 | Exception lowering | `frontend_fuzz` target `exceptions` (no-op without syntax, determinism, marker idempotence); `semantic_fuzz --subsystems exceptions` | try/throw/catch runtime stdout exact; throw from a callee caught in the caller; throw over live resource rejected | `lowerExceptionsImpl` returns source → exception runtime case fails to build/run | 1000 + 12 cases |
 | Type checking | `cplus_typechecker_fuzz`; `semantic_fuzz --subsystems types` | registry classification matches exact `cplus_class`/`cplus_resource` annotations; resource without destructor yields exactly one diagnostic; determinism; CLI rejects resource-without-destructor, constant overflow/narrowing/div-by-zero and accepts resource-with-destructor and defined unsigned wrap | `TypeChecker.cpp` destructor rule disabled → `invariant=destructor-rule` | 400 iterations + 12 cases |
 | AST safety (`AstSafetyCheck`) | `semantic_fuzz --subsystems ast-safety` | use-after-free, double free (including aliased pointers), invalid free, heap out-of-bounds rejected; in-bounds/free accepted | `checkAstSafety` early-returns → `ast-safety` use-after-free accepted | 12 cases |
-| Cross-TU analysis | `semantic_fuzz --subsystems cross-tu` | compiled `.o` + `.cplus-summary` sidecar: UAF/double-free/leak rejected, borrow+release accepted; ABI manifest and parameter-type mismatch rejected, match accepted; sibling-source summary UAF/leak rejected | `writeOwnershipSummarySidecar` no-op → cross-TU UAF consumer accepted | 12 cases |
+| Cross-TU analysis | `semantic_fuzz --subsystems cross-tu` | compiled `.o` + `.cplus-summary` sidecar: UAF/double-free/leak rejected, borrow+release accepted; ABI manifest and parameter-type mismatch rejected, match accepted; sibling-source summary UAF/leak rejected; function pointers passed to and returned from another TU run with exact stdout, and a mismatched function-pointer parameter is rejected | `writeOwnershipSummarySidecar` no-op → cross-TU UAF consumer accepted | 12 cases |
+| Templates | `semantic_fuzz --subsystems templates` | `template <typename T>` struct, class (constructor + methods), function template, value copy and drop-member RAII instantiate across types and produce exact stdout; unknown type argument and missing field are rejected | template instantiation dropped → `templates` build/run case fails | 12 cases |
+| Optimizer equivalence | `semantic_fuzz --subsystems optimizer` | the same well-defined program built with `--debug` (`-O0`) and `--release` (`-O2`) must both produce the exact stdout and agree with each other (checked arithmetic, bounds loop, struct pointer, RAII, exceptions, template, pointer formation, unsigned wrap) | `-O2`-only divergence → `build_run_opts` reports `optimizer disagreement` | 12 cases |
+| Concurrency | `semantic_fuzz --subsystems concurrency`; `sanitizer_fuzz.py` TSan layer | unsynchronised shared writes (plain and `volatile`), lock held on return, lock-order inversion, worker stack borrow and shared-ownership double release rejected; locked/atomic workers build and print exact count, early-return-unlock and distinct-heap workers accepted; TSan runtime cases clean with a race negative control | race report disabled → unsafe case accepted | 12 cases + 2 TSan runtime |
 | Legacy-C differential | `fuzz.py` | compile outcome, stdout and exit status vs host compiler; mismatch must reproduce | `Driver.cpp` legacy mode rewrites `1`→`2` → `FUZZ_STRICT: 12 reproducible mismatch(es)` | 3 seeds × 60 cases |
 | Mutation through driver | `semantic_fuzz --mutations 30` | no crash/hang, exit in {0,1}, diagnostics deterministic across two runs | exercised by the driver-level defects above | 30 mutations |
-| Sanitizers | `sanitizer_fuzz.py` | generated well-defined programs build/run clean with ASan+UBSan and no banner; ASan negative control must be DETECTED; optional sanitized compiler run | negative control heap overflow reported by ASan | 4 runtime cases + 3 targets × 150 iterations |
-| Retained corpora | `check_corpus.sh`, `semantic_fuzz --replay-corpus semantic_corpus` | old hang corpus terminates; 29 semantic regressions keep their exact verdicts | injected defects above fail their replay oracles | 2 + 29 files |
+| Sanitizers | `sanitizer_fuzz.py` | generated well-defined programs build/run clean with ASan+UBSan and no banner; ASan negative control must be DETECTED; TSan runtime cases must run clean and a legacy-C race control must be DETECTED; optional sanitized compiler run | negative controls (ASan heap overflow, TSan data race) must report | 4 runtime + 2 thread cases + 3 targets × 150 iterations |
+| Retained corpora | `check_corpus.sh`, `semantic_fuzz --replay-corpus semantic_corpus` | old hang corpus terminates; 40 semantic regressions keep their exact verdicts | injected defects above fail their replay oracles | 2 + 40 files |
 
 ## Reproduce
 
@@ -139,20 +142,34 @@ the result in `results/sanitizers/summary.json`:
   straight-line effects; effects inside conditionals, loops, function
   pointers across TUs, or libraries without a sidecar remain unproven (and are
   disclosed as UNKNOWN by the compiler).
-* **Templates, regions, concurrency/data-race analysis, optimizer-level
-  miscompilation, MSan/TSan runtime program suites**, and Windows builds are
-  outside this harness.
+* **Remaining shape gaps.** Templates are exercised for struct/class/function
+  instantiation, drop members and two invalid forms; partial/variadic
+  specialisation, template-template and non-type parameters and the policy
+  matrix of `vector<T, policy>` are covered by dedicated tests, not by the
+  generated fuzzer. Concurrency covers the documented compile-time race
+  diagnostics plus two clean TSan runtime shapes and a race control; it is not
+  a race-freedom proof for arbitrary programs. Optimizer equivalence compares
+  `--debug` (-O0) and `--release` (-O2) observable behaviour on the generated
+  shape set only; it does not enumerate optimizer passes. Cross-TU function
+  pointers cover pass/return/mismatch, not callbacks that free through an
+  opaquely resolved pointer. Regions, MSan, and Windows builds remain outside
+  this harness.
 * **Conditional and `realloc` ownership flows** are not diagnosed by the
   current front end: `if (cond) free(p);` returning with `p` unreleased and
   `q = realloc(p, ...); return *p;` both pass the strict check, so the harness
   records them as gaps rather than asserting a reject they cannot satisfy.
+* **Release through a cross-TU function-pointer callback** is also accepted:
+  a consumer that calls `run_cb(release_it, p)` (with `run_cb(void (*cb)(void *),
+  void *)` defined in another TU and `release_it` calling `free(p)`) and then
+  dereferences `p` passes the strict cross-TU check.  The harness does not
+  assert a reject for this shape until the front end reports an effect summary
+  for indirect calls.
 * **Known unsupported/uncovered verification paths:** Frama-C Eva rows cover
-  single-TU programs only; C+ exception lowering, pointer arithmetic inside
-  callees with unknown lengths, and unmodelled runtime helpers such as
-  narrowing are outside the Eva corpus. Fuzz coverage excludes templates,
-  concurrency, cross-TU function pointers, optimizer-level miscompilation and
-  Windows; the `sanitizer_fuzz.py` probe records MSan as UNSUPPORTED on macOS
-  arm64.
+  single-TU programs only; exception lowering, the live-allocation side table,
+  pointer arithmetic inside callees with unknown lengths, and logging/print/
+  scan entry points remain outside the Eva model and are recorded as
+  UNSUPPORTED or as proof boundaries in `tests/verification/README.md`. The
+  `sanitizer_fuzz.py` probe records MSan as UNSUPPORTED on macOS arm64.
 * **LeakSanitizer effectiveness on macOS** is only probed by a clean run; a
   genuine leak report on macOS is not used as an oracle (the probe records
   compile/run support, not leak detection).
@@ -187,6 +204,17 @@ the result in `results/sanitizers/summary.json`:
 | `cross-tu-use-after-free.json` | cross-tu | reject `use-after-free` |
 | `cross-tu-borrow-ok.json` | cross-tu | accept |
 | `cross-tu-abi-mismatch.json` | cross-tu | reject `CPLUS-ABI` |
+| `cross-tu-fnptr-param-ok.json` | cross-tu | run: `30\n` (callback across TUs) |
+| `cross-tu-fnptr-return-ok.json` | cross-tu | run: `12\n` (returned function pointer) |
+| `cross-tu-fnptr-mismatch.json` | cross-tu | reject mismatched function-pointer parameter |
+| `templates-struct-ok.json` | templates | run: `5\n` |
+| `templates-template-drop.json` | templates | run: `peek 5\ndrop 5\ndrops 1\n` |
+| `templates-unknown-type-arg.json` | templates | reject unknown type argument |
+| `optimizer-raii-scope.json` | optimizer | `--debug` and `--release` both print the exact scope cleanup output |
+| `optimizer-checked-arith.json` | optimizer | `--debug` and `--release` both print the exact arithmetic result |
+| `concurrency-shared-global.json` | concurrency | reject unsynchronised shared global |
+| `concurrency-safe-locked.json` | concurrency | run: `2\n` |
+| `concurrency-safe-atomic.json` | concurrency | run: `2\n` |
 
 Seeds used in CI for generated cases are printed in `results/.../summary.json`
 and per case in each failure's `case.json`; they are derived from the fixed

@@ -48,6 +48,7 @@ SEEDS=${FUZZ_SEEDS:-"0x5EED1234 0xC0FFEE 0x1BADB002"}
 ITERATIONS=${FUZZ_ITERATIONS:-1000}
 SEMANTIC_CASES=${FUZZ_SEMANTIC_CASES:-12}
 MUTATIONS=${FUZZ_MUTATIONS:-30}
+THREAD_CASES=${FUZZ_THREAD_CASES:-2}
 RESULTS=${FUZZ_RESULTS_DIR:-"$HERE/results/ci"}
 
 if [ ! -x "$CPLUS" ]; then
@@ -107,7 +108,7 @@ else
 fi
 
 echo ""
-echo "== semantic fuzzing (ast-safety, raii, nullability, bounds, exceptions, cross-TU, types)"
+echo "== semantic fuzzing (ast-safety, raii, nullability, bounds, exceptions, cross-TU, types, templates, optimizer, concurrency)"
 FUZZ_STRICT=1 \
   python3 "$HERE/semantic_fuzz.py" \
     --cplus-bin "$CPLUS" \
@@ -134,7 +135,7 @@ else
 fi
 # shellcheck disable=SC2086
 python3 "$HERE/sanitizer_fuzz.py" \
-  --cplus-bin "$CPLUS" --cases 4 --strict \
+  --cplus-bin "$CPLUS" --cases 4 --thread-cases "$THREAD_CASES" --strict \
   --results "$RESULTS/sanitizers" $SAN_ARGS || rc=1
 
 echo ""

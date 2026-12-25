@@ -1,0 +1,21 @@
+{
+  "name": "templates-struct-ok",
+  "subsystem": "templates",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "#include <stdio.h>\ntemplate <typename T>\nstruct Box_6a2d { T value; };\nint main(void) {\n  Box_6a2d<int> b;\n  b.value = 5;\n  printf(\"%d\\n\", b.value);\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp"
+      ],
+      "expect_stdout": "5\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "struct-field-int"
+}

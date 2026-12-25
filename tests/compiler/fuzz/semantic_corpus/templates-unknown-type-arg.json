@@ -1,0 +1,22 @@
+{
+  "name": "templates-unknown-type-arg",
+  "subsystem": "templates",
+  "seed": 1592594996,
+  "files": {
+    "main.cp": "template <typename T>\nstruct Box_6a2d { T value; };\nint main(void) { Box_6a2d<Missing_ca7c> b; return 0; }\n"
+  },
+  "actions": [
+    {
+      "op": "check",
+      "args": [
+        "-fsyntax-only",
+        "--strict",
+        "--sanitize=none",
+        "--diagnostics-format=json",
+        "main.cp"
+      ],
+      "expect": "reject"
+    }
+  ],
+  "note": "unknown-type-arg"
+}

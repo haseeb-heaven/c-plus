@@ -1,0 +1,33 @@
+{
+  "name": "cross-tu-fnptr-return-ok",
+  "subsystem": "cross-tu",
+  "seed": 1592594996,
+  "files": {
+    "lib.cp": "int triple(int x) { return x * 3; }\nint (*getop(void))(int) { return triple; }\n",
+    "main.cp": "#include <stdio.h>\nint (*getop(void))(int);\nint main(void) {\n  int (*f)(int) = getop();\n  printf(\"%d\\n\", f(4));\n  return 0;\n}\n"
+  },
+  "actions": [
+    {
+      "op": "compile_obj",
+      "args": [
+        "-c",
+        "--sanitize=none",
+        "lib.cp",
+        "-o",
+        "lib.o"
+      ]
+    },
+    {
+      "op": "build_run",
+      "args": [
+        "--default",
+        "--sanitize=none",
+        "main.cp",
+        "lib.o"
+      ],
+      "expect_stdout": "12\n",
+      "expect_rc": 0
+    }
+  ],
+  "note": "fnptr-return-ok"
+}

@@ -12,6 +12,13 @@ semantic paths the in-process dependency-free harness cannot reach:
   * cross-tu         ownership summary sidecars and interface manifests
   * types            C+ type rules: resource destructor, constant conversions,
                      overflow and division-by-zero front-end rejection
+  * templates        template structs, classes, functions and drop members:
+                     monomorphised instantiations and rejected invalid usage
+  * optimizer        the same well-defined program built with --debug (-O0)
+                     and --release (-O2) must agree on stdout and exit status
+  * concurrency      data-race analysis: unsynchronised shared writes, held
+                     locks, lock-order inversions and accepted synchronised
+                     programs
 
 Every generated case has a *sound* oracle, chosen so undefined C behaviour is
 never used as a differential oracle:
@@ -56,6 +63,9 @@ SUBSYSTEMS = [
     "exceptions",
     "cross-tu",
     "types",
+    "templates",
+    "optimizer",
+    "concurrency",
 ]
 
 CHECK_FLAGS = ["-fsyntax-only", "--strict", "--sanitize=none",
@@ -86,6 +96,12 @@ def make_case(subsystem, index, seed):
         return gen_cross_tu(rng, index, seed)
     if subsystem == "types":
         return gen_types(rng, index, seed)
+    if subsystem == "templates":
+        return gen_templates(rng, index, seed)
+    if subsystem == "optimizer":
+        return gen_optimizer(rng, index, seed)
+    if subsystem == "concurrency":
+        return gen_concurrency(rng, index, seed)
     raise ValueError("unknown subsystem: " + subsystem)
 
 
@@ -517,7 +533,8 @@ def gen_exceptions(rng, index, seed):
 
 def gen_cross_tu(rng, index, seed):
     cats = ["uaf", "double-free", "leak", "borrow-ok", "abi-mismatch",
-            "abi-ok", "sibling-uaf", "abi-param-mismatch", "sibling-leak"]
+            "abi-ok", "sibling-uaf", "abi-param-mismatch", "sibling-leak",
+            "fnptr-param-ok", "fnptr-return-ok", "fnptr-mismatch"]
     cat = cats[index % len(cats)]
     f = ident(rng, "freeit")
     m = ident(rng, "mk")
@@ -541,7 +558,7 @@ def gen_cross_tu(rng, index, seed):
             "  return *p;\n"
             "}\n" % (f, v, f))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -559,7 +576,7 @@ def gen_cross_tu(rng, index, seed):
             "  return 0;\n"
             "}\n" % (f, v, f))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -575,7 +592,7 @@ def gen_cross_tu(rng, index, seed):
             "  return 0;\n"
             "}\n" % (m, m, v))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -593,7 +610,7 @@ def gen_cross_tu(rng, index, seed):
             "  return 0;\n"
             "}\n" % (m, f, m, v, f))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -604,7 +621,7 @@ def gen_cross_tu(rng, index, seed):
             "double %s(void);\n"
             "int main(void) { return %s() != 0; }\n" % (s, s))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -617,7 +634,7 @@ def gen_cross_tu(rng, index, seed):
             "int main(void) { printf(\"%%d\\n\", %s()); return 0; }\n"
             % (s, s))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "build_run",
                         "args": ["--default", "--sanitize=none", "main.cp",
                                  "lib.o"],
@@ -627,7 +644,7 @@ def gen_cross_tu(rng, index, seed):
             "int %s(long a, long b);\n"
             "int main(void) { return %s(1, 2); }\n" % (s, s))
         actions.append({"op": "compile_obj",
-                        "args": ["-c", "lib.cp", "-o", "lib.o"]})
+                        "args": ["-c", "--sanitize=none", "lib.cp", "-o", "lib.o"]})
         actions.append({"op": "check",
                         "args": ["-fsyntax-only", "--sanitize=none",
                                  "--diagnostics-format=json", "main.cp",
@@ -648,6 +665,59 @@ def gen_cross_tu(rng, index, seed):
                         "expect": "reject",
                         "contains": ["ownership leaked"],
                         "deterministic": False})
+    elif cat == "fnptr-param-ok":
+        files["lib.cp"] = (
+            "int triple(int x) { return x * 3; }\n"
+            "int apply(int (*fn)(int), int x) { return fn(x); }\n")
+        files["main.cp"] = (
+            "#include <stdio.h>\n"
+            "int triple(int);\n"
+            "int apply(int (*fn)(int), int x);\n"
+            "int main(void) {\n"
+            '  printf("%%d\\n", apply(triple, %d));\n'
+            "  return 0;\n"
+            "}\n" % (v % 30 + 1))
+        actions.append({"op": "compile_obj",
+                        "args": ["-c", "--sanitize=none", "lib.cp",
+                                 "-o", "lib.o"]})
+        actions.append({"op": "build_run",
+                        "args": ["--default", "--sanitize=none", "main.cp",
+                                 "lib.o"],
+                        "expect_stdout": "%d\n" % ((v % 30 + 1) * 3),
+                        "expect_rc": 0})
+    elif cat == "fnptr-return-ok":
+        files["lib.cp"] = (
+            "int triple(int x) { return x * 3; }\n"
+            "int (*getop(void))(int) { return triple; }\n")
+        files["main.cp"] = (
+            "#include <stdio.h>\n"
+            "int (*getop(void))(int);\n"
+            "int main(void) {\n"
+            "  int (*f)(int) = getop();\n"
+            '  printf("%d\\n", f(4));\n'
+            "  return 0;\n"
+            "}\n")
+        actions.append({"op": "compile_obj",
+                        "args": ["-c", "--sanitize=none", "lib.cp",
+                                 "-o", "lib.o"]})
+        actions.append({"op": "build_run",
+                        "args": ["--default", "--sanitize=none", "main.cp",
+                                 "lib.o"],
+                        "expect_stdout": "12\n", "expect_rc": 0})
+    elif cat == "fnptr-mismatch":
+        files["lib.cp"] = (
+            "int triple(int x) { return x * 3; }\n"
+            "int take(int (*fn)(int)) { return fn(3); }\n")
+        files["main.cp"] = (
+            "int triple(int);\n"
+            "int take(int (*fn)(long));\n"
+            "int main(void) { return take(triple); }\n")
+        actions.append({"op": "compile_obj",
+                        "args": ["-c", "--sanitize=none", "lib.cp",
+                                 "-o", "lib.o"]})
+        actions.append({"op": "check",
+                        "args": CHECK_FLAGS + ["main.cp"],
+                        "expect": "reject"})
     else:  # sibling-uaf (summaries extracted from the sibling source)
         files["main.cp"] = (
             "#include <stdlib.h>\n"
@@ -711,6 +781,375 @@ def gen_types(rng, index, seed):
         act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
                "expect": "accept"}
     return base_case("types", index, seed, {"main.cp": src}, [act], cat)
+
+
+def gen_templates(rng, index, seed):
+    cats = ["struct-field-int", "struct-field-double", "class-method",
+            "function-template", "template-drop", "unknown-type-arg",
+            "missing-field", "value-roundtrip"]
+    cat = cats[index % len(cats)]
+    b = ident(rng, "Box")
+    c = ident(rng, "Counter")
+    v = rng.randrange(1, 40)
+    if cat == "struct-field-int":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<int> b;\n"
+            "  b.value = %d;\n"
+            '  printf("%%d\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, v))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d\n" % v, "expect_rc": 0}
+    elif cat == "struct-field-double":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<double> b;\n"
+            "  b.value = 2.5;\n"
+            '  printf("%%.1f\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "2.5\n", "expect_rc": 0}
+    elif cat == "class-method":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "class %s {\n"
+            "    T value;\n"
+            "public:\n"
+            "    %s(T start) { this->value = start; }\n"
+            "    T get(void) { return this->value; }\n"
+            "    void add(T amount) { this->value = this->value + amount; }\n"
+            "};\n"
+            "int main(void) {\n"
+            "  %s<int> c = %s<int>(%d);\n"
+            "  c.add(5);\n"
+            '  printf("%%d\\n", c.get());\n'
+            "  return 0;\n"
+            "}\n" % (c, c, c, c, v))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d\n" % (v + 5), "expect_rc": 0}
+    elif cat == "function-template":
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "T twice(T value) { return value + value; }\n"
+            "int main(void) {\n"
+            '  printf("%%d %%.1f\\n", twice(%d), twice(1.5));\n'
+            "  return 0;\n"
+            "}\n" % v)
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d 3.0\n" % (v * 2), "expect_rc": 0}
+    elif cat == "template-drop":
+        src = (
+            "#include <stdio.h>\n"
+            "int drops = 0;\n"
+            "class Buffer {\n"
+            "    int value;\n"
+            "public:\n"
+            "    Buffer(int v) { this->value = v; }\n"
+            "    int get(void) { return this->value; }\n"
+            '    void drop(void) { drops = drops + 1; printf("drop %%d\\n", this->value); }\n'
+            "};\n"
+            "template <typename T>\n"
+            "class %s {\n"
+            "    T item;\n"
+            "public:\n"
+            "    %s(T value) { this->item = value; }\n"
+            "    int peek(void) { return this->item.get(); }\n"
+            "    void drop(void) { this->item.drop(); }\n"
+            "};\n"
+            "int main(void) {\n"
+            "  { %s<Buffer> box = %s<Buffer>(Buffer(%d));\n"
+            '    printf("peek %%d\\n", box.peek()); }\n'
+            '  printf("drops %%d\\n", drops);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, b, b, v))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "peek %d\ndrop %d\ndrops 1\n" % (v, v),
+               "expect_rc": 0}
+    elif cat == "unknown-type-arg":
+        t = ident(rng, "Missing")
+        src = (
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) { %s<%s> b; return 0; }\n" % (b, b, t))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject"}
+    elif cat == "missing-field":
+        src = (
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) { %s<int> b; b.%s = 1; return 0; }\n"
+            % (b, b, ident(rng, "nope")))
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject"}
+    else:  # value-roundtrip: an instantiated struct is an ordinary value
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<int> a;\n"
+            "  a.value = %d;\n"
+            "  %s<int> b = a;\n"
+            '  printf("%%d\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, v, b))
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "%d\n" % v, "expect_rc": 0}
+    return base_case("templates", index, seed, {"main.cp": src}, [act], cat)
+
+
+def gen_optimizer(rng, index, seed):
+    cats = ["checked-arith", "array-loop", "struct-pointer", "raii-scope",
+            "exception-catch", "template-box", "pointer-formation",
+            "unsigned-wrap"]
+    cat = cats[index % len(cats)]
+    v = rng.randrange(1, 40)
+    n = 4 + rng.randrange(0, 4)
+    if cat == "checked-arith":
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  volatile int a = %d;\n"
+            "  int b = 3;\n"
+            "  int c = (a * b) + a;\n"
+            '  printf("%%d\\n", c);\n'
+            "  return 0;\n"
+            "}\n" % v)
+        expected = "%d\n" % (v * 3 + v)
+    elif cat == "array-loop":
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  int a[%d];\n"
+            "  for (int i = 0; i < %d; i++) a[i] = i * 2;\n"
+            "  int s = 0;\n"
+            "  for (int i = 0; i < %d; i++) s += a[i];\n"
+            '  printf("%%d\\n", s);\n'
+            "  return 0;\n"
+            "}\n" % (n, n, n))
+        expected = "%d\n" % sum(i * 2 for i in range(n))
+    elif cat == "struct-pointer":
+        src = (
+            "#include <stdio.h>\n"
+            "struct P { int x; int y; };\n"
+            "int main(void) {\n"
+            "  struct P s = {%d, %d};\n"
+            "  struct P *p = &s;\n"
+            '  printf("%%d\\n", p->x + p->y);\n'
+            "  return 0;\n"
+            "}\n" % (v, v + 1))
+        expected = "%d\n" % (v + v + 1)
+    elif cat == "raii-scope":
+        r = ident(rng, "R")
+        src = (RAII_PRE % (r, r, r) +
+               "int main(void) {\n"
+               "  %s a = {%d};\n"
+               "  { %s b = {%d}; }\n"
+               '  printf("END\\n");\n'
+               "  return 0;\n"
+               "}\n" % (r, v, r, v + 1))
+        expected = "D%d\nEND\nD%d\n" % (v + 1, v)
+    elif cat == "exception-catch":
+        src = (
+            '#include <stdio.h>\n'
+            '#include "cplus/cplus.h"\n'
+            "int main(void) {\n"
+            '  try { printf("before\\n"); throw %d; printf("after\\n"); }\n'
+            '  catch (Exception e) { printf("caught %%d\\n", e.code); }\n'
+            '  printf("done\\n");\n'
+            "  return 0;\n"
+            "}\n" % (2 + (v % 20)))
+        expected = "before\ncaught %d\ndone\n" % (2 + (v % 20))
+    elif cat == "template-box":
+        b = ident(rng, "Box")
+        src = (
+            "#include <stdio.h>\n"
+            "template <typename T>\n"
+            "struct %s { T value; };\n"
+            "int main(void) {\n"
+            "  %s<int> b;\n"
+            "  b.value = %d;\n"
+            '  printf("%%d\\n", b.value);\n'
+            "  return 0;\n"
+            "}\n" % (b, b, v))
+        expected = "%d\n" % v
+    elif cat == "pointer-formation":
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  int a[%d];\n"
+            "  for (int i = 0; i < %d; i++) a[i] = i + 1;\n"
+            "  int *p = a + 2;\n"
+            '  printf("%%d\\n", *p);\n'
+            "  return 0;\n"
+            "}\n" % (n, n))
+        expected = "3\n"
+    else:  # unsigned-wrap: defined wraparound at both optimization levels
+        src = (
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            "  unsigned u = 4294967295u;\n"
+            "  u = u + %du;\n"
+            '  printf("%%u\\n", u);\n'
+            "  return 0;\n"
+            "}\n" % v)
+        expected = "%d\n" % ((0xFFFFFFFF + v) & 0xFFFFFFFF)
+    act = {"op": "build_run_opts",
+           "args": ["--sanitize=none", "main.cp"],
+           "expect_stdout": expected, "expect_rc": 0}
+    return base_case("optimizer", index, seed, {"main.cp": src}, [act], cat)
+
+
+def gen_concurrency(rng, index, seed):
+    cats = ["shared-global", "volatile-shared", "missing-unlock",
+            "lock-order-inversion", "stack-borrow",
+            "shared-double-release", "safe-locked", "safe-atomic",
+            "safe-early-return", "safe-distinct-heap"]
+    cat = cats[index % len(cats)]
+    v = rng.randrange(1, 9)
+    pre = "#include <stdio.h>\n#include <pthread.h>\n"
+    if cat == "shared-global":
+        src = (pre +
+               "static int g;\n"
+               "static void *w(void *p) { (void)p; g++; return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               "  return g == 2 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["multiple threads mutate shared global"]}
+    elif cat == "volatile-shared":
+        src = (pre +
+               "static volatile int counter;\n"
+               "static void *w(void *p) { (void)p; counter++; return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               "  return counter == 2 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["multiple threads mutate shared global"]}
+    elif cat == "missing-unlock":
+        src = (pre +
+               "static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static int g;\n"
+               "static void *w(void *p) { pthread_mutex_lock(&m); g++; return p; }\n"
+               "int main(void) { pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w, 0); pthread_join(t, 0);\n"
+               "  return g == 1 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["still held on this return path"]}
+    elif cat == "lock-order-inversion":
+        src = (pre +
+               "static pthread_mutex_t a = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static pthread_mutex_t b = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static void *w1(void *p) { (void)p; pthread_mutex_lock(&a); "
+               "pthread_mutex_lock(&b); pthread_mutex_unlock(&b); "
+               "pthread_mutex_unlock(&a); return p; }\n"
+               "static void *w2(void *p) { (void)p; pthread_mutex_lock(&b); "
+               "pthread_mutex_lock(&a); pthread_mutex_unlock(&a); "
+               "pthread_mutex_unlock(&b); return p; }\n"
+               "int main(void) { pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w1, 0); pthread_join(t, 0);\n"
+               "  pthread_create(&t, 0, w2, 0); pthread_join(t, 0);\n"
+               "  return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["inconsistent lock order"]}
+    elif cat == "stack-borrow":
+        src = (pre +
+               "struct scratch { int top; int data[8]; };\n"
+               "static void *w(void *p) { struct scratch *s = (struct scratch *)p; "
+               "s->data[s->top++] = 1; return p; }\n"
+               "int main(void) { struct scratch local = {0}; pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w, &local); pthread_join(t, 0);\n"
+               "  return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["stack borrow passed to thread"]}
+    elif cat == "shared-double-release":
+        src = (pre +
+               '#include "cplus/cplus.h"\n'
+               "static void *shared_obj;\n"
+               "static void *w(void *p) { (void)p; cplus_release(shared_obj); "
+               "return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  shared_obj = cplus_alloc(64);\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0); return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "reject",
+               "contains": ["double free of shared global"]}
+    elif cat == "safe-locked":
+        src = (pre +
+               "static int g;\n"
+               "static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static void *w(void *p) { (void)p; pthread_mutex_lock(&m); g++; "
+               "pthread_mutex_unlock(&m); return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               '  printf("%d\\n", g); return 0; }\n')
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "2\n", "expect_rc": 0}
+    elif cat == "safe-atomic":
+        src = (pre +
+               "#include <stdatomic.h>\n"
+               "static atomic_int c;\n"
+               "static void *w(void *p) { (void)p; atomic_fetch_add(&c, 1); "
+               "return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               '  printf("%d\\n", atomic_load(&c)); return 0; }\n')
+        act = {"op": "build_run",
+               "args": ["--default", "--sanitize=none", "main.cp"],
+               "expect_stdout": "2\n", "expect_rc": 0}
+    elif cat == "safe-early-return":
+        src = (pre +
+               "static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\n"
+               "static int g;\n"
+               "static void *w(void *p) { pthread_mutex_lock(&m);\n"
+               "  if (p) { pthread_mutex_unlock(&m); return p; }\n"
+               "  g++; pthread_mutex_unlock(&m); return p; }\n"
+               "int main(void) { pthread_t t = 0;\n"
+               "  pthread_create(&t, 0, w, 0); pthread_join(t, 0);\n"
+               "  return g == 1 ? 0 : 1; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "accept"}
+    else:  # safe-distinct-heap: each worker owns its allocation
+        src = (pre +
+               '#include "cplus/cplus.h"\n'
+               "static void *w(void *p) { (void)p;\n"
+               "  void *q = cplus_alloc(64);\n"
+               "  if (q) cplus_release(q);\n"
+               "  return p; }\n"
+               "int main(void) { pthread_t a = 0, b = 0;\n"
+               "  pthread_create(&a, 0, w, 0); pthread_create(&b, 0, w, 0);\n"
+               "  pthread_join(a, 0); pthread_join(b, 0);\n"
+               "  return 0; }\n")
+        act = {"op": "check", "args": CHECK_FLAGS + ["main.cp"],
+               "expect": "accept"}
+    return base_case("concurrency", index, seed, {"main.cp": src}, [act], cat)
 
 
 # ---------------------------------------------------------------------------
@@ -834,6 +1273,40 @@ def run_case(case, work_root, bin_path, timeout):
                                "error": "stdout mismatch: got %r expected %r"
                                         % (out2[:400], action["expect_stdout"][:400])}
             records.append({"op": op, "rc": rc2})
+        elif op == "build_run_opts":
+            outputs = []
+            for mode, flag in (("o0", "--debug"), ("o2", "--release")):
+                exe = case_dir / ("case-%d-%s.bin" % (idx, mode))
+                rc, out, err, timed_out = run_cmd(
+                    [str(bin_path)] + action["args"] + [flag, "-o", str(exe)],
+                    case_dir, timeout)
+                if timed_out or rc != 0:
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "build failed rc=%r" % rc,
+                                   "stderr": err[:1500]}
+                rc2, out2, err2, to2 = run_cmd([str(exe)], case_dir, timeout)
+                if to2:
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "built program timed out"}
+                if rc2 != action.get("expect_rc", 0):
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "program exit %r != %r"
+                                            % (rc2, action.get("expect_rc", 0)),
+                                   "stdout": out2[:1000],
+                                   "stderr": err2[:1000]}
+                if out2 != action["expect_stdout"]:
+                    return False, {"stage": "action-%d-%s" % (idx, mode),
+                                   "error": "stdout mismatch: got %r expected %r"
+                                            % (out2[:400],
+                                               action["expect_stdout"][:400])}
+                outputs.append((out2, rc2))
+            if outputs[0] != outputs[1]:
+                return False, {"stage": "action-%d" % idx,
+                               "error": "optimizer disagreement: --debug %r "
+                                        "vs --release %r"
+                                        % (outputs[0], outputs[1])}
+            records.append({"op": op, "rc": outputs[0][1],
+                            "modes": ["--debug", "--release"]})
         else:
             return False, {"stage": "action-%d" % idx,
                            "error": "unknown action op %r" % op}

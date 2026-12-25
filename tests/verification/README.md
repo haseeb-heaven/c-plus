@@ -164,6 +164,8 @@ alarm classes, not a verification of C+.
 | C+ array-bounds assertion (`__cplus_bounds_check`) | `arrays_oob.cp`, `multi_function_oob.cp` |
 | C+ non-null assertion (`cplus_check_nonnull`) | `pointer_null.cp`, `struct_pointer_null.cp` |
 | C+ pointer-formation assertion (`cplus_check_ptr_formation`) | `pointer_arithmetic.cp` (pass), `pointer_oob.cp` (alarm) |
+| C+ checked arithmetic model (`__cplus_checked_*`) | `narrow_runtime.cp` (narrowing), `checked_div_zero.cp` (zero divisor), `checked_shift_ok.cp` (in range), `checked_size_add_overflow.cp` (size overflow) |
+| C+ index guard and resource-borrow model (`cplus_check_index`, `cplus_resource_check_borrow`) | `check_index_oob.cp` |
 | C+ front-end rejection (no Eva run) | `heap_uaf.cp` safe |
 | Dangling pointer / use-after-free (legacy C) | `heap_uaf.cp` legacy |
 | Signed integer overflow (legacy C) | `signed_overflow.cp` |
@@ -171,10 +173,10 @@ alarm classes, not a verification of C+.
 | Division by zero (legacy C) | `division_by_zero.cp` |
 | Out-of-range / NaN float-to-int conversion | `float_to_int.cp` |
 | In-bounds and defined-behaviour controls | `arrays_safe.cp`, `heap_lifetime.cp`, `struct_array.cp`, `multi_function.cp`, `unsigned_wrap.cp` |
-| Unmodelled runtime entry point (must be `UNSUPPORTED`) | `narrow_runtime.cp` |
+| Unmodelled runtime entry point (must be `UNSUPPORTED`) | `exception_raise.cp` (exception lowering), `dangling_check.cp` (live-allocation side table) |
 
 **What the rows prove:** Eva raises (or does not raise) an alarm of the named
-class for these 18 small programs under the pinned Frama-C 25.0-beta and the
+class for these 24 small programs under the pinned Frama-C 25.0-beta and the
 modelled C+ runtime checks, including interprocedural bounds propagation into a
 callee (`multi_function_oob.cp`). It also proves the adapter maps each Eva
 outcome (PASS / FAIL / REJECTED / UNSUPPORTED) to the manifest expectation.
@@ -196,6 +198,41 @@ outcome (PASS / FAIL / REJECTED / UNSUPPORTED) to the manifest expectation.
   function pointers and libraries without models are outside the corpus.
 * The model asserts the abort condition of each entry point but does not verify
   that C+'s check itself matches the language specification.
+
+**Proof boundaries (exact scope of an Eva result):**
+
+* **Exception lowering is unmodelled.** `try`/`catch`/`throw` lowers to
+  `cplus_exception_enter`, `cplus_exception_raise`, `cplus_exception_pop`
+  and friends; a program that reaches any of them is `UNSUPPORTED`
+  (`exception_raise.cp`), never `PASS`.
+* **The live-allocation side table is unmodelled.** `cplus_check_live`,
+  `cplus_release`, `cplus_register_allocation`, `cplus_realloc_registered`
+  and `cplus_free_registered` are not represented as a table; the register /
+  realloc wrappers return their pointer argument and the free wrapper calls
+  `free()`. Registry-only aborts (tracked double free, dangling live query)
+  are therefore outside the model and `cplus_check_live` is `UNSUPPORTED`
+  (`dangling_check.cp`). Front-end ownership analysis, not Eva, covers those.
+* **Unknown-length callee pointer bounds.** A callee taking `T *p, size_t n`
+  lowers `p[i]` to a check against the caller-supplied `n`; Eva proves only
+  that this declared bound holds. It does not know the real allocation extent
+  behind `p`, so it cannot prove the length argument is truthful.
+* **Checked arithmetic helpers are modelled, but the model is not a proof of
+  the helper implementation.** It asserts the documented abort condition of
+  add/sub/mul/div/rem/shift/narrow/f2i and the size helpers, and mirrors their
+  defined-result behaviour. Any divergence between model and
+  `runtime/cplus_runtime.c` would make the model unsound, and the model does
+  not verify that C+'s chosen checks match the language specification.
+* **Single translation unit, single `main`.** Multi-TU linking, ABI manifests,
+  ownership sidecars and function pointers resolved at link time are not part
+  of the Eva run.
+* **Everything else remains plain C.** Overflow, aliasing, pointer arithmetic
+  inside lowered expressions, logging/print/scan entry points, mutex/TLS and
+  all standard-library behaviour are analyzed only as far as Eva's own C
+  semantics and standard-library models go.
+* **PASS is not an ACSL proof.** Eva is a sound abstract interpreter, so
+  absence of alarms is evidence for the analyzed scope under
+  `-eva-no-alloc-returns-null` and unconstrained external calls, not a whole
+  program proof; a FAIL alarm may be a false positive.
 
 ## Frama-C WP evaluation (decision: not implemented)
 
