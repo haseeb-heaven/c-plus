@@ -123,6 +123,10 @@ bool parseTargetName(const std::string &value, TargetKind *out,
 /// List the supported targets (`--print-targets`).
 void printTargets(llvm::raw_ostream &os, bool json);
 
+/// Print the capability matrix for one target (`--print-target-capabilities`).
+/// Returns false for an unknown target name.
+bool printTargetCapabilities(const std::string &target, llvm::raw_ostream &os,
+                             bool json);
 
 /// Resolve the directory containing the C+ runtime headers.
 std::string findCPlusIncludeDir();

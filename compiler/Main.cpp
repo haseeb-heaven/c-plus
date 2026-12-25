@@ -145,6 +145,8 @@ void printUsage(raw_ostream &os) {
   os << "  --print-sanitizers  print sanitizer names and backend, no build\n";
   os << "  --target=<name>  compilation target: native (default) or wasm32-wasi\n";
   os << "  --print-targets  list the supported targets, no build\n";
+  os << "  --print-target-capabilities[=<name>]\n";
+  os << "                   print one target's capability matrix, no build\n";
   os << "  --version        print version information\n";
   os << "  --version --format=json\n";
   os << "                   print version information as one JSON object\n";
@@ -243,6 +245,25 @@ int main(int argc, char **argv) {
     }
     if (a == "--print-targets") {
       printTargets(outs(), wantsJsonFormat(argc, argv));
+      return 0;
+    }
+    if (a == "--print-target-capabilities" ||
+        a.rfind("--print-target-capabilities=", 0) == 0) {
+      std::string name;
+      if (a.rfind("--print-target-capabilities=", 0) == 0)
+        name = a.substr(strlen("--print-target-capabilities="));
+      else if (i + 1 < argc && argv[i + 1][0] != '-')
+        name = argv[++i];
+      if (name.empty()) {
+        errs() << "error: --print-target-capabilities requires a target name "
+                  "(native or wasm32-wasi)\n";
+        return 1;
+      }
+      if (!printTargetCapabilities(name, outs(), wantsJsonFormat(argc, argv))) {
+        errs() << "error: unknown target '" << name
+               << "' (supported targets: native, wasm32-wasi)\n";
+        return 1;
+      }
       return 0;
     }
     if (a == "--help" || a == "-h") {
