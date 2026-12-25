@@ -1,5 +1,59 @@
 # Changelog
 
+## v0.4.0-alpha
+
+**Why the minor bump.** `0.4.0-alpha` (not `0.3.4-alpha`) marks two interface-level additions since `v0.3.3-alpha`: a new first-class compilation target (`--target=wasm32-wasi`, with its own toolchain discovery, capability report and conformance suite) and a driver whose command line follows gcc conventions (flags and inputs in any order, `-c`, `-o`, `-fsyntax-only`, plus `c+ verify`).
+
+**What this release does not claim.** On Linux, `/v1/run` executes submitted programs inside an OS-enforced sandbox (user, mount and network namespaces, seccomp filter, rlimits, PID-1 reaper) and reports what actually ran in `execution.sandbox`; where those facilities are unavailable — notably macOS, the "honest local mode" — there is **no filesystem or network isolation**, and the response says so instead of claiming a sandbox. The browser playground now runs its compile and run pipeline in a Worker with a watchdog and `cancel()`, so a runaway program is terminated instead of freezing the tab; that is a scheduling boundary, not a syscall or filesystem sandbox. The `wasm32-wasi` target keeps C+ lowering, AST/ownership analysis and `--strict` ahead of target lowering, but sanitizers, threads, `--auto-runtime` and `c+ run` are rejected for it.
+
+### New target: wasm32-wasi (#438, #442)
+- **`--target=wasm32-wasi` is a first-class target**: native (default, or the host triple) and `wasm32-wasi` resolve to a target kind; any other name is rejected with a listed-targets diagnostic instead of being forwarded to the backend. `--print-targets` and `--print-target-capabilities` report the selectable targets and the per-target feature matrix in text or `--format=json`.
+- **Pinned WASI toolchain**: the sysroot and runtime/shim objects come from the same content-addressed `sysroot.tar` assets the browser pipeline uses; the driver compiles the lowered C with `--target=wasm32-wasi` against them and links the C+ runtime, `mmap` and safe-libs shims. `CPLUS_WASM_DIR`/`CPLUS_WASI_SYSROOT` override the location outside `--strict`. The assets are installed into `share/cplus/wasm`.
+- **C+ safety parity before lowering**: the ownership/AST analysis and STRICT mode run on the C+ source; sanitizers, `--auto-runtime` and `c+ run` are rejected for this target with explicit diagnostics.
+- **Conformance corpus**: `tests/wasm/run.sh` runs a shared native/WASI corpus (exit/stdout, RAII/defer, exceptions, CTL strings, runtime services, bounds and checked-arithmetic traps, negative null/bounds/thread/clock cases) through the WASI preview1 runner.
+- **32-bit-clean stdlib hashing**: the metadata/view/allocation hash helpers mix in `uint64_t` unconditionally, so `wasm32` no longer trips `-Werror=shift-count-overflow`.
+
+### Driver and CLI
+- **gcc-style driver (#394)**: options and inputs may appear in any order; `-c`, `-o`, `-fsyntax-only` and `--help` follow gcc conventions, and the examples/tests were updated to invoke it that way.
+- **Machine-readable version (#342, #358)**: `c+ --version --format=json` (also `--format json`, `--json`) emits the `cplus.version/1` single-line schema; human output is unchanged byte for byte; an unknown format exits 1 instead of falling back.
+- **`c+ verify` orchestrator (#285, #371)**: discovers ESBMC and Frama-C, lowers once with `c+ build -c --emit-c`, runs the requested backends and reports one status per backend (`BOUNDED_PASS` is never a proof; a run with no installed backend exits 3 UNAVAILABLE).
+- **ESBMC backend (#285, #353)**: a runtime model for the lowered C+ abort conditions plus a nine-expectation corpus, including a deliberately unsound case and an `UNSUPPORTED` row that records what the model cannot represent.
+- **Frama-C Eva backend (#383)**: adapter, corpus manifest and Linux CI job; alarm lines count as FAIL even when the summary reports zero.
+
+### Runtime and code generation
+- **Inlined safety guards and lower managed-allocator overhead (#450)**: runtime fast paths for the bounds/non-null/checked-arithmetic guards are inlined and slow paths hinted; dynamic-size allocations are registered and managed-allocator bookkeeping is cut; roots created inside merged provenance snapshots are kept; the playground bundle was rebuilt for the new paths.
+
+### Safety analysis and ownership
+- **Fixed unsoundness (#441, #443)**: a frame-local address stored in a constant-index slot of a frame-local array and then copied out through an out-parameter (`slot[0] = &local; *out = slot[0];`) was accepted in DEFAULT and STRICT; it is now rejected as an out-parameter escape.
+- **Ownership round 2 and residuals (#407, #420, #432, #436)**: out-parameter escapes are tracked through aliases, casts, integer round-trips, member/array stores, struct copies and decayed local arrays; a raw `realloc` retires the source pointer (use of the pre-realloc handle is rejected except on the proven-null failure path); STRICT fails closed on release of an unknown-provenance pointer and on release through local function pointers and same-TU helpers; conditional leaks at partial exits are reported; a local struct with a dangling field escaping via an out-parameter is rejected.
+- **Destruction state and exception safety (#380, #388)**: repeated explicit destruction is diagnosed per path; destroyed state is tracked across reinit, move, borrow and throw; transitive throwing helpers and `goto` into an owner scope are caught.
+- **Ownership transfer and leak flow (#453)**: storing an owned pointer into a struct field or an out-parameter transfers ownership and clears the local flow fact; the mempool slab is released on the alignment-overflow return path, with a `leak_field_transfer_ok` regression case.
+- **Smaller semantic fixes**: VLA lifetime escapes rejected, cast provenance preserved and VLA `sizeof` fixed (#400); release of a named interior pointer rejected (#345); interior pointers inherit their owner's release state (#333); a live allocation overwritten by reassignment is reported (#362); use-after-move of `cplus_move` is diagnosed (#360); a sibling unit's free effect reaches the call site (#361); static bounds no longer hang on an unterminated function body (#346); managed string keys in CTL `map`/`set` are content-compared (#330); `cplus_set_auto_runtime` is defined so `--auto-runtime` links (#328); warnings-as-errors policy is exposed in `CompileOptions` (#329); a non-Exception catch type is rejected and a braced block deferred once (#337, #339, #355); a bare class declaration runs field initializers (#336, #356); UNKNOWN provenance notes are suppressed for library headers and null casts (#404); a reused `FILE*` address clears the stale closed-stream marker (#398).
+
+### Verification and fuzzing
+- **Fail-closed safety qualification (#441, #443)**: `tests/safety_qualification` adds a gate runner with distinct PASS/FAIL/UNSUPPORTED/NOT_TESTED/UNAVAILABLE/INFRA_ERROR statuses, a machine-readable coverage matrix, a change-impact path-to-gate policy, a CI anti-weakening audit, a negative-fixture audit and injected-defect checks. New workflows: `safety-gates.yml` (PR/push gates plus injected defects) and `safety-campaign.yml` (scheduled deterministic fuzzing).
+- **Bounded frontend fuzzing (#292, #346, #409, #422)**: an in-process frontend fuzz target drives lexer, lowering and bounds passes on invariants rather than only crashes, with a retained corpus replayed in CI; semantic passes were added to the fuzzer.
+- **Verification and fuzzing coverage (#383, #409, #430, #434)**: templates, optimizer equivalence, cross-TU function pointers, concurrency and Frama-C Eva model coverage.
+- **Safety analysis gaps (#390)**: cross-TU ownership/ABI, provenance, races, checked arithmetic and raw-C extents closed or classified.
+
+### Compiler API and playground
+- **OS-enforced Linux sandbox (#408, #415, #429)**: submitted programs run with user/mount/network namespaces, a seccomp allowlist, rlimits, an empty `/proc` mount and a PID-1 reaper that counts threads and propagates program signals; round 2 hardened seccomp and added a ready handshake, allowlist, cgroup hooks, adversarial escape fixtures and a threat model.
+- **API hardening (#435)**: the closed request schema is enforced on both API surfaces with 429 rate headers; the native server parses `Host` safely, requires an exact JSON media type, delivers 413 for chunked bodies and applies the documented 4 MiB compile file ceiling.
+- **Hosted `/v1` API limits (#291, #331, #332, #366)**: Vercel functions serving the compiler API, bounded wasm execution (argv and shared output byte budget with explicit truncation flags), CPU/memory/process-count/output limits on submitted programs, per-caller rate limits, daily quota, body cap and retention.
+- **Safety metadata matches what ran (#402)**: diagnostics and provenance metadata report what the pipeline actually executed; adversarial API suites cover the hosted and native surfaces (#373, #389).
+- **Playground worker isolation (#350)**: compile and run run in a Worker (browser module worker / Node `worker_threads`) behind a watchdog with `cancel()`, so a runaway program is terminated instead of freezing the page.
+- **Bundle staleness gate (#357)**: the website CI job now triggers on compiler and SDK changes, so the published WASM bundle cannot drift silently.
+
+### Packaging and release
+- **Resilient publish gate and qualification (#295, #359)**: `scripts/release_gate.sh` decides what may publish, refuses a set without the core Linux packages (exit 3), names a missing target and its job conclusion instead of fabricating an asset, and writes the notes with sizes and SHA-256 sums; `docs/RELEASE_QUALIFICATION.md` states the gates before a tag and what each target may claim; `package-macos.sh` writes a relocatable tarball that fails closed if a builder-local path survives.
+- **All six targets qualified (#431)**: macOS uses the runner's preinstalled Homebrew LLVM where it ships CMake configs; Windows x86_64 uses the official clang+llvm 20.1.8 archive (resumable download, cached) and both Windows images provision the DIA SDK import library the exported LLVM targets name; Windows targets build, smoke-test and publish an SDK `.zip` carrying `bin/c+.exe`.
+- **SDK metadata and layout (#294, #335, #341, #367)**: pkg-config and CMake package metadata, a CMake consumer example and `docs/INTEGRATING.md`; SDK data trees install under `share/cplus`; the driver resolves its tree relative to `bin/c+`.
+- **Version**: the language/SDK version is now `0.4.0-alpha` (`CMakeLists.txt` `0.4.0`, `compiler/LangFeatures.h` `kLanguageVersion`).
+
+### Documentation
+- **Normative specification (#293, #347)**: the C+ 0.3.3 language specification and a feature-conformance suite.
+- **Safety models and gap audits**: the borrow and exclusivity model (#363), the data-race and lock-discipline model (#364), the re-audited gap list (#365), the nullability/ownership and backend-parity investigation (#392), SDK integration guide (#294), and the four-pillar README evidence table (#444).
+
 ## v0.3.3-alpha
 
 **What this release does not claim.** `/v1/run` has **no filesystem or network isolation**: a submitted program runs with the server user's own filesystem and network access, bounded only by the deadline, CPU-time, file-size and output budgets that every response states in `execution.sandbox`. The browser API (`window.CPlusCompiler`, which backs the playground) runs on the page's **main thread** — there is no Worker — so a runaway program blocks the tab. Neither surface is a sandbox, and this release does not claim one.
