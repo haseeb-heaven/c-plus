@@ -154,9 +154,11 @@ static inline int stdlib_mem_pool_add_slab(stdlib_mem_pool *p, error *err) {
         s->slots = raw_slots + pad;
     }
     if (s->slots + stride * p->slots_per_slab + p->slots_per_slab >
-        (unsigned char *)s + raw)
+        (unsigned char *)s + raw) {
+        cplus_release(s);
         return error_fail_cat(err, STDLIB_CATEGORY_RANGE,
                               CPLUS_EXIT_BOUNDS, "pool: slab alignment overflow"), STDLIB_FAIL;
+    }
     s->next = p->slabs;
     s->bitmap = s->slots + stride * p->slots_per_slab;
     {
