@@ -129,9 +129,15 @@ def main():
     check_case("escape_out_struct_copy_strict",
                ["check", "--strict"] + c("escape_out_struct_copy.cp"), 1,
                ["struct holding the address of a local escapes"])
-    check_case("escape_out_indirect_array_accepted",
-               ["check", "--strict"] + c("escape_out_indirect_array.cp"), 0,
-               classification="UNSUPPORTED")
+    # Round 4 (#441): a frame-local address stored into a constant-index slot
+    # of a frame-local array and read back into an out-parameter is the same
+    # escape, no longer accepted.
+    for case in ("escape_out_indirect_array",):
+        check_case(case + "_default", ["check"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
+        check_case(case + "_strict",
+                   ["check", "--strict"] + c(case + ".cp"), 1,
+                   ["address of local escapes through out-parameter"])
     # Local-copy chain, integer round-trip and local struct/union field read
     # (round 3): the out-parameter escape check now resolves those sources.
     for case in ("escape_out_int_roundtrip", "escape_out_two_step",
