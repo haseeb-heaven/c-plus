@@ -116,6 +116,44 @@ void cplus_check_nonnull(const void *ptr, const char *file, int line,
 void cplus_check_ptr_formation(const void *base, size_t count, int64_t index,
                                const char *file, int line, const char *expr);
 
+/* Fast paths for the guard entry points.  The range test runs inline so a
+ * provable check folds away and the hot path avoids a cross-TU call; every
+ * failing check still reaches the runtime helper that reports and aborts.
+ * The runtime implementation defines CPLUS_RUNTIME_IMPL before including
+ * this header so it keeps defining the exported symbols themselves. */
+#ifndef CPLUS_RUNTIME_IMPL
+static inline void cplus_check_bounds_inline(const void *base, size_t count,
+                                             size_t index, const char *file,
+                                             int line, const char *expr) {
+  if (index < count)
+    return;
+  cplus_check_bounds(base, count, index, file, line, expr);
+}
+static inline void cplus_check_nonnull_inline(const void *ptr,
+                                              const char *file, int line,
+                                              const char *expr) {
+  if (ptr != NULL)
+    return;
+  cplus_check_nonnull(ptr, file, line, expr);
+}
+static inline void cplus_check_ptr_formation_inline(
+    const void *base, size_t count, int64_t index, const char *file, int line,
+    const char *expr) {
+  if (index >= 0 && (uintmax_t)index <= (uintmax_t)count)
+    return;
+  cplus_check_ptr_formation(base, count, index, file, line, expr);
+}
+#define cplus_check_bounds(base, count, index, file, line, expr)           \
+  cplus_check_bounds_inline((const void *)(base), (size_t)(count),         \
+                            (size_t)(index), (file), (line), (expr))
+#define cplus_check_nonnull(ptr, file, line, expr)                         \
+  cplus_check_nonnull_inline((const void *)(ptr), (file), (line), (expr))
+#define cplus_check_ptr_formation(base, count, index, file, line, expr)    \
+  cplus_check_ptr_formation_inline((const void *)(base), (size_t)(count),  \
+                                   (int64_t)(index), (file), (line),       \
+                                   (expr))
+#endif
+
 /* ABI-preserving registration of ordinary C allocations.  These helpers
  * return/accept plain pointers; no pointer representation is changed. */
 void *cplus_register_allocation(void *p, size_t bytes, const char *file,
@@ -295,7 +333,11 @@ void cplus_live_table_stats(size_t *capacity, size_t *live,
 /* Inserted by the C+ compiler for dynamic indices into fixed-size arrays.
  * Returns the index when it is in range; otherwise prints a diagnostic and
  * aborts before the out-of-bounds access happens. */
+#ifndef __cplus_bounds_check
+/* The generated-C prelude routes this name through an inline wrapper and
+ * defines the macro itself; skip the raw prototype in that case. */
 size_t __cplus_bounds_check(size_t index, size_t length, const char *name);
+#endif
 size_t cplus_alloc_count(const void *ptr, size_t elem_size);
 
 /* Checked array index.  Returns `index` when it is in range and terminates
@@ -303,6 +345,18 @@ size_t cplus_alloc_count(const void *ptr, size_t elem_size);
  * where the compiler cannot prove the extent. */
 size_t cplus_check_index(size_t index, size_t count, const char *file,
                          int line, const char *expr);
+#ifndef CPLUS_RUNTIME_IMPL
+static inline size_t cplus_check_index_inline(size_t index, size_t count,
+                                              const char *file, int line,
+                                              const char *expr) {
+  if (index < count)
+    return index;
+  return cplus_check_index(index, count, file, line, expr);
+}
+#define cplus_check_index(index, count, file, line, expr)                  \
+  cplus_check_index_inline((size_t)(index), (size_t)(count), (file),       \
+                           (line), (expr))
+#endif
 
 /* Allocate a zeroed managed object of type T. */
 #define cplus_new(T)                                                          \

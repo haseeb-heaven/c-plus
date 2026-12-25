@@ -20,6 +20,7 @@
 #define _CRT_SECURE_NO_WARNINGS 1
 #endif
 
+#define CPLUS_RUNTIME_IMPL 1
 #include "cplus/cplus.h"
 #include <ctype.h>
 #include <errno.h>
