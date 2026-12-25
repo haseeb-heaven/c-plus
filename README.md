@@ -258,6 +258,10 @@ Ten self-contained apps built with `build/c+`. Build and run every one with `sh 
 
 Both compile with zero C+ diagnostics in default (Modern C+) mode — not `--legacy-c`. `sh examples/games/verify.sh` builds and checks both end to end (`GAMES_TEST 9 9 0`).
 
+### App ports (`app/`)
+
+- **[DOOM (shareware, episode 1)](app/doom/README.md)** — playable 3D game, Modern C+ port of [BLOOM](https://github.com/R44VC0RP/bloom) (GPL-2.0), SDL3 host — ![DOOM gameplay](app/doom/screenshots/gameplay.gif) ![DOOM combat](app/doom/screenshots/combat.png) ![DOOM frame](app/doom/screenshots/doom.png) code: [doom.cp](app/doom/doom.cp), [doom_engine.cp](app/doom/doom_engine.cp), [doom_engine.h](app/doom/doom_engine.h) · [README](app/doom/README.md) · run: `sh app/build.sh && sh app/doom/run.sh` · proof: `sh app/doom/proof.sh` (`DOOM_CPLUS_TEST cases=15 pass=15 fail=0`). Needs the user-supplied shareware `doom1.wad` at `app/doom/doom1.wad` or via `DOOM_WAD`; it is **not** in the repository (gitignored) and the game/proof skip cleanly without it.
+
 ### sokol 2D & 3D apps (`examples/sokol_demos/`)
 
 Converted from [floooh/sokol-samples](https://github.com/floooh/sokol-samples) (MIT) and compiled with Modern C+:
