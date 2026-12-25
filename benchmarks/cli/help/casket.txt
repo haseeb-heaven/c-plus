@@ -1,1 +1,0 @@
-usage: casket run ACTION.json /absolute/output
