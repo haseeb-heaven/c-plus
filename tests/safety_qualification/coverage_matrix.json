@@ -1,0 +1,454 @@
+{
+  "schema": 1,
+  "issue": 441,
+  "baseline": {
+    "develop_sha": "0def4f62",
+    "recorded_at": "2026-12-25",
+    "host": "macos-arm64",
+    "toolchain": "Homebrew LLVM/Clang 23.1.8, Python 3.15.3, Node v26.15.1, rustc 1.100.1",
+    "policy": "Only PASS means the evidence gate exited 0. UNSUPPORTED/NOT_TESTED/UNAVAILABLE/FAIL/INFRA_ERROR are never passes.",
+    "notes": "Locally measured on macos-arm64; linux targets are NOT_TESTED until the safety-gates workflow runs. Baseline started at d58720222; worktree was refreshed by the platform to 0def4f62 (README + app/cedit only) and evidence was re-verified."
+  },
+  "statuses": [
+    "PASS",
+    "FAIL",
+    "UNSUPPORTED",
+    "NOT_TESTED",
+    "UNAVAILABLE",
+    "INFRA_ERROR"
+  ],
+  "entries": [
+    {
+      "id": "lexer.malformed",
+      "subsystem": "lexer",
+      "property": "malformed-input recovery",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "fuzz-smoke",
+      "notes": "frontend fuzz targets lexer/pipeline; fixed seeds"
+    },
+    {
+      "id": "preprocessor.macros",
+      "subsystem": "preprocessor",
+      "property": "macro-expanded unsafe operations",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "strict-fail-closed",
+      "notes": "arithmetic macro fail-closed rule"
+    },
+    {
+      "id": "parser.recovery",
+      "subsystem": "parser",
+      "property": "malformed C+ inputs do not crash or hang",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "fuzz-smoke",
+      "notes": "in-process frontend invariants + input timeout"
+    },
+    {
+      "id": "ast.typechecking",
+      "subsystem": "ast",
+      "property": "AST/type checking invariants",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "safety-matrix",
+      "notes": "DEFAULT/STRICT/DEBUG/RELEASE x 28 cases"
+    },
+    {
+      "id": "safety.bounds.static",
+      "subsystem": "safety-analysis",
+      "property": "constant/static bounds",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "strict-fail-closed",
+      "notes": "BOUNDS-FIXED/BOUNDS-HEAP/VLA rules; F4 escape fixed"
+    },
+    {
+      "id": "safety.bounds.runtime",
+      "subsystem": "safety-analysis",
+      "property": "runtime bounds guards",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "safety-matrix",
+      "notes": "runtime trap required for dynamic cases"
+    },
+    {
+      "id": "safety.nullability",
+      "subsystem": "safety-analysis",
+      "property": "null dereference rejection/trap",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "strict-fail-closed",
+      "notes": "NONNULL rules + runtime checks"
+    },
+    {
+      "id": "safety.arithmetic.overflow",
+      "subsystem": "safety-analysis",
+      "property": "signed overflow",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "strict-fail-closed",
+      "notes": "ARITH-OVERFLOW"
+    },
+    {
+      "id": "safety.arithmetic.divzero",
+      "subsystem": "safety-analysis",
+      "property": "division by zero",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "strict-fail-closed",
+      "notes": "ARITH-DIVZERO"
+    },
+    {
+      "id": "ownership.uaf",
+      "subsystem": "ownership-lifetime",
+      "property": "use-after-free",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "ownership-lifetime",
+      "notes": "same-TU, alias, integer round-trip, union, cross-TU sibling free"
+    },
+    {
+      "id": "ownership.double_free",
+      "subsystem": "ownership-lifetime",
+      "property": "double free",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "ownership-lifetime",
+      "notes": "static and loop runtime guard"
+    },
+    {
+      "id": "ownership.escape",
+      "subsystem": "ownership-lifetime",
+      "property": "frame-local escape",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "ownership-lifetime",
+      "notes": "out-param, struct field, local array slot (#441 fix); 83 passed / 0 failed"
+    },
+    {
+      "id": "ownership.cross_tu",
+      "subsystem": "ownership-lifetime",
+      "property": "cross-TU pointer effects",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "core-safety",
+      "notes": "sibling free summary; unresolved callees fail closed in STRICT"
+    },
+    {
+      "id": "ownership.reuse",
+      "subsystem": "ownership-lifetime",
+      "property": "stale handle after allocator address reuse",
+      "target": "macos-arm64",
+      "status": "UNSUPPORTED",
+      "evidence_gate": "ownership-lifetime",
+      "notes": "raw pointer has no generation token; STRICT fails closed on unknown pointer; documented by design"
+    },
+    {
+      "id": "raii.drop",
+      "subsystem": "raii",
+      "property": "deterministic drop/defer",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "core-safety",
+      "notes": "RAII cleanup suite; no-leak checks"
+    },
+    {
+      "id": "control_flow.joins",
+      "subsystem": "control-flow",
+      "property": "conditional leak on early return/loop exit",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "ownership-lifetime",
+      "notes": "advisory note in DEFAULT/STRICT; path facts killed on goto/switch"
+    },
+    {
+      "id": "control_flow.goto_switch",
+      "subsystem": "control-flow",
+      "property": "leak detection across goto/switch",
+      "target": "macos-arm64",
+      "status": "UNSUPPORTED",
+      "evidence_gate": "ownership-lifetime",
+      "notes": "conservative path facts; documented gap"
+    },
+    {
+      "id": "borrow.exclusivity",
+      "subsystem": "safety-analysis",
+      "property": "read/write overlap exclusivity",
+      "target": "macos-arm64",
+      "status": "UNSUPPORTED",
+      "evidence_gate": "ownership-lifetime",
+      "notes": "write/write rejected; read/write overlap not expressible without ABI change"
+    },
+    {
+      "id": "lowering.source_preservation",
+      "subsystem": "lowering",
+      "property": "LEGACY emitted C byte preservation",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "generated-c",
+      "notes": "source_preservation 4 cases, 0 failures"
+    },
+    {
+      "id": "generated_c.provenance",
+      "subsystem": "lowering",
+      "property": "generated-C provenance and #line mapping",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "generated-c",
+      "notes": "source preservation + provenance suite"
+    },
+    {
+      "id": "runtime.crt",
+      "subsystem": "runtime",
+      "property": "SafeCRT unit/runtime safety",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "runtime-crt",
+      "notes": "107 passed / 0 failed"
+    },
+    {
+      "id": "runtime.libc",
+      "subsystem": "runtime",
+      "property": "hardened libc+ safety",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "runtime-libc",
+      "notes": "118 passed / 0 failed"
+    },
+    {
+      "id": "runtime.allocator",
+      "subsystem": "runtime",
+      "property": "allocator metadata/fault handling",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "runtime-libc",
+      "notes": "allocator attack and fault matrices exercised by libc tests"
+    },
+    {
+      "id": "stdlib",
+      "subsystem": "stdlib",
+      "property": "stdlib contracts and strict headers",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "compiler-ctest",
+      "notes": "stdlib strict header and API coverage via CTest (7/7 tests)"
+    },
+    {
+      "id": "ffi.abi.layout",
+      "subsystem": "ffi-abi",
+      "property": "struct/pointer layout preserved",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "abi-interop",
+      "notes": "abi_safety + host_abi_purity"
+    },
+    {
+      "id": "ffi.abi.callconv",
+      "subsystem": "ffi-abi",
+      "property": "calling convention parity",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "abi-interop",
+      "notes": "abi_real_world + issue252 layout/call parity"
+    },
+    {
+      "id": "ffi.abi.precompiled",
+      "subsystem": "ffi-abi",
+      "property": "precompiled C library interop",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "abi-interop",
+      "notes": "precompiled suite"
+    },
+    {
+      "id": "ffi.abi.bidirectional",
+      "subsystem": "ffi-abi",
+      "property": "C -> C+ and C+ -> C",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "abi-interop",
+      "notes": "c_to_cp + issue252 mixed TU"
+    },
+    {
+      "id": "concurrency.races",
+      "subsystem": "concurrency",
+      "property": "data-race / thread-ownership rules",
+      "target": "macos-arm64",
+      "status": "FAIL",
+      "evidence_gate": "strict-adversarial",
+      "notes": "5/18 near-miss fixtures fail with a pre-existing [CPLUS-LIFETIME] uninitialized pthread_t false positive on Homebrew LLVM 23.1.8; recorded, gate stays required"
+    },
+    {
+      "id": "api.contract",
+      "subsystem": "api",
+      "property": "API contract and validation",
+      "target": "macos-arm64",
+      "status": "FAIL",
+      "evidence_gate": "api-security",
+      "notes": "api-security gate FAIL: 190/192 tests pass, 1 fail in sandbox-attacks test whose server refuses to start on darwin (Linux sandbox only); contract validators pass"
+    },
+    {
+      "id": "api.isolation",
+      "subsystem": "api",
+      "property": "OS sandbox isolation on runner",
+      "target": "macos-arm64",
+      "status": "FAIL",
+      "evidence_gate": "api-security",
+      "notes": "host is darwin; Linux userns/mountns/seccomp sandbox unavailable and one sandbox-attacks test is not skipped on darwin, so the gate fails closed. CI runs linux-x86-64."
+    },
+    {
+      "id": "wasm.compiler",
+      "subsystem": "wasm",
+      "property": "WASM compiler tests",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "wasm-browser",
+      "notes": "compiler-wasm tests + bundle current"
+    },
+    {
+      "id": "wasm.sandbox",
+      "subsystem": "wasm",
+      "property": "WASM sandbox hostile inputs",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "wasm-browser",
+      "notes": "compiler-wasm-sandbox tests"
+    },
+    {
+      "id": "release.install_smoke",
+      "subsystem": "release",
+      "property": "clean install and released SDK smoke",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "release-smoke",
+      "notes": "RELEASE_VERIFY 14/14"
+    },
+    {
+      "id": "release.reproducible",
+      "subsystem": "release",
+      "property": "reproducible build/release matrix",
+      "target": "macos-arm64",
+      "status": "NOT_TESTED",
+      "evidence_gate": "release-smoke",
+      "notes": "reproducibility is exercised by release.yml on tags with SOURCE_DATE_EPOCH; not a PR gate"
+    },
+    {
+      "id": "sanitizers.address_undefined",
+      "subsystem": "sanitizers",
+      "property": "ASan/UBSan compile+run probes",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "sanitizer-probes",
+      "notes": "address,undefined supported and probed"
+    },
+    {
+      "id": "verification.esbmc",
+      "subsystem": "verification",
+      "property": "ESBMC bounded model checking",
+      "target": "macos-arm64",
+      "status": "UNAVAILABLE",
+      "evidence_gate": "verification-esbmc",
+      "notes": "esbmc not installed on this host; CI installs 8.9.0; never a PASS"
+    },
+    {
+      "id": "verification.frama_c",
+      "subsystem": "verification",
+      "property": "Frama-C Eva no-alarm scope",
+      "target": "macos-arm64",
+      "status": "UNAVAILABLE",
+      "evidence_gate": "verification-frama-c",
+      "notes": "frama-c not installed on this host; CI installs pinned package; never a PASS"
+    },
+    {
+      "id": "verification.negative_fixtures",
+      "subsystem": "verification",
+      "property": "negative fixture per property",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "verification-fixtures",
+      "notes": "15 properties mapped"
+    },
+    {
+      "id": "fuzz.frontend",
+      "subsystem": "fuzzing",
+      "property": "lexer/pipeline/bounds invariants",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "fuzz-smoke",
+      "notes": "fuzz-smoke PASS; sanitized ASan frontend harness binary was not built locally and is recorded UNSUPPORTED inside the run"
+    },
+    {
+      "id": "fuzz.typechecker",
+      "subsystem": "fuzzing",
+      "property": "Clang AST/typechecker invariants",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "fuzz-smoke",
+      "notes": "fuzz-smoke PASS"
+    },
+    {
+      "id": "fuzz.semantic",
+      "subsystem": "fuzzing",
+      "property": "semantic subsystems + optimizer equivalence",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "fuzz-smoke",
+      "notes": "60 semantic + 40 corpus cases pass, 10 mutations pass, sanitizer runtime 4/4 + thread 2/2"
+    },
+    {
+      "id": "fuzz.runtime_allocator",
+      "subsystem": "fuzzing",
+      "property": "runtime allocator fuzz",
+      "target": "macos-arm64",
+      "status": "NOT_TESTED",
+      "evidence_gate": "fuzz-smoke",
+      "notes": "libc fuzz scripts exist; not a separate PR gate"
+    },
+    {
+      "id": "ci.supply_chain",
+      "subsystem": "ci",
+      "property": "permissions/action pinning/anti-weakening",
+      "target": "macos-arm64",
+      "status": "PASS",
+      "evidence_gate": "ci-policy",
+      "notes": "51 action refs tag-only (advisory warnings); 0 write-all/continue-on-error/mutable branch refs"
+    },
+    {
+      "id": "target.linux-x86-64",
+      "subsystem": "all",
+      "property": "required gate execution",
+      "target": "linux-x86-64",
+      "status": "NOT_TESTED",
+      "evidence_gate": "all",
+      "notes": "CI job configured in safety-gates.yml; local host is macos-arm64"
+    },
+    {
+      "id": "target.linux-arm64",
+      "subsystem": "all",
+      "property": "required gate execution",
+      "target": "linux-arm64",
+      "status": "NOT_TESTED",
+      "evidence_gate": "all",
+      "notes": "CI job exists in compiler.yml; not run in this local session"
+    },
+    {
+      "id": "target.windows-runtime",
+      "subsystem": "all",
+      "property": "Windows runtime ABI/interop",
+      "target": "windows-x64",
+      "status": "NOT_TESTED",
+      "evidence_gate": "none",
+      "notes": "compile-only PE probe exists; no runtime claim"
+    },
+    {
+      "id": "target.wasm32",
+      "subsystem": "wasm",
+      "property": "native/WASM ABI conformance",
+      "target": "wasm32",
+      "status": "NOT_TESTED",
+      "evidence_gate": "none",
+      "notes": "browser bundle tests only; no WASI runtime claim"
+    }
+  ]
+}

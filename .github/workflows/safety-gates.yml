@@ -1,0 +1,129 @@
+name: safety-gates
+
+# Continuous fail-closed safety qualification gate (issue #441).
+# Every pull request and every push to an integration branch runs the selected
+# gates through tests/safety_qualification/run_qualification.py, which maps
+# changed paths to required gates (Phase 4), records PASS/FAIL/UNSUPPORTED/
+# NOT_TESTED/UNAVAILABLE/INFRA_ERROR distinctly (Phase 0/5) and fails closed
+# unless every required selected gate is PASS.
+on:
+  push:
+    branches: [develop, alpha-version]
+  pull_request:
+    branches: [develop, alpha-version]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  qualification:
+    name: Fail-closed safety qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build \
+                                  python3 rustc libprotobuf-dev protobuf-compiler-grpc \
+                                  libgrpc++-dev libabsl-dev libzstd-dev
+      - name: Install pinned Frama-C
+        run: |
+          sudo apt-get install -y frama-c-base=20220511-manganese-5build7
+          frama-c -version
+      - name: Install ESBMC 8.9.0
+        run: |
+          set -u
+          ESBMC_DIR="$RUNNER_TEMP/esbmc-8.9.0"
+          mkdir -p "$ESBMC_DIR"
+          if curl -fsSL --retry 3 -o "$ESBMC_DIR/esbmc.zip" \
+               https://github.com/esbmc/esbmc/releases/download/v8.9/esbmc-linux.zip &&
+             (cd "$ESBMC_DIR" && unzip -q -o esbmc.zip) &&
+             "$ESBMC_DIR/release/bin/esbmc" --version; then
+            echo "ESBMC_BIN=$ESBMC_DIR/release/bin/esbmc" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ESBMC 8.9.0 could not be installed; the verification-esbmc gate will report UNAVAILABLE and fail closed."
+          fi
+      - name: Configure
+        run: |
+          LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+          cmake -S . -B build -G Ninja \
+            -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Build c+ and fuzz harnesses
+        run: |
+          cmake --build build --target c+ cplus_frontend_fuzz cplus_typechecker_fuzz --parallel 2
+      - name: Build sanitized frontend fuzz harness
+        run: |
+          LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+          cmake -S . -B build-fuzz-asan -G Ninja \
+            -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang" \
+            -DCPLUS_SANITIZE_FUZZ=ON
+          cmake --build build-fuzz-asan --target cplus_frontend_fuzz --parallel 2
+      - name: Verify change-impact selection lists a gate
+        run: python3 tests/safety_qualification/run_qualification.py --list
+      - name: Run fail-closed safety qualification
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 tests/safety_qualification/run_qualification.py \
+              --base "${{ github.event.pull_request.base.sha }}"
+          else
+            python3 tests/safety_qualification/run_qualification.py --all
+          fi
+      - name: Upload safety qualification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safety-qualification-${{ github.sha }}
+          path: |
+            build/safety-qualification/safety-report.json
+            build/safety-qualification/safety-report.md
+            build/safety-qualification/logs/
+            build/safety-qualification/*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  injected-defects:
+    name: Injected-defect gate verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build \
+                                  python3 libprotobuf-dev protobuf-compiler-grpc \
+                                  libgrpc++-dev libabsl-dev libzstd-dev
+      - name: Configure
+        run: |
+          LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+          cmake -S . -B build -G Ninja \
+            -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
+      - name: Build c+
+        run: cmake --build build --target c+ --parallel 2
+      - name: Run injected-defect gate verification
+        run: python3 tests/safety_qualification/run_injected_defects.py
+      - name: Upload injected-defect report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: injected-defects-${{ github.sha }}
+          path: build/safety-qualification/injected-defects.json
+          if-no-files-found: ignore
+          retention-days: 30

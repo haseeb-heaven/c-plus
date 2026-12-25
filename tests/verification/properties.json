@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "description": "Verification properties and the negative fixture that must make each backend report a violation (falsified), or that the C+ front end must reject (rejected).",
+  "properties": [
+    {"property": "array_bounds", "case": "arrays_oob.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "null_dereference", "case": "pointer_null.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "use_after_free_runtime", "case": "heap_uaf.cp", "mode": "legacy", "expected": "falsified"},
+    {"property": "use_after_free_frontend", "case": "heap_uaf.cp", "mode": "safe", "expected": "rejected"},
+    {"property": "signed_overflow", "case": "signed_overflow.cp", "mode": "legacy", "expected": "falsified"},
+    {"property": "pointer_formation_out_of_bounds", "case": "pointer_oob.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "interprocedural_bounds", "case": "multi_function_oob.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "nullable_struct_field", "case": "struct_pointer_null.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "uninitialized_read", "case": "uninitialized_read.cp", "mode": "legacy", "expected": "falsified"},
+    {"property": "division_by_zero", "case": "division_by_zero.cp", "mode": "legacy", "expected": "falsified"},
+    {"property": "float_to_int_conversion", "case": "float_to_int.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "narrowing_helper", "case": "narrow_runtime.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "checked_division_helper", "case": "checked_div_zero.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "checked_size_add_overflow", "case": "checked_size_add_overflow.cp", "mode": "safe", "expected": "falsified"},
+    {"property": "index_oob_helper", "case": "check_index_oob.cp", "mode": "safe", "expected": "falsified"}
+  ]
+}

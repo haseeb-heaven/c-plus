@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "description": "Change-impact policy (issue #441, Phase 4): changed paths select the gates that must run. Shared headers, generated files and build configuration select every gate.",
+  "shared_paths": [
+    "**/*.hp",
+    "**/cplus.h",
+    "stdlib/**",
+    "runtime/**",
+    "CMakeLists.txt",
+    "cmake/**",
+    "scripts/build_safecrt.sh",
+    "scripts/release_gate.sh"
+  ],
+  "rules": [
+    {
+      "name": "compiler",
+      "paths": ["compiler/**"],
+      "gates": [
+        "core-safety", "strict-fail-closed", "strict-adversarial",
+        "strict-mode-downgrade", "ownership-lifetime", "provenance",
+        "safety-matrix", "conformance-spec", "conformance-c", "generated-c",
+        "compiler-ctest", "sanitizer-probes", "fuzz-smoke", "wasm-browser",
+        "verification-fixtures", "verification-esbmc", "verification-frama-c",
+        "release-smoke"
+      ]
+    },
+    {
+      "name": "runtime-crt-libc",
+      "paths": ["runtime/**", "libc/**", "scripts/build_safecrt.sh"],
+      "gates": [
+        "runtime-crt", "runtime-libc", "abi-interop", "compiler-ctest",
+        "fuzz-smoke", "api-security"
+      ]
+    },
+    {
+      "name": "stdlib",
+      "paths": ["stdlib/**"],
+      "gates": [
+        "abi-interop", "compiler-ctest", "conformance-spec", "conformance-c",
+        "runtime-crt", "runtime-libc", "ownership-lifetime", "wasm-browser"
+      ]
+    },
+    {
+      "name": "api",
+      "paths": ["api/**", "services/api/**"],
+      "gates": ["api-security", "ci-policy"]
+    },
+    {
+      "name": "wasm",
+      "paths": ["website/**"],
+      "gates": ["wasm-browser"]
+    },
+    {
+      "name": "build-config",
+      "paths": ["CMakeLists.txt", "cmake/**", "scripts/**", "packaging/**"],
+      "gates": ["__all__", "release-smoke"]
+    },
+    {
+      "name": "ci-config",
+      "paths": [".github/workflows/**", "tests/safety_qualification/**"],
+      "gates": ["ci-policy", "verification-fixtures", "__all__"]
+    },
+    {
+      "name": "tests",
+      "paths": ["tests/**"],
+      "gates": [
+        "core-safety", "strict-fail-closed", "conformance-spec",
+        "verification-fixtures", "ci-policy"
+      ]
+    },
+    {
+      "name": "docs",
+      "paths": ["docs/**", "README.md", "AGENTS.md", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md"],
+      "gates": ["ci-policy", "verification-fixtures"]
+    }
+  ],
+  "fallback_gates": ["ci-policy", "core-safety", "strict-fail-closed"],
+  "full_gates": ["__all__"]
+}

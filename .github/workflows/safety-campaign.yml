@@ -1,0 +1,88 @@
+name: safety-campaign
+
+# Longer, bounded, deterministic fuzz campaign (issue #441, Phase 2).
+# PR smoke fuzzing stays small and fixed; this scheduled/manual campaign uses
+# the same deterministic seeds with more iterations and retains minimized
+# artifacts. A failure is never silenced and a missing harness is not a pass.
+on:
+  schedule:
+    - cron: "0 3 * * 6"
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: Frontend/typechecker iterations per target
+        default: "4000"
+      semantic_cases:
+        description: Semantic cases per subsystem
+        default: "40"
+      mutations:
+        description: Mutated semantic inputs through the driver
+        default: "120"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz-campaign:
+    name: Scheduled extended fuzz campaign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      CAMPAIGN_ITERATIONS: ${{ inputs.iterations || '4000' }}
+      CAMPAIGN_SEMANTIC_CASES: ${{ inputs.semantic_cases || '40' }}
+      CAMPAIGN_MUTATIONS: ${{ inputs.mutations || '120' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm-dev libclang-dev cmake ninja-build \
+                                  python3 libprotobuf-dev protobuf-compiler-grpc \
+                                  libgrpc++-dev libabsl-dev libzstd-dev
+      - name: Configure
+        run: |
+          LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+          cmake -S . -B build -G Ninja \
+            -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang"
+      - name: Build c+ and fuzz harnesses
+        run: cmake --build build --target c+ cplus_frontend_fuzz cplus_typechecker_fuzz --parallel 2
+      - name: Build sanitized frontend harness
+        run: |
+          LLVM_VER="$(llvm-config --version | cut -d. -f1)"
+          cmake -S . -B build-fuzz-asan -G Ninja \
+            -DLLVM_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" \
+            -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang" \
+            -DCPLUS_SANITIZE_FUZZ=ON
+          cmake --build build-fuzz-asan --target cplus_frontend_fuzz --parallel 2
+      - name: Run scheduled extended fuzz campaign
+        run: |
+          python3 tests/safety_qualification/run_qualification.py \
+            --only fuzz-smoke \
+            --env "FUZZ_BIN=$PWD/build/cplus_frontend_fuzz" \
+            --env "TYPE_FUZZ_BIN=$PWD/build/cplus_typechecker_fuzz" \
+            --env "SAN_FUZZ_BIN=$PWD/build-fuzz-asan/cplus_frontend_fuzz" \
+            --env "FUZZ_SEEDS=0x5EED1234 0xC0FFEE 0x1BADB002" \
+            --env "FUZZ_CASES=60" \
+            --env "FUZZ_ITERATIONS=${CAMPAIGN_ITERATIONS}" \
+            --env "FUZZ_SEMANTIC_CASES=${CAMPAIGN_SEMANTIC_CASES}" \
+            --env "FUZZ_MUTATIONS=${CAMPAIGN_MUTATIONS}" \
+            --env "FUZZ_WORKERS=4"
+      - name: Upload campaign report and minimized corpus
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safety-campaign-${{ github.run_id }}
+          path: |
+            build/safety-qualification/safety-report.json
+            build/safety-qualification/safety-report.md
+            build/safety-qualification/logs/
+            tests/compiler/fuzz/results/ci/diff-*/failures/
+            tests/compiler/fuzz/results/ci/frontend-*/last-input
+            tests/compiler/fuzz/results/ci/typechecker/last-input
+            tests/compiler/fuzz/results/ci/semantic/failures/
+            tests/compiler/fuzz/results/ci/semantic/summary.json
+            tests/compiler/fuzz/results/ci/semantic-corpus/summary.json
+            tests/compiler/fuzz/results/ci/sanitizers/summary.json
+          if-no-files-found: ignore
+          retention-days: 30

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "description": "Required workflow capabilities that must not disappear or become non-blocking (issue #441 Phase 4 anti-weakening baseline).",
+  "workflow_tokens": {
+    "compiler.yml": [
+      "Core safety suite",
+      "Specification conformance",
+      "Bounded compiler fuzzing",
+      "Independent verification with ESBMC",
+      "Independent verification with Frama-C Eva",
+      "C-ABI non-regression gate",
+      "SafeCRT/libc hard gates"
+    ],
+    "libc-crt.yml": [
+      "CRT unit tests",
+      "CRT all checks",
+      "Libc tests"
+    ],
+    "website-tests.yml": [
+      "Run wasm compiler tests",
+      "Run wasm compiler sandbox tests",
+      "Verify the WASM bundle matches the compiler sources"
+    ],
+    "safety-gates.yml": [
+      "Run fail-closed safety qualification",
+      "Run injected-defect gate verification",
+      "Upload safety qualification report"
+    ],
+    "safety-campaign.yml": [
+      "Run scheduled extended fuzz campaign"
+    ]
+  },
+  "write_permission_workflows": ["release.yml", "release-assets.yml", "pages.yml"]
+}
