@@ -325,6 +325,10 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     steps:
+      # `gh release upload` resolves the repository from the working tree, and
+      # without a checkout the attach job failed with "fatal: not a git
+      # repository" after every build job had succeeded.
+      - uses: actions/checkout@v4
       - name: Collect build job outcomes
         id: outcomes
         uses: actions/github-script@v7
