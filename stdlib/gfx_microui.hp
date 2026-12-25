@@ -6,7 +6,7 @@
  * translation unit, so the C+ analyser never parses third-party UI headers.
  *
  * Build once: stdlib/microui/microui.c and microui_sdl3_backend.c, then
- * link with SDL3. See apps-desktop/microui in haseeb-heaven/awesome-c-plus for a complete working demo.
+ * link with SDL3. See examples/microui for a complete working demo.
  */
 #ifndef CPLUS_STD_GFX_MICROUI_HP
 #define CPLUS_STD_GFX_MICROUI_HP
