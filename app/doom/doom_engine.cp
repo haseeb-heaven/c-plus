@@ -1160,3 +1160,291 @@ static f32 near(u32 s, u32 how) {
     return v;
 }
 
+static void send_sector(u32 s, u32 mv, f32 dst, f32 spd, u32 wait, f32 ret) {
+    g.sec[s].mv = mv;
+    g.sec[s].dst = dst;
+    g.sec[s].spd = spd;
+    g.sec[s].wait = wait;
+    g.sec[s].ret = ret;
+    g.sec[s].hold = 0;
+    /* rumble */
+    Sector q = g.sec[s];
+    for (u32 i = 0; i < g.c[2]; i++) {
+        Line n = g.ln[i];
+        if (n.f == s || n.b == s) {
+            if (q.mv == 1) { sound("DSPSTART", 0, n.x, n.y); }
+            else if (q.dst > q.c) { sound("DSDOROPN", 0, n.x, n.y); }
+            else { sound("DSDORCLS", 0, n.x, n.y); }
+            return;
+        }
+    }
+}
+
+static void act(u32 s, u8 a, u32 n) {
+    Sector q = g.sec[s];
+    if (q.mv != 0 && a != 'i') { return; }
+    switch (a) {
+        case 'd': send_sector(s, 2, near(s, 3) - 4.0f, 2.0f, 150, q.f); break;
+        case 'o': send_sector(s, 2, near(s, 3) - 4.0f, 2.0f, 0, 0.0f); break;
+        case 'c': send_sector(s, 2, q.f, 2.0f, 1050, q.c); break;
+        case 'r': send_sector(s, 1, minf(near(s, 3), q.c), 1.0f, 0, 0.0f); break;
+        case 'f': send_sector(s, 1, near(s, 2), 1.0f, 0, 0.0f); break;
+        case 'g':
+            g.sec[s].ff = g.sec[g.ln[n].f].ff;
+            g.sec[s].sp = 0;
+            send_sector(s, 1, near(s, 2), 0.5f, 0, 0.0f);
+            break;
+        case 'l': send_sector(s, 1, near(s, 0), 1.0f, 0, 0.0f); break;
+        case 't': {
+            f32 h = near(s, 1);
+            send_sector(s, 1, h != q.f ? h + 8.0f : h, 4.0f, 0, 0.0f);
+            break;
+        }
+        case 'p': send_sector(s, 1, near(s, 0), 4.0f, 105, q.f); break;
+        case 'i':
+            g.sec[s].base = 35;
+            g.sec[s].sp = 0;
+            break;
+        case 's': {
+            u32 at = s;
+            f32 h = q.f;
+            u32 i = 0;
+            while (i < g.c[2]) {
+                if (i == 0) {
+                    h += 8.0f;
+                    send_sector(at, 1, h, 0.25f, 0, 0.0f);
+                }
+                Line e = g.ln[i];
+                i++;
+                if (e.f == at && e.b != NONE && g.sec[e.b].ff == q.ff && g.sec[e.b].mv == 0) {
+                    at = e.b;
+                    i = 0;
+                }
+            }
+            break;
+        }
+        default: {
+            /* Donut: the ring rises and the hole sinks to the floor outside. */
+            for (u32 i = 0; i < g.c[2]; i++) {
+                Line e = g.ln[i];
+                if (e.b != NONE && (e.f == s || e.b == s)) {
+                    u32 ring = e.f == s ? e.b : e.f;
+                    for (u32 j = 0; j < g.c[2]; j++) {
+                        Line o = g.ln[j];
+                        if (o.b != NONE && (o.f == ring || o.b == ring) && o.f != s && o.b != s) {
+                            Sector out = g.sec[o.f == ring ? o.b : o.f];
+                            g.sec[ring].ff = out.ff;
+                            g.sec[ring].sp = 0;
+                            send_sector(ring, 1, out.f, 0.5f, 0, 0.0f);
+                            send_sector(s, 1, out.f, 0.5f, 0, 0.0f);
+                            return;
+                        }
+                    }
+                }
+            }
+            break;
+        }
+    }
+}
+
+static void tagged(u32 tag, u8 a, u32 n) {
+    for (u32 s = 0; s < g.c[8]; s++) {
+        if (g.sec[s].tag == tag) { act(s, a, n); }
+    }
+}
+
+static void press(u32 s) {
+    Side q = g.sd[s];
+    for (u32 i = 0; i < 3; i++) {
+        u32 t = i == 0 ? q.up : (i == 1 ? q.lo : q.mid);
+        u32 n = g.tn[t].n;
+        if (t > 0 && (lw(n) & 0xffffu) == 0x5753u) {
+            u32 v = texture(n, 0x30000u);
+            if (v > 0) {
+                if (i == 0) { g.sd[s].up = v; }
+                else if (i == 1) { g.sd[s].lo = v; }
+                else { g.sd[s].mid = v; }
+            }
+        }
+    }
+}
+
+static void pull(u32 n, u32 how, u32 i, bool front) {
+    Line q = g.ln[n];
+    if (q.sp == 97 && how == 1 && front) {
+        for (u32 s = 0; s < g.c[8]; s++) {
+            if (g.sec[s].tag == q.tag) {
+                for (u32 j = 1; j < 768; j++) {
+                    Thing e = g.th[j];
+                    if (e.k == 19 && sector_at(e.x, e.y) == s) {
+                        Thing t = g.th[i];
+                        Thing nt = t;
+                        nt.x = e.x;
+                        nt.y = e.y;
+                        nt.z = g.sec[s].f;
+                        nt.a = e.a;
+                        nt.mx = 0.0f;
+                        nt.my = 0.0f;
+                        nt.mz = 0.0f;
+                        nt.fz = g.sec[s].f;
+                        nt.cz = g.sec[s].c;
+                        g.th[i] = nt;
+                        if (i == 0) { g.ez = g.sec[s].f + 41.0f; }
+                        for (u32 f = 0; f < 2; f++) {
+                            f32 x = f == 0 ? t.x : e.x + bcos(e.a) * 20.0f;
+                            f32 y = f == 0 ? t.y : e.y + bsin(e.a) * 20.0f;
+                            u32 p = spawn(18, x, y, -32000.0f);
+                            cry(p, "DSTELEPT", 0);
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+        return;
+    }
+    for (u32 si = 0; si < 34; si++) {
+        Special e = SPECIALS[si];
+        u32 sp = e.sp;
+        if (sp == q.sp && (u32)(e.trig & 3) == how) {
+            if (i != 0 && sp != 1 && sp != 88) { return; }
+            u32 key = 0;
+            if (sp == 26 || sp == 32) { key = 1; }
+            else if (sp == 27 || sp == 34) { key = 2; }
+            else if (sp == 28 || sp == 33) { key = 4; }
+            if ((key & ~g.key) != 0) {
+                g.msg = 70;
+                cry(0, "DSOOF", 0);
+                return;
+            }
+            if (how == 0 && (sp == 1 || (sp > 25 && sp < 35))) {
+                Sector s = g.sec[q.b];
+                if (s.mv == 2) {
+                    if (s.dst == s.f && s.wait == 0) {
+                        send_sector(q.b, 2, near(q.b, 3) - 4.0f, 2.0f, 150, s.f);
+                    } else if (i == 0) {
+                        send_sector(q.b, 2, s.f, 2.0f, 0, 0.0f);
+                    }
+                } else {
+                    act(q.b, e.act, n);
+                }
+            } else if (e.act == 'x' || e.act == 'h') {
+                leave(e.act == 'h');
+            } else {
+                tagged(q.tag, e.act, n);
+            }
+            if (how != 1 && sp != 1 && (sp < 26 || sp > 34)) {
+                press(q.s0);
+                sound("DSSWTCHN", 0, g.th[0].x, g.th[0].y);
+                if (e.trig > 3) {
+                    g.sws = q.s0;
+                    g.swt = 35;
+                }
+            }
+            if (e.trig < 4) { g.ln[n].sp = 0; }
+            return;
+        }
+    }
+}
+
+static void sectors(void) {
+    g.moving = 0;
+    for (u32 s = 0; s < g.c[8]; s++) {
+        Sector q = g.sec[s];
+        u32 dim = (u32)near(s, 4);
+        u32 t = g.t;
+        if (q.sp == 1) { g.sec[s].li = (t / 4 * 7919 + s * 31) % 11 < 2 ? dim : q.base; }
+        else if (q.sp == 2 || q.sp == 4) { g.sec[s].li = (t + s * 7) % 20 > 4 ? dim : q.base; }
+        else if (q.sp == 3) { g.sec[s].li = (t + s * 7) % 40 > 4 ? dim : q.base; }
+        else if (q.sp == 12) { g.sec[s].li = t % 40 > 4 ? dim : q.base; }
+        else if (q.sp == 13) { g.sec[s].li = t % 20 > 4 ? dim : q.base; }
+        else if (q.sp == 8) {
+            u32 d = maxu(q.base - dim, 8);
+            u32 mod = d * 2;
+            u32 p = mod > 0 ? t * 8 % mod : 0;
+            g.sec[s].li = q.base - (p > d ? d * 2 - p : p);
+        } else {
+            g.sec[s].li = q.base;
+        }
+        if (q.mv != 0) {
+            g.moving = 1;
+            if (q.hold > 0) {
+                g.sec[s].hold -= 1;
+                if (q.hold == 1) { send_sector(s, q.mv, q.ret, q.spd, 0, 0.0f); }
+            } else {
+                f32 h = q.mv == 1 ? q.f : q.c;
+                f32 v = h < q.dst ? minf(h + q.spd, q.dst) : maxf(h - q.spd, q.dst);
+                if (q.mv == 1) { g.sec[s].f = v; } else { g.sec[s].c = v; }
+                bool jam = false;
+                if ((v > h) == (q.mv == 1) && g.sec[s].c - g.sec[s].f < 72.0f) {
+                    for (u32 i = 0; i < 768; i++) {
+                        Thing tt = g.th[i];
+                        if ((tt.fl & SHOOT) != 0 && !jam) {
+                            (void)fit(i, tt.x, tt.y);
+                            jam = g.tc - g.tf < tt.h && tt.cz - tt.fz >= tt.h;
+                        }
+                    }
+                }
+                if (jam) {
+                    g.sec[s].f = q.f;
+                    g.sec[s].c = q.c;
+                    if (q.mv == 2) { send_sector(s, 2, near(s, 3) - 4.0f, q.spd, 150, q.f); }
+                } else if (v == q.dst) {
+                    if (q.wait > 0) { g.sec[s].hold = q.wait; } else { g.sec[s].mv = 0; }
+                }
+            }
+        }
+    }
+    if (g.swt > 0) {
+        g.swt -= 1;
+        if (g.swt == 0) { press(g.sws); }
+    }
+}
+
+/* -- Monsters --------------------------------------------------------------- */
+
+static bool step(u32 i, u32 d) {
+    g.th[i].dir = d;
+    if (d == 8) { return false; }
+    Thing t = g.th[i];
+    f32 a = (f32)d * PI / 4.0f;
+    f32 spd = (f32)MON[t.k - 2].spd;
+    if (put(i, t.x + bcos(a) * spd, t.y + bsin(a) * spd)) { return true; }
+    u32 hl = g.hl;
+    if (hl != NONE && g.ln[hl].sp == 1 && g.ln[hl].b != NONE) {
+        if (g.sec[g.ln[hl].b].mv == 0) { pull(hl, 0, i, true); }
+        return true;
+    }
+    return false;
+}
+
+static void steer(u32 i) {
+    Thing t = g.th[i];
+    Thing q = g.th[t.tg];
+    f32 dx = q.x - t.x;
+    f32 dy = q.y - t.y;
+    u32 back = t.dir == 8 ? 9 : (t.dir + 4) & 7;
+    u32 p = dx > 10.0f ? 0 : (dx < -10.0f ? 4 : 8);
+    u32 r = dy > 10.0f ? 2 : (dy < -10.0f ? 6 : 8);
+    g.th[i].mc = rnd() & 15;
+    if (p != 8 && r != 8) {
+        u32 d = p == 0 ? (r == 2 ? 1 : 7) : (r == 2 ? 3 : 5);
+        if (d != back && step(i, d)) { return; }
+    }
+    if (rnd() > 200 || fabsf(dy) > fabsf(dx)) {
+        u32 s = p;
+        p = r;
+        r = s;
+    }
+    if (p != back && step(i, p)) { return; }
+    if (r != back && step(i, r)) { return; }
+    if (step(i, t.dir)) { return; }
+    u32 s = rnd();
+    for (u32 j = 0; j < 8; j++) {
+        u32 d = (s & 1) == 0 ? j : 7 - j;
+        if (d != back && step(i, d)) { return; }
+    }
+    if (back < 8 && step(i, back)) { return; }
+    g.th[i].dir = 8;
+}
+
