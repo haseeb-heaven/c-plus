@@ -1702,7 +1702,8 @@ static std::string wasmResourceDir(const std::string &sysroot) {
   return std::string();
 }
 
-/// Probe whether the selected backend understands the wasm32-wasi target.
+/// Probe whether the selected backend understands the wasm32-wasi target and
+/// the `-mllvm -wasm-enable-sjlj` lowering the C+ exception runtime uses.
 /// Runs only a syntax-only parse of an empty file: no sysroot, no link.
 static bool clangSupportsWasm(const std::string &clang) {
   llvm::SmallString<256> tmp;
@@ -1716,8 +1717,8 @@ static bool clangSupportsWasm(const std::string &clang) {
     return false;
   std::string capture;
   int rc = runProgram(clang,
-                      {"--target=wasm32-wasi", "-fsyntax-only",
-                       "-Wno-deprecated", tmp.str().str()},
+                      {"--target=wasm32-wasi", "-mllvm", "-wasm-enable-sjlj",
+                       "-fsyntax-only", "-Wno-deprecated", tmp.str().str()},
                       &capture);
   return rc == 0;
 }
@@ -1994,7 +1995,8 @@ bool printTargetCapabilities(const std::string &target, llvm::raw_ostream &os,
   std::string sysroot = wasmSysrootDir(assetDir, &sysrootErr);
   if (!sysroot.empty() && !clangSupportsWasm(clang)) {
     sysrootErr = "backend '" + clang +
-                 "' does not accept --target=wasm32-wasi";
+                 "' does not accept --target=wasm32-wasi with "
+                 "-mllvm -wasm-enable-sjlj";
     sysroot.clear();
   }
   if (!sysroot.empty() && !wasmBackendVersionCompatible(clang, &sysrootErr))
@@ -2376,7 +2378,7 @@ int runDriver(const DriverOptions &opts, llvm::raw_ostream &os,
     }
     if (!clangSupportsWasm(clang)) {
       errs << "error: target wasm32-wasi requires a backend that accepts "
-              "--target=wasm32-wasi; '"
+              "--target=wasm32-wasi with -mllvm -wasm-enable-sjlj; '"
            << clang << "' does not\n";
       return 1;
     }
