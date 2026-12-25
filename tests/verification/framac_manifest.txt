@@ -13,8 +13,10 @@
 # PASS here means Eva finished without an alarm in its analyzed scope; it is
 # not an ACSL proof.  WP is not invoked and --runtime (E-ACSL) reports
 # UNSUPPORTED.  The rows cover C+ runtime assertions (array bounds, non-null,
-# pointer formation), C+ rejection, and backend runtime alarms (use-after-free,
-# signed overflow, uninitialized read, division by zero, float-to-int cast).
+# pointer formation, index guard, resource borrow, checked arithmetic),
+# C+ rejection, and backend runtime alarms (use-after-free, signed overflow,
+# uninitialized read, division by zero, float-to-int cast).  Two rows pin the
+# unmodelled boundary (exception lowering, live-allocation side table).
 arrays_safe.cp      safe    verified     constant-bounds array arithmetic
 arrays_oob.cp       safe    falsified    external index into a stack array
 pointer_null.cp     safe    falsified    pointer that may be NULL is dereferenced
@@ -32,4 +34,10 @@ unsigned_wrap.cp    safe    verified     defined unsigned wraparound is not an a
 uninitialized_read.cp legacy falsified    conditionally initialized local is read
 division_by_zero.cp legacy  falsified    external divisor may be zero
 float_to_int.cp     safe    falsified    out-of-range or NaN double to int cast
-narrow_runtime.cp   legacy  unsupported  unmodelled C+ narrowing runtime helper
+narrow_runtime.cp   safe    falsified    modelled narrowing helper rejects 300 -> int8
+checked_div_zero.cp safe    falsified    modelled division helper rejects zero divisor
+checked_shift_ok.cp safe    verified     modelled shift helper in range is no alarm
+checked_size_add_overflow.cp safe falsified modelled size-add helper rejects overflow
+check_index_oob.cp  safe    falsified    modelled index guard rejects index == count
+exception_raise.cp  safe    unsupported  exception lowering helpers stay unmodelled
+dangling_check.cp   safe    unsupported  live-allocation side table stays unmodelled
