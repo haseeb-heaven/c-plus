@@ -73,6 +73,10 @@ jobs:
             -DClang_DIR="/usr/lib/llvm-${LLVM_VER}/lib/cmake/clang" \
             -DCPLUS_SANITIZE_FUZZ=ON
           cmake --build build-fuzz-asan --target cplus_frontend_fuzz --parallel 2
+      - name: Build SafeCRT and libc+ archives
+        run: |
+          sh scripts/build_safecrt.sh
+          sh tests/libc/build_libc.sh
       - name: Verify change-impact selection lists a gate
         run: python3 tests/safety_qualification/run_qualification.py --list
       - name: Run fail-closed safety qualification

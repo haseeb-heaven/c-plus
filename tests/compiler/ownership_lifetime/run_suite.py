@@ -138,6 +138,12 @@ def main():
         check_case(case + "_strict",
                    ["check", "--strict"] + c(case + ".cp"), 1,
                    ["address of local escapes through out-parameter"])
+    check_case("escape_out_dynamic_array_default",
+               ["check"] + c("escape_out_dynamic_array.cp"), 0,
+               classification="UNSUPPORTED")
+    check_case("escape_out_dynamic_array_strict",
+               ["check", "--strict"] + c("escape_out_dynamic_array.cp"), 0,
+               classification="UNSUPPORTED")
     # Local-copy chain, integer round-trip and local struct/union field read
     # (round 3): the out-parameter escape check now resolves those sources.
     for case in ("escape_out_int_roundtrip", "escape_out_two_step",

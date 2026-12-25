@@ -158,9 +158,9 @@
       "subsystem": "control-flow",
       "property": "conditional leak on early return/loop exit",
       "target": "macos-arm64",
-      "status": "PASS",
+      "status": "UNSUPPORTED",
       "evidence_gate": "ownership-lifetime",
-      "notes": "advisory note in DEFAULT/STRICT; path facts killed on goto/switch"
+      "notes": "partial: conditional leak detection is advisory-only (possible leak note, exit 0) and path facts are killed on goto/switch; not a proven rejection"
     },
     {
       "id": "control_flow.goto_switch",
@@ -275,9 +275,9 @@
       "subsystem": "concurrency",
       "property": "data-race / thread-ownership rules",
       "target": "macos-arm64",
-      "status": "FAIL",
+      "status": "PASS",
       "evidence_gate": "strict-adversarial",
-      "notes": "5/18 near-miss fixtures fail with a pre-existing [CPLUS-LIFETIME] uninitialized pthread_t false positive on Homebrew LLVM 23.1.8; recorded, gate stays required"
+      "notes": "strict-adversarial 18/18 pass after correcting 5 near-miss fixtures to check pthread_create return (the strict uninitialized-output rule was not weakened)"
     },
     {
       "id": "api.contract",
@@ -376,7 +376,7 @@
       "target": "macos-arm64",
       "status": "PASS",
       "evidence_gate": "fuzz-smoke",
-      "notes": "fuzz-smoke PASS; sanitized ASan frontend harness binary was not built locally and is recorded UNSUPPORTED inside the run"
+      "notes": "fuzz-smoke via gate_fuzz.sh: all three harnesses required (missing harness -> UNSUPPORTED); ASan frontend harness built for the run"
     },
     {
       "id": "fuzz.typechecker",
