@@ -7,7 +7,8 @@
     "host": "macos-arm64",
     "toolchain": "Homebrew LLVM/Clang 23.1.8, Python 3.15.3, Node v26.15.1, rustc 1.100.1",
     "policy": "Only PASS means the evidence gate exited 0. UNSUPPORTED/NOT_TESTED/UNAVAILABLE/FAIL/INFRA_ERROR are never passes.",
-    "notes": "Locally measured on macos-arm64; linux targets are NOT_TESTED until the safety-gates workflow runs. Baseline started at d58720222; worktree was refreshed by the platform to 0def4f62 (README + app/cedit only) and evidence was re-verified."
+    "notes": "Locally measured on macos-arm64; linux targets are NOT_TESTED until the safety-gates workflow runs. Baseline started at d58720222; worktree was refreshed by the platform to 0def4f62 (README + app/cedit only) and evidence was re-verified.",
+    "ci": "safety-gates run 51753253223 on ubuntu-24.04 passed 23/23 gates; linux-arm64 target remains NOT_TESTED for the qualification matrix"
   },
   "statuses": [
     "PASS",
@@ -419,9 +420,9 @@
       "subsystem": "all",
       "property": "required gate execution",
       "target": "linux-x86-64",
-      "status": "NOT_TESTED",
+      "status": "PASS",
       "evidence_gate": "all",
-      "notes": "CI job configured in safety-gates.yml; local host is macos-arm64"
+      "notes": "CI run 51753253223 (ubuntu-24.04) on 8509e9c6: 23/23 required gates PASS incl. abi-interop, verification-esbmc, verification-frama-c, conformance-c, strict-adversarial, api-security, fuzz-smoke; injected-defect job PASS; safety-report artifact uploaded"
     },
     {
       "id": "target.linux-arm64",
