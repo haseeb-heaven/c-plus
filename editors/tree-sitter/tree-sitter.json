@@ -1,0 +1,43 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "cplus",
+      "camelcase": "Cplus",
+      "title": "C+",
+      "scope": "source.cplus",
+      "file-types": [
+        "cp",
+        "hp"
+      ],
+      "highlights": "queries/highlights.scm",
+      "indents": "queries/indents.scm",
+      "injection-regex": "^cplus$",
+      "external-files": [
+        "src/scanner.c"
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "C+ grammar for tree-sitter",
+    "authors": [
+      {
+        "name": "Haseeb Mir"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/haseeb-heaven/c-plus"
+    }
+  },
+  "bindings": {
+    "c": false,
+    "go": false,
+    "node": false,
+    "python": false,
+    "rust": false,
+    "swift": false,
+    "zig": false
+  }
+}
