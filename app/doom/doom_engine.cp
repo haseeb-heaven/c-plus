@@ -2040,3 +2040,291 @@ static void start(u32 level, bool fresh) {
     go(2, "D_E1M0", level);
 }
 
+static void page(const char *name) {
+    for (u32 i = 0; i < 64000; i++) { g.zb[i] = FAR; }
+    hud(name, 0, 0.0f, 0.0f);
+}
+
+static void percent(const char *name, u32 v, u32 all, f32 y) {
+    hud(name, 0, 50.0f, y);
+    number("WINUM0", all == 0 ? 100 : v * 100 / all, 260.0f, y, 12.0f);
+    hud("WIPCNT", 0, 260.0f, y);
+}
+
+static void frame(u32 keys, u32 hit, f32 turn) {
+    if (g.mode == 0) {
+        page("TITLEPIC");
+        if (hit != 0) {
+            g.mode = 1;
+            g.skill = 2;
+        }
+    } else if (g.mode == 1) {
+        page("TITLEPIC");
+        for (u32 i = 0; i < 64000; i++) { g.fb[i] = (u8)wb(g.cm + 5120 + g.fb[i]); }
+        center("M_SKILL", 0, 38.0f);
+        f32 y = 63.0f + (f32)g.skill * 16.0f;
+        hud("M_JKILL", 0, 48.0f, 63.0f);
+        hud("M_ROUGH", 0, 48.0f, 79.0f);
+        hud("M_HURT", 0, 48.0f, 95.0f);
+        hud("M_ULTRA", 0, 48.0f, 111.0f);
+        hud("M_NMARE", 0, 48.0f, 127.0f);
+        hud("M_SKULL1", (g.t / 8) % 2, 16.0f, y - 5.0f);
+        if ((hit & 1) != 0) { g.skill = (g.skill + 4) % 5; }
+        if ((hit & 2) != 0) { g.skill = (g.skill + 1) % 5; }
+        if ((hit & 3) != 0) { sound("DSPSTOP", 0, g.th[0].x, g.th[0].y); }
+        if ((hit & 192) != 0) {
+            sound("DSPISTOL", 0, g.th[0].x, g.th[0].y);
+            start(1, true);
+        }
+    } else if (g.mode == 2) {
+        sectors();
+        player(keys, hit, turn);
+        if (g.mode == 2 && g.wipe == 0) {
+            for (u32 i = 0; i < 768; i++) { if (g.th[i].k > 0) { thing(i); } }
+        }
+        if ((hit & 4096) != 0) { g.map ^= 1; }
+    } else if (g.mode == 3) {
+        page("WIMAP0");
+        center("WILV00", g.level - 1, 2.0f);
+        center("WIF", 0, 20.0f);
+        percent("WIOSTK", g.kills, g.tk, 60.0f);
+        percent("WIOSTI", g.items, g.ti, 85.0f);
+        percent("WISCRT2", g.secrets, g.ts, 110.0f);
+        if (g.next < 10 && g.level != 8) {
+            center("WIENTER", 0, 150.0f);
+            center("WILV00", g.next - 1, 168.0f);
+        }
+        if ((hit & 192) != 0) {
+            if (g.level == 8) { go(4, "D_VICTOR", 0); }
+            else { start(g.next, false); }
+        }
+    } else {
+        page("CREDIT");
+        if ((hit & 192) != 0) { go(0, "D_INTROA", 0); }
+    }
+}
+
+/* -- Sound ------------------------------------------------------------------ */
+
+static void play(u32 c, u32 note) {
+    u32 i = g.gen + 36u * (c == 15 ? 128u + note - 35u : g.ins[c]);
+    bool fixed = (rw(i) & 1) != 0 || c == 15;
+    u32 voices = (rw(i) & 4) != 0 ? 2u : 1u;
+    for (u32 d = 0; d < voices; d++) {
+        u32 best = 0;
+        f32 most = -1.0f;
+        for (u32 j = 0; j < 24; j++) {
+            Voice q = g.vo[j];
+            f32 s = q.i == 0 ? 1000.0f : q.e1 + (q.on == 0 ? 200.0f : 0.0f);
+            if (s > most) {
+                most = s;
+                best = j;
+            }
+        }
+        u32 o = i + 4 + d * 16;
+        f32 n = (f32)(fixed ? wb(i + 3) : note) + sh(o + 14);
+        if (d == 1) { n += ((f32)wb(i + 2) / 2.0f - 64.0f) / 32.0f; }
+        Voice nv;
+        memset(&nv, 0, sizeof(nv));
+        nv.i = o;
+        nv.n = note;
+        nv.c = c;
+        nv.v = g.vel[c];
+        nv.f = n;
+        nv.on = 1;
+        nv.p0 = 0.0f;
+        nv.p1 = 0.0f;
+        nv.e0 = 96.0f;
+        nv.e1 = 96.0f;
+        g.vo[best] = nv;
+    }
+}
+
+static void score(void) {
+    if (g.mw > 0) {
+        g.mw -= 1;
+        return;
+    }
+    for (;;) {
+        u32 e = wb(g.mp);
+        u32 c = e & 15;
+        u32 v = wb(g.mp + 1);
+        g.mp += 2;
+        u32 cmd = (e >> 4) & 7;
+        if (cmd == 0) {
+            for (u32 i = 0; i < 24; i++) {
+                if (g.vo[i].c == c && g.vo[i].n == (v & 127)) { g.vo[i].on = 0; }
+            }
+        } else if (cmd == 1) {
+            if (v > 127) {
+                g.vel[c] = (f32)wb(g.mp) / 127.0f;
+                g.mp += 1;
+            }
+            play(c, v & 127);
+        } else if (cmd == 2) {
+            g.bend[c] = ((f32)v - 128.0f) / 64.0f;
+        } else if (cmd == 4) {
+            u32 x = wb(g.mp);
+            g.mp += 1;
+            if (v == 0) { g.ins[c] = x; }
+            if (v == 3) { g.vol[c] = (f32)x / 127.0f; }
+        } else if (cmd >= 5) {
+            g.mp = g.mus + rw(g.mus + 6);
+            return;
+        }
+        if (e > 127) { break; }
+    }
+    for (;;) {
+        u32 v = wb(g.mp);
+        g.mp += 1;
+        g.mw = g.mw * 128 + (v & 127);
+        if (v < 128) { break; }
+    }
+    if (g.mw > 0) { g.mw -= 1; }
+}
+
+static f32 wave(u32 k, f32 p) {
+    f32 q = p - floorf(p);
+    f32 s = g.sin[(f2u(q * 1024.0f)) & 1023];
+    if (k == 0) { return s; }
+    if (k == 1) { return maxf(s, 0.0f); }
+    if (k == 2) { return fabsf(s); }
+    f32 s2 = g.sin[(f2u((q + 0.25f) * 1024.0f)) & 1023];
+    return s * s2 > 0.0f ? fabsf(s) : 0.0f;
+}
+
+static void mix(void) {
+    for (u32 i = 0; i < 2520; i++) { g.aud[i] = 0.0f; }
+    for (u32 part = 0; part < 4; part++) {
+        score();
+        for (u32 j = 0; j < 24; j++) {
+            Voice q = g.vo[j];
+            if (q.i > 0) {
+                f32 amp[2] = {0.0f, 0.0f};
+                f32 inc[2] = {0.0f, 0.0f};
+                f32 hz = 880.0f * bexp2((q.f + g.bend[q.c] - 69.0f) / 12.0f);
+                f32 vol = sqrtf(q.v * g.vol[q.c]);
+                for (u32 vc = 0; vc < 2; vc++) {
+                    u32 o = q.i + vc * 7;
+                    u32 c = wb(o);
+                    u32 ks = f2u(q.f / 6.0f) >> ((c & 16) != 0 ? 0 : 2);
+                    u32 s_state = vc == 0 ? q.s0 : q.s1;
+                    f32 e_cur = vc == 0 ? q.e0 : q.e1;
+                    u32 r;
+                    if (q.on == 0) { r = wb(o + 2) & 15; }
+                    else if (s_state == 0) { r = wb(o + 1) >> 4; }
+                    else if (s_state == 1) { r = wb(o + 1) & 15; }
+                    else if ((c & 32) != 0) { r = 0; }
+                    else { r = wb(o + 2) & 15; }
+                    f32 spd = r == 0 ? 0.0f : bexp2((f32)(r * 4 + ks) / 4.0f - 1.0f) / 140.0f;
+                    if (q.on == 1 && s_state == 0) {
+                        e_cur = r == 15 ? 0.0f : e_cur * maxf(1.0f - spd * 2.5f, 0.0f) - 0.1f;
+                        if (e_cur <= 0.0f) {
+                            e_cur = 0.0f;
+                            s_state = 1;
+                        }
+                    } else {
+                        e_cur = minf(e_cur + spd * 2.44f, 96.0f);
+                        f32 hold = (f32)(wb(o + 2) >> 4) * 3.0f;
+                        if (q.on == 1 && s_state == 1 && e_cur >= hold) {
+                            e_cur = hold;
+                            s_state = 2;
+                        }
+                    }
+                    f32 tl = (f32)(wb(o + 5) & 63);
+                    if (vc == 1) { tl = 63.0f - (63.0f - tl) * vol; }
+                    amp[vc] = bexp2((e_cur + tl * 0.75f) / -6.02f);
+                    u32 mult = c & 15;
+                    inc[vc] = hz * (mult == 0 ? 0.5f : (f32)mult) / 44100.0f;
+                    if (vc == 0) { q.e0 = e_cur; q.s0 = s_state; }
+                    else { q.e1 = e_cur; q.s1 = s_state; }
+                }
+                u32 fb = wb(q.i + 6);
+                f32 back = (fb & 14) == 0 ? 0.0f : bexp2((f32)(fb >> 1) - 7.0f);
+                for (u32 sm = 0; sm < 315; sm++) {
+                    f32 m = wave(wb(q.i + 3), q.p0 + (q.m0 + q.m1) * back) * amp[0];
+                    q.m1 = q.m0;
+                    q.m0 = m;
+                    f32 s = wave(wb(q.i + 10), q.p1 + ((fb & 1) == 0 ? m * 4.0f : 0.0f)) * amp[1];
+                    if ((fb & 1) != 0) { s += m; }
+                    q.p0 += inc[0];
+                    q.p1 += inc[1];
+                    u32 at = (part * 315 + sm) * 2;
+                    g.aud[at] += s * 0.07f;
+                    g.aud[at + 1] += s * 0.07f;
+                }
+                q.p0 -= floorf(q.p0);
+                q.p1 -= floorf(q.p1);
+                if (q.on == 0 && q.e1 >= 96.0f) { q.i = 0; }
+                g.vo[j] = q;
+            }
+        }
+    }
+    for (u32 j = 0; j < 8; j++) {
+        Sfx q = g.sfx[j];
+        for (u32 i = 0; i < 1260; i++) {
+            if (q.p < q.n) {
+                u32 at = q.o + f2u(q.p);
+                f32 k = q.p - floorf(q.p);
+                f32 s = ((f32)wb(at) * (1.0f - k) + (f32)wb(at + 1) * k - 128.0f) / 128.0f;
+                g.aud[i * 2] += s * q.l;
+                g.aud[i * 2 + 1] += s * q.r;
+                q.p += 0.25f;
+            }
+        }
+        g.sfx[j].p = q.p;
+    }
+}
+
+/* -- Boot and tick ---------------------------------------------------------- */
+
+static void boot(void) {
+    init_kinds();
+    g.n = lw(4);
+    g.dir = lw(8);
+    g.cm = lump("COLORMAP", 0);
+    g.pal = lump("PLAYPAL", 0);
+    g.gen = lump("GENMIDI", 0) + 8;
+    g.s0 = find_lump("S_START", 0);
+    g.sky = find_lump("F_SKY1", 0);
+    g.nuke = find_lump("NUKAGE1", 0);
+    for (u32 i = 0; i < 1024; i++) { g.sin[i] = bsin((f32)i * PI / 512.0f); }
+    u32 t1 = lump("TEXTURE1", 0);
+    u32 pn = lump("PNAMES", 0) + 4;
+    u32 at = 0;
+    g.tcount = lw(t1) + 1;
+    for (u32 i = 1; i < g.tcount; i++) {
+        u32 o = t1 + lw(t1 + i * 4);
+        u32 tw = rw(o + 12);
+        u32 h = rw(o + 14);
+        g.tn[i].w = tw;
+        g.tn[i].h = h;
+        g.tn[i].o = at;
+        g.tn[i].n = o;
+        u32 patches = rw(o + 20);
+        for (u32 j = 0; j < patches; j++) {
+            u32 q = o + 22 + j * 10;
+            u32 p = off(twin(pn + rw(q + 4) * 8));
+            u32 cols = rw(p);
+            for (u32 c = 0; c < cols; c++) {
+                u32 x = (u32)shs(q) + c;
+                if (x < tw) {
+                    u32 s = p + lw(p + 8 + c * 4);
+                    while (wb(s) != 255) {
+                        u32 nr = wb(s + 1);
+                        for (u32 r = 0; r < nr; r++) {
+                            u32 y = (u32)shs(q + 2) + wb(s) + r;
+                            if (y < h) { g.tx[at + x * h + y] = (u16)(256u | wb(s + 3 + r)); }
+                        }
+                        s += nr + 4;
+                    }
+                }
+            }
+        }
+        at += tw * h;
+        if (lw(o) == cc4("SKY1")) { g.skyt = i; }
+        if (lw(o) == cc4("SLAD") && lw(o + 4) == cc4("RIP1")) { g.slime = i; }
+    }
+    go(0, "D_INTROA", 0);
+}
+
