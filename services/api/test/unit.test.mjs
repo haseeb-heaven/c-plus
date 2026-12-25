@@ -261,43 +261,30 @@ test("an oversized chunked body without a declared length is 413", async () => {
   await once(server, "listening");
   const { port } = server.address();
   try {
-    const reply = await new Promise((resolve, reject) => {
-      const request = http.request({
-        host: "127.0.0.1",
-        port,
-        method: "POST",
-        path: "/v1/check",
-        headers: { "content-type": "application/json", connection: "close" },
+    const reply = await new Promise((resolve) => {
+      const socket = net.connect(port, "127.0.0.1", () => {
+        socket.write(
+          "POST /v1/check HTTP/1.1\r\n" +
+            "Host: 127.0.0.1\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Transfer-Encoding: chunked\r\n" +
+            "Connection: close\r\n\r\n",
+        );
+        const chunk = `4000\r\n${" ".repeat(0x4000)}\r\n`;
+        for (let index = 0; index < 90; index += 1) socket.write(chunk);
+        socket.write("0\r\n\r\n");
       });
-      let answered = false;
-      request.on("response", (response) => {
-        let body = "";
-        response.on("data", (chunk) => {
-          body += chunk;
-        });
-        response.on("end", () => {
-          answered = true;
-          resolve({ status: response.statusCode, headers: response.headers, body });
-        });
+      let text = "";
+      socket.on("data", (data) => {
+        text += data.toString("latin1");
       });
-      request.on("error", (error) => {
-        if (!answered) reject(error);
-      });
-      const chunk = Buffer.alloc(64 * 1024, 0x20);
-      let sent = 0;
-      const pump = () => {
-        if (answered) return;
-        if (sent > 1024 * 1024 + 300 * 1024) {
-          request.end();
-          return;
-        }
-        sent += chunk.length;
-        request.write(chunk, () => setImmediate(pump));
-      };
-      pump();
+      socket.on("error", () => {});
+      socket.on("close", () => resolve(text));
     });
-    assert.equal(reply.status, 413);
-    assert.equal(JSON.parse(reply.body).type, "urn:cplus:problem:payload-too-large");
+    const [statusLine] = reply.split("\r\n");
+    const body = JSON.parse(reply.split("\r\n\r\n")[1]);
+    assert.match(statusLine, /^HTTP\/1\.1 413 /);
+    assert.equal(body.type, "urn:cplus:problem:payload-too-large");
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

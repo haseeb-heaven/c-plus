@@ -42,23 +42,41 @@ function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    let rejected = false;
+    let overflow = false;
+    let settled = false;
+    let drainTimer = null;
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      if (drainTimer) clearTimeout(drainTimer);
+      chunks.length = 0;
+      reject(problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes`));
+    };
     req.on("data", (chunk) => {
-      if (rejected) return;
+      if (settled) return;
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        rejected = true;
-        chunks.length = 0;
-        reject(problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes`));
+        overflow = true;
+        if (!drainTimer) {
+          drainTimer = setTimeout(fail, 250);
+          drainTimer.unref?.();
+        }
         return;
       }
       chunks.push(chunk);
     });
     req.on("end", () => {
-      if (!rejected) resolve(Buffer.concat(chunks).toString("utf8"));
+      if (overflow) fail();
+      else if (!settled) {
+        settled = true;
+        resolve(Buffer.concat(chunks).toString("utf8"));
+      }
     });
     req.on("error", (error) => {
-      if (!rejected) reject(error);
+      if (settled) return;
+      settled = true;
+      if (drainTimer) clearTimeout(drainTimer);
+      reject(error);
     });
   });
 }
