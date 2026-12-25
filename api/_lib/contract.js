@@ -94,7 +94,9 @@ export function limitsApplied(outputBytes) {
 }
 
 const OPTION_KEYS = new Set(["mode"]);
-const FILENAME = /^[A-Za-z0-9._-]{1,64}\.cp$/;
+const BODY_KEYS = new Set(["source", "options", "stdin", "args"]);
+const SOURCE_KEYS = new Set(["content", "filename"]);
+const FILENAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.cp$/;
 
 function field(location, message) {
   return { location, message };
@@ -109,13 +111,25 @@ export function validateRequest(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw problems.unprocessable([field("/", "body must be a JSON object")]);
   }
+  const unknownBody = Object.keys(body).filter((key) => !BODY_KEYS.has(key));
+  if (unknownBody.length > 0) {
+    throw problems.unprocessable(
+      unknownBody.map((key) => field(`/${key}`, "unknown field; the request schema is closed")),
+    );
+  }
   const source = body.source;
   if (source === null || typeof source !== "object" || Array.isArray(source)) {
     throw problems.unprocessable([field("/source", "an object with a `content` string is required")]);
   }
+  const unknownSource = Object.keys(source).filter((key) => !SOURCE_KEYS.has(key));
+  if (unknownSource.length > 0) {
+    throw problems.unprocessable(
+      unknownSource.map((key) => field(`/source/${key}`, "unknown field; the request schema is closed")),
+    );
+  }
   const content = source.content;
-  if (typeof content !== "string" || content.trim() === "") {
-    throw problems.unprocessable([field("/source/content", "must be a non-empty string")]);
+  if (typeof content !== "string") {
+    throw problems.unprocessable([field("/source/content", "must be a string")]);
   }
   const sourceBytes = Buffer.byteLength(content, "utf8");
   if (sourceBytes > LIMITS.source_bytes) {
