@@ -397,6 +397,23 @@ private:
     errorAt(at, "[CPLUS-BOUNDS] [CPLUS-SAFE-BOUNDS] " + message);
   }
 
+  void noteAt(const Token &at, const std::string &message,
+              const char *help = nullptr) {
+    Diag d;
+    d.level = DiagLevel::Note;
+    d.message = tagged(message);
+    d.file = filename_;
+    d.line = at.line;
+    d.column = at.column;
+    if (help) {
+      d.help = help;
+    } else {
+      d.help = "RAII is not guaranteed across non-local jumps; use structured "
+               "control flow in safe C+";
+    }
+    diags_.report(std::move(d));
+  }
+
   void warningAt(const Token &at, const std::string &message,
                  const char *help = nullptr) {
     Diag d;
@@ -7390,11 +7407,43 @@ private:
     auto nullConst = [&](size_t a, size_t b) {
       if (a >= b)
         return false;
-      if (b - a != 1)
-        return false;
-      size_t t = s[a];
-      return isIdent(t, "NULL") ||
-             (toks_[t].kind == TokKind::Number && toks_[t].text == "0");
+      auto isZero = [&](size_t t) {
+        return isIdent(t, "NULL") ||
+               (toks_[t].kind == TokKind::Number && toks_[t].text == "0");
+      };
+      if (b - a == 1)
+        return isZero(s[a]);
+      // Casted null constants: (int *)0, (ipt)0, ((int *)0).  Only a pure
+      // type-name cast of a zero constant is accepted, so an arbitrary
+      // expression is never mistaken for NULL.
+      if (b - a >= 3 && isZero(s[b - 1]) && isPunct(s[b - 2], ")")) {
+        size_t open = kNPos;
+        int depth = 0;
+        for (size_t n = b - 2; n-- > a;) {
+          if (isPunct(s[n], ")"))
+            ++depth;
+          else if (isPunct(s[n], "(")) {
+            if (depth == 0) {
+              open = n;
+              break;
+            }
+            --depth;
+          }
+        }
+        if (open != kNPos && open + 1 < b - 2) {
+          bool typeOnly = true;
+          for (size_t n = open + 1; n < b - 2; ++n) {
+            if (toks_[s[n]].kind == TokKind::Identifier ||
+                isPunct(s[n], "*"))
+              continue;
+            typeOnly = false;
+            break;
+          }
+          if (typeOnly)
+            return true;
+        }
+      }
+      return false;
     };
     auto varName = [&](size_t a, size_t b, std::string *n) {
       if (a >= b || b - a != 1)
@@ -7510,11 +7559,23 @@ private:
                             "released");
   }
 
+  void reportFlowPossibleLeak(size_t pos, const std::string &name) {
+    if (!flowReported_.insert({pos, 3}).second)
+      return;
+    noteAt(toks_[pos], "[CPLUS-SAFECC] possible memory leak: allocation "
+                        "held by '" +
+                        name +
+                        "' reaches a function exit without being released on "
+                        "at least one path",
+           "release the allocation on every exit path or transfer ownership "
+           "explicitly (for example by returning it)");
+  }
+
   /// Structured CFG walk of the token range [begin, end) (end is a `}` or a
   /// statement terminator).  `exits` accumulates the state at every return
   /// and at the end of the function body so the caller can prove leaks.
   FlowBlockResult analyzeFlowRange(size_t begin, size_t end, FlowState state,
-                                   std::vector<FlowState> *exits) {
+                                   std::vector<std::pair<size_t, FlowState>> *exits) {
     size_t i = begin;
     bool returned = false;
     while (i < end) {
@@ -7762,7 +7823,7 @@ private:
           if (it != out.end())
             it->second.own = FlowOwn::None; // ownership transferred to caller
         }
-        exits->push_back(std::move(out));
+        exits->push_back({i, std::move(out)});
         // Keep walking the expression so its dereferences are still checked;
         // the terminating `;` ends this path below.
         returned = true;
@@ -7889,12 +7950,12 @@ private:
       if (sig.bodyClose == kNPos || sig.bodyClose >= toks_.size() ||
           sig.bodyOpen >= sig.bodyClose)
         continue;
-      std::vector<FlowState> exits;
+      std::vector<std::pair<size_t, FlowState>> exits;
       FlowBlockResult body =
           analyzeFlowRange(sig.bodyOpen + 1, sig.bodyClose, FlowState{},
                            &exits);
       if (body.fallsThrough)
-        exits.push_back(std::move(body.out));
+        exits.push_back({sig.bodyClose, std::move(body.out)});
       if (exits.empty())
         continue;
       // Candidate names are the union across all exits: an allocation made
@@ -7902,38 +7963,65 @@ private:
       // only that state silently missed real leaks.
       std::set<std::string> candidates;
       for (const auto &s : exits)
-        for (const auto &kv : s)
+        for (const auto &kv : s.second)
           candidates.insert(kv.first);
       for (const std::string &name : candidates) {
         bool allocatedSomewhere = false;
         bool liveOnEveryExit = true;
+        bool liveOnSomeExit = false;
         size_t allocPos = kNPos;
-        for (const auto &s : exits) {
-          FlowFact f = flowOf(s, name);
-          if (f.allocPos != kNPos)
+        size_t firstAllocPos = kNPos;
+        for (const auto &e : exits) {
+          FlowFact f = flowOf(e.second, name);
+          if (f.allocPos != kNPos) {
             allocatedSomewhere = true;
-          if (f.own == FlowOwn::Live && f.allocPos != kNPos)
-            allocPos = f.allocPos;
-          else
-            liveOnEveryExit = false;
+            if (firstAllocPos == kNPos || f.allocPos < firstAllocPos)
+              firstAllocPos = f.allocPos;
+          }
         }
-        if (!allocatedSomewhere || !liveOnEveryExit)
+        for (const auto &e : exits) {
+          // A return that precedes the allocation in source order cannot
+          // leak it; only exits reached after the allocation take part in
+          // the leak decision.
+          if (firstAllocPos != kNPos && e.first < firstAllocPos)
+            continue;
+          FlowFact f = flowOf(e.second, name);
+          // An exit guarded by a proven-null allocation result has nothing
+          // to release, so `if (!p) return -1;` is not a leak path.
+          if (f.null == FlowNull::Null) {
+            liveOnEveryExit = false;
+            continue;
+          }
+          if (f.own == FlowOwn::Live && f.allocPos != kNPos) {
+            liveOnSomeExit = true;
+            if (allocPos == kNPos)
+              allocPos = f.allocPos;
+          } else {
+            liveOnEveryExit = false;
+          }
+        }
+        if (!allocatedSomewhere || !liveOnSomeExit)
           continue;
+        size_t reportPos = allocPos != kNPos ? allocPos : firstAllocPos;
         /* A `managed T *p = ...` declaration is lowered with RAII cleanup by
          * RaiiLowering; the token-level flow pass does not model that cleanup,
-         * so it must not report a definite leak for it. */
-        size_t stmtStart = allocPos;
+         * so it must not report a leak for it (definite or conditional). */
+        size_t stmtStart = reportPos;
         while (stmtStart > sig.bodyOpen && toks_[stmtStart - 1].text != "managed") {
           if (isPunct(stmtStart - 1, ";") || isPunct(stmtStart - 1, "{"))
             break;
           --stmtStart;
         }
         bool isManaged = false;
-        for (size_t k = stmtStart > 0 ? stmtStart - 1 : 0; k <= allocPos && k < toks_.size(); ++k)
+        for (size_t k = stmtStart > 0 ? stmtStart - 1 : 0; k <= reportPos && k < toks_.size(); ++k)
           if (toks_[k].text == "managed")
             isManaged = true;
         if (isManaged)
           continue;
+        if (!liveOnEveryExit) {
+          reportFlowPossibleLeak(reportPos, name);
+          continue;
+        }
         // Do not blanket-exempt raw allocations inside loops; that hides leaks.
         // Only managed allocations (handled above) are RAII-exempt.
         if (allocPos == kNPos || allocPos >= toks_.size())

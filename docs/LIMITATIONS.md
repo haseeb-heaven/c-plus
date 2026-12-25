@@ -209,6 +209,12 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | Loop-carried double release (`for (...) free(p)` with `p` not rebound) | static check accepts; runtime traps `CPLUS_EXIT_DOUBLE_FREE` (104) | same | RUNTIME-CHECKED (static pass is not a loop fixpoint) |
 | Unresolved external function with pointer effects | accepted (no diagnostic) | rejected by `c+ check --strict`; `--strict` build discloses with `[CPLUS-MULTITU]` | PARTIAL |
 | Resource destructor across translation units | runs once in the defining TU | `check` fails closed on the unresolved callee | FIXED (STRICT per-TU) |
+| Out-parameter escape through local copies (two steps), integer round-trip, or local struct/union field read | rejected | rejected | FIXED (round 3) |
+| Out-parameter escape through a local array element holding the address | accepted | accepted | UNSUPPORTED-BY-DESIGN (no memory dataflow) |
+| Conditional leak on early return, error branch or loop exit | advisory note (`possible memory leak`) | advisory note | PARTIAL (reported, not rejected) |
+| Conditional leak through `switch` / `goto` paths | accepted | accepted | UNSUPPORTED-BY-DESIGN (path facts killed conservatively) |
+| Pointer escape through `varargs` or callback passed to an unresolved external | accepted (no diagnostic) | rejected (`[CPLUS-FFI]`) | PARTIAL |
+| Cross-TU function that stores a caller pointer (sibling input) | accepted | rejected (`[CPLUS-FFI]`) | PARTIAL |
 
 A pointer still has one word and no generation tag, so a stale handle that
 crosses a translation unit after the allocator reuses its address cannot be
@@ -234,6 +240,29 @@ double-free guard rather than the static pass; the borrow model still rejects
 only single-call write/write aliasing (see
 [spec/models/borrow-exclusivity.md](spec/models/borrow-exclusivity.md) §6 for
 the soundness/compatibility analysis).
+
+**Round 3 audit (2026-12-25, issue #407):** the out-parameter escape
+check now resolves the address of a frame-local through local copies (a
+two-step `r = q` chain), integer round-trips (`uintptr_t u = (uintptr_t)&local;
+*out = (int *)u`), conditional arms, and a local struct/union field that was
+assigned `&local`. Direct storage through a local array element
+(`slot[0] = &local; *out = slot[0]`) is still not tracked because that needs
+memory dataflow. The token-level flow pass records the position of every
+return, so an allocation still live at a function exit reached after the
+allocation is reported as a `possible memory leak` advisory note (a definite
+leak remains an error). `if (!p) return ...` / `p == (T *)0` / `(typedef)0`
+paths are treated as null and are not reported. `switch` and `goto` still
+kill the token-level path facts conservatively, so a conditional leak through
+those edges is not detected. Passing a frame-local's address through a
+variadic argument or a callback to an unresolved external function is accepted
+in DEFAULT and fails closed in STRICT through the existing FFI gate; the same
+holds for a sibling-TU function that stores a caller pointer. The borrow model
+is unchanged: exclusive mutable borrow is enforced only for one call that
+receives the same object twice, read/write overlap (`fill(p, p)`) and
+across-statement aliasing remain accepted (see
+[spec/models/borrow-exclusivity.md](spec/models/borrow-exclusivity.md) §6).
+The full regression suite is `tests/compiler/ownership_lifetime/run_suite.py`
+(82 cases, including the round 3 cases).
 
 **Mode honesty for 0.3.3-alpha:** Safe mode is the default and warnings are
 errors by default in Safe mode. `--strict` is the fail-closed mode: it rejects
