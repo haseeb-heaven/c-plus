@@ -13,6 +13,9 @@ delete process.env.CPLUS_API_GIT_SHA;
 delete process.env.CPLUS_API_RATE_LIMIT_REQUESTS;
 delete process.env.CPLUS_API_RATE_LIMIT_WINDOW_MS;
 delete process.env.CPLUS_API_DAILY_QUOTA;
+delete process.env.CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS;
+delete process.env.CPLUS_API_RATE_LIMIT_RUN_REQUESTS;
+delete process.env.CPLUS_API_MAX_CONCURRENT_JOBS;
 delete process.env.CPLUS_API_MAX_ARTIFACT_BYTES;
 delete process.env.CPLUS_API_INLINE_ARTIFACT_BYTES;
 delete process.env.CPLUS_API_ARTIFACT_TTL_SECONDS;
@@ -177,8 +180,15 @@ test("version reports the rate limit, quota, body cap and retention policy in fo
   assert.equal(response.json.rate_limit.requests, 10);
   assert.equal(response.json.rate_limit.window_seconds, 60);
   assert.equal(response.json.rate_limit.scope, "per_api_key_or_client_ip");
+  assert.equal(response.json.rate_limit.storage, "warm_function_instance_memory");
+  assert.equal(response.json.rate_limit.scopes.compile.requests, 10);
+  assert.equal(response.json.rate_limit.scopes.run.requests, 4);
+  assert.equal(response.json.rate_limit.scopes.run.window_seconds, 60);
   assert.equal(response.json.quota.requests_per_day, 100);
   assert.equal(response.json.quota.reset, "utc_midnight");
+  assert.equal(response.json.quota.storage, "warm_function_instance_memory");
+  assert.equal(response.json.concurrency.max_concurrent_jobs, 4);
+  assert.equal(response.json.concurrency.scope, "per_warm_function_instance");
   assert.equal(response.json.limits.max_body_bytes, 1024 * 1024 + 256 * 1024);
   assert.equal(response.json.limits.max_artifact_bytes, 8 * 1024 * 1024);
   assert.equal(response.json.limits.max_inline_artifact_bytes, 768 * 1024);
@@ -540,6 +550,89 @@ test("a caller that exhausts the daily quota gets 429 quota-exceeded with a rese
       assert.ok(Number(second.headers.get("x-ratelimit-reset")) >= 1);
       const retryAfter = Number(second.headers.get("retry-after"));
       assert.ok(retryAfter >= 1 && retryAfter <= 86400);
+    },
+  );
+});
+
+test("a caller is denied at the compile scope with its own problem type and the same headers", async () => {
+  await withLimitEnv(
+    {
+      CPLUS_API_RATE_LIMIT_REQUESTS: 100,
+      CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS: 1,
+      CPLUS_API_DAILY_QUOTA: 100,
+    },
+    async () => {
+      const headers = { "x-forwarded-for": "198.51.100.41" };
+      const body = { source: { content: BOUNDS } };
+      const admitted = await call("/api/check", { body, headers });
+      assert.equal(admitted.status, 200);
+      assert.equal(admitted.headers.get("x-ratelimit-limit"), "100");
+      const denied = await call("/api/check", { body, headers });
+      assert.equal(denied.status, 429);
+      assert.equal(denied.json.type, "urn:cplus:problem:compile-rate-limited");
+      assert.equal(denied.json.retryable, true);
+      assert.equal(denied.headers.get("x-ratelimit-limit"), "1");
+      assert.equal(denied.headers.get("x-ratelimit-remaining"), "0");
+      assert.ok(Number(denied.headers.get("x-ratelimit-reset")) >= 1);
+      const retryAfter = Number(denied.headers.get("retry-after"));
+      assert.ok(retryAfter >= 1 && retryAfter <= 60);
+      const other = await call("/api/check", { body, headers: { "x-forwarded-for": "198.51.100.44" } });
+      assert.equal(other.status, 200);
+    },
+  );
+});
+
+test("an execution caller is denied at the run scope while its compile scope still admits", async () => {
+  await withLimitEnv(
+    {
+      CPLUS_API_RATE_LIMIT_REQUESTS: 100,
+      CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS: 100,
+      CPLUS_API_RATE_LIMIT_RUN_REQUESTS: 1,
+      CPLUS_API_DAILY_QUOTA: 100,
+    },
+    async () => {
+      const headers = { "x-forwarded-for": "198.51.100.42" };
+      const body = { source: { content: BOUNDS } };
+      assert.equal((await call("/api/run", { body, headers })).status, 200);
+      const denied = await call("/api/run", { body, headers });
+      assert.equal(denied.status, 429);
+      assert.equal(denied.json.type, "urn:cplus:problem:execution-rate-limited");
+      assert.equal(denied.json.retryable, true);
+      assert.equal(denied.headers.get("x-ratelimit-limit"), "1");
+      assert.equal(denied.headers.get("x-ratelimit-remaining"), "0");
+      assert.ok(Number(denied.headers.get("retry-after")) >= 1);
+      const check = await call("/api/check", { body, headers });
+      assert.equal(check.status, 200);
+    },
+  );
+});
+
+test("a second job on the same instance is refused while one is running and admitted once it ends", async () => {
+  await withLimitEnv(
+    {
+      CPLUS_API_MAX_CONCURRENT_JOBS: 1,
+      CPLUS_API_RATE_LIMIT_REQUESTS: 100,
+      CPLUS_API_DAILY_QUOTA: 100,
+    },
+    async () => {
+      const headers = { "x-forwarded-for": "198.51.100.43" };
+      const slow = call("/api/run", {
+        body: { source: { content: "int main(void){for(;;);return 0;}\n" } },
+        headers,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const blocked = await call("/api/check", {
+        body: { source: { content: BOUNDS } },
+        headers,
+      });
+      assert.equal(blocked.status, 429);
+      assert.equal(blocked.json.type, "urn:cplus:problem:concurrency-limited");
+      assert.equal(blocked.json.retryable, true);
+      assert.equal(blocked.headers.get("retry-after"), "1");
+      assert.equal(blocked.headers.get("x-ratelimit-limit"), "100");
+      assert.equal((await slow).status, 200);
+      const after = await call("/api/check", { body: { source: { content: BOUNDS } }, headers });
+      assert.equal(after.status, 200);
     },
   );
 });

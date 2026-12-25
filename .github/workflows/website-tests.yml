@@ -55,6 +55,9 @@ jobs:
       - name: Run serverless API tests
         run: node --test website/tests/api-serverless.test.mjs
 
+      - name: Run rate-limit unit tests
+        run: node --test website/tests/limits.test.mjs
+
       - name: Verify the WASM bundle matches the compiler sources
         run: ./website/playground/cplus-wasm/build.sh --check
 

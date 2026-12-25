@@ -13,6 +13,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import {
+  MARKERS,
+  buildIndex,
+  loadManifest,
+  productionProjects
+} from '../scripts/render-showcase.mjs';
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(testsDir, '..');
@@ -96,6 +102,97 @@ test('docs and playground pages exist with expected content', () => {
   assert.match(playground, /id="save-button"/);
   assert.match(playground, /id="output"/);
   assert.match(playground, /id="example-select"/);
+});
+
+test('showcase renders exactly the production projects from the quality manifest', () => {
+  const html = read('index.html');
+  const manifest = loadManifest();
+  const production = productionProjects(manifest);
+  assert.ok(production.length > 0, 'manifest must mark at least one production project');
+  assert.equal(manifest.projects.length > production.length, true, 'manifest must track projects still waiting for the production bar');
+
+  for (const project of manifest.projects) {
+    assert.equal(typeof project.production, 'boolean', project.slug + ' needs a production boolean');
+    assert.deepEqual(
+      Object.keys(project.checks).sort(),
+      ['readme', 'releaseBinary', 'screenshots', 'tests'],
+      project.slug + ' needs the four quality checks'
+    );
+    if (project.production) {
+      for (const [check, ok] of Object.entries(project.checks)) {
+        assert.equal(ok, true, `${project.slug} is production but its ${check} check is false`);
+      }
+    }
+  }
+
+  assert.equal(buildIndex(html, manifest), html, 'index.html showcase is stale; run node website/scripts/render-showcase.mjs');
+  assert.ok(html.includes(MARKERS.countStart) && html.includes(MARKERS.countEnd), 'showcase heading needs count markers');
+  assert.ok(production.length >= 6, 'expected the six verified production projects');
+
+  const start = html.indexOf('id="showcase"');
+  const end = html.indexOf('id="examples"');
+  assert.ok(start > 0 && end > start, 'showcase section must sit between showcase and examples');
+  const section = html.slice(start, end);
+  const heading = section.match(/<h2>([\s\S]*?)<\/h2>/)[1].replace(MARKERS.countStart, '').replace(MARKERS.countEnd, '').trim();
+  assert.equal(heading, `${production.length} production apps &amp; games built in C+`, 'heading count must match the rendered cards');
+
+  const cards = section.split('<article').slice(1);
+  assert.equal(cards.length, production.length, 'showcase must show one card per production project');
+  for (const project of manifest.projects.filter((p) => !p.production)) {
+    assert.ok(!section.includes(`<h3>${project.slug}</h3>`), 'non-production project leaked into the showcase: ' + project.slug);
+  }
+});
+
+test('every showcase card has a working screenshot, README, browser link and binary link', () => {
+  const html = read('index.html');
+  const production = productionProjects(loadManifest());
+  const start = html.indexOf('id="showcase"');
+  const end = html.indexOf('id="examples"');
+  const section = html.slice(start, end);
+  const cards = section.split('<article').slice(1);
+
+  for (const project of production) {
+    const card = cards.find((c) => c.includes(`<h3>${project.slug}</h3>`));
+    assert.ok(card, 'missing showcase card for ' + project.slug);
+    assert.ok(project.summary && project.tags.length > 0, project.slug + ' needs a summary and tags');
+    assert.ok(project.screenshotAlt, project.slug + ' needs screenshot alt text');
+
+    const shot = card.match(/<img class="showcase-shot" src="assets\/showcase\/([^"]+)"/);
+    assert.ok(shot, 'card needs a screenshot: ' + project.slug);
+    assert.equal(shot[1], project.screenshot);
+    assert.ok(fs.existsSync(path.join(root, 'assets', 'showcase', shot[1])), 'missing screenshot asset: ' + shot[1]);
+
+    const readme = `https://github.com/haseeb-heaven/awesome-c-plus/blob/develop/${project.folder}/README.md`;
+    assert.ok(card.includes(`href="${readme}"`), 'card needs a README link: ' + project.slug);
+
+    if (project.browserApp) {
+      assert.ok(
+        card.includes(`href="https://haseeb-heaven.github.io/awesome-c-plus/?app=${project.browserApp}"`),
+        'card must link its live browser demo: ' + project.slug
+      );
+    }
+    if (project.releaseAsset) {
+      assert.ok(
+        card.includes(`https://github.com/haseeb-heaven/awesome-c-plus/releases/download/v1.0.0/${project.releaseAsset}`),
+        'card must link its release binary: ' + project.slug
+      );
+    }
+    assert.ok(card.includes('Read the README'), 'card needs a README button: ' + project.slug);
+  }
+
+  const browserApps = [...section.matchAll(/https:\/\/haseeb-heaven\.github\.io\/awesome-c-plus\/\?app=([a-z0-9-]+)/g)].map((m) => m[1]);
+  assert.deepEqual(
+    browserApps.sort(),
+    production.filter((p) => p.browserApp).map((p) => p.browserApp).sort(),
+    'browser-play links must match the production manifest'
+  );
+
+  const doom = cards.find((card) => card.includes('<h3>doom-cplus</h3>'));
+  assert.match(doom, /href="https:\/\/haseeb-heaven\.github\.io\/awesome-c-plus\/\?app=doom"/, 'doom-cplus must be playable in the browser');
+  assert.match(doom, /--wad \/path\/to\/doom1\.wad/, 'doom-cplus must keep its native run line');
+
+  const pacman = cards.find((card) => card.includes('<h3>pacman</h3>'));
+  assert.match(pacman, /href="https:\/\/haseeb-heaven\.github\.io\/awesome-c-plus\/\?app=pacman"/, 'pacman card must point at the pacman app slug');
 });
 
 // ---------- Examples ----------

@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Minimal positive/negative reproducer audit for eight safety areas.
+
+Expectations are pinned to develop HEAD 28d26109. A mismatch means the
+guarantee level moved and the limitation docs must be updated with it.
+Run: CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/safety_audit_reproducers/run_audit.py
+"""
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+BIN = os.environ.get("CPLUS_BIN", os.path.join(ROOT, "build", "c+"))
+OUT = os.path.join(HERE, "results")
+os.makedirs(OUT, exist_ok=True)
+
+# (name, argv, want_rc, required substring, area classification)
+CHECKS = [
+    ("provenance_ok", None, 0, "7\n", "FIXED"),
+    ("temporal_uaf_neg", ["check", "temporal_uaf_neg.cp"], 1, "released", "FIXED"),
+    ("escape_dynamic_ok", None, 0, "20\n", "FIXED"),
+    ("escape_dynamic_neg", ["check", "--strict", "escape_dynamic_neg.cp"], 0, "ok", "UNSUPPORTED"),
+    ("alias_disjoint_ok", None, 0, "1 2\n", "FIXED"),
+    ("alias_same_call_neg", ["check", "--strict", "alias_same_call_neg.cp"], 1, "exclusive mutable borrow violated", "FIXED"),
+    ("alias_readwrite_neg", ["check", "--strict", "alias_readwrite_neg.cp"], 0, "ok", "UNSUPPORTED"),
+    ("leak_ok", None, 0, "1\n", "FIXED"),
+    ("leak_early_neg", ["check", "--strict", "leak_early_neg.cp"], 0, "possible memory leak", "PARTIAL"),
+    ("xtu_ok", None, 0, "42\n", "FIXED"),
+    ("xtu_stale_neg", ["check", "xtu_stale_neg_main.cp", "xtu_ok_helper.cp"], 1, "use-after-free", "FIXED"),
+    ("ffi_unresolved_default", ["check", "ffi_unresolved_neg.cp"], 0, "ok", "PARTIAL"),
+    ("ffi_unresolved_strict", ["check", "--strict", "ffi_unresolved_neg.cp"], 1, "[CPLUS-FFI]", "FAIL-CLOSED"),
+    ("race_ok", None, 0, "2000\n", "PARTIAL"),
+    ("race_neg", ["check", "--strict", "race_neg.cp"], 0, "ok", "UNSUPPORTED"),
+    ("exception_ok", None, 0, "D1 caught\n", "FIXED"),
+    ("exception_neg", ["check", "exception_neg.cp"], 1, "bypasses C+ cleanup", "FIXED"),
+]
+
+
+def cplus(args):
+    p = subprocess.run([BIN] + args, cwd=HERE, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, text=True, timeout=180)
+    return p.returncode, p.stdout + p.stderr
+
+
+SRC_OVERRIDE = {"xtu_ok": ["xtu_ok_main.cp", "xtu_ok_helper.cp"]}
+
+
+def build_run(name):
+    exe = os.path.join(OUT, name + ".bin")
+    rc, out = cplus(SRC_OVERRIDE.get(name, [name + ".cp"]) + ["-o", exe])
+    if rc != 0:
+        return rc, out
+    p = subprocess.run([exe], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       text=True, timeout=30)
+    return p.returncode, p.stdout + p.stderr
+
+
+failed = 0
+for name, argv, want_rc, want, level in CHECKS:
+    if argv is None:
+        rc, out = build_run(name)
+    else:
+        rc, out = cplus(argv)
+    ok = rc == want_rc and want in out
+    failed += 0 if ok else 1
+    shown = " ".join(out.split())[:140]
+    print(("PASS " if ok else "FAIL ") + name + " [" + level + "] rc=%d %s" % (rc, shown))
+
+wasm = os.path.join(HERE, "wasm_parity.mjs")
+if os.path.exists(wasm):
+    p = subprocess.run(["node", wasm], cwd=ROOT, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, text=True, timeout=300)
+    out = p.stdout + p.stderr
+    ok = ("uaf_parity=GAP" in out and "bounds_parity=OK" in out
+          and "dynamic_bounds_parity=OK" in out)
+    failed += 0 if ok else 1
+    print(("PASS " if ok else "FAIL ") + "browser_wasm_parity [PARTIAL] "
+          + " ".join(out.split())[:200])
+
+print("\n%d passed / %d failed" % (len(CHECKS) + 1 - failed, failed))
+sys.exit(1 if failed else 0)
