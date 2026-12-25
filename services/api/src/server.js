@@ -42,17 +42,24 @@ function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    let rejected = false;
     req.on("data", (chunk) => {
+      if (rejected) return;
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
+        rejected = true;
+        chunks.length = 0;
         reject(problems.tooLarge(`request body exceeds ${MAX_BODY_BYTES} bytes`));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
+    req.on("end", () => {
+      if (!rejected) resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", (error) => {
+      if (!rejected) reject(error);
+    });
   });
 }
 
@@ -65,9 +72,24 @@ function authorized(config, req) {
 
 export function createServer(config, service = createService(config)) {
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     const supplied = req.headers["x-request-id"];
     let requestId = newRequestId();
+    let url;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      sendProblem(
+        res,
+        new ApiError({
+          status: 400,
+          slug: "invalid-request-target",
+          title: "Malformed request target",
+          detail: "The request target could not be parsed as a URL path.",
+        }),
+        requestId,
+      );
+      return;
+    }
 
     if (supplied !== undefined) {
       if (typeof supplied !== "string" || !CLIENT_ID.test(supplied)) {
@@ -132,8 +154,8 @@ export function createServer(config, service = createService(config)) {
 
       if (handlers[route]) {
         if (!authorized(config, req)) throw problems.unauthenticated();
-        const contentType = String(req.headers["content-type"] ?? "");
-        if (!contentType.toLowerCase().startsWith("application/json")) throw problems.unsupportedMediaType();
+        const contentType = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+        if (contentType !== "application/json") throw problems.unsupportedMediaType();
         if (!service.admit()) {
           throw problems.rateLimited("too many concurrent requests for this deployment", 1);
         }
