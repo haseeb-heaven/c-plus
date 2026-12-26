@@ -17,7 +17,7 @@ website/
 ├── .nojekyll
 ├── README.md
 ├── index.html                      # Landing page
-├── showcase.projects.json          # Quality manifest: one entry per app/game, production true/false
+├── showcase.projects.json          # Showcase manifest: one entry per application/game (libraries, frameworks, parsers and demos are excluded)
 ├── scripts/
 │   └── render-showcase.mjs         # Rebuilds the #showcase cards + heading count from the manifest
 ├── assets/

@@ -6,9 +6,9 @@
  *   node website/scripts/render-showcase.mjs          # rewrite the cards and count
  *   node website/scripts/render-showcase.mjs --check  # exit 1 if index.html is stale
  *
- * Only projects with "production": true are rendered. Flip a project's flag in
- * the manifest once it ships a README, passing tests, screenshots and a release
- * binary; the heading count is derived from the same list.
+ * Every entry in the manifest is rendered: the manifest lists only applications
+ * and games (libraries, frameworks, parsers and demos are not eligible) and the
+ * heading count is derived from the same list.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,8 +41,8 @@ export function loadManifest(file = manifestPath) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-export function productionProjects(manifest) {
-  return manifest.projects.filter((project) => project.production === true);
+export function showcaseProjects(manifest) {
+  return manifest.projects;
 }
 
 function renderCard(project, index) {
@@ -83,17 +83,13 @@ function renderCard(project, index) {
 }
 
 export function renderShowcase(manifest) {
-  const projects = productionProjects(manifest);
-  const pending = manifest.projects.filter((project) => !project.production);
-  const count = `${projects.length} production apps &amp; games built in C+`;
+  const projects = showcaseProjects(manifest);
+  const count = `${projects.length} apps &amp; games built in C+`;
   const cards = [
-    '          <!-- Generated from website/showcase.projects.json by website/scripts/render-showcase.mjs. Only projects with "production": true are listed. -->',
-    ...projects.map(renderCard),
-    pending.length
-      ? `          <!-- Waiting for the production bar: ${pending.map((project) => project.slug).join(', ')}. Flip "production" to true in website/showcase.projects.json as each one is verified. -->`
-      : '          <!-- Every project in website/showcase.projects.json currently passes the production bar. -->'
+    '          <!-- Generated from website/showcase.projects.json by website/scripts/render-showcase.mjs. Lists only applications and games; libraries, frameworks, parsers and demos are excluded. -->',
+    ...projects.map(renderCard)
   ].join('\n');
-  return { count, cards, projects, pending };
+  return { count, cards, projects };
 }
 
 export function replaceBetween(html, startMarker, endMarker, body) {
@@ -123,11 +119,11 @@ function main() {
       console.error('website/index.html is out of date with website/showcase.projects.json; run `node website/scripts/render-showcase.mjs`');
       process.exit(1);
     }
-    console.log(`showcase is up to date (${productionProjects(manifest).length} production projects)`);
+    console.log(`showcase is up to date (${showcaseProjects(manifest).length} apps and games)`);
     return;
   }
   fs.writeFileSync(indexPath, next);
-  console.log(`rendered ${productionProjects(manifest).length} production projects into website/index.html`);
+  console.log(`rendered ${showcaseProjects(manifest).length} apps and games into website/index.html`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
