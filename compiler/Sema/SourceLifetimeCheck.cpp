@@ -67,9 +67,11 @@ public:
 
   void run() {
     int depth = 0;
+    std::vector<Snapshot> stack;
     for (size_t i = 0; i < toks_.size(); ++i) {
       const Token &t = toks_[i];
       if (t.kind == TokKind::Punct && t.text == "{") {
+        if (depth >= 1) stack.push_back({st_, groups_, nextGroup_});
         ++depth;
         continue;
       }
@@ -77,6 +79,12 @@ public:
         if (depth == 1) {
           st_.clear();
           groups_.clear();
+          nextGroup_ = 1;
+        } else if (depth > 1 && !stack.empty()) {
+          st_ = std::move(stack.back().st);
+          groups_ = std::move(stack.back().groups);
+          nextGroup_ = stack.back().nextGroup;
+          stack.pop_back();
         }
         --depth;
         continue;
@@ -92,7 +100,10 @@ public:
           continue;
         }
       }
-      if (i + 1 < toks_.size() && toks_[i + 1].text == "=") {
+      bool member = i > 0 && (toks_[i - 1].text == "." ||
+                              toks_[i - 1].text == "->");
+      if (i + 1 < toks_.size() && toks_[i + 1].text == "=" && !member &&
+          !unaryStarBefore(i)) {
         handleAssignment(t, i + 2);
         continue;
       }
@@ -118,6 +129,11 @@ private:
     bool released = false;
     unsigned releaseLine = 0;
     int group = 0;
+  };
+  struct Snapshot {
+    std::map<std::string, PtrState> st;
+    std::map<int, std::set<std::string>> groups;
+    int nextGroup = 1;
   };
 
   DiagnosticEngine &diags_;
@@ -194,11 +210,13 @@ private:
   }
 
   void handleRelease(const Token &call, size_t argBegin, size_t close) {
-    std::vector<std::string> idents;
-    for (size_t i = argBegin; i < close; ++i)
-      if (toks_[i].kind == TokKind::Identifier) idents.push_back(toks_[i].text);
-    if (idents.empty()) return;
-    const std::string &name = idents.back();
+    if (close <= argBegin || toks_[close - 1].kind != TokKind::Identifier)
+      return;
+    if (close - 1 > argBegin) {
+      const std::string &prev = toks_[close - 2].text;
+      if (prev != "(" && prev != "*" && prev != ")") return;
+    }
+    const std::string &name = toks_[close - 1].text;
     if (isReleased(name)) {
       report(call.line, call.column,
              "[CPLUS-LIFETIME] double free: pointer '" + name +
@@ -238,12 +256,29 @@ private:
     setFresh(lhs.text);
   }
 
-  bool dereferenceForm(size_t idx) const {
-    if (idx + 1 < toks_.size()) {
-      const std::string &n = toks_[idx + 1].text;
-      if (n == "->" || n == "[") return true;
+  /// `sizeof` does not evaluate its operand, so a released pointer inside it
+  /// is not a use.
+  bool insideSizeof(size_t idx) const {
+    if (idx > 0 && toks_[idx - 1].text == "sizeof") return true;
+    int depth = 0;
+    for (size_t j = idx; j-- > 0;) {
+      const std::string &s = toks_[j].text;
+      if (s == ")") {
+        ++depth;
+      } else if (s == "(") {
+        if (depth == 0) {
+          if (j > 0 && toks_[j - 1].text == "sizeof") return true;
+        } else {
+          --depth;
+        }
+      } else if (depth == 0 && (s == ";" || s == "{" || s == "}")) {
+        return false;
+      }
     }
-    if (idx > 0 && toks_[idx - 1].text == ".") return true;
+    return false;
+  }
+
+  bool unaryStarBefore(size_t idx) const {
     if (idx == 0 || toks_[idx - 1].text != "*") return false;
     if (idx == 1) return true;
     const Token &before = toks_[idx - 2];
@@ -252,14 +287,38 @@ private:
     return false;
   }
 
+  bool dereferenceForm(size_t idx) const {
+    if (insideSizeof(idx)) return false;
+    if (idx + 1 < toks_.size()) {
+      const std::string &n = toks_[idx + 1].text;
+      if (n == "->" || n == "[") return true;
+    }
+    return unaryStarBefore(idx);
+  }
+
   bool passingForm(size_t idx, std::string &callee) const {
-    if (idx < 2 || toks_[idx - 1].text != "(" ||
-        toks_[idx - 2].kind != TokKind::Identifier)
-      return false;
-    const std::string &fn = toks_[idx - 2].text;
-    if (isReleaseFn(fn) || fn == "sizeof") return false;
-    callee = fn;
-    return true;
+    if (idx == 0 || insideSizeof(idx)) return false;
+    const std::string &prev = toks_[idx - 1].text;
+    if (prev != "(" && prev != ",") return false;
+    int depth = 0;
+    for (size_t j = idx; j-- > 0;) {
+      const std::string &s = toks_[j].text;
+      if (s == ")") {
+        ++depth;
+      } else if (s == "(") {
+        if (depth == 0) {
+          if (j == 0 || toks_[j - 1].kind != TokKind::Identifier) return false;
+          const std::string &fn = toks_[j - 1].text;
+          if (isReleaseFn(fn) || fn == "sizeof") return false;
+          callee = fn;
+          return true;
+        }
+        --depth;
+      } else if (depth == 0 && (s == ";" || s == "{" || s == "}")) {
+        return false;
+      }
+    }
+    return false;
   }
 };
 

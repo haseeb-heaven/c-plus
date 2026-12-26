@@ -223,7 +223,9 @@ treating a playground `PASS` as equivalent to a `c+` `PASS`.
 - **Warnings are errors.** The playground's lowering path treats any C+ warning
   as a failure (`cplus-lowering.js`), matching Safe mode's default
   warnings-as-errors policy. There is no switch for `--strict`, `--legacy-c`,
-  sanitizers or optimisation level: the lowering call passes `strict = 0` and
+  sanitizers or optimisation level: the lowering call passes `strict = 0` by
+  default (a `{ strict: true }` run asks for STRICT and fails closed with a
+  `[CPLUS-WASM]` diagnostic because the native AST analysis is absent) and
   `Mode::Safe`, and the `cc1` argument list is fixed. The **Compiler arguments**
   box only filters a small allowlist (`-O*`, `-g`, `-D`, `-I`, some `-W`/`-f`
   flags); anything else is reported as ignored, and `-D` applies to the C stage

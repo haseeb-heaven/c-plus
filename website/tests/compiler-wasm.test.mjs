@@ -97,6 +97,99 @@ test('wasm compiler rejects a same-function use-after-free', async () => {
   assert.match(result.stderr, /use-after-free/);
 });
 
+test('wasm lifetime check accepts branch-local early free then normal use', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include <stdlib.h>',
+    'int main(void) {',
+    '  int *p = malloc(sizeof(int));',
+    '  if (!p) return 1;',
+    '  *p = 3;',
+    '  if (p == NULL) { free(p); return 0; }',
+    '  printf("%d\\n", *p);',
+    '  free(p);',
+    '  return 0;',
+    '}'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '3\n');
+});
+
+test('wasm lifetime check accepts a guarded double free', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include <stdlib.h>',
+    'int main(void) {',
+    '  int *p = malloc(sizeof(int));',
+    '  if (!p) return 1;',
+    '  *p = 7;',
+    '  if (NULL) { free(p); return 0; }',
+    '  printf("%d\\n", *p);',
+    '  free(p);',
+    '  return 0;',
+    '}'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '7\n');
+});
+
+test('wasm lifetime check does not treat sizeof of a freed pointer as a use', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nint main(void) { int *p = malloc(sizeof(int)); free(p); printf("%s\\n", sizeof(*p) > 0 ? "ok" : "no"); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, 'ok\n');
+});
+
+test('wasm lifetime check does not flag an unrelated member sharing the freed name', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nstruct S { int p; };\nint main(void) { int *p = malloc(sizeof(int)); free(p); struct S s = {7}; printf("%d\\n", s.p); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '7\n');
+});
+
+test('wasm lifetime check does not poison an array when one element is freed', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include <stdlib.h>',
+    'int main(void) {',
+    '  int *arr[2];',
+    '  arr[0] = malloc(sizeof(int));',
+    '  arr[1] = malloc(sizeof(int));',
+    '  *arr[0] = 1;',
+    '  *arr[1] = 2;',
+    '  free(arr[0]);',
+    '  printf("%d\\n", *arr[1]);',
+    '  free(arr[1]);',
+    '  return 0;',
+    '}'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '2\n');
+});
+
+test('wasm lifetime check rejects a write through a freed pointer', async () => {
+  const src = '#include <stdlib.h>\nint main(void) { int *p = malloc(sizeof(int)); free(p); *p = 2; return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-LIFETIME/);
+});
+
+test('wasm lifetime check rejects a freed pointer passed as a non-first argument', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nstatic void show(int a, int *q) { printf("%d %d\\n", a, *q); }\nint main(void) { int *p = malloc(sizeof(int)); free(p); show(1, p); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-LIFETIME/);
+});
+
+test('wasm strict mode fails closed with a CPLUS-WASM diagnostic', async () => {
+  const result = await compiler.run('int main(void) { return 0; }', { strict: true });
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-WASM/);
+});
+
 test('wasm compiler reports a C syntax error from Clang', async () => {
   const result = await compiler.run('int main(void) { int x = ; return x; }');
   assert.equal(result.success, false);

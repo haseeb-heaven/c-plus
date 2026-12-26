@@ -163,7 +163,7 @@ export async function runPipeline(input, hooks) {
   }
 
   let started = Date.now();
-  const lowered = lowerSource(frontend, text, typeof opts.filename === 'string' ? opts.filename : undefined);
+  const lowered = lowerSource(frontend, text, typeof opts.filename === 'string' ? opts.filename : undefined, opts.strict ? 1 : 0);
   timings.lowerMs = Date.now() - started;
   if (!lowered.ok) {
     return Object.assign(failure('lower', formatDiagnostics(lowered.diagnostics), { error: 'diagnostics' }),
