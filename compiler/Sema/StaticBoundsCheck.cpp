@@ -8170,18 +8170,35 @@ private:
           size_t rp = matchIn(i, end, "(", ")");
           if (rp != kNPos && rp < end) {
             for (auto &kv : state) {
+              bool mentioned = false;
               for (size_t k = i + 1; k < rp; ++k) {
                 if (!isIdent(k, kv.first))
                   continue;
-                // A callee may release (or take) the block, so ownership is
-                // never assumed to survive a call.  The null fact, however,
-                // cannot change through a plain by-value argument; a real
-                // out-param write requires `&p` and is killed below.
-                kv.second.own = FlowOwn::None;
-                kv.second.allocPos = kNPos;
-                kv.second.mayLive = false;
+                mentioned = true;
                 break;
               }
+              if (!mentioned)
+                continue;
+              // A callee may release (or take) the block, so ownership is
+              // never assumed to survive a call.  Aliases of the same block
+              // lose it too: releasing `mid` also frees the block `buf`
+              // still names.
+              size_t ap = kv.second.allocPos;
+              // The null fact, however, cannot change through a plain
+              // by-value argument; a real out-param write requires `&p` and
+              // is killed below.
+              kv.second.own = FlowOwn::None;
+              kv.second.allocPos = kNPos;
+              kv.second.mayLive = false;
+              if (ap != kNPos)
+                for (auto &other : state) {
+                  if (&other.second == &kv.second ||
+                      other.second.allocPos != ap)
+                    continue;
+                  other.second.own = FlowOwn::None;
+                  other.second.allocPos = kNPos;
+                  other.second.mayLive = false;
+                }
             }
           }
         }
