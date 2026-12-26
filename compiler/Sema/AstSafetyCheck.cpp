@@ -5469,7 +5469,15 @@ public:
       // prelude, so any such name here is user-supplied and can interpose a
       // guard (e.g. a user __cplus_checked_add_i64 silently wrapping an add).
       std::string fn = fd->getNameAsString();
-      if (isReservedHelperName(fn))
+      // try/catch lowering prepends declarations of the exception runtime
+      // helpers to the lowered buffer; those generated declarations are not
+      // user code. A user-written declaration/definition in the original
+      // source is still rejected by the driver's reserved-helper scan.
+      bool generatedExceptionHelper =
+          !fd->doesThisDeclarationHaveABody() &&
+          (fn == "cplus_exception_enter" || fn == "cplus_exception_pop" ||
+           fn == "cplus_exception_raise");
+      if (isReservedHelperName(fn) && !generatedExceptionHelper)
         report(fd->getBeginLoc(),
                "user declaration of reserved C+ runtime helper '" + fn +
                    "' is not allowed in STRICT mode");

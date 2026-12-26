@@ -35,7 +35,9 @@ CHECKS = [
     ("race_ok", None, 0, "2000\n", "PARTIAL"),
     ("race_neg", ["check", "--strict", "race_neg.cp"], 1, "unsynchronized write to shared global 'g'", "FIXED"),
     ("exception_ok", None, 0, "D1 caught\n", "FIXED"),
+    ("exception_ok_strict", ["check", "--strict", "exception_ok.cp"], 0, "ok", "FIXED"),
     ("exception_neg", ["check", "exception_neg.cp"], 1, "bypasses C+ cleanup", "FIXED"),
+    ("exception_neg_strict", ["check", "--strict", "exception_neg.cp"], 1, "bypasses C+ cleanup", "FIXED"),
 ]
 
 

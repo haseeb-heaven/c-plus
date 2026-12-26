@@ -19,7 +19,7 @@ CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/safety_audit_reproducers/run_audi
 | Conditional memory leaks | `leak_ok.cp` | `leak_early_neg.cp`, `leak_switch_neg.cp`, `leak_goto_neg.cp` | Conditional leaks rejected in STRICT (`possible memory leak`); advisory note in DEFAULT | FIXED (STRICT) |
 | Cross-TU stale pointers / FFI contracts | `xtu_ok_main.cp` + `xtu_ok_helper.cp` | `xtu_stale_neg_main.cp` + `xtu_ok_helper.cp`, `ffi_unresolved_neg.cp` | Cross-TU UAF rejected; unresolved external accepted in DEFAULT and rejected in STRICT | FIXED (cross-TU free) / PARTIAL (FFI) |
 | General data-race detection | `race_ok.cp` | `race_neg.cp` | Direct and one-level helper-mediated unsynchronized writes to shared globals rejected | PARTIAL |
-| Exception cleanup semantics | `exception_ok.cp` | `exception_neg.cp` | Throw over a live owner rejected; explicit drop before throw runs and prints `D1 caught` | FIXED |
+| Exception cleanup semantics | `exception_ok.cp` | `exception_neg.cp` | Throw over a live owner rejected; explicit drop before throw runs and prints `D1 caught`; generated exception helpers no longer trip STRICT | FIXED |
 | Browser WASM safety parity | `wasm_parity.mjs` bounds cases | `wasm_uaf_neg.cp` | Bounds checks reject/trap; same-TU UAF compiles and runs with no analysis | PARTIAL |
 
 Nobody claims complete memory safety. See `docs/LIMITATIONS.md` §7 and
