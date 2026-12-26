@@ -5229,12 +5229,19 @@ private:
         --prev;
       }
       bool afterType = false;
-      if (prev != kNPos && toks_[prev].kind == TokKind::Identifier)
+      if (prev != kNPos && toks_[prev].kind == TokKind::Identifier) {
         for (const char *type : kTypes)
           if (toks_[prev].text == type) {
             afterType = true;
             break;
           }
+        // `static struct counter g;`: prev is the tag, not a type keyword.
+        size_t tagKw = prevSig(prev);
+        if (!afterType && tagKw != kNPos &&
+            (isIdent(tagKw, "struct") || isIdent(tagKw, "union") ||
+             isIdent(tagKw, "enum")))
+          afterType = true;
+      }
       if (afterType ||
           (prev != kNPos && (isPunct(prev, ";") || isPunct(prev, "}"))))
         globals_.insert(toks_[i].text);
@@ -5401,10 +5408,66 @@ private:
     return isPunct(next, "<");
   }
 
+  static bool isWritePunctToken(const std::string &text) {
+    return text == "=" || text == "++" || text == "--" || text == "+=" ||
+           text == "-=" || text == "*=" || text == "/=" || text == "%=" ||
+           text == "|=" || text == "&=" || text == "^=";
+  }
+
+  /// Parameter slots a function directly writes through: `*p = ...`,
+  /// `p->field++`, `p[i] = ...`.
+  std::set<unsigned> writtenParamSlots(const FuncSig &sig) const {
+    std::set<unsigned> out;
+    if (sig.bodyClose == kNPos)
+      return out;
+    for (unsigned pi = 0; pi < sig.params.size(); ++pi) {
+      const std::string &pn = sig.params[pi];
+      if (pn.empty())
+        continue;
+      for (size_t k = sig.bodyOpen; k <= sig.bodyClose; ++k) {
+        if (!isIdent(k, pn))
+          continue;
+        size_t prev = prevSig(k);
+        if (prev != kNPos &&
+            (isPunct(prev, ".") || isPunct(prev, "->")))
+          continue; // a field that happens to share the parameter's name
+        bool through = prev != kNPos && isPunct(prev, "*");
+        size_t n = nextSig(k);
+        for (int step = 0; step < 8 && n != kNPos && n < toks_.size();
+             ++step) {
+          if (isPunct(n, "->") || isPunct(n, ".")) {
+            through = true;
+            n = nextSig(n); // field name
+            if (n != kNPos)
+              n = nextSig(n);
+            continue;
+          }
+          if (isPunct(n, "[")) {
+            size_t close = matchIn(n, sig.bodyClose, "[", "]");
+            if (close == kNPos || close > sig.bodyClose)
+              break;
+            through = true;
+            n = nextSig(close);
+            continue;
+          }
+          break;
+        }
+        if (through && n != kNPos && n < toks_.size() &&
+            isWritePunctToken(toks_[n].text)) {
+          out.insert(pi);
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
   /// Shared globals that a function body writes without holding a lock.  The
-  /// map holds the token index of the first such write per global.
+  /// map holds the token index of the first such write per global.  One level
+  /// of callee write effects is followed so `bump(&g)` is treated like a
+  /// direct write to `g`.
   std::map<std::string, size_t> unsynchronizedGlobalWrites(
-      const FuncSig &sig) const {
+      const FuncSig &sig, int depth = 0) const {
     std::map<std::string, size_t> writes;
     if (sig.bodyClose == kNPos)
       return writes;
@@ -5426,6 +5489,39 @@ private:
         if (held > 0)
           --held;
         continue;
+      }
+      if (depth == 0 && held == 0 && isPunct(nextSig(k), "(")) {
+        auto fit = funcs_.find(word);
+        if (fit != funcs_.end() && word != "main") {
+          size_t lp = nextSig(k);
+          size_t rp = match(lp, "(", ")");
+          if (rp != kNPos && rp < toks_.size()) {
+            for (const auto &cw :
+                 unsynchronizedGlobalWrites(fit->second, depth + 1))
+              if (!writes.count(cw.first))
+                writes[cw.first] = k;
+            std::set<unsigned> pslots = writtenParamSlots(fit->second);
+            if (!pslots.empty()) {
+              auto args = splitArgs(lp + 1, rp);
+              for (unsigned slot : pslots) {
+                if (slot >= args.size())
+                  continue;
+                std::string g;
+                for (size_t z = args[slot].first; z < args[slot].second;
+                     ++z) {
+                  if (trivia(z) || toks_[z].kind != TokKind::Identifier)
+                    continue;
+                  if (globals_.count(toks_[z].text)) {
+                    g = toks_[z].text;
+                    break;
+                  }
+                }
+                if (!g.empty() && !writes.count(g))
+                  writes[g] = k;
+              }
+            }
+          }
+        }
       }
       if (!globals_.count(word) || volatileGlobals_.count(word) ||
           atomicGlobals_.count(word))

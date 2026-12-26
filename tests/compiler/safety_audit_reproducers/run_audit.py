@@ -33,7 +33,7 @@ CHECKS = [
     ("ffi_unresolved_default", ["check", "ffi_unresolved_neg.cp"], 0, "ok", "PARTIAL"),
     ("ffi_unresolved_strict", ["check", "--strict", "ffi_unresolved_neg.cp"], 1, "[CPLUS-FFI]", "FAIL-CLOSED"),
     ("race_ok", None, 0, "2000\n", "PARTIAL"),
-    ("race_neg", ["check", "--strict", "race_neg.cp"], 0, "ok", "UNSUPPORTED"),
+    ("race_neg", ["check", "--strict", "race_neg.cp"], 1, "unsynchronized write to shared global 'g'", "FIXED"),
     ("exception_ok", None, 0, "D1 caught\n", "FIXED"),
     ("exception_neg", ["check", "exception_neg.cp"], 1, "bypasses C+ cleanup", "FIXED"),
 ]
