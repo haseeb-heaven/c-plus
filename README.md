@@ -30,18 +30,6 @@ C+ is a new programming language designed and handcrafted by me — a C extensio
 
 In plain terms: if you know C, you already know how most C+ code reads. You write `.cp` source files with familiar C syntax, pointers, structs, and direct control over memory layout, and the `c+` compiler builds native executables that keep the C ABI and link existing C libraries unchanged. On top of C, C+ adds compiler-assisted bounds/lifetime checks, runtime guards, deterministic RAII cleanup (`class` + `drop()`), checked Safe-C (`*_s`) APIs, and an optional zero-heap CTL/STL standard library backed by arenas, pools, and datastacks.
 
-C+ ships **Nuklear** and **microui** as standard immediate-mode GUI libraries (MIT-licensed, vendored with their licenses). The media stack wraps **SDL3** (2D), **raylib** (3D), **stb** (images/text), **sokol** (2D/3D/games), **miniaudio** (audio), and **FFmpeg** (video) behind plain-C ABI boundaries. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the [FFI guide](FFI.md), and the [examples index](examples/README.md) — browse every example interactively with `python3 examples/generate_index.py` → `examples/index.html`.
-
-> **Experimental alpha — not production-ready.** C+ 0.4.0-alpha is an
-> experimental compiler/SDK milestone. C+ provides compiler- and
-> runtime-assisted safety checks for supported patterns, but it is **not
-> memory-safe in every situation** and must not be represented as
-> production-grade memory safety. Legacy C mode is explicitly unsafe.
-> Safe mode keeps **warnings-as-errors enabled by default**; use `--strict`
-> for the fail-closed mode that rejects unverified operations rather than
-> warning. See [Limitations](docs/LIMITATIONS.md) before relying on any
-> guarantee.
-
 ## 🧱 The four pillars — what C+ delivers today, and where each stops
 
 | Pillar | Delivered today | Where it stops | Details |
@@ -55,12 +43,13 @@ Runnable examples for every item in the table are further down in [C+ & Safe-C E
 
 ## 🆕 New alpha release (`v0.4.0-alpha`) - try it out
 
-**C+ 0.4.0-alpha** bundles both the `c+` compiler toolchain AND the full C+ SDK source (`stdlib/`, `third_party/ctl/`, `include/`, `lib/`, `share/cplus/libc_contracts.json`, `SDK_README.md`) in the release archives on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.4.0-alpha) · [CHANGELOG.md](CHANGELOG.md).
+**C+ 0.4.0-alpha** bundles the `c+` compiler toolchain and the full C+ SDK in every release archive on the [GitHub Release page](https://github.com/haseeb-heaven/c-plus/releases/tag/v0.4.0-alpha) · [CHANGELOG.md](CHANGELOG.md).
 
-- **C source and C ABI preserved** (`--strict` / `--legacy-c`; unchanged `sizeof`/`alignof` and raw `T*`).
-- **Standard C stdlibs work unmodified**; C++ syntax source (`class`, constructors, `this->`, `std::vector<T, arena>`, `std::map<K, V, arena>`, nested owning containers) is supported while C++ ABI is intentionally unconstrained for the modern layer.
-- **Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are completely optional**: choose original ISO C headers (`<stdio.h>`, `<stdlib.h>`), checked Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`), or zero-heap Goose-style datastacks/arenas (`stdlib/datastack.hp`, `stdlib/arena.hp`, `stdlib/mempool.hp`, `stdlib/no_heap.hp`). See [`SDK_README.md`](SDK_README.md) and [`CHANGELOG.md`](CHANGELOG.md).
-- **Native packages**: this release publishes every matrix target that builds and smoke-tests green — compiler tarball and SDK `.zip` for linux x86_64/arm64, macOS arm64/x86_64 and Windows x86_64/arm64 — plus Linux `.deb` and `.pkg.tar.zst` + `PKGBUILD`, all built from the same installed stage. A target whose runner failed is named in the release notes and gets no asset. See [Distribution packages](SDK_README.md#distribution-packages).
+- C source and C ABI preserved (`--strict` / `--legacy-c`).
+- Standard C stdlibs work unmodified; C++-syntax Modern C+ is supported.
+- Modern C+ stdlibs (`stdlib/`, CTL, Safe-C `_s`) are optional, with zero-heap arenas/datastacks.
+- Compiler tarball and SDK `.zip` for linux x86_64/arm64, macOS arm64/x86_64, Windows x86_64/arm64.
+- Linux `.deb` and `.pkg.tar.zst` + `PKGBUILD`, built from the same installed stage.
 
 ```sh
 tar -xzf cplus-v0.4.0-alpha-macos-arm64.tar.gz
@@ -85,7 +74,7 @@ git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
 cd c-plus
 cmake -S . -B build
 cmake --build build --target c+ -- -j4
-./build/c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
+c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
 ```
 
 ### CLI
@@ -95,11 +84,11 @@ order.
 
 | Command | Action |
 |:--|:--|
-| `./build/c+ file.cp -o app` | Compile and link |
-| `./build/c+ file.cp` | Compile and link to `a.out` |
-| `./build/c+ -c file.cp -o file.o` | Compile to an object file |
-| `./build/c+ -fsyntax-only file.cp` | Check source without writing output |
-| `./build/c+ --help` | Show every driver option |
+| `c+ file.cp -o app` | Compile and link |
+| `c+ file.cp` | Compile and link to `a.out` |
+| `c+ -c file.cp -o file.o` | Compile to an object file |
+| `c+ -fsyntax-only file.cp` | Check source without writing output |
+| `c+ --help` | Show every driver option |
 
 ## 🚀 C+ & Safe-C Examples
 
@@ -143,7 +132,7 @@ int main(int argc, char **argv) {
 ```
 
 ```sh
-./build/c+ --no-werror examples/stdlibs/example_002_arrays.cp -o /tmp/ex && /tmp/ex
+c+ --no-werror examples/stdlibs/example_002_arrays.cp -o /tmp/ex && /tmp/ex
 ```
 
 ### Language tour: `class`, constructors & RAII `drop()` ([`example_011_language_tour.cp`](examples/stdlibs/example_011_language_tour.cp))
@@ -169,7 +158,7 @@ int main(void) {
 ```
 
 ```sh
-./build/c+ examples/stdlibs/example_011_language_tour.cp -o /tmp/ex11 && /tmp/ex11
+c+ examples/stdlibs/example_011_language_tour.cp -o /tmp/ex11 && /tmp/ex11
 ```
 
 **Method bodies must name their own fields as `this->field`.** There is no
@@ -207,7 +196,7 @@ int main(void) {
 ```
 
 ```sh
-./build/c+ examples/safelibs/example_001_alloc_s.cp -o /tmp/ex_s && /tmp/ex_s
+c+ examples/safelibs/example_001_alloc_s.cp -o /tmp/ex_s && /tmp/ex_s
 ```
 
 ### Nested owning CTL containers (`v0.3.1-alpha`)
@@ -508,14 +497,6 @@ if (stdlib_view_validate(view, token) == 0) {
 - **No heap by default:** datastack arenas bump-allocate and rewind with one store; RAII `drop()` is deterministic. No GC, no malloc on the hot path.
 - **Fast where it counts:** measured datastack bump allocation `22 ns/op` vs checked heap `75 ns/op` (and `49 ns/op` vs `19.43 ns/op` raw in small hardened-allocator loops). Guards have a cost (`--release --sanitize=none` opts out); see [Benchmarks](#-benchmarks-and-proof-measured-this-host).
 
-## 🧰 Blood CLI ports
-
-The six Blood CLI ports (`cawk`, `cjq`, `ctools`, `cgrep`, `cfd`, `cdu`) moved
-to the showcase repository together with their sources, build scripts, tests,
-differential checks, the benchmark harness and the measured comparisons against
-the Blood binaries:
-**[cli-devtools in awesome-c-plus](https://github.com/haseeb-heaven/awesome-c-plus/tree/develop/cli-devtools)**.
-
 ## 📊 Development status
 
 - **Compile-time checks** — 🟡 implemented for a documented subset.
@@ -531,39 +512,7 @@ the Blood binaries:
 > Details and open work: [Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22)
 > and [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17).
 
-### Current work
-
-- [Compiler development · Issue #21](https://github.com/haseeb-heaven/c-plus/issues/21) · [PR #16](https://github.com/haseeb-heaven/c-plus/pull/16)
-- [Hardened library · Issue #22](https://github.com/haseeb-heaven/c-plus/issues/22) · [PR #17](https://github.com/haseeb-heaven/c-plus/pull/17)
-- [Verification and release gate · Issue #23](https://github.com/haseeb-heaven/c-plus/issues/23)
-
-## Compatibility and memory model
-
-C source and the C ABI are unchanged (`sizeof`/`alignof` of C structs, unions
-and raw pointers stay fixed). C++ syntax source (`std::vector<T, arena>`,
-`std::map<K, V, arena>`, classes, constructors, `this->`) is supported, while the
-C++ ABI is unconstrained for new C+ modern CTL libraries that use **zero dynamic heap**
-and rely on Goose-style datastacks (`stdlib/datastack.hp`), arenas (`stdlib/arena.hp`),
-and pools (`stdlib/mempool.hp`) — enforced with `stdlib/no_heap.hp` / `-DCPLUS_NO_HEAP`.
-Existing C mode (`--strict` / `--legacy-c`) keeps standard C stdlibs working unchanged;
-the modern C+ stdlibs and Safe-C `_s` wrappers are completely optional. Full policy:
-[docs/SAFE_S_COMPATIBILITY_MATRIX.md](docs/SAFE_S_COMPATIBILITY_MATRIX.md) and [`SDK_README.md`](SDK_README.md).
-
-## C+ CTL (heap-free C++-style containers)
-
-Both C++-syntax (`std::vector<int, arena>`, `std::map<K, V, arena>`, `std::set`,
-`std::string`) and Safe-C `_s` (`malloc_s`, `calloc_s`, `realloc_s`, `free_s`) are
-packaged in the release SDK and verified by `tests/cplus_stl/run_all.sh` (`242/242`).
-See [documentation](docs/README.md) and [`SDK_README.md`](SDK_README.md).
-
-Nested owning wrappers (`vector<string>`, `vector<vector<T>>`,
-`map<K, vector<T>>`) transfer ownership on every accessor: `get()`, `at()`,
-`pop()`, `pop_front()` and `find()`/`values()` return deep clones owned by the
-caller, and `drop()` releases them. Every live wrapper carries the internal
-tag `0x43504C53`; a zero-initialised `{0}` wrapper is accepted, an unknown tag
-is rejected before its `data` is read, and a live output wrapper is released
-only after the replacement clone succeeds. The regression for this contract is
-[`tests/cplus_stl/examples/template_issue272_output_tag.cp`](tests/cplus_stl/examples/template_issue272_output_tag.cp).
+> **Experimental alpha — not production-ready.**
 
 ## ⚡ Benchmarks and proof (measured, this host)
 
@@ -617,14 +566,9 @@ C+ is a new language designed and handcrafted by me. It was **influenced by the 
 - **[C3](https://github.com/c3lang/c3c)** — modern C-compatible syntax and diagnostic style.
 - **[Goose](https://github.com/aardappel/goose)** (Apache-2.0) — scoped/arena ideas, safe-systems ergonomics, and the cross-language benchmark reference.
 
-TrapC and Rust are referenced as safety models, not as code sources.
-
-No source from those projects was copied unless vendored with its own license. This is not a claim of equivalence to any of them, nor of 100% memory safety.
-Upstream licenses and vendored-library provenance: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/SAFE_CRT.md](docs/SAFE_CRT.md).
-
 ## 🤖 AI-assisted development
 
-AI assistants were used in the implementation of this project. Heaven created the language design and vision, directed all technical decisions, and personally reviewed and tested the work. AI-assisted code remains subject to the same review, regression tests, and verification gates as hand-written code; no claim of autonomous correctness is made.
+Heaven created the language design and vision, directed all technical decisions, and personally reviewed and tested the work. AI-assisted with the implementation only and automated testing.
 
 ## 🤝 Contributing
 
