@@ -239,7 +239,7 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | --- | --- | --- | --- |
 | Stale cross-TU handle after allocator address reuse | silent (note only) | `check` and `build` fail closed (`[CPLUS-FFI]` and release of unknown-provenance pointer) | UNSUPPORTED-BY-DESIGN (needs generation metadata; STRICT fails closed) |
 | Single-call exclusivity (`both(&x,&x)`, `both(p,p)` with both slots written) | rejected | rejected | FIXED |
-| Read/write alias of one object (`fill(p,p)`) | warned | rejected | FIXED (single-call) |
+| Read/write alias of one object (`fill(p,p)`) | accepted | rejected | FIXED (STRICT single-call) |
 | Local address escaping through an out-parameter member (`out->f = &local`, `arr[i].f = &local`) | rejected | rejected | FIXED |
 | Out-parameter escape through an alias of the out-parameter, a cast, a conditional arm, a decayed local array, `&local.field`, a local pointer copy, or a copied local struct | rejected | rejected | FIXED (round 2) |
 | Out-parameter escape laundered through a local array element (`slot[0] = &local; *out = slot[0]`) | rejected | rejected | FIXED (round 4) |

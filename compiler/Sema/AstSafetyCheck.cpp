@@ -8218,6 +8218,11 @@ public:
           for (unsigned j = 0; j < call->getNumArgs() && !reported; ++j) {
             if (i == j || keys[j] != keys[i] || !(writes[i] || writes[j]))
               continue;
+            // Read/write aliasing is the Rust-only exclusivity extension; keep
+            // it opt-in under STRICT so ordinary C self-copy helpers (e.g.
+            // passing the same iterator to a setter) stay accepted in DEFAULT.
+            if (!strict_ && !(writes[i] && writes[j]))
+              continue;
             unsigned lo = i < j ? i : j;
             unsigned hi = i < j ? j : i;
             std::string msg = "exclusive mutable borrow violated: arguments " +

@@ -30,7 +30,7 @@ aliases are still accepted:
 ```c
 /* rejected: exclusive mutable borrow violated */
 both(&x, &x);
-/* rejected in STRICT (warned in DEFAULT): same object as two pointer arguments */
+/* rejected in STRICT (accepted in DEFAULT): same object as two pointer arguments */
 fill(p, p);              /* void fill(int *dst, int *src) { *dst = *src + 1; } */
 /* accepted today: two calls, aliases of one allocation */
 write_first(p); write_second(q);   /* int *q = p; */
@@ -150,7 +150,7 @@ changes):**
 
 - Single-call read/write overlap (`fill(p, p)`) is rejected in STRICT even
   though it is well-defined C: the check is a deliberate opt-in strictness
-  rule (warned in DEFAULT) rather than a sound proof obligation.
+  rule (accepted in DEFAULT) rather than a sound proof obligation.
 - Exclusive borrows across *separate* statements (`write_first(p);
   write_second(q);` with `q = p`) need borrow intervals, which depend on
   when a borrow is considered dead; C pointers carry no lifetime and any
