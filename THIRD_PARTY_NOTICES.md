@@ -26,6 +26,20 @@ See https://llvm.org/LICENSE.txt for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ```
 
+## Bundled runtime libraries (macOS packaged SDK)
+
+The relocatable macOS tarball and SDK `.zip` ship the non-system dynamic
+libraries `bin/c+` links. `packaging/package-macos.sh` copies each one into
+`lib/`, rewrites its install name to `@rpath`, keeps its licence text under
+`share/licenses/`, and records the exact source path, SHA-256 and version in
+`share/licenses/BUNDLED_DYLIBS.tsv` inside the artifact.
+
+| Component | Source | Version (current macOS build) | Licence | Licence text in artifact |
+| --- | --- | --- | --- | --- |
+| LLVM / Clang (`libLLVM`) | `llvm/llvm-project`, tag `llvmorg-23.1.8` | 23.1.8 (Homebrew `llvm`); earlier runner builds bundled 18.1.8 | Apache-2.0 WITH LLVM-exception | `share/licenses/libLLVM.*.LICENSE.TXT` |
+| Z3 (`libz3`) | `Z3Prover/z3` v5.5.0 | 5.5.0 | MIT | `share/licenses/libz3.*.LICENSE.txt` |
+| Zstandard (`libzstd`) | `facebook/zstd` v1.6.0 | 1.6.0 | BSD-3-Clause (also GPLv2 in `COPYING`) | `share/licenses/libzstd.*.LICENSE`, `.COPYING` |
+
 ## Design/predicate references (no code integrated)
 
 Checked C (`checkedc/checkedc-clang` @ `a2843eae17d96cbfad2cf386dd60de0b849cfb6d`,
