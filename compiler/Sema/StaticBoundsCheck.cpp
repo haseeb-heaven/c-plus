@@ -7707,7 +7707,9 @@ private:
   FlowBlockResult analyzeFlowRange(
       size_t begin, size_t end, FlowState state,
       std::vector<std::pair<size_t, FlowState>> *exits,
-      std::vector<FlowState> *breakOut = nullptr, bool bodyRange = false) {
+      std::vector<FlowState> *breakOut = nullptr,
+      std::vector<FlowState> *continueOut = nullptr,
+      bool bodyRange = false) {
     size_t i = begin;
     bool returned = false;
     bool linearDead = false;
@@ -7766,7 +7768,8 @@ private:
         if (close == kNPos || close > end)
           break;
         FlowBlockResult r =
-            analyzeFlowRange(i + 1, close, state, exits, breakOut, false);
+            analyzeFlowRange(i + 1, close, state, exits, breakOut,
+                             continueOut, false);
         if (!r.fallsThrough) {
           if (bodyRange) {
             linearDead = true;
@@ -7793,7 +7796,8 @@ private:
         // `if (pthread_create(..., p) != 0) return 1;` passes p to a callee
         // that may take or release it, so ownership must not survive the test.
         FlowState condState =
-            analyzeFlowRange(lp + 1, rp, state, exits, breakOut, false).out;
+            analyzeFlowRange(lp + 1, rp, state, exits, breakOut,
+                                   continueOut, false).out;
         FlowState thenIn = flowRefine(condState, lp + 1, rp, true);
         FlowState elseIn = flowRefine(condState, lp + 1, rp, false);
         size_t afterThen;
@@ -7802,12 +7806,12 @@ private:
           size_t close = matchIn(thenPos, end, "{", "}");
           if (close == kNPos || close > end) { ++i; continue; }
           thenR = analyzeFlowRange(thenPos + 1, close, thenIn, exits,
-                                   breakOut, false);
+                                   breakOut, continueOut, false);
           afterThen = close + 1;
         } else {
           size_t stop = flowStatementEnd(thenPos, end);
           thenR = analyzeFlowRange(thenPos, stop, thenIn, exits, breakOut,
-                                   false);
+                                   continueOut, false);
           afterThen = stop < end ? nextSig(stop) : end;
         }
         bool fall = false;
@@ -7829,12 +7833,12 @@ private:
             size_t close = matchIn(elsePos, end, "{", "}");
             if (close == kNPos || close > end) { ++i; continue; }
             elseR = analyzeFlowRange(elsePos + 1, close, elseIn, exits,
-                                     breakOut, false);
+                                     breakOut, continueOut, false);
             after = close + 1;
           } else {
             size_t stop = flowStatementEnd(elsePos, end);
             elseR = analyzeFlowRange(elsePos, stop, elseIn, exits, breakOut,
-                                     false);
+                                     continueOut, false);
             after = stop < end ? nextSig(stop) : end;
           }
           if (thenR.fallsThrough && elseR.fallsThrough) {
@@ -7899,7 +7903,8 @@ private:
             }
           }
           if (s1 != kNPos && s2 != kNPos) {
-            FlowBlockResult init = analyzeFlowRange(lp + 1, s1, state, exits);
+            FlowBlockResult init = analyzeFlowRange(
+                lp + 1, s1, state, exits, breakOut, continueOut, false);
             if (!init.fallsThrough)
               return {state, false};
             state = init.out;
@@ -7915,13 +7920,19 @@ private:
         }
 
         FlowState head = state;
+        std::vector<FlowState> loopBreaks;
+        std::vector<FlowState> loopConts;
         for (int iter = 0; iter < 4; ++iter) {
           FlowState in = flowRefine(head, condFrom, condTo, true);
           FlowBlockResult body =
               bodyOpen != kNPos
-                  ? analyzeFlowRange(bodyOpen + 1, bodyClose, in, exits)
-                  : analyzeFlowRange(bodyPos, bodyClose, in, exits);
+                  ? analyzeFlowRange(bodyOpen + 1, bodyClose, in, exits,
+                                     &loopBreaks, &loopConts, false)
+                  : analyzeFlowRange(bodyPos, bodyClose, in, exits,
+                                     &loopBreaks, &loopConts, false);
           FlowState candidate = body.fallsThrough ? body.out : FlowState{};
+          for (const auto &cs : loopConts)
+            candidate = flowJoin(candidate, cs);
           if (isFor) {
             size_t s2 = kNPos;
             int paren = 0;
@@ -7934,7 +7945,8 @@ private:
               }
             }
             if (s2 != kNPos && s2 + 1 < rp)
-              candidate = analyzeFlowRange(s2 + 1, rp, candidate, exits).out;
+              candidate = analyzeFlowRange(s2 + 1, rp, candidate, exits,
+                                           breakOut, continueOut, false).out;
           }
           FlowState nextHead = flowJoin(head, candidate);
           if (flowSame(nextHead, head)) {
@@ -7944,6 +7956,8 @@ private:
           head = nextHead;
         }
         state = flowRefine(head, condFrom, condTo, false);
+        for (const auto &bs : loopBreaks)
+          state = flowJoin(state, bs);
         i = bodyClose + 1;
         continue;
       }
@@ -7957,11 +7971,25 @@ private:
           close = matchIn(open, end, "{", "}");
         }
         if (close != kNPos && close <= end) {
-          FlowBlockResult first =
-              analyzeFlowRange(open + 1, close, state, exits);
-          if (!first.fallsThrough)
+          std::vector<FlowState> doBreaks;
+          std::vector<FlowState> doConts;
+          FlowBlockResult first = analyzeFlowRange(
+              open + 1, close, state, exits, &doBreaks, &doConts, false);
+          FlowState afterDo;
+          bool haveAfter = first.fallsThrough;
+          if (first.fallsThrough)
+            afterDo = flowJoin(state, first.out);
+          for (const auto &cs : doConts) {
+            afterDo = haveAfter ? flowJoin(afterDo, cs) : cs;
+            haveAfter = true;
+          }
+          for (const auto &bs : doBreaks) {
+            afterDo = haveAfter ? flowJoin(afterDo, bs) : bs;
+            haveAfter = true;
+          }
+          if (!haveAfter)
             return {state, false};
-          state = flowJoin(state, first.out);
+          state = afterDo;
           size_t w = nextSig(close);
           size_t after = end;
           if (w < end && isIdent(w, "while")) {
@@ -8054,8 +8082,9 @@ private:
                     (a + 1 < arms.size()) ? arms[a + 1].label : close;
                 FlowState entry =
                     hasFall ? flowJoin(switchState, fall) : switchState;
-                FlowBlockResult r = analyzeFlowRange(armStart, armEnd, entry,
-                                                     exits, &breaks, false);
+                FlowBlockResult r = analyzeFlowRange(
+                    armStart, armEnd, entry, exits, &breaks, continueOut,
+                    false);
                 if (r.fallsThrough) {
                   fall = r.out;
                   hasFall = true;
@@ -8099,15 +8128,29 @@ private:
         continue;
       }
 
-      // break leaves the enclosing switch arm (captured in breakOut); a
-      // break/continue outside a modelled construct keeps the conservative
-      // kill behaviour.
-      if (isIdent(i, "break") && breakOut) {
-        breakOut->push_back(state);
-        return {state, false};
+      // break leaves the enclosing switch arm or loop (captured in
+      // breakOut); continue feeds the enclosing loop's back-edge.
+      if (isIdent(i, "break")) {
+        if (breakOut) {
+          breakOut->push_back(state);
+          return {state, false};
+        }
+        killAll(state);
+        if (bodyRange)
+          linearDead = true;
+        ++i;
+        continue;
       }
-      if (isIdent(i, "break") || isIdent(i, "continue") ||
-          isIdent(i, "case") || isIdent(i, "default")) {
+      if (isIdent(i, "continue")) {
+        if (continueOut) {
+          continueOut->push_back(state);
+          return {state, false};
+        }
+        killAll(state);
+        ++i;
+        continue;
+      }
+      if (isIdent(i, "case") || isIdent(i, "default")) {
         killAll(state);
         ++i;
         continue;
@@ -8358,7 +8401,7 @@ private:
       std::vector<std::pair<size_t, FlowState>> exits;
       FlowBlockResult body =
           analyzeFlowRange(sig.bodyOpen + 1, sig.bodyClose, FlowState{},
-                           &exits, nullptr, true);
+                           &exits, nullptr, nullptr, true);
       if (body.fallsThrough)
         exits.push_back({sig.bodyClose, std::move(body.out)});
       // A goto to a label that was never reached still leaves the function
