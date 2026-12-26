@@ -2,6 +2,7 @@
 #include "Diagnostics.h"
 #include "Sema/CPlusRewriter.h"
 #include "Sema/RaiiLowering.h"
+#include "Sema/SourceLifetimeCheck.h"
 #include "Sema/StaticBoundsCheck.h"
 #include "Sema/NonNullCheck.h"
 
@@ -61,8 +62,20 @@ int cplus_lower(const char *source, const char *filename, int headerMode, int st
   RewrittenSource rewritten =
       rewriteCPlusSource(src, diags, name, headerMode != 0);
   checkStaticBounds(src, rewritten.arrayLengths, diags, name);
+  if (!headerMode) checkSourceLifetimes(src, diags, name);
   if (!headerMode && (endsWith(filename, ".cp") || endsWith(filename, ".hp")))
     checkNonNullAssignments(src, diags, name);
+  if (strict != 0) {
+    Diag d;
+    d.level = DiagLevel::Error;
+    d.file = name;
+    d.message = "[CPLUS-WASM] strict mode is unavailable in the WebAssembly "
+                "frontend: the native Clang AST safety and ownership analysis "
+                "is not linked here";
+    d.help = "run the native c+ compiler (or the native /v1 API) for strict "
+             "mode";
+    diags.report(std::move(d));
+  }
   LoweredSource lowered = lowerRaii(rewritten.text, rewritten.resourceTypes,
                                     diags, name, Mode::Safe, strict != 0);
   lowered.text = lowerExceptions(lowered.text, &diags, name);

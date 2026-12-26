@@ -28,7 +28,8 @@ const loweringSources = [
   'compiler/Sema/StlTemplateLowering.cpp',
   'compiler/Sema/RaiiLowering.cpp',
   'compiler/Sema/StaticBoundsCheck.cpp',
-  'compiler/Sema/NonNullCheck.cpp'
+  'compiler/Sema/NonNullCheck.cpp',
+  'compiler/Sema/SourceLifetimeCheck.cpp'
 ];
 
 // Inputs of cplus-sdk.js: every header table entry comes from these roots.
