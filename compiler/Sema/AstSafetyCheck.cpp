@@ -3890,12 +3890,16 @@ public:
       const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
       if (!vd)
         return std::string();
-      if (depth < 6) {
-        if (const Expr *init = vd->getInit()) {
+      if (const Expr *init = vd->getInit()) {
+        if (depth < 6) {
           std::string nested = borrowObjectKey(init, depth + 1);
           if (!nested.empty())
             return nested;
         }
+        // An unresolvable initializer (for example `x = y->left`) names a
+        // distinct sub-object, not the alias-group representative of the
+        // variable spelling it was copied from.
+        return "obj:" + vd->getNameAsString();
       }
       return "obj:" + canonicalAliasName(vd->getNameAsString());
     }
