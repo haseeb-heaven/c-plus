@@ -938,6 +938,12 @@ public:
         if (it != arraySlotLocals_.end())
           return it->second;
       }
+      // A non-constant index can select any element of the frame-local
+      // slot array, so if any slot holds the address of a frame-local the
+      // loaded pointer may carry that address: taint it conservatively.
+      for (const auto &kv : arraySlotLocals_)
+        if (kv.first.first == arr->getCanonicalDecl())
+          return kv.second;
       return nullptr;
     }
     return nullptr;

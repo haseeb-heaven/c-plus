@@ -20,7 +20,7 @@ CHECKS = [
     ("provenance_ok", None, 0, "7\n", "FIXED"),
     ("temporal_uaf_neg", ["check", "temporal_uaf_neg.cp"], 1, "released", "FIXED"),
     ("escape_dynamic_ok", None, 0, "20\n", "FIXED"),
-    ("escape_dynamic_neg", ["check", "--strict", "escape_dynamic_neg.cp"], 0, "ok", "UNSUPPORTED"),
+    ("escape_dynamic_neg", ["check", "--strict", "escape_dynamic_neg.cp"], 1, "address of local escapes through out-parameter", "FIXED"),
     ("alias_disjoint_ok", None, 0, "1 2\n", "FIXED"),
     ("alias_same_call_neg", ["check", "--strict", "alias_same_call_neg.cp"], 1, "exclusive mutable borrow violated", "FIXED"),
     ("alias_readwrite_neg", ["check", "--strict", "alias_readwrite_neg.cp"], 0, "ok", "UNSUPPORTED"),
