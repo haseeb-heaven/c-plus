@@ -285,4 +285,4 @@ if [ -f "$(dirname "$0")/package-windows.sh" ]; then
 fi
 
 printf 'package-macos: bundled dylibs: %s\n' \
-  "$(sed -n '/^#/d; s/^\([^\t]*\)\t.*/\1/p' "$PROVENANCE" | tr '\n' ' ')"
+  "$(awk -F '\t' '!/^#/ && NF {printf "%s ", $1}' "$PROVENANCE")"
