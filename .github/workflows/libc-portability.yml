@@ -55,8 +55,8 @@ jobs:
           if-no-files-found: warn
 
   macos-arm64:
-    name: macOS arm64 (CI evidence; macos-latest)
-    runs-on: macos-latest
+    name: macOS arm64 (CI evidence; macos-15)
+    runs-on: macos-15
     timeout-minutes: 12
     env:
       CPLUS_CLANG: clang
