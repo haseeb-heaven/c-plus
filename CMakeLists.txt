@@ -434,7 +434,7 @@ foreach(_dep nuklear stb miniaudio yyjson raylib)
 endforeach()
 install(DIRECTORY libc/install-include/ DESTINATION include
   FILES_MATCHING PATTERN "*.h")
-install(FILES SDK_README.md LICENSE DESTINATION .)
+install(FILES SDK_README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)
 
 # ---------------------------------------------------------------------------
 # Package metadata for third-party builds
