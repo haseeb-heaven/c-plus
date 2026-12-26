@@ -16,7 +16,7 @@ CPLUS_BIN=$PWD/build/c+ python3 tests/compiler/safety_audit_reproducers/run_audi
 | Pointer provenance / temporal safety | `provenance_ok.cp` | `temporal_uaf_neg.cp` | Positive runs (`7`), negative rejected (`CPLUS-LIFETIME use-after-free`) | FIXED (same TU) |
 | Dynamic-index pointer escape | `escape_dynamic_ok.cp` | `escape_dynamic_neg.cp` | Negative rejected in DEFAULT and STRICT (`CPLUS-LIFETIME` escape) | FIXED |
 | Read/write aliasing / borrow exclusivity | `alias_disjoint_ok.cp` | `alias_same_call_neg.cp`, `alias_readwrite_neg.cp` | Same-call write/write and read/write alias (`fill(p,p)`) rejected in STRICT | FIXED (single-call) |
-| Conditional memory leaks | `leak_ok.cp` | `leak_early_neg.cp` | Negative emits advisory `possible memory leak`, check still exits 0 | PARTIAL |
+| Conditional memory leaks | `leak_ok.cp` | `leak_early_neg.cp`, `leak_switch_neg.cp`, `leak_goto_neg.cp` | Conditional leaks rejected in STRICT (`possible memory leak`); advisory note in DEFAULT | FIXED (STRICT) |
 | Cross-TU stale pointers / FFI contracts | `xtu_ok_main.cp` + `xtu_ok_helper.cp` | `xtu_stale_neg_main.cp` + `xtu_ok_helper.cp`, `ffi_unresolved_neg.cp` | Cross-TU UAF rejected; unresolved external accepted in DEFAULT and rejected in STRICT | FIXED (cross-TU free) / PARTIAL (FFI) |
 | General data-race detection | `race_ok.cp` | `race_neg.cp` | Direct write through global pointer is rejected; interprocedural write via helper accepted | PARTIAL |
 | Exception cleanup semantics | `exception_ok.cp` | `exception_neg.cp` | Throw over a live owner rejected; explicit drop before throw runs and prints `D1 caught` | FIXED |

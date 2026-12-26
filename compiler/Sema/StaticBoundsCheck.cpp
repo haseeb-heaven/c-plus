@@ -77,9 +77,10 @@ class Checker {
 public:
   Checker(const std::string &source,
           const std::map<std::string, size_t> &arrays,
-          DiagnosticEngine &diags, const std::string &filename)
+          DiagnosticEngine &diags, const std::string &filename,
+          bool strict = false)
       : toks_(lexCPlus(source)), source_(source), arrays_(arrays), diags_(diags),
-        filename_(filename) {
+        filename_(filename), strict_(strict) {
   }
 
   void run() {
@@ -7100,6 +7101,10 @@ private:
     /// the block with their source, so releasing the source must not make the
     /// alias look like an owner that was overwritten.
     bool direct = false;
+    /// May this name still own a live block on at least one joined path?
+    /// `own` is a must-fact (Conflict after a join), so a path whose block
+    /// was released would hide a path that leaked without this flag.
+    bool mayLive = false;
   };
   using FlowState = std::map<std::string, FlowFact>;
 
@@ -7109,6 +7114,7 @@ private:
   };
 
   std::set<std::pair<size_t, int>> flowReported_;
+  std::map<std::string, std::vector<FlowState>> pendingGotos_;
 
   static FlowFact flowOf(const FlowState &s, const std::string &n) {
     auto it = s.find(n);
@@ -7120,6 +7126,7 @@ private:
     f.own = FlowOwn::None;
     f.allocPos = kNPos;
     f.direct = false;
+    f.mayLive = false;
   }
 
   static FlowFact flowJoinFact(const FlowFact &a, const FlowFact &b) {
@@ -7128,6 +7135,13 @@ private:
     r.own = (a.own == b.own) ? a.own : FlowOwn::Conflict;
     r.allocPos = (a.allocPos == b.allocPos) ? a.allocPos : kNPos;
     r.direct = a.direct && b.direct;
+    r.mayLive = a.mayLive || b.mayLive;
+    if (r.mayLive && r.allocPos == kNPos) {
+      if (a.mayLive && a.allocPos != kNPos)
+        r.allocPos = a.allocPos;
+      else if (b.mayLive && b.allocPos != kNPos)
+        r.allocPos = b.allocPos;
+    }
     return r;
   }
 
@@ -7152,7 +7166,8 @@ private:
         return false;
       if (it->second.null != kv.second.null ||
           it->second.own != kv.second.own ||
-          it->second.allocPos != kv.second.allocPos)
+          it->second.allocPos != kv.second.allocPos ||
+          it->second.mayLive != kv.second.mayLive)
         return false;
     }
     return true;
@@ -7382,6 +7397,7 @@ private:
       if (f == FlowNull::Null && it->second.own == FlowOwn::Live) {
         it->second.own = FlowOwn::None;
         it->second.allocPos = kNPos;
+        it->second.mayLive = false;
       }
     };
     if (s.size() == 2 && isPunct(s[0], "!") &&
@@ -7501,6 +7517,7 @@ private:
       f.own = FlowOwn::Live;
       f.allocPos = r[0];
       f.direct = true;
+      f.mayLive = true;
       state[name] = f;
       return;
     }
@@ -7525,6 +7542,7 @@ private:
         if (f.own == FlowOwn::Live) { // ownership moves to the destination
           it->second.own = FlowOwn::None;
           it->second.allocPos = kNPos;
+          it->second.mayLive = false;
         }
       }
       state[name] = f;
@@ -7562,32 +7580,78 @@ private:
   void reportFlowPossibleLeak(size_t pos, const std::string &name) {
     if (!flowReported_.insert({pos, 3}).second)
       return;
-    noteAt(toks_[pos], "[CPLUS-SAFECC] possible memory leak: allocation "
-                        "held by '" +
-                        name +
-                        "' reaches a function exit without being released on "
-                        "at least one path",
-           "release the allocation on every exit path or transfer ownership "
-           "explicitly (for example by returning it)");
+    const std::string msg =
+        "[CPLUS-SAFECC] possible memory leak: allocation held by '" + name +
+        "' reaches a function exit without being released on at least one "
+        "path";
+    if (strict_) {
+      errorAt(toks_[pos], msg,
+              "release the allocation on every exit path or transfer "
+              "ownership explicitly (for example by returning it)");
+    } else {
+      noteAt(toks_[pos], msg,
+             "release the allocation on every exit path or transfer ownership "
+             "explicitly (for example by returning it)");
+    }
   }
 
   /// Structured CFG walk of the token range [begin, end) (end is a `}` or a
   /// statement terminator).  `exits` accumulates the state at every return
   /// and at the end of the function body so the caller can prove leaks.
-  FlowBlockResult analyzeFlowRange(size_t begin, size_t end, FlowState state,
-                                   std::vector<std::pair<size_t, FlowState>> *exits) {
+  FlowBlockResult analyzeFlowRange(
+      size_t begin, size_t end, FlowState state,
+      std::vector<std::pair<size_t, FlowState>> *exits,
+      std::vector<FlowState> *breakOut = nullptr, bool bodyRange = false) {
     size_t i = begin;
     bool returned = false;
+    bool linearDead = false;
+    auto killAll = [&](FlowState &st) {
+      for (auto &kv : st)
+        flowKill(kv.second);
+    };
     while (i < end) {
       if (trivia(i)) {
         ++i;
         continue;
       }
       if (isPunct(i, ";")) {
-        if (returned)
+        if (returned) {
+          if (bodyRange) {
+            returned = false;
+            linearDead = true;
+            killAll(state);
+            ++i;
+            continue;
+          }
           return {state, false};
+        }
         ++i;
         continue;
+      }
+
+      // A label joins every gotos recorded for it. Labels after a return are
+      // still visited in the function body range so goto edges are modelled.
+      if (toks_[i].kind == TokKind::Identifier &&
+          isPunct(nextSig(i), ":") && toks_[i].text != "default" &&
+          toks_[i].text != "case") {
+        size_t prev = prevSig(i);
+        bool stmtStart = prev == kNPos || isPunct(prev, ";") ||
+                         isPunct(prev, "{") || isPunct(prev, "}") ||
+                         isPunct(prev, ":");
+        if (stmtStart) {
+          auto pit = pendingGotos_.find(toks_[i].text);
+          if (pit != pendingGotos_.end()) {
+            if (linearDead) {
+              state.clear();
+              linearDead = false;
+            }
+            for (const auto &ps : pit->second)
+              state = state.empty() ? ps : flowJoin(state, ps);
+            pendingGotos_.erase(pit);
+          }
+          i = nextSig(nextSig(i));
+          continue;
+        }
       }
 
       // Nested compound statement: a new basic-block region.
@@ -7595,9 +7659,17 @@ private:
         size_t close = matchIn(i, end, "{", "}");
         if (close == kNPos || close > end)
           break;
-        FlowBlockResult r = analyzeFlowRange(i + 1, close, state, exits);
-        if (!r.fallsThrough)
+        FlowBlockResult r =
+            analyzeFlowRange(i + 1, close, state, exits, breakOut, false);
+        if (!r.fallsThrough) {
+          if (bodyRange) {
+            linearDead = true;
+            killAll(state);
+            i = close + 1;
+            continue;
+          }
           return {state, false};
+        }
         state = r.out;
         i = close + 1;
         continue;
@@ -7618,11 +7690,13 @@ private:
         if (isPunct(thenPos, "{")) {
           size_t close = matchIn(thenPos, end, "{", "}");
           if (close == kNPos || close > end) { ++i; continue; }
-          thenR = analyzeFlowRange(thenPos + 1, close, thenIn, exits);
+          thenR = analyzeFlowRange(thenPos + 1, close, thenIn, exits,
+                                   breakOut, false);
           afterThen = close + 1;
         } else {
           size_t stop = flowStatementEnd(thenPos, end);
-          thenR = analyzeFlowRange(thenPos, stop, thenIn, exits);
+          thenR = analyzeFlowRange(thenPos, stop, thenIn, exits, breakOut,
+                                   false);
           afterThen = stop < end ? nextSig(stop) : end;
         }
         bool fall = false;
@@ -7643,11 +7717,13 @@ private:
           if (elsePos < end && isPunct(elsePos, "{")) {
             size_t close = matchIn(elsePos, end, "{", "}");
             if (close == kNPos || close > end) { ++i; continue; }
-            elseR = analyzeFlowRange(elsePos + 1, close, elseIn, exits);
+            elseR = analyzeFlowRange(elsePos + 1, close, elseIn, exits,
+                                     breakOut, false);
             after = close + 1;
           } else {
             size_t stop = flowStatementEnd(elsePos, end);
-            elseR = analyzeFlowRange(elsePos, stop, elseIn, exits);
+            elseR = analyzeFlowRange(elsePos, stop, elseIn, exits, breakOut,
+                                     false);
             after = stop < end ? nextSig(stop) : end;
           }
           if (thenR.fallsThrough && elseR.fallsThrough) {
@@ -7667,8 +7743,15 @@ private:
           merged = elseIn; // the fall-through arm is the negated condition
           fall = true;
         }
-        if (!fall)
+        if (!fall) {
+          if (bodyRange) {
+            linearDead = true;
+            killAll(state);
+            i = after;
+            continue;
+          }
           return {state, false};
+        }
         state = merged;
         i = after;
         continue;
@@ -7788,28 +7871,133 @@ private:
         continue;
       }
 
-      // switch / goto / break / continue: too many edges for a token-level
-      // proof.  Kill the path facts instead of risking a false positive.
-      if (isIdent(i, "switch") || isIdent(i, "goto") || isIdent(i, "break") ||
-          isIdent(i, "continue") || isIdent(i, "case") ||
-          isIdent(i, "default")) {
-        if (isIdent(i, "switch")) {
-          size_t lp = nextSig(i);
-          size_t rp = lp != kNPos && lp < end ? matchIn(lp, end, "(", ")")
-                                              : kNPos;
-          size_t body = rp != kNPos ? nextSig(rp) : kNPos;
-          if (body != kNPos && body < end && isPunct(body, "{")) {
-            size_t close = matchIn(body, end, "{", "}");
-            if (close != kNPos && close <= end) {
-              for (auto &kv : state)
-                flowKill(kv.second);
+      // goto: record the outgoing state for the target label. Inside a
+      // compound function body the walk continues so the label is still
+      // visited; inside a branch the goto ends that branch's straight path.
+      if (isIdent(i, "goto")) {
+        size_t lab = nextSig(i);
+        if (lab < end && toks_[lab].kind == TokKind::Identifier)
+          pendingGotos_[toks_[lab].text].push_back(state);
+        if (bodyRange) {
+          killAll(state);
+          size_t stop = flowStatementEnd(i, end);
+          i = stop < end ? nextSig(stop) : end;
+          continue;
+        }
+        return {state, false};
+      }
+
+      // switch: walk each case arm from the dispatch state, collect break
+      // states, and join the reachable arms after the switch.
+      if (isIdent(i, "switch")) {
+        size_t lp = nextSig(i);
+        size_t rp = lp != kNPos && lp < end ? matchIn(lp, end, "(", ")")
+                                            : kNPos;
+        size_t body = rp != kNPos ? nextSig(rp) : kNPos;
+        if (body != kNPos && body < end && isPunct(body, "{")) {
+          size_t close = matchIn(body, end, "{", "}");
+          if (close != kNPos && close <= end) {
+            struct Arm {
+              size_t label;
+              size_t start;
+            };
+            std::vector<Arm> arms;
+            bool hasDefault = false;
+            for (size_t k = body + 1; k < close; ++k) {
+              if (!isIdent(k, "case") && !isIdent(k, "default"))
+                continue;
+              int braceDepth = 0;
+              for (size_t m = body + 1; m < k; ++m) {
+                if (isPunct(m, "{")) ++braceDepth;
+                else if (isPunct(m, "}")) --braceDepth;
+              }
+              if (braceDepth != 0)
+                continue;
+              if (isIdent(k, "default"))
+                hasDefault = true;
+              size_t colon = kNPos;
+              int pd = 0, bd = 0, braceD = 0;
+              for (size_t m = k; m < close; ++m) {
+                if (isPunct(m, "(")) ++pd;
+                else if (isPunct(m, ")")) --pd;
+                else if (isPunct(m, "[")) ++bd;
+                else if (isPunct(m, "]")) --bd;
+                else if (isPunct(m, "{")) ++braceD;
+                else if (isPunct(m, "}") && braceD > 0) --braceD;
+                else if (isPunct(m, ":") && pd == 0 && bd == 0 && braceD == 0) {
+                  colon = m;
+                  break;
+                }
+              }
+              if (colon != kNPos)
+                arms.push_back({k, nextSig(colon)});
+            }
+            if (!arms.empty()) {
+              std::vector<FlowState> breaks;
+              FlowState switchState = state;
+              FlowState fall;
+              bool hasFall = false;
+              for (size_t a = 0; a < arms.size(); ++a) {
+                size_t armStart = arms[a].start;
+                size_t armEnd =
+                    (a + 1 < arms.size()) ? arms[a + 1].label : close;
+                FlowState entry =
+                    hasFall ? flowJoin(switchState, fall) : switchState;
+                FlowBlockResult r = analyzeFlowRange(armStart, armEnd, entry,
+                                                     exits, &breaks, false);
+                if (r.fallsThrough) {
+                  fall = r.out;
+                  hasFall = true;
+                } else {
+                  hasFall = false;
+                }
+              }
+              FlowState after;
+              bool haveAfter = false;
+              auto addAfter = [&](const FlowState &s) {
+                if (!haveAfter) {
+                  after = s;
+                  haveAfter = true;
+                } else {
+                  after = flowJoin(after, s);
+                }
+              };
+              if (!hasDefault)
+                addAfter(switchState);
+              if (hasFall)
+                addAfter(fall);
+              for (const auto &bs : breaks)
+                addAfter(bs);
+              if (!haveAfter) {
+                if (bodyRange) {
+                  linearDead = true;
+                  state = FlowState{};
+                } else {
+                  return {state, false};
+                }
+              } else {
+                state = after;
+              }
               i = close + 1;
               continue;
             }
           }
         }
-        for (auto &kv : state)
-          flowKill(kv.second);
+        killAll(state);
+        ++i;
+        continue;
+      }
+
+      // break leaves the enclosing switch arm (captured in breakOut); a
+      // break/continue outside a modelled construct keeps the conservative
+      // kill behaviour.
+      if (isIdent(i, "break") && breakOut) {
+        breakOut->push_back(state);
+        return {state, false};
+      }
+      if (isIdent(i, "break") || isIdent(i, "continue") ||
+          isIdent(i, "case") || isIdent(i, "default")) {
+        killAll(state);
         ++i;
         continue;
       }
@@ -7820,8 +8008,11 @@ private:
         size_t stop = flowStatementEnd(i, end);
         if (value < stop && toks_[value].kind == TokKind::Identifier) {
           auto it = out.find(toks_[value].text);
-          if (it != out.end())
+          if (it != out.end()) {
             it->second.own = FlowOwn::None; // ownership transferred to caller
+            it->second.allocPos = kNPos;
+            it->second.mayLive = false;
+          }
         }
         exits->push_back({i, std::move(out)});
         // Keep walking the expression so its dereferences are still checked;
@@ -7844,8 +8035,10 @@ private:
             }
             if (arg != kNPos && toks_[arg].kind == TokKind::Identifier) {
               auto it = state.find(toks_[arg].text);
-              if (it != state.end() && it->second.own == FlowOwn::Live)
+              if (it != state.end() && it->second.own == FlowOwn::Live) {
                 it->second.own = FlowOwn::Freed;
+                it->second.mayLive = false;
+              }
             }
           }
         }
@@ -7874,6 +8067,7 @@ private:
                 // out-param write requires `&p` and is killed below.
                 kv.second.own = FlowOwn::None;
                 kv.second.allocPos = kNPos;
+                kv.second.mayLive = false;
                 break;
               }
             }
@@ -7926,6 +8120,7 @@ private:
               if (it != state.end() && it->second.own == FlowOwn::Live) {
                 it->second.own = FlowOwn::None;
                 it->second.allocPos = kNPos;
+                it->second.mayLive = false;
               }
             }
           }
@@ -7963,7 +8158,7 @@ private:
     }
     // A single-statement branch ends *at* its `;`, which the loop above does
     // not visit, so honour a pending return here as well.
-    if (returned)
+    if (returned || linearDead)
       return {state, false};
     return {state, true};
   }
@@ -7975,12 +8170,19 @@ private:
       if (sig.bodyClose == kNPos || sig.bodyClose >= toks_.size() ||
           sig.bodyOpen >= sig.bodyClose)
         continue;
+      pendingGotos_.clear();
       std::vector<std::pair<size_t, FlowState>> exits;
       FlowBlockResult body =
           analyzeFlowRange(sig.bodyOpen + 1, sig.bodyClose, FlowState{},
-                           &exits);
+                           &exits, nullptr, true);
       if (body.fallsThrough)
         exits.push_back({sig.bodyClose, std::move(body.out)});
+      // A goto to a label that was never reached still leaves the function
+      // with whatever ownership state it carried.
+      for (const auto &pg : pendingGotos_)
+        for (const auto &s : pg.second)
+          exits.push_back({sig.bodyClose, s});
+      pendingGotos_.clear();
       if (exits.empty())
         continue;
       // Candidate names are the union across all exits: an allocation made
@@ -8017,10 +8219,12 @@ private:
             liveOnEveryExit = false;
             continue;
           }
-          if (f.own == FlowOwn::Live && f.allocPos != kNPos) {
+          if (f.mayLive && f.allocPos != kNPos) {
             liveOnSomeExit = true;
             if (allocPos == kNPos)
               allocPos = f.allocPos;
+            if (f.own != FlowOwn::Live)
+              liveOnEveryExit = false;
           } else {
             liveOnEveryExit = false;
           }
@@ -8364,14 +8568,16 @@ private:
   std::map<std::string, long> returnConstants_;
   DiagnosticEngine &diags_;
   std::string filename_;
+  bool strict_ = false;
 };
 
 } // namespace
 
 void checkStaticBounds(const std::string &source,
                        const std::map<std::string, size_t> &arrayLengths,
-                       DiagnosticEngine &diags, const std::string &filename) {
-  Checker checker(source, arrayLengths, diags, filename);
+                       DiagnosticEngine &diags, const std::string &filename,
+                       bool strict) {
+  Checker checker(source, arrayLengths, diags, filename, strict);
   checker.run();
 }
 

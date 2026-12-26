@@ -164,11 +164,11 @@ def main():
                ["check"] + c("leak_possible_early.cp"), 0,
                ["possible memory leak"], classification="PARTIAL")
     check_case("leak_possible_early_strict",
-               ["check", "--strict"] + c("leak_possible_early.cp"), 0,
-               ["possible memory leak"], classification="PARTIAL")
+               ["check", "--strict"] + c("leak_possible_early.cp"), 1,
+               ["possible memory leak"])
     check_case("leak_possible_loop_strict",
-               ["check", "--strict"] + c("leak_possible_loop.cp"), 0,
-               ["possible memory leak"], classification="PARTIAL")
+               ["check", "--strict"] + c("leak_possible_loop.cp"), 1,
+               ["possible memory leak"])
     check_case("leak_null_guard_ok_strict",
                ["check", "--strict"] + c("leak_null_guard_ok.cp"), 0)
     check_case("leak_field_transfer_ok_default",
@@ -177,9 +177,9 @@ def main():
     check_case("leak_goto_skip_goto_warning",
                ["check", "--strict"] + c("leak_goto_skip.cp"), 1,
                ["bypasses C+ cleanup"], classification="UNSUPPORTED")
-    check_case("leak_switch_skip_accepted",
-               ["check", "--strict"] + c("leak_switch_skip.cp"), 0,
-               classification="UNSUPPORTED")
+    check_case("leak_switch_skip_rejected",
+               ["check", "--strict"] + c("leak_switch_skip.cp"), 1,
+               ["possible memory leak"])
     check_case("escape_out_ok_strict", ["check", "--strict"] + c("escape_out_ok.cp"), 0)
     build_and_run("escape_out_ok_run", c("escape_out_ok.cp"), "7\n")
     check_case("escape_global_strict", ["check", "--strict"] + c("escape_global.cp"),
