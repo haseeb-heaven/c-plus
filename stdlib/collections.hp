@@ -254,7 +254,7 @@ class intmap {
         }
     }
 
-    int get(int key, int *out) {
+    int get(int key, int * CPLUS_NULLABLE out) {
         long long found;
         if (out == NULL)
             return -1;
@@ -422,12 +422,12 @@ class strmap {
         return this->stdlib_rebuild(cap);
     }
 
-    int put(const char *key, int value) {
+    int put(const char * CPLUS_NULLABLE key, int value) {
         long long found;
         size_t slot;
         size_t first_deleted = (size_t)-1;
         char *copied;
-        if (key == NULL) {
+        if (!key) {
             stdlib_note(STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
                         "strmap::put: null key");
             return -1;
@@ -467,9 +467,11 @@ class strmap {
         }
     }
 
-    int get(const char *key, int *out) {
+    int get(const char * CPLUS_NULLABLE key, int * CPLUS_NULLABLE out) {
         long long found;
-        if (key == NULL || out == NULL)
+        if (!key)
+            return -1;
+        if (!out)
             return -1;
         found = this->stdlib_probe(key);
         if (found < 0)
@@ -478,13 +480,16 @@ class strmap {
         return 0;
     }
 
-    int contains(const char *key) {
+    int contains(const char * CPLUS_NULLABLE key) {
         int value = 0;
         return this->get(key, &value) == 0;
     }
 
-    int remove(const char *key) {
-        long long found = this->stdlib_probe(key);
+    int remove(const char * CPLUS_NULLABLE key) {
+        long long found;
+        if (!key)
+            return -1;
+        found = this->stdlib_probe(key);
         if (found < 0)
             return -1;
         stdlib_release(this->keys[(size_t)found]);
