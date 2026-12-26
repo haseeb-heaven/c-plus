@@ -298,10 +298,10 @@ kill the token-level path facts conservatively, so a conditional leak through
 those edges is not detected. Passing a frame-local's address through a
 variadic argument or a callback to an unresolved external function is accepted
 in DEFAULT and fails closed in STRICT through the existing FFI gate; the same
-holds for a sibling-TU function that stores a caller pointer. The borrow model
-is unchanged: exclusive mutable borrow is enforced only for one call that
-receives the same object twice, read/write overlap (`fill(p, p)`) and
-across-statement aliasing remain accepted (see
+holds for a sibling-TU function that stores a caller pointer. Exclusive
+mutable borrow is enforced for one call that receives the same object twice:
+read/write overlap (`fill(p, p)`) is rejected in STRICT, while
+across-statement aliasing remains accepted (see
 [spec/models/borrow-exclusivity.md](spec/models/borrow-exclusivity.md) §6).
 **Round 5 fixes (CPLU-114):** the out-parameter escape check now treats a
 dynamic index into a frame-local pointer array as possibly selecting any

@@ -9,7 +9,7 @@ approximate, and what a checker that enforced the model would need.
 
 | Rule | Diagnostic | Observed |
 | --- | --- | --- |
-| A thread entry function writes a shared global directly or through one same-TU callee level | `[CPLUS-FFI] unsynchronized write to shared global '<g>' in thread function '<f>'` and `multiple threads mutate shared global '<g>' without synchronization` | rejected (STRICT) |
+| A thread entry function writes a shared global directly or through one same-TU callee level | `[CPLUS-FFI] unsynchronized write to shared global '<g>' in thread function '<f>'` and `multiple threads mutate shared global '<g>' without synchronization` | rejected (default safe mode and STRICT) |
 | The same object is passed to two `pthread_create` calls | `[CPLUS-BORROW] unsynchronized shared state passed to multiple threads: '<p>'` | rejected (STRICT) |
 | A stack object is passed to a thread | `[CPLUS-BORROW] stack borrow passed to thread: '<p>'` | rejected (STRICT) |
 | Unlock without a matching lock in the same function | `mutex '<m>' is unlocked without a matching lock in this function` | warned (fatal by default) |
@@ -23,10 +23,11 @@ a helper that writes a global or writes through a pointer parameter passed
 
 These are heuristics over argument and global shapes, not a happens-before
 analysis. The remaining gap is deeper interprocedural flow and aliasing, for
-example a write reached through two helper levels, a pointer loaded from a
-global pointer, or conflicting accesses that are not writes to a named global.
-Those cases keep `[CPLUS-RACE] NOT ESTABLISHED` and are not claimed as
-race-free.
+example a write reached through two or more helper levels, or conflicting
+accesses that are not writes to a named global. Those cases keep
+`[CPLUS-RACE] NOT ESTABLISHED` and are not claimed as race-free. Direct
+global-pointer dereferences (`g->field++`) are handled by the AST race pass in
+DEFAULT (warning) and STRICT (error).
 
 ## 2. The model
 
