@@ -243,7 +243,7 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | Read/write alias of one object (`fill(p,p)`) | accepted | accepted | UNSUPPORTED-BY-DESIGN (see borrow model) |
 | Local address escaping through an out-parameter member (`out->f = &local`, `arr[i].f = &local`) | rejected | rejected | FIXED |
 | Out-parameter escape through an alias of the out-parameter, a cast, a conditional arm, a decayed local array, `&local.field`, a local pointer copy, or a copied local struct | rejected | rejected | FIXED (round 2) |
-| Out-parameter escape laundered through a local array element (`slot[0] = &local; *out = slot[0]`) | accepted | accepted | UNSUPPORTED-BY-DESIGN (no memory dataflow) |
+| Out-parameter escape laundered through a local array element with a constant index (`slot[0] = &local; *out = slot[0]`) | rejected | rejected | FIXED (round 4) |
 | Same-TU UAF through alias, integer round-trip, union, or out-parameter | rejected | rejected | FIXED |
 | Use or release of the pre-`realloc` pointer outside the checked realloc-NULL failure branch | rejected | rejected | FIXED (round 2; the checked failure branch is accepted) |
 | Cross-TU free of a sibling input | rejected | rejected (per-TU FFI gate) | FIXED |
@@ -253,7 +253,7 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | Unresolved external function with pointer effects | accepted (no diagnostic) | rejected by `c+ check --strict`; `--strict` build discloses with `[CPLUS-MULTITU]` | PARTIAL |
 | Resource destructor across translation units | runs once in the defining TU | `check` fails closed on the unresolved callee | FIXED (STRICT per-TU) |
 | Out-parameter escape through local copies (two steps), integer round-trip, or local struct/union field read | rejected | rejected | FIXED (round 3) |
-| Out-parameter escape through a local array element holding the address | accepted | accepted | UNSUPPORTED-BY-DESIGN (no memory dataflow) |
+| Out-parameter escape through a local array element with a non-constant index (`slot[i] = &local; *out = slot[i]`) | current level pinned by `tests/compiler/ownership_lifetime/run_suite.py` (`escape_out_dynamic_array`) | same | see the suite result: constant-index slots are FIXED (round 4); the dynamic-index form is tracked there |
 | Conditional leak on early return, error branch or loop exit | advisory note (`possible memory leak`) | advisory note | PARTIAL (reported, not rejected) |
 | Conditional leak through `switch` / `goto` paths | accepted | accepted | UNSUPPORTED-BY-DESIGN (path facts killed conservatively) |
 | Pointer escape through `varargs` or callback passed to an unresolved external | accepted (no diagnostic) | rejected (`[CPLUS-FFI]`) | PARTIAL |
@@ -277,8 +277,8 @@ proven NULL (`if (!grown) free(buf);`), so the documented checked-realloc
 pattern still compiles; (c) STRICT rejects `cplus_release` of unknown
 provenance through a local function-pointer variable or a same-TU helper whose
 free-effect summary releases that parameter. Confirmed remaining limits:
-dataflow through memory (a local array element caching `&local`) is accepted
-in both modes; a loop-carried double release is caught by the runtime
+dataflow through memory (an element of a local array with a non-constant
+index caching `&local`) is accepted in both modes; a loop-carried double release is caught by the runtime
 double-free guard rather than the static pass; the borrow model still rejects
 only single-call write/write aliasing (see
 [spec/models/borrow-exclusivity.md](spec/models/borrow-exclusivity.md) §6 for

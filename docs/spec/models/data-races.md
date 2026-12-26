@@ -17,19 +17,24 @@ approximate, and what a checker that enforced the model would need.
 | A resource released and then used, moved or aliased across a call | `CPLUS-OWNER` / `CPLUS-LIFETIME` rules (ownership model) | rejected |
 
 These are heuristics over argument and global shapes, not a happens-before
-analysis. The clearest gap, reproduced on this host:
+analysis. A direct unsynchronized access through a global pointer from a thread
+entry function is diagnosed (`[CPLUS-RACE] DETECTED unsynchronized read of
+shared location 'g.value'`), but the same access through a same-TU helper is
+still accepted — the clearest remaining gap, reproduced on this host:
 
 ```c
 static struct counter *g;                 /* shared through a global pointer */
+static void bump(struct counter *c) { c->value++; }
 static void *worker(void *arg) {
-  for (int i = 0; i < 1000; i++) g->value++;   /* two workers, no lock */
+  for (int i = 0; i < 1000; i++) bump(&g);   /* two workers, no lock */
   return NULL;
 }
-/* c+ -fsyntax-only --strict: no race diagnostic */
+/* c+ check --strict: accepted (no race diagnostic) */
 ```
 
-The object reaches the workers only through a global, so neither the
-"passed to two threads" rule nor the "writes a shared global" rule sees it.
+The object reaches the workers only through a global, and the write happens in
+a helper, so the interprocedural summary does not connect `bump(&g)` to the
+shared location.
 
 ## 2. The model
 

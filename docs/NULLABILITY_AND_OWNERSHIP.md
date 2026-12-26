@@ -115,7 +115,8 @@ realloc result was proven NULL (the documented checked-realloc failure path
 remains accepted). STRICT also fails closed when a pointer of unknown
 provenance reaches `cplus_release` through a local function-pointer variable
 or a same-TU helper that releases its argument. Still not detected: an address
-laundered through a local array element (`slot[0] = &local; *out = slot[0]`),
+laundered through an effective local array element with a non-constant index
+(`slot[i] = &local; *out = slot[i]`; constant-index slots are rejected),
 a static loop-carried double release (the runtime double-free guard traps it
 at exit 104), and general read/write borrow overlap (`fill(p, p)`), which is
 accepted because rejecting it would reject valid C. The safe/unsafe boundary
