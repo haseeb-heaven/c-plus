@@ -497,6 +497,12 @@ public:
   const std::map<std::string, unsigned> &returnedParams() const {
     return returnedParam_;
   }
+  void setReturnedParamElements(const std::map<std::string, unsigned> &m) {
+    returnedParamElement_ = m;
+  }
+  const std::map<std::string, unsigned> &returnedParamElements() const {
+    return returnedParamElement_;
+  }
   void setReturnedOutParams(
       const std::map<std::string, std::map<unsigned, unsigned>> &m) {
     returnedOutParam_ = m;
@@ -925,27 +931,113 @@ public:
     }
     if (const auto *ase = dyn_cast<ArraySubscriptExpr>(x)) {
       const Expr *base = ase->getBase()->IgnoreParenImpCasts();
-      const auto *ref = dyn_cast<DeclRefExpr>(base);
-      if (!ref)
-        return nullptr;
-      const auto *arr = dyn_cast<VarDecl>(ref->getDecl());
-      if (!arr || !arr->hasLocalStorage())
-        return nullptr;
       Expr::EvalResult r;
-      if (ase->getIdx()->EvaluateAsInt(r, ctx_) && r.Val.isInt()) {
-        auto it = arraySlotLocals_.find(
-            {arr->getCanonicalDecl(), r.Val.getInt().getSExtValue()});
-        if (it != arraySlotLocals_.end())
-          return it->second;
+      bool constIdx = ase->getIdx()->EvaluateAsInt(r, ctx_) && r.Val.isInt();
+      if (const auto *ref = dyn_cast<DeclRefExpr>(base)) {
+        const auto *arr = dyn_cast<VarDecl>(ref->getDecl());
+        if (!arr)
+          return nullptr;
+        if (arr->hasLocalStorage() && arr->getType()->isArrayType()) {
+          if (constIdx) {
+            auto it = arraySlotLocals_.find(
+                {arr->getCanonicalDecl(), r.Val.getInt().getSExtValue()});
+            if (it != arraySlotLocals_.end())
+              return it->second;
+          }
+          for (const auto &kv : arraySlotLocals_)
+            if (kv.first.first == arr->getCanonicalDecl())
+              return kv.second;
+          return nullptr;
+        }
+        auto qit = localArrayAliases_.find(arr->getNameAsString());
+        if (qit == localArrayAliases_.end())
+          return nullptr;
+        const VarDecl *arrBase = qit->second;
+        if (constIdx) {
+          auto it = arraySlotLocals_.find(
+              {arrBase->getCanonicalDecl(), r.Val.getInt().getSExtValue()});
+          if (it != arraySlotLocals_.end())
+            return it->second;
+        }
+        for (const auto &kv : arraySlotLocals_)
+          if (kv.first.first == arrBase->getCanonicalDecl())
+            return kv.second;
+        return nullptr;
       }
-      // A non-constant index can select any element of the frame-local
-      // slot array, so if any slot holds the address of a frame-local the
-      // loaded pointer may carry that address: taint it conservatively.
+      if (const auto *me = dyn_cast<MemberExpr>(base)) {
+        std::string baseKey = lvalueKey(me);
+        if (baseKey.empty())
+          return nullptr;
+        if (constIdx) {
+          auto it = memberArraySlotLocals_.find(
+              {baseKey, r.Val.getInt().getSExtValue()});
+          if (it != memberArraySlotLocals_.end())
+            return it->second;
+        }
+        for (const auto &kv : memberArraySlotLocals_)
+          if (kv.first.first == baseKey)
+            return kv.second;
+        return nullptr;
+      }
+      return nullptr;
+    }
+    if (const auto *uo = dyn_cast<UnaryOperator>(x)) {
+      if (uo->getOpcode() == UO_Deref) {
+        const VarDecl *arr = localArrayBaseOf(uo->getSubExpr());
+        if (!arr)
+          return nullptr;
+        for (const auto &kv : arraySlotLocals_)
+          if (kv.first.first == arr->getCanonicalDecl())
+            return kv.second;
+        return nullptr;
+      }
+    }
+    // A helper that returns an element of its pointer parameter
+    // (`static int *pick(int **s, int i) { return s[i]; }`).
+    if (const auto *call = dyn_cast<CallExpr>(x)) {
+      const FunctionDecl *callee = call->getDirectCallee();
+      if (!callee)
+        return nullptr;
+      auto eit = returnedParamElement_.find(callee->getNameAsString());
+      if (eit == returnedParamElement_.end() ||
+          eit->second >= call->getNumArgs())
+        return nullptr;
+      const VarDecl *arr = localArrayBaseOf(call->getArg(eit->second));
+      if (!arr)
+        return nullptr;
       for (const auto &kv : arraySlotLocals_)
         if (kv.first.first == arr->getCanonicalDecl())
           return kv.second;
       return nullptr;
     }
+    return nullptr;
+  }
+
+  /// Frame-local array behind a decayed array expression, pointer copy
+  /// (`int **q = slot;`) or pointer arithmetic on one.
+  const VarDecl *localArrayBaseOf(const Expr *e, unsigned depth = 0) const {
+    if (!e || depth > 8)
+      return nullptr;
+    const Expr *x = e->IgnoreParenCasts();
+    if (const auto *ref = dyn_cast<DeclRefExpr>(x)) {
+      const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+      if (!vd)
+        return nullptr;
+      if (vd->hasLocalStorage() && vd->getType()->isArrayType())
+        return vd;
+      auto it = localArrayAliases_.find(vd->getNameAsString());
+      if (it != localArrayAliases_.end())
+        return it->second;
+      return nullptr;
+    }
+    if (const auto *bo = dyn_cast<BinaryOperator>(x))
+      if (bo->isAdditiveOp()) {
+        if (const VarDecl *l = localArrayBaseOf(bo->getLHS(), depth + 1))
+          return l;
+        return localArrayBaseOf(bo->getRHS(), depth + 1);
+      }
+    if (const auto *ce = dyn_cast<ExplicitCastExpr>(x))
+      return localArrayBaseOf(ce->getSubExpr(), depth + 1);
     return nullptr;
   }
 
@@ -3759,6 +3851,57 @@ public:
     return std::string();
   }
 
+  std::string canonicalAliasName(const std::string &name) const {
+    auto agit = aliasGroups_.find(name);
+    if (agit != aliasGroups_.end() && !agit->second.empty())
+      return *agit->second.begin();
+    return name;
+  }
+
+  /// Object identity for an argument in a same-call borrow-exclusivity check:
+  /// sees through id-returning helpers, casts, no-op pointer arithmetic,
+  /// address-of fields/array elements, and pointer variables initialized from
+  /// another object's address.
+  std::string borrowObjectKey(const Expr *arg, unsigned depth = 0) const {
+    if (!arg || depth > 6)
+      return std::string();
+    const Expr *e = arg->IgnoreParenImpCasts();
+    if (const auto *call = dyn_cast<CallExpr>(e)) {
+      if (const FunctionDecl *callee = call->getDirectCallee()) {
+        auto rp = returnedParam_.find(callee->getNameAsString());
+        if (rp != returnedParam_.end() && rp->second < call->getNumArgs())
+          return borrowObjectKey(call->getArg(rp->second), depth + 1);
+      }
+      return std::string();
+    }
+    if (const auto *uo = dyn_cast<UnaryOperator>(e)) {
+      if (uo->getOpcode() == UO_AddrOf) {
+        const Expr *sub = uo->getSubExpr()->IgnoreParenImpCasts();
+        std::string lk = lvalueKey(sub);
+        if (lk.empty())
+          lk = castedVarName(sub);
+        if (lk.empty())
+          return std::string();
+        return "obj:" + canonicalAliasName(lk);
+      }
+    }
+    const Expr *cp = canonicalPointer(e);
+    if (const auto *ref = dyn_cast_or_null<DeclRefExpr>(cp)) {
+      const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+      if (!vd)
+        return std::string();
+      if (depth < 6) {
+        if (const Expr *init = vd->getInit()) {
+          std::string nested = borrowObjectKey(init, depth + 1);
+          if (!nested.empty())
+            return nested;
+        }
+      }
+      return "obj:" + canonicalAliasName(vd->getNameAsString());
+    }
+    return std::string();
+  }
+
   /// `cplus_new_array` is a GNU statement expression whose final expression
   /// is the allocation call. Peel that wrapper so provenance can see through
   /// the macro without depending on its spelling.
@@ -4807,6 +4950,8 @@ public:
     localParamAliases_.clear(); // per-function alias -> parameter slot map
     localAddrVars_.clear();      // locals holding `&local` / decayed local array
     arraySlotLocals_.clear();    // frame-local array slots holding `&local`
+    localArrayAliases_.clear();  // local pointers whose base is a local array
+    memberArraySlotLocals_.clear(); // `s.slot[i] = &local` frame-local slots
     forgedUnionVars_.clear();    // compile-time union-punning provenance
     forgedPointerVars_.clear();  // locals copied from a forged union pointer
     structLocalAddrVars_.clear(); // structs initialized with `&local`
@@ -4855,6 +5000,8 @@ public:
     if (!report_ && fd->getBody() && fd->getReturnType()->isPointerType()) {
       unsigned retParam = 0;
       bool hasRetParam = false, ambiguous = false;
+      unsigned retParamElem = 0;
+      bool hasRetParamElem = false;
       long long fixedExtent = 0;
       bool hasFixed = false;
       long long allocExtent = 0;
@@ -4864,6 +5011,27 @@ public:
         if (const auto *ret = dyn_cast<ReturnStmt>(n))
           if (const Expr *rv = ret->getRetValue()) {
             const Expr *v = rv->IgnoreParenCasts();
+            // `return p[i];` / `return *p;` returns an element value from a
+            // pointer parameter, which can carry a caller frame-local.
+            if (const auto *ase = dyn_cast<ArraySubscriptExpr>(v)) {
+              int ps = paramIndexOf(ase->getBase());
+              if (ps >= 0) {
+                unsigned idx = (unsigned)ps;
+                if (hasRetParamElem && retParamElem != idx) ambiguous = true;
+                retParamElem = idx;
+                hasRetParamElem = true;
+              }
+            } else if (const auto *uo = dyn_cast<UnaryOperator>(v)) {
+              if (uo->getOpcode() == UO_Deref) {
+                int ps = paramIndexOf(uo->getSubExpr());
+                if (ps >= 0) {
+                  unsigned idx = (unsigned)ps;
+                  if (hasRetParamElem && retParamElem != idx) ambiguous = true;
+                  retParamElem = idx;
+                  hasRetParamElem = true;
+                }
+              }
+            }
             // `return malloc(N)` / `return calloc(N,S)` is a heap factory:
             // its extent is a property of the returned pointer value.
             if (const auto *call = dyn_cast<CallExpr>(v))
@@ -5012,6 +5180,8 @@ public:
       scanRet(fd->getBody());
       if (!ambiguous) {
         if (hasRetParam) returnedParam_[fd->getNameAsString()] = retParam;
+        if (hasRetParamElem)
+          returnedParamElement_[fd->getNameAsString()] = retParamElem;
         if (hasFixed) returnedFixedExtent_[fd->getNameAsString()] = fixedExtent;
         if (hasAlloc)
           returnedAllocExtent_[fd->getNameAsString()] = allocExtent;
@@ -5804,6 +5974,10 @@ public:
         int slot = paramIndexOf(vd->getInit());
         if (slot >= 0)
           localParamAliases_[vd->getNameAsString()] = slot;
+        if (const VarDecl *arr = localArrayBaseOf(vd->getInit()))
+          localArrayAliases_[vd->getNameAsString()] = arr;
+        else
+          localArrayAliases_.erase(vd->getNameAsString());
       }
     }
     if (!report_ && vd->getInit()) {
@@ -6578,15 +6752,19 @@ public:
                 localParamAliases_[vd->getNameAsString()] = slot;
               else
                 localParamAliases_.erase(vd->getNameAsString());
+              if (const VarDecl *arr = localArrayBaseOf(op->getRHS()))
+                localArrayAliases_[vd->getNameAsString()] = arr;
+              else
+                localArrayAliases_.erase(vd->getNameAsString());
             }
           }
         }
       } else if (const auto *ase = dyn_cast<ArraySubscriptExpr>(lhse)) {
         const Expr *base = ase->getBase()->IgnoreParenImpCasts();
         const auto *bref = dyn_cast<DeclRefExpr>(base);
+        Expr::EvalResult r;
         if (bref) {
           const auto *arr = dyn_cast<VarDecl>(bref->getDecl());
-          Expr::EvalResult r;
           if (arr && arr->hasLocalStorage() &&
               ase->getIdx()->EvaluateAsInt(r, ctx_) && r.Val.isInt()) {
             std::pair<const VarDecl *, long long> key{
@@ -6596,6 +6774,23 @@ public:
               arraySlotLocals_[key] = l;
             else
               arraySlotLocals_.erase(key);
+          }
+        } else if (const auto *me = dyn_cast<MemberExpr>(base)) {
+          bool localField = false;
+          if (const auto *rref = dyn_cast<DeclRefExpr>(
+                  me->getBase()->IgnoreParenImpCasts()))
+            if (const auto *rvd = dyn_cast<VarDecl>(rref->getDecl()))
+              localField = rvd->hasLocalStorage();
+          std::string baseKey = lvalueKey(me);
+          if (localField && !baseKey.empty() &&
+              ase->getIdx()->EvaluateAsInt(r, ctx_) && r.Val.isInt()) {
+            std::pair<std::string, long long> key{
+                baseKey, r.Val.getInt().getSExtValue()};
+            const VarDecl *l = resolveLocalAddress(op->getRHS());
+            if (l)
+              memberArraySlotLocals_[key] = l;
+            else
+              memberArraySlotLocals_.erase(key);
           }
         }
       }
@@ -8188,28 +8383,7 @@ public:
         std::vector<bool> writes(call->getNumArgs(), false);
         for (unsigned i = 0; i < call->getNumArgs(); ++i) {
           writes[i] = paramWriteSlots_.count({target, i}) != 0;
-          const Expr *arg = call->getArg(i)->IgnoreParenImpCasts();
-          std::string ownerVar;
-          if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
-            if (uo->getOpcode() == UO_AddrOf) {
-              const auto *ref = dyn_cast<DeclRefExpr>(
-                  uo->getSubExpr()->IgnoreParenImpCasts());
-              if (ref)
-                ownerVar = ref->getDecl()->getNameAsString();
-            }
-          } else if (arg->getType()->isPointerType()) {
-            if (const auto *ref = dyn_cast<DeclRefExpr>(arg))
-              ownerVar = ref->getDecl()->getNameAsString();
-          }
-          if (ownerVar.empty())
-            continue;
-          std::string key = "obj:";
-          auto agit = aliasGroups_.find(ownerVar);
-          if (agit != aliasGroups_.end() && !agit->second.empty())
-            key += *agit->second.begin();
-          else
-            key += ownerVar;
-          keys[i] = key;
+          keys[i] = borrowObjectKey(call->getArg(i));
         }
         bool reported = false;
         for (unsigned i = 0; i < call->getNumArgs() && !reported; ++i) {
@@ -9966,6 +10140,12 @@ private:
   // frame-local (`int *slot[1]; slot[0] = &local;`).
   std::map<std::pair<const VarDecl *, long long>, const VarDecl *>
       arraySlotLocals_;
+  // Local pointer variables aliasing a frame-local array (`int **q = slot;`).
+  std::map<std::string, const VarDecl *> localArrayAliases_;
+  // Constant-index slots of a frame-local struct field array that hold the
+  // address of a frame-local (`s.slot[0] = &local;`).
+  std::map<std::pair<std::string, long long>, const VarDecl *>
+      memberArraySlotLocals_;
   // Function-pointer variable / struct-field name -> resolved callee name.
   std::map<std::string, std::string> fnPtrVarTargets_;
   // Callee name -> function-pointer parameter slot -> possible target names
@@ -10046,6 +10226,9 @@ private:
   std::set<std::pair<std::string, unsigned>> conflictedParams_;
   /// Function name -> parameter index returned unchanged by `return p;`.
   std::map<std::string, unsigned> returnedParam_;
+  /// Function name -> pointer parameter index whose element is returned by
+  /// `return p[i];` (or `*p`), so the result may carry an escaped address.
+  std::map<std::string, unsigned> returnedParamElement_;
   /// Function name -> fixed extent returned from a static/global array.
   std::map<std::string, long long> returnedFixedExtent_;
   std::map<std::string, long long> returnedAllocExtent_;
@@ -10483,6 +10666,7 @@ void checkAstSafety(
   check.setFieldSlotExtents(collect.fieldSlotExtents());
   check.setConflictedParams(collect.conflictedParams());
   check.setReturnedParams(collect.returnedParams());
+  check.setReturnedParamElements(collect.returnedParamElements());
   check.returnsObjectField_ = collect.returnsObjectField_;
   check.ctorFieldParams_ = collect.ctorFieldParams_;
   check.setReturnedFixedExtents(collect.returnedFixedExtents());
