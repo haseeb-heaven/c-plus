@@ -1,7 +1,7 @@
 /* StdLibs 007: map<K, V, policy>, set<T, policy>, unordered_map, and unordered_set.
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/stdlibs/example_007_maps_sets.cp -o /tmp/ex7 && /tmp/ex7
+ *   c+ examples/stdlibs/example_007_maps_sets.cp -o /tmp/ex7 && /tmp/ex7
  */
 #include "stdlib/ctl/map.hp"
 #include "stdlib/ctl/set.hp"

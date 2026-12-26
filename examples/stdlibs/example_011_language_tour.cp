@@ -7,7 +7,7 @@
  *   - try / catch around a checked container access
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/stdlibs/example_011_language_tour.cp -o /tmp/ex11
+ *   c+ examples/stdlibs/example_011_language_tour.cp -o /tmp/ex11
  *   /tmp/ex11
  */
 #include "stdlib/ctl/array.hp"

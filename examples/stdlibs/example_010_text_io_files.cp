@@ -8,7 +8,7 @@
  *   - explicit strtol / strtod conversion (no hidden parser)
  *
  * Build & run (from repo root):
- *   ./build/c+ --no-werror examples/stdlibs/example_010_text_io_files.cp -o /tmp/ex10
+ *   c+ --no-werror examples/stdlibs/example_010_text_io_files.cp -o /tmp/ex10
  *   printf "42\n99\n  Ada Lovelace  \n" | /tmp/ex10
  *
  * `--no-werror` is used because scan() carries a provenance warning today;

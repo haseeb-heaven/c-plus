@@ -1,7 +1,7 @@
 /* StdLibs 001: C+ I/O via stdlib/io.hp (print, println, scan, read_int, read_line).
  *
  * Build & run (from repo root):
- *   ./build/c+ --no-werror examples/stdlibs/example_001_print_scan.cp -o /tmp/ex1
+ *   c+ --no-werror examples/stdlibs/example_001_print_scan.cp -o /tmp/ex1
  *   printf "42\n7\nhello C+\n" | /tmp/ex1
  */
 #include "stdlib/io.hp"

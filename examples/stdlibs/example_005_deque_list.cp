@@ -1,7 +1,7 @@
 /* StdLibs 005: deque<T, policy> and doubly-linked list<T, policy>.
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/stdlibs/example_005_deque_list.cp -o /tmp/ex5 && /tmp/ex5
+ *   c+ examples/stdlibs/example_005_deque_list.cp -o /tmp/ex5 && /tmp/ex5
  */
 #include "stdlib/ctl/deque.hp"
 #include "stdlib/ctl/list.hp"

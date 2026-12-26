@@ -74,8 +74,10 @@ git clone -b alpha-version https://github.com/haseeb-heaven/c-plus.git
 cd c-plus
 cmake -S . -B build
 cmake --build build --target c+ -- -j4
-c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
+./build/c+ examples/stdlibs/example_001_print_scan.cp -o /tmp/ex && /tmp/ex
 ```
+
+`./build/c+` is the binary you just built from source; once the compiler is installed on your `PATH`, invoke it as `c+`.
 
 ### CLI
 

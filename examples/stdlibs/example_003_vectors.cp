@@ -1,7 +1,7 @@
 /* StdLibs 003: growable vector<T, [policy]> with zero-heap data_stack/arena storage.
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/stdlibs/example_003_vectors.cp -o /tmp/ex3 && /tmp/ex3
+ *   c+ examples/stdlibs/example_003_vectors.cp -o /tmp/ex3 && /tmp/ex3
  */
 #include "stdlib/ctl/vector.hp"
 

@@ -1,7 +1,7 @@
 /* SafeLibs 006: drop-in hardened standard C calls via stdlib/safe/safe_c.h.
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/safelibs/example_006_safe_c_dropin.cp -o /tmp/ex_s6 && /tmp/ex_s6
+ *   c+ examples/safelibs/example_006_safe_c_dropin.cp -o /tmp/ex_s6 && /tmp/ex_s6
  */
 #include "stdlib/safe/safe_c.h"
 #include "stdlib/io.hp"
