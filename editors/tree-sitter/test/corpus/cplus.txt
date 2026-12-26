@@ -1,0 +1,267 @@
+==================
+class with constructor and method
+==================
+
+class Counter {
+    int value = 0;
+public:
+    Counter(int start) { this->value = start; }
+    int get(void) { return this->value; }
+};
+
+---
+
+(translation_unit
+  (class_specifier
+    (type_identifier)
+    (field_declaration_list
+      (field_init_declaration
+        (primitive_type)
+        (init_declarator
+          (identifier)
+          (number_literal)))
+      (access_specifier)
+      (constructor_definition
+        (type_identifier)
+        (parameter_list
+          (parameter_declaration
+            (primitive_type)
+            (identifier)))
+        (compound_statement
+          (expression_statement
+            (assignment_expression
+              (field_expression
+                (identifier)
+                (field_identifier))
+              (identifier)))))
+      (function_definition
+        (primitive_type)
+        (function_declarator
+          (identifier)
+          (parameter_list
+            (parameter_declaration
+              (primitive_type))))
+        (compound_statement
+          (return_statement
+            (field_expression
+              (identifier)
+              (field_identifier))))))))
+
+==================
+owned and managed declarations with defer
+==================
+
+resource struct Box { int v; };
+void Box_drop(Box *b) { (void)b; }
+
+int main(void) {
+    owned Box box = {1};
+    managed int *p = cplus_new(int);
+    defer println("bye");
+    *p = box.v;
+    return 0;
+}
+
+---
+
+(translation_unit
+  (resource_specifier
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (primitive_type)
+        (field_identifier))))
+  (function_definition
+    (primitive_type)
+    (function_declarator
+      (identifier)
+      (parameter_list
+        (parameter_declaration
+          (type_identifier)
+          (pointer_declarator
+            (identifier)))))
+    (compound_statement
+      (expression_statement
+        (cast_expression
+          (type_descriptor
+            (primitive_type))
+          (identifier)))))
+  (function_definition
+    (primitive_type)
+    (function_declarator
+      (identifier)
+      (parameter_list
+        (parameter_declaration
+          (primitive_type))))
+    (compound_statement
+      (declaration
+        (ownership_modifier
+          (ownership_modifier))
+        (type_identifier)
+        (init_declarator
+          (identifier)
+          (initializer_list
+            (number_literal))))
+      (declaration
+        (ownership_modifier
+          (ownership_modifier))
+        (primitive_type)
+        (init_declarator
+          (pointer_declarator
+            (identifier))
+          (call_expression
+            (identifier)
+            (argument_list
+              (type_descriptor
+                (primitive_type))))))
+      (defer_statement
+        (expression_statement
+          (call_expression
+            (identifier)
+            (argument_list
+              (string_literal
+                (string_content))))))
+      (expression_statement
+        (assignment_expression
+          (pointer_expression
+            (identifier))
+          (field_expression
+            (identifier)
+            (field_identifier))))
+      (return_statement
+        (number_literal)))))
+
+==================
+template class and generic call
+==================
+
+template <typename T>
+struct Box {
+    T value;
+    T get(void) { return this->value; }
+};
+
+int main(void) {
+    Box<int> box = Box<int>();
+    return box.get();
+}
+
+---
+
+(translation_unit
+  (template_declaration
+    (cplus_marker)
+    (template_parameter
+      (identifier))
+    (struct_specifier
+      (type_identifier)
+      (field_declaration_list
+        (field_declaration
+          (ownership_modifier
+            (ownership_modifier))
+          (type_identifier))
+        (function_definition
+          (type_identifier)
+          (function_declarator
+            (identifier)
+            (parameter_list
+              (parameter_declaration
+                (primitive_type))))
+          (compound_statement
+            (return_statement
+              (field_expression
+                (identifier)
+                (field_identifier))))))))
+  (function_definition
+    (primitive_type)
+    (function_declarator
+      (identifier)
+      (parameter_list
+        (parameter_declaration
+          (primitive_type))))
+    (compound_statement
+      (declaration
+        (template_type
+          (type_identifier)
+          (template_argument_list
+            (cplus_marker)
+            (type_descriptor
+              (primitive_type))))
+        (init_declarator
+          (identifier)
+          (call_expression
+            (template_function
+              (identifier)
+              (template_argument_list
+                (cplus_marker)
+                (type_descriptor
+                  (primitive_type))))
+            (argument_list))))
+      (return_statement
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (argument_list))))))
+
+==================
+try catch and range for
+==================
+
+int main(void) {
+    for (int v : values) {
+        try { work(v); } catch (Exception err) { report(err); }
+    }
+    if (int x = 5; x > 3) throw x;
+    return 0;
+}
+
+---
+
+(translation_unit
+  (function_definition
+    (primitive_type)
+    (function_declarator
+      (identifier)
+      (parameter_list
+        (parameter_declaration
+          (primitive_type))))
+    (compound_statement
+      (for_statement
+        (range_for_clause
+          (primitive_type)
+          (identifier)
+          (identifier))
+        (compound_statement
+          (try_statement
+            (compound_statement
+              (expression_statement
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (identifier)))))
+            (catch_clause
+              (catch_parameter
+                (ownership_modifier
+                  (ownership_modifier))
+                (type_identifier))
+              (compound_statement
+                (expression_statement
+                  (call_expression
+                    (identifier)
+                    (argument_list
+                      (identifier)))))))))
+      (if_statement
+        (if_condition
+          (declaration
+            (primitive_type)
+            (init_declarator
+              (identifier)
+              (number_literal)))
+          (binary_expression
+            (identifier)
+            (number_literal)))
+        (throw_statement
+          (identifier)))
+      (return_statement
+        (number_literal)))))

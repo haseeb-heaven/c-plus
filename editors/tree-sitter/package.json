@@ -1,0 +1,34 @@
+{
+  "name": "tree-sitter-cplus",
+  "version": "0.1.0",
+  "description": "C+ grammar for tree-sitter",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haseeb-heaven/c-plus.git",
+    "directory": "editors/tree-sitter"
+  },
+  "keywords": [
+    "incremental",
+    "parsing",
+    "tree-sitter",
+    "cplus",
+    "c-plus"
+  ],
+  "files": [
+    "grammar.js",
+    "queries",
+    "src"
+  ],
+  "tree-sitter": [
+    {
+      "scope": "source.cplus",
+      "file-types": [
+        "cp",
+        "hp"
+      ],
+      "highlights": "queries/highlights.scm",
+      "indents": "queries/indents.scm"
+    }
+  ]
+}

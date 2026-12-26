@@ -1,0 +1,18 @@
+id = "cplus"
+name = "C+"
+description = "C+ language support"
+version = "0.1.0"
+schema_version = 1
+authors = ["Haseeb Mir"]
+repository = "https://github.com/haseeb-heaven/c-plus"
+
+# This points at the dedicated grammar mirror that holds the generated
+# `src/parser.c` and `src/scanner.c` at its repository root. The mirror does
+# not exist yet; see README.md for the local dev-extension flow, which points
+# this entry at a local git repository instead.
+#
+# Whenever the grammar changes, regenerate `src/parser.c` in that mirror and
+# bump `rev` to the new 40-character commit SHA.
+[grammars.cplus]
+repository = "https://github.com/haseeb-heaven/tree-sitter-cplus"
+rev = "0000000000000000000000000000000000000000"
