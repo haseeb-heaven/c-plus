@@ -23,14 +23,14 @@ reproduction used when this memo was written.
 | Live allocation overwritten, interior alias of a released block, use after move, double release | `CPLUS-OWNER` / `CPLUS-LIFETIME` diagnostics added under #289 | same file, `StaticBoundsCheck.cpp` | rejected |
 
 The exclusivity rule is deliberately narrow: it fires when **one call** receives
-the same object twice through address-of arguments and the callee is known to
-write through both slots. Two *separate* calls that write through aliases are
-accepted, and a pointer argument passed twice is accepted:
+the same object twice through two arguments and the callee is known to write
+through at least one of those slots. Two *separate* calls that write through
+aliases are still accepted:
 
 ```c
 /* rejected: exclusive mutable borrow violated */
 both(&x, &x);
-/* accepted today: same object as two pointer arguments */
+/* rejected in STRICT (accepted in DEFAULT): same object as two pointer arguments */
 fill(p, p);              /* void fill(int *dst, int *src) { *dst = *src + 1; } */
 /* accepted today: two calls, aliases of one allocation */
 write_first(p); write_second(q);   /* int *q = p; */
@@ -148,12 +148,9 @@ changes):**
 
 **Not soundly enforceable while preserving C compatibility:**
 
-- Read/write overlap (`fill(p, p)` with `fill(int *dst, int *src){*dst =
-  *src + 1;}`) is accepted today in both modes. Rejecting it would reject
-  well-defined C dataflow code (and self-copy idioms); an error would need a
-  declared borrow contract or an explicit `restrict`-style annotation, which
-  is a language feature (and AGENTS.md forbids new keywords in this
-  stabilization phase).
+- Single-call read/write overlap (`fill(p, p)`) is rejected in STRICT even
+  though it is well-defined C: the check is a deliberate opt-in strictness
+  rule (accepted in DEFAULT) rather than a sound proof obligation.
 - Exclusive borrows across *separate* statements (`write_first(p);
   write_second(q);` with `q = p`) need borrow intervals, which depend on
   when a borrow is considered dead; C pointers carry no lifetime and any
@@ -164,10 +161,10 @@ changes):**
   change pointer layout and is forbidden by the C ABI guardrail; STRICT
   fails closed instead of claiming a proof.
 - Dataflow through memory (for example caching `&local` in a local array
-  element and copying it into an out-parameter) is a memory-alias problem; a
-  sound rule requires points-to analysis through heap/stack stores, which the
-  current AST pass deliberately does not attempt. It is documented as
-  UNSUPPORTED-BY-DESIGN.
+  element and copying it into an out-parameter) is partially covered by
+  tracking frame-local constant slot writes and conservatively tainting
+  dynamic-index reads of those slots; general points-to analysis through
+  heap/stack stores is still not attempted and remains UNSUPPORTED-BY-DESIGN.
 
 **Bottom line:** C+ enforces single-call exclusivity, flow-sensitive release
 tracking for the tracked subset, and fail-closed STRICT checks where ownership
