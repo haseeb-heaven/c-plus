@@ -14,12 +14,17 @@ const DEFAULTS = {
   compileRequests: 10,
   runRequests: 4,
   maxConcurrentJobs: 4,
+  maxArtifactBytes: 8 * 1024 * 1024,
+  inlineArtifactBytes: 768 * 1024,
+  artifactTtlSeconds: 300,
+  artifactStoreEntries: 64,
+  artifactStoreBytes: 32 * 1024 * 1024,
 };
 
-/** Nothing from a request is persisted: only a hashed caller id and counts stay in memory. */
+/** Nothing from a request is persisted: only hashed caller ids, counts and short-lived artifact bytes stay in memory. */
 export const RETENTION = {
   source: "request_only",
-  artifacts: "response_only",
+  artifacts: "in_memory_ttl_only",
   request_logs: "no_source_or_output",
   counters: "in_memory_window_only",
 };
@@ -37,6 +42,11 @@ export function limitConfig() {
     compileRequests: envInt("CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS", DEFAULTS.compileRequests, 1),
     runRequests: envInt("CPLUS_API_RATE_LIMIT_RUN_REQUESTS", DEFAULTS.runRequests, 1),
     maxConcurrentJobs: envInt("CPLUS_API_MAX_CONCURRENT_JOBS", DEFAULTS.maxConcurrentJobs, 1),
+    maxArtifactBytes: envInt("CPLUS_API_MAX_ARTIFACT_BYTES", DEFAULTS.maxArtifactBytes, 1),
+    inlineArtifactBytes: envInt("CPLUS_API_INLINE_ARTIFACT_BYTES", DEFAULTS.inlineArtifactBytes, 1),
+    artifactTtlSeconds: envInt("CPLUS_API_ARTIFACT_TTL_SECONDS", DEFAULTS.artifactTtlSeconds, 1),
+    artifactStoreEntries: envInt("CPLUS_API_ARTIFACT_STORE_ENTRIES", DEFAULTS.artifactStoreEntries, 1),
+    artifactStoreBytes: envInt("CPLUS_API_ARTIFACT_STORE_BYTES", DEFAULTS.artifactStoreBytes, 1),
   };
 }
 

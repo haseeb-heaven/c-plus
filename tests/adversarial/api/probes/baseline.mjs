@@ -82,29 +82,50 @@ export function baselineProbes() {
       assertion: "POST /api/check with hello-world returns 200 PASS with no diagnostics and memory_safety_checked=false",
       timeoutMs: 60000,
     }),
-    httpProbe({
-      id: "baseline-compile-artifact",
-      category: "contract",
-      priority: "P0",
-      description: "POST /api/compile returns a wasm_module artifact whose sha256 matches its inline bytes.",
-      targets: ["local"],
-      request: postRequest("/api/compile", { source: { content: HELLO, filename: "main.cp" } }),
-      expectation: {
-        status: [200],
-        schema: "compile",
-        check: (json) => {
-          if (json.status !== "PASS" || !json.artifact) return `status=${json.status} artifact=${Boolean(json.artifact)}`;
-          const bytes = Buffer.from(json.artifact.inline_base64 ?? "", "base64");
-          const digest = createHash("sha256").update(bytes).digest("hex");
-          if (digest !== json.artifact.sha256) return "artifact sha256 does not match inline_base64 bytes";
-          if (bytes.length !== json.artifact.byte_length) return "artifact byte_length does not match inline bytes";
-          if (json.artifact.inline_truncated !== false) return "small module unexpectedly marked truncated";
+    (() => {
+      const request = postRequest("/api/compile", { source: { content: HELLO, filename: "main.cp" } });
+      return httpProbe({
+        id: "baseline-compile-artifact",
+        category: "contract",
+        priority: "P0",
+        description: "POST /api/compile returns artifact metadata without inline bytes by default, and the issued id retrieves the exact bytes.",
+        targets: ["local"],
+        request,
+        expectation: {
+          status: [200],
+          schema: "compile",
+          check: (json) => {
+            if (json.status !== "PASS" || !json.artifact) return `status=${json.status} artifact=${Boolean(json.artifact)}`;
+            const artifact = json.artifact;
+            if ("inline_base64" in artifact) return "default compile response must not carry inline_base64";
+            if (!/^[0-9a-f]{64}$/.test(artifact.sha256)) return "artifact sha256 is malformed";
+            if (!(artifact.byte_length > 0)) return "artifact byte_length is not positive";
+            if (!/^[0-9a-f]{32}$/.test(artifact.artifact_id ?? "")) return "default compile response must issue an artifact_id";
+            if (artifact.url !== `/api/artifacts/${artifact.artifact_id}`) return "artifact.url does not match artifact_id";
+            if (!(Date.parse(artifact.expires_at) > Date.now())) return "artifact expires_at is not in the future";
+            return null;
+          },
+        },
+        after: async (response, ctx) => {
+          const artifact = response.json.artifact;
+          const fetched = await ctx.send(
+            { method: "GET", path: artifact.url, headers: { "x-forwarded-for": request.headers["x-forwarded-for"] } },
+            { timeoutMs: 10000 },
+          );
+          if (fetched.status !== 200) return { verdict: "FAIL", detail: `GET ${artifact.url} returned ${fetched.status}: ${fetched.text.slice(0, 160)}` };
+          if (!String(fetched.contentType).startsWith("application/wasm")) return { verdict: "FAIL", detail: `artifact content-type is ${fetched.contentType}` };
+          const bytes = fetched.raw ?? Buffer.from(fetched.text, "utf8");
+          if (bytes.length !== artifact.byte_length) return { verdict: "FAIL", detail: "retrieved bytes length does not match byte_length" };
+          if (createHash("sha256").update(bytes).digest("hex") !== artifact.sha256) {
+            return { verdict: "FAIL", detail: "retrieved bytes do not match artifact sha256" };
+          }
+          if (fetched.headers["x-artifact-sha256"] !== artifact.sha256) return { verdict: "FAIL", detail: "x-artifact-sha256 header does not match" };
           return null;
         },
-      },
-      assertion: "POST /api/compile with hello-world returns PASS and an artifact whose sha256 matches its inline base64 bytes",
-      timeoutMs: 45000,
-    }),
+        assertion: "POST /api/compile returns metadata only with a caller-bound artifact id whose retrieval returns bytes matching byte_length and sha256",
+        timeoutMs: 45000,
+      });
+    })(),
     httpProbe({
       id: "baseline-run-sum",
       category: "contract",

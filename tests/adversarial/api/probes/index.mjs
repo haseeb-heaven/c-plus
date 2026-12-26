@@ -4,9 +4,10 @@ import { schemaProbes, sourceSizeProbes } from "./schema.mjs";
 import { compilerProbes } from "./compiler.mjs";
 import { runtimeProbes } from "./runtime.mjs";
 import { limitsProbes } from "./limits.mjs";
+import { artifactProbes } from "./artifacts.mjs";
 
 export function allProbes() {
-  return [...baselineProbes(), ...parserProbes(), ...schemaProbes(), ...sourceSizeProbes(), ...compilerProbes(), ...runtimeProbes(), ...limitsProbes()];
+  return [...baselineProbes(), ...parserProbes(), ...schemaProbes(), ...sourceSizeProbes(), ...compilerProbes(), ...runtimeProbes(), ...limitsProbes(), ...artifactProbes()];
 }
 
 export function findProbe(id) {
@@ -29,4 +30,5 @@ export const CATEGORIES = [
   "rate-limit",
   "quota",
   "response-consistency",
+  "artifacts",
 ];

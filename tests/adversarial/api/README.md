@@ -64,6 +64,7 @@ Exit codes: `0` all probes passed, `1` at least one finding, `2` runner error.
 | P2 | `rate-limit` | local | With `CPLUS_API_RATE_LIMIT_REQUESTS=3`: 3 admitted, 4th `429 rate-limited` with `Retry-After`, other IP unaffected, window resets. |
 | P2 | `quota` | local | With `CPLUS_API_DAILY_QUOTA=2`: 2 admitted, 3rd `429 quota-exceeded` with a reset time, other IP unaffected. |
 | P2 | `response-consistency` | local + one live GET | Same request twice yields the same response shape and deterministic fields; compile artifacts have the same SHA-256. |
+| P0-P1 | `artifacts` | local | Default compile returns metadata without `inline_base64` and issues a caller-bound retrieval id; opt-in returns valid wasm bytes byte-identical to retrieval; another caller, an unknown id and a malformed id are all 404 `artifact-not-found`; an over-limit inline module reports the reason and omits bytes without truncation; TTL expiry returns 404. |
 
 ## Reports
 

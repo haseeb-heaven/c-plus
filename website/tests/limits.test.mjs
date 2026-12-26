@@ -18,6 +18,11 @@ const ENV = [
   "CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS",
   "CPLUS_API_RATE_LIMIT_RUN_REQUESTS",
   "CPLUS_API_MAX_CONCURRENT_JOBS",
+  "CPLUS_API_MAX_ARTIFACT_BYTES",
+  "CPLUS_API_INLINE_ARTIFACT_BYTES",
+  "CPLUS_API_ARTIFACT_TTL_SECONDS",
+  "CPLUS_API_ARTIFACT_STORE_ENTRIES",
+  "CPLUS_API_ARTIFACT_STORE_BYTES",
 ];
 
 for (const name of ENV) delete process.env[name];
@@ -49,6 +54,11 @@ test("limitConfig falls back to defaults on unset, non-numeric and below-minimum
     compileRequests: 10,
     runRequests: 4,
     maxConcurrentJobs: 4,
+    maxArtifactBytes: 8 * 1024 * 1024,
+    inlineArtifactBytes: 768 * 1024,
+    artifactTtlSeconds: 300,
+    artifactStoreEntries: 64,
+    artifactStoreBytes: 32 * 1024 * 1024,
   });
   process.env.CPLUS_API_RATE_LIMIT_COMPILE_REQUESTS = "0";
   process.env.CPLUS_API_RATE_LIMIT_RUN_REQUESTS = "many";

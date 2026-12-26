@@ -105,6 +105,8 @@ tags:
     description: Sandboxed execution of compiled artifacts.
   - name: artifacts
     description: Retrieval of compile artifacts.
+  - name: hosted
+    description: Hosted serverless surface under `/api` (wasm toolchain); see api/README.md for its differences from `/v1`.
 
 paths:
   /v1/version:
@@ -444,6 +446,113 @@ paths:
           $ref: "#/components/responses/Gone"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/compile:
+    post:
+      operationId: hostedCompile
+      tags: [hosted]
+      summary: Compile on the hosted API and return artifact metadata
+      description: |
+        The hosted serverless surface (`https://cplus-api.vercel.app`) shares
+        the `/v1` verdict vocabulary but runs the WebAssembly toolchain. The
+        response mirrors `POST /v1/compile`, except the artifact block is
+        `wasm_module` metadata only: **`inline_base64` is not returned by
+        default**. Set `inline_artifact: true` to opt in to the base64 bytes.
+        A module larger than `max_inline_artifact_bytes` is never truncated —
+        the bytes are omitted and `inline_base64: null`,
+        `inline_omitted_reason`, `inline_limit_bytes` and the real
+        `byte_length` are reported. When the module fits
+        `max_artifact_bytes`, a bounded per-instance in-memory store issues a
+        caller-bound `artifact_id`, `url` and `expires_at`. Because the
+        hosted functions are stateless, a cold start, another instance or a
+        separate serverless function loses the artifact and retrieval answers
+        `404`; use `inline_artifact: true` when the bytes must be guaranteed.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostedCompileRequest"
+      responses:
+        "200":
+          description: Compile verdict with artifact metadata (and opt-in inline bytes).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedCompileResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/artifacts/{artifact_id}:
+    get:
+      operationId: hostedGetArtifact
+      tags: [hosted]
+      summary: Download a hosted wasm module by caller-bound artifact id
+      description: |
+        Serves the `application/wasm` bytes behind an `artifact_id` issued by
+        `POST /api/compile` on the hosted surface. The id is a 128-bit random
+        capability **and** is bound to the caller identity digest (the API key
+        when `CPLUS_API_KEYS` is set, otherwise the client IP). Another caller
+        asking for the same id receives
+        `404 urn:cplus:problem:artifact-not-found` — the same answer as an
+        unknown, malformed or expired id — so existence is never leaked with a
+        403. Stored artifacts live only in the memory of the function instance
+        that compiled them and expire after `artifact_ttl_seconds`; a cold
+        start, another instance or a separate serverless function loses them,
+        and the client must compile again or use `inline_artifact: true`.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - name: artifact_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{32}$"
+          description: Opaque 128-bit id issued by `POST /api/compile`.
+      responses:
+        "200":
+          description: The artifact bytes.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-Artifact-Sha256:
+              description: SHA-256 of the returned bytes.
+              schema:
+                type: string
+                pattern: "^[0-9a-f]{64}$"
+          content:
+            application/wasm:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "405":
+          description: Only GET is supported.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -1097,6 +1206,103 @@ components:
           type: boolean
           default: false
           description: True when `inline_text` was clipped; the artifact itself is complete.
+
+    HostedCompileRequest:
+      type: object
+      description: Closed request schema for the hosted `POST /api/compile`.
+      additionalProperties: false
+      required: [source]
+      properties:
+        source:
+          $ref: "#/components/schemas/SourceUnit"
+        inline_artifact:
+          type: boolean
+          default: false
+          description: |
+            Opt in to returning the compiled module in `artifact.inline_base64`.
+            Off by default; when the module exceeds `max_inline_artifact_bytes`
+            the bytes are omitted with `inline_omitted_reason`, never truncated.
+        stdin:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
+        options:
+          type: object
+          additionalProperties: false
+          properties:
+            mode:
+              type: string
+              enum: [safe]
+
+    HostedArtifact:
+      type: object
+      description: |
+        Metadata for a compiled wasm module. Bytes are opt-in and the retrieval
+        handle is bounded and caller-bound; see `POST /api/compile`.
+      required: [kind, media_type, byte_length, sha256, artifact_id, url, expires_at]
+      properties:
+        kind:
+          type: string
+          enum: [wasm_module]
+        media_type:
+          type: string
+          enum: [application/wasm]
+        byte_length:
+          type: integer
+          minimum: 0
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        artifact_id:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{32}$"
+          description: |
+            128-bit random id bound to the caller identity digest and used by
+            `GET /api/artifacts/{artifact_id}`; null when the module exceeds
+            `max_artifact_bytes` and was not stored.
+        url:
+          type: [string, "null"]
+          description: Retrieval path `/api/artifacts/{artifact_id}`, or null when no id was issued.
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          description: TTL expiry of the stored artifact, or null when no id was issued.
+        retrieval_unavailable_reason:
+          type: string
+          description: Present only when no retrieval id was issued (for example `artifact_exceeds_max_bytes`).
+        inline_base64:
+          type: [string, "null"]
+          description: |
+            Present **only** when the request sets `inline_artifact: true`.
+            Null when the module exceeds `max_inline_artifact_bytes`; the
+            artifact is never truncated or corrupted.
+        inline_truncated:
+          type: boolean
+          description: Always false when inline bytes are opted in — bytes are complete or omitted.
+        inline_omitted_reason:
+          type: string
+          description: Present when opt-in bytes were omitted (for example `artifact_exceeds_inline_limit`).
+        inline_limit_bytes:
+          type: integer
+          description: The inline limit in force when the bytes were omitted.
+
+    HostedCompileResult:
+      type: object
+      description: The `/v1` compile verdict fields plus the hosted artifact block.
+      required: [request_id, api_version, status, artifact]
+      properties:
+        request_id:
+          type: string
+        api_version:
+          type: string
+        status:
+          $ref: "#/components/schemas/OutcomeStatus"
+        artifact:
+          oneOf:
+            - $ref: "#/components/schemas/HostedArtifact"
+            - type: "null"
 
     Toolchain:
       type: object
