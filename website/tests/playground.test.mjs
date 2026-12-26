@@ -17,7 +17,7 @@ import {
   MARKERS,
   buildIndex,
   loadManifest,
-  productionProjects
+  showcaseProjects
 } from '../scripts/render-showcase.mjs';
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url));
@@ -104,48 +104,44 @@ test('docs and playground pages exist with expected content', () => {
   assert.match(playground, /id="example-select"/);
 });
 
-test('showcase renders exactly the production projects from the quality manifest', () => {
+test('showcase lists every application and game and nothing that is a library or demo', () => {
   const html = read('index.html');
   const manifest = loadManifest();
-  const production = productionProjects(manifest);
-  assert.ok(production.length > 0, 'manifest must mark at least one production project');
-  assert.equal(manifest.projects.length > production.length, true, 'manifest must track projects still waiting for the production bar');
+  const projects = showcaseProjects(manifest);
+  assert.ok(projects.length > 0, 'manifest must list the showcased apps and games');
 
-  for (const project of manifest.projects) {
-    assert.equal(typeof project.production, 'boolean', project.slug + ' needs a production boolean');
-    assert.deepEqual(
-      Object.keys(project.checks).sort(),
-      ['readme', 'releaseBinary', 'screenshots', 'tests'],
-      project.slug + ' needs the four quality checks'
-    );
-    if (project.production) {
-      for (const [check, ok] of Object.entries(project.checks)) {
-        assert.equal(ok, true, `${project.slug} is production but its ${check} check is false`);
-      }
-    }
+  const forbidden = [
+    'catatui', 'clsp', 'cflex', 'cbison', 'cshell-parser', 'csql-parser', 'ctreesitter',
+    'cpython', 'ccplus', 'cplus-anything', 'cwasm', 'last-drop', 'sewing-pattern'
+  ];
+  for (const project of projects) {
+    assert.ok(!forbidden.includes(project.slug), 'libraries, frameworks and demos are not showcased: ' + project.slug);
+    assert.ok(project.tags.some((tag) => tag === 'apps' || tag === 'games'), project.slug + ' must be tagged as an app or a game');
+    assert.ok(project.folder.startsWith('apps/') || project.folder.startsWith('games/'), project.slug + ' needs an apps/ or games/ folder');
+  }
+  for (const slug of ['last-drop', 'sewing-pattern', 'catatui', 'cplus-anything']) {
+    assert.ok(!html.includes(slug), 'the landing page must not mention ' + slug);
+    assert.ok(!fs.existsSync(path.join(root, 'assets', 'showcase', `${slug}.png`)), slug + ' must not ship a showcase screenshot');
   }
 
   assert.equal(buildIndex(html, manifest), html, 'index.html showcase is stale; run node website/scripts/render-showcase.mjs');
   assert.ok(html.includes(MARKERS.countStart) && html.includes(MARKERS.countEnd), 'showcase heading needs count markers');
-  assert.ok(production.length >= 6, 'expected the six verified production projects');
 
   const start = html.indexOf('id="showcase"');
   const end = html.indexOf('id="examples"');
   assert.ok(start > 0 && end > start, 'showcase section must sit between showcase and examples');
   const section = html.slice(start, end);
   const heading = section.match(/<h2>([\s\S]*?)<\/h2>/)[1].replace(MARKERS.countStart, '').replace(MARKERS.countEnd, '').trim();
-  assert.equal(heading, `${production.length} production apps &amp; games built in C+`, 'heading count must match the rendered cards');
+  assert.equal(heading, `${projects.length} apps &amp; games built in C+`, 'heading count must match the rendered cards');
 
   const cards = section.split('<article').slice(1);
-  assert.equal(cards.length, production.length, 'showcase must show one card per production project');
-  for (const project of manifest.projects.filter((p) => !p.production)) {
-    assert.ok(!section.includes(`<h3>${project.slug}</h3>`), 'non-production project leaked into the showcase: ' + project.slug);
-  }
+  assert.equal(cards.length, projects.length, 'showcase must show one card per manifest project');
+  assert.equal(cards[0].includes('<h3>formula-cplus</h3>'), true, 'formula-cplus leads the showcase');
 });
 
 test('every showcase card has a working screenshot, README, browser link and binary link', () => {
   const html = read('index.html');
-  const production = productionProjects(loadManifest());
+  const production = showcaseProjects(loadManifest());
   const start = html.indexOf('id="showcase"');
   const end = html.indexOf('id="examples"');
   const section = html.slice(start, end);
