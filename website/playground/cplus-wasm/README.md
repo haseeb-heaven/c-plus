@@ -4,7 +4,7 @@ The playground uses a real C+ pipeline in the browser. There is no backend and n
 
 Pipeline:
 
-1. The C+ lowering frontend (`cplus-frontend.js`, `cplus-frontend.v4.wasm`) lowers C+ source to lowered C, following C+ syntax, stdlib `.hp` includes, non-null checks, static bounds checks, RAII drops, and exception frames.
+1. The C+ lowering frontend (`cplus-frontend.js`, `cplus-frontend.v4.wasm`) lowers C+ source to lowered C, following C+ syntax, stdlib `.hp` includes, non-null checks, static bounds checks, same-function lifetime checks (`[CPLUS-LIFETIME]`), RAII drops, and exception frames.
 2. Clang wasm (`vendor/browsercc/clang.js`, `clang.wasm`) compiles the lowered C to a WebAssembly object.
 3. wasm-ld (`vendor/browsercc/lld.js`, `lld.wasm`) links that object with `cplus-runtime.wasmobj`, `mman-shim.wasmobj`, `libsetjmp`, libc, and math.
 4. `@bjorn3/browser_wasi_shim` runs the linked `.wasm`, captures stdout/stderr, and returns the program exit code.

@@ -209,11 +209,15 @@ node website/tests/compiler-wasm.test.mjs
 These are properties of the current pipeline, not bugs in it. Read them before
 treating a playground `PASS` as equivalent to a `c+` `PASS`.
 
-- **Reduced analysis.** The browser frontend runs the lowering passes only. The
+- **Reduced analysis.** The browser frontend runs the lowering passes plus a
+  token-level lifetime check (`compiler/Sema/SourceLifetimeCheck.cpp`): a
+  same-function use-after-release, a double release, and a one-step pointer
+  alias reuse (`q = p; free(p); *q`) are rejected with `[CPLUS-LIFETIME]`. The
   native Clang AST safety checks and the ownership analysis in `compiler/Sema/*`
   are not part of this path (`FEASIBILITY.md`; `build.sh` compiles an explicit
   source list that excludes `Driver.cpp`, `SourceManager.cpp`, the AST passes and
-  `SemaCPlus.cpp`). Where the HTTP API reports
+  `SemaCPlus.cpp`), so out-parameter escapes, borrow/aliasing rules and
+  interprocedural or cross-TU checks stay native-only. Where the HTTP API reports
   `frontend.parity: reduced_lowering_only` for this front end, it is being
   literal: a playground PASS does not mean the native Safe-mode analysis ran.
 - **Warnings are errors.** The playground's lowering path treats any C+ warning
@@ -355,7 +359,7 @@ What is guaranteed, and how it is evidenced:
 | Guarantee | Native | Browser WASM | CLI `wasm32-wasi` |
 | --- | --- | --- | --- |
 | C+ lowering, static bounds/non-null checks | yes | yes | yes |
-| Clang AST safety + ownership analysis | yes | **no** (lowering only) | yes |
+| Clang AST safety + ownership analysis | yes | **no** (bounds/non-null/lifetime token checks only) | yes |
 | STRICT fail-closed mode | yes | no (fixed Safe lowering) | yes |
 | Dynamic bounds / checked arithmetic runtime checks | yes | yes | yes |
 | UBSan/ASan runtime sanitizers | backend-dependent | no | **no**, rejected |

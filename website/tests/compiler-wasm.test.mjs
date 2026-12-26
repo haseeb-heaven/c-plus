@@ -89,6 +89,14 @@ test('wasm compiler reports a C+ lowering error as a diagnostic', async () => {
   assert.match(result.stderr, /error:/);
 });
 
+test('wasm compiler rejects a same-function use-after-free', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nint main(void) { int *p = malloc(sizeof(int)); *p = 42; free(p); printf("%d\\n", *p); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-LIFETIME/);
+  assert.match(result.stderr, /use-after-free/);
+});
+
 test('wasm compiler reports a C syntax error from Clang', async () => {
   const result = await compiler.run('int main(void) { int x = ; return x; }');
   assert.equal(result.success, false);
