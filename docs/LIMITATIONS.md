@@ -227,10 +227,9 @@ call is rejected in `--strict` (DEFAULT stays permissive for those, issue #47).
 There is no user-facing non-throwing contract, so the only accepted proof is a
 same-TU definition with no throw. Runtime evidence: 50 cases in
 `tests/compiler/raii_cleanup/run_suite.py`; conformance in
-`tests/spec_conformance/sections/s04-resources` and `s07-exceptions`. Known
-pre-existing issue: `--strict` also flags the generated `cplus_exception_*`
-runtime declarations as reserved helpers, so try/catch runtime cases are tested
-in the default safe mode.
+`tests/spec_conformance/sections/s04-resources` and `s07-exceptions`. The
+generated `cplus_exception_*` runtime declarations are whitelisted in STRICT;
+a user declaration or definition of those reserved names is still rejected.
 
 **Ownership/lifetime residuals (issue #407, parent #289):** the audit suite
 `tests/compiler/ownership_lifetime/run_suite.py` pins one positive and negative
@@ -240,10 +239,10 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | --- | --- | --- | --- |
 | Stale cross-TU handle after allocator address reuse | silent (note only) | `check` and `build` fail closed (`[CPLUS-FFI]` and release of unknown-provenance pointer) | UNSUPPORTED-BY-DESIGN (needs generation metadata; STRICT fails closed) |
 | Single-call exclusivity (`both(&x,&x)`, `both(p,p)` with both slots written) | rejected | rejected | FIXED |
-| Read/write alias of one object (`fill(p,p)`) | accepted | accepted | UNSUPPORTED-BY-DESIGN (see borrow model) |
+| Read/write alias of one object (`fill(p,p)`) | warned | rejected | FIXED (single-call) |
 | Local address escaping through an out-parameter member (`out->f = &local`, `arr[i].f = &local`) | rejected | rejected | FIXED |
 | Out-parameter escape through an alias of the out-parameter, a cast, a conditional arm, a decayed local array, `&local.field`, a local pointer copy, or a copied local struct | rejected | rejected | FIXED (round 2) |
-| Out-parameter escape laundered through a local array element (`slot[0] = &local; *out = slot[0]`) | accepted | accepted | UNSUPPORTED-BY-DESIGN (no memory dataflow) |
+| Out-parameter escape laundered through a local array element (`slot[0] = &local; *out = slot[0]`) | rejected | rejected | FIXED (round 4) |
 | Same-TU UAF through alias, integer round-trip, union, or out-parameter | rejected | rejected | FIXED |
 | Use or release of the pre-`realloc` pointer outside the checked realloc-NULL failure branch | rejected | rejected | FIXED (round 2; the checked failure branch is accepted) |
 | Cross-TU free of a sibling input | rejected | rejected (per-TU FFI gate) | FIXED |
@@ -253,9 +252,9 @@ reproducer per gap in DEFAULT, STRICT and LEGACY mode. Current guarantee levels:
 | Unresolved external function with pointer effects | accepted (no diagnostic) | rejected by `c+ check --strict`; `--strict` build discloses with `[CPLUS-MULTITU]` | PARTIAL |
 | Resource destructor across translation units | runs once in the defining TU | `check` fails closed on the unresolved callee | FIXED (STRICT per-TU) |
 | Out-parameter escape through local copies (two steps), integer round-trip, or local struct/union field read | rejected | rejected | FIXED (round 3) |
-| Out-parameter escape through a local array element holding the address | accepted | accepted | UNSUPPORTED-BY-DESIGN (no memory dataflow) |
-| Conditional leak on early return, error branch or loop exit | advisory note (`possible memory leak`) | advisory note | PARTIAL (reported, not rejected) |
-| Conditional leak through `switch` / `goto` paths | accepted | accepted | UNSUPPORTED-BY-DESIGN (path facts killed conservatively) |
+| Out-parameter escape through a dynamic-index local array element holding the address | rejected | rejected | FIXED (round 5) |
+| Conditional leak on early return, error branch or loop exit | advisory note (`possible memory leak`) | rejected | FIXED (STRICT) |
+| Conditional leak through `switch` / `goto` paths | advisory note (`possible memory leak`) | rejected | FIXED (STRICT; forward `goto`/label, switch arms) |
 | Pointer escape through `varargs` or callback passed to an unresolved external | accepted (no diagnostic) | rejected (`[CPLUS-FFI]`) | PARTIAL |
 | Cross-TU function that stores a caller pointer (sibling input) | accepted | rejected (`[CPLUS-FFI]`) | PARTIAL |
 
@@ -304,8 +303,15 @@ is unchanged: exclusive mutable borrow is enforced only for one call that
 receives the same object twice, read/write overlap (`fill(p, p)`) and
 across-statement aliasing remain accepted (see
 [spec/models/borrow-exclusivity.md](spec/models/borrow-exclusivity.md) §6).
-The full regression suite is `tests/compiler/ownership_lifetime/run_suite.py`
-(82 cases, including the round 3 cases).
+**Round 5 fixes (CPLU-114):** the out-parameter escape check now treats a
+dynamic index into a frame-local pointer array as possibly selecting any
+element (`escape_out_dynamic_array` rejected). Same-call read/write aliasing
+(`fill(p, p)`) is rejected in STRICT, matching write/write exclusivity.
+Conditional leaks are an error in STRICT, and the flow walker now models
+`switch` arms, `break`, and forward `goto`/label edges. One level of same-TU
+callee write effects is followed by the data-race check. The full regression
+suite is `tests/compiler/ownership_lifetime/run_suite.py` (86 cases, including
+the round 3–5 cases).
 
 **Mode honesty for 0.3.3-alpha:** Safe mode is the default and warnings are
 errors by default in Safe mode. `--strict` is the fail-closed mode: it rejects
