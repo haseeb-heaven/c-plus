@@ -117,9 +117,10 @@ touched.
 
 ## PR
 
-Branch `agent/safety-audit-2-cfg` → `develop`; commits `e03ae578`,
-`72d7fd88`, `bf5dfd95`. PR opened with `gh` as `haseeb-heaven` (App does not
-cover this repo) and intentionally not merged.
+https://github.com/haseeb-heaven/c-plus/pull/470 — `agent/safety-audit-2-cfg`
+→ `develop`; commits `e03ae578`, `72d7fd88`, `bf5dfd95`. Opened with `gh` as
+`haseeb-heaven` (the GitHub App does not cover this repo) and intentionally
+not merged.
 
 ## Needs
 
