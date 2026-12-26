@@ -59,6 +59,7 @@ class Checker {
   // Declared before the helpers that use it.
   struct FuncSig {
     std::vector<std::string> params;
+    std::vector<bool> pointerParam; // declared `T *p` / `T p[]`, not by value
     std::vector<bool> outParam; // `T **out`: an allocation written via *out
     // Indices of the parameters declared `restrict` / `__restrict` /
     // `__restrict__`.  Only these parameters may alias with each other.
@@ -5229,14 +5230,19 @@ private:
         --prev;
       }
       bool afterType = false;
-      if (prev != kNPos && toks_[prev].kind == TokKind::Identifier) {
+      size_t typePrev = prev;
+      while (typePrev != kNPos &&
+             (isPunct(typePrev, "*") || isIdent(typePrev, "const") ||
+              isIdent(typePrev, "volatile") || isIdent(typePrev, "restrict")))
+        typePrev = prevSig(typePrev);
+      if (typePrev != kNPos && toks_[typePrev].kind == TokKind::Identifier) {
         for (const char *type : kTypes)
-          if (toks_[prev].text == type) {
+          if (toks_[typePrev].text == type) {
             afterType = true;
             break;
           }
         // `static struct counter g;`: prev is the tag, not a type keyword.
-        size_t tagKw = prevSig(prev);
+        size_t tagKw = prevSig(typePrev);
         if (!afterType && tagKw != kNPos &&
             (isIdent(tagKw, "struct") || isIdent(tagKw, "union") ||
              isIdent(tagKw, "enum")))
@@ -5422,8 +5428,9 @@ private:
       return out;
     for (unsigned pi = 0; pi < sig.params.size(); ++pi) {
       const std::string &pn = sig.params[pi];
-      if (pn.empty())
-        continue;
+      if (pn.empty() || pi >= sig.pointerParam.size() ||
+          !sig.pointerParam[pi])
+        continue; // by-value parameters cannot write the caller's object
       for (size_t k = sig.bodyOpen; k <= sig.bodyClose; ++k) {
         if (!isIdent(k, pn))
           continue;
@@ -5713,6 +5720,7 @@ private:
       // A `(void)` parameter list yields no named parameters, but the
       // function still has a body that later fact collectors must inspect.
       std::vector<std::string> params;
+      std::vector<bool> pointerFlags;
       std::vector<bool> outFlags;
       std::vector<bool> restrictFlags;
       std::map<std::string, size_t> declPos;
@@ -5721,6 +5729,7 @@ private:
         size_t last = kNPos;
         int stars = 0;
         bool restricted = false;
+        bool arrayParam = false;
         bool plainChar = false, unsignedChar = false;
         for (size_t k = part.first; k < part.second; ++k) {
           if (toks_[k].kind == TokKind::Identifier) {
@@ -5734,8 +5743,11 @@ private:
               unsignedChar = true;
           } else if (isPunct(k, "*"))
             ++stars;
+          else if (isPunct(k, "["))
+            arrayParam = true;
         }
         params.push_back(last == kNPos ? std::string() : toks_[last].text);
+        pointerFlags.push_back(stars >= 1 || arrayParam);
         outFlags.push_back(stars >= 2);
         restrictFlags.push_back(restricted);
         if (last != kNPos) {
@@ -5747,6 +5759,7 @@ private:
       FuncSig sig;
       sig.charParams = pendingCharParams;
       sig.params = params;
+      sig.pointerParam = pointerFlags;
       sig.outParam = outFlags;
       sig.restrictParam = restrictFlags;
       sig.paramDeclPos = declPos;
@@ -8141,7 +8154,11 @@ private:
             }
             if (arg != kNPos && toks_[arg].kind == TokKind::Identifier) {
               auto it = state.find(toks_[arg].text);
-              if (it != state.end() && it->second.own == FlowOwn::Live) {
+              if (it != state.end() &&
+                  (it->second.own == FlowOwn::Live ||
+                   it->second.mayLive ||
+                   (it->second.own == FlowOwn::Conflict &&
+                    it->second.allocPos != kNPos))) {
                 size_t ap = it->second.allocPos;
                 for (auto &kv : state) {
                   if (&kv.second == &it->second ||
@@ -8215,8 +8232,11 @@ private:
       // a write through another pointer).
       if (isPunct(i, "=") && i > 0) {
         size_t lhs = prevSig(i);
-        if (lhs != kNPos && lhs < toks_.size() &&
-            toks_[lhs].kind == TokKind::Identifier) {
+        bool lhsIdent = lhs != kNPos && lhs < toks_.size() &&
+                        toks_[lhs].kind == TokKind::Identifier;
+        bool lhsSubscript = lhs != kNPos && lhs < toks_.size() &&
+                            isPunct(lhs, "]");
+        if (lhsIdent) {
           size_t before = prevSig(lhs);
           size_t after = nextSig(lhs);
           bool field = before != kNPos && before < toks_.size() &&
@@ -8224,13 +8244,14 @@ private:
           bool throughPtr = before != kNPos && before < toks_.size() &&
                             isPunct(before, "*") && !flowDeclStar(before);
           bool element = after < toks_.size() && isPunct(after, "[");
-          if (!field && !throughPtr && !element &&
-              !globals_.count(toks_[lhs].text)) {
+          bool global = globals_.count(toks_[lhs].text) != 0;
+          if (!field && !throughPtr && !element && !global) {
             flowAssign(state, toks_[lhs].text, i);
-          } else if (field || throughPtr || element) {
-            // Storing an owned local into a struct field, an array element or
-            // an out-parameter transfers ownership out of this function's
-            // local tracking; it is no longer this name's own live block.
+          } else if (field || throughPtr || element || global) {
+            // Storing an owned local into a struct field, an array element,
+            // a global slot or an out-parameter transfers ownership out of
+            // this function's local tracking; it is no longer this name's
+            // own live block.
             std::vector<size_t> r;
             for (size_t k = nextSig(i); k < toks_.size() &&
                                       !isPunct(k, ";") && !isPunct(k, ","); ++k)
@@ -8246,11 +8267,45 @@ private:
             }
             if (src != kNPos) {
               auto it = state.find(toks_[src].text);
-              if (it != state.end() && it->second.own == FlowOwn::Live) {
-                it->second.own = FlowOwn::None;
-                it->second.allocPos = kNPos;
-                it->second.mayLive = false;
+              if (it != state.end() &&
+                  (it->second.own == FlowOwn::Live || it->second.mayLive)) {
+                size_t ap = it->second.allocPos;
+                for (auto &kv : state)
+                  if (&kv.second == &it->second ||
+                      (ap != kNPos && kv.second.allocPos == ap)) {
+                    kv.second.own = FlowOwn::None;
+                    kv.second.allocPos = kNPos;
+                    kv.second.mayLive = false;
+                  }
               }
+            }
+          }
+        } else if (lhsSubscript) {
+          // `g_arr[0] = p;` transfers ownership to the element.
+          std::vector<size_t> r;
+          for (size_t k = nextSig(i); k < toks_.size() &&
+                                    !isPunct(k, ";") && !isPunct(k, ","); ++k)
+            if (!trivia(k))
+              r.push_back(k);
+          size_t src = kNPos;
+          if (r.size() == 1 && toks_[r[0]].kind == TokKind::Identifier)
+            src = r[0];
+          else if (r.size() >= 3 && isPunct(r[0], "(") &&
+                   isPunct(r[r.size() - 2], ")") &&
+                   toks_[r.back()].kind == TokKind::Identifier)
+            src = r.back();
+          if (src != kNPos) {
+            auto it = state.find(toks_[src].text);
+            if (it != state.end() &&
+                (it->second.own == FlowOwn::Live || it->second.mayLive)) {
+              size_t ap = it->second.allocPos;
+              for (auto &kv : state)
+                if (&kv.second == &it->second ||
+                    (ap != kNPos && kv.second.allocPos == ap)) {
+                  kv.second.own = FlowOwn::None;
+                  kv.second.allocPos = kNPos;
+                  kv.second.mayLive = false;
+                }
             }
           }
         }
