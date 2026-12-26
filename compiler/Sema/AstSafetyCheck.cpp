@@ -8171,19 +8171,17 @@ public:
             target == "cplus_move";
         if (ownershipMove)
           continue;
-        std::map<std::string, unsigned> borrowed;
-        bool reported = false;
-        for (unsigned i = 0; i < call->getNumArgs() && !reported; ++i) {
-          if (!paramWriteSlots_.count({target, i}))
-            continue;
+        // Every argument participates in alias identity, not only the write
+        // slots: a read argument that aliases a written argument is the same
+        // exclusivity violation as two writes (`fill(p, p)`). The object name
+        // is canonicalised through aliasGroups_ so `&x`, a pointer copy `p`,
+        // and another spelling of the same object collapse to one key.
+        std::vector<std::string> keys(call->getNumArgs());
+        std::vector<bool> writes(call->getNumArgs(), false);
+        for (unsigned i = 0; i < call->getNumArgs(); ++i) {
+          writes[i] = paramWriteSlots_.count({target, i}) != 0;
           const Expr *arg = call->getArg(i)->IgnoreParenImpCasts();
-          // The written-through object is named either by `&x` (address of a
-          // value) or by a pointer argument `p` (the callee writes *p).
-          // Canonicalise both through aliasGroups_ so two arguments that name
-          // the same owner through a helper or a copy (`q = p`) collapse to one
-          // key: the call then mutably aliases the same object (P0.2).
           std::string ownerVar;
-          bool isPointerArg = false;
           if (const auto *uo = dyn_cast<UnaryOperator>(arg)) {
             if (uo->getOpcode() == UO_AddrOf) {
               const auto *ref = dyn_cast<DeclRefExpr>(
@@ -8192,29 +8190,31 @@ public:
                 ownerVar = ref->getDecl()->getNameAsString();
             }
           } else if (arg->getType()->isPointerType()) {
-            if (const auto *ref = dyn_cast<DeclRefExpr>(arg)) {
+            if (const auto *ref = dyn_cast<DeclRefExpr>(arg))
               ownerVar = ref->getDecl()->getNameAsString();
-              isPointerArg = true;
-            }
           }
           if (ownerVar.empty())
             continue;
-          // For `&x`, the object is x.  For a pointer `p`, the object it
-          // addresses is identified by p's alias-group representative (which
-          // includes p itself and every copy of it); prefix so an `&x` and a
-          // distinct `*p` to the same underlying variable do not collide by
-          // accident.
-          std::string key = (isPointerArg ? "ptr:" : "obj:");
+          std::string key = "obj:";
           auto agit = aliasGroups_.find(ownerVar);
           if (agit != aliasGroups_.end() && !agit->second.empty())
             key += *agit->second.begin();
           else
             key += ownerVar;
-          auto prior = borrowed.find(key);
-          if (prior != borrowed.end()) {
+          keys[i] = key;
+        }
+        bool reported = false;
+        for (unsigned i = 0; i < call->getNumArgs() && !reported; ++i) {
+          if (keys[i].empty())
+            continue;
+          for (unsigned j = 0; j < call->getNumArgs() && !reported; ++j) {
+            if (i == j || keys[j] != keys[i] || !(writes[i] || writes[j]))
+              continue;
+            unsigned lo = i < j ? i : j;
+            unsigned hi = i < j ? j : i;
             std::string msg = "exclusive mutable borrow violated: arguments " +
-                              std::to_string(prior->second) + " and " +
-                              std::to_string(i) +
+                              std::to_string(lo) + " and " +
+                              std::to_string(hi) +
                               " both borrow the same object passed to '" +
                               target + "'";
             // STRICT rejects; DEFAULT only warns (Rust-like exclusivity is
@@ -8224,8 +8224,6 @@ public:
             else
               warnAt(call->getBeginLoc(), msg);
             reported = true;
-          } else {
-            borrowed[key] = i;
           }
         }
       }

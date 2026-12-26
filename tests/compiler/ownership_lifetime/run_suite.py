@@ -103,9 +103,9 @@ def main():
     check_case("excl_ptr_strict", ["check", "--strict"] + c("excl_ptr.cp"), 1,
                ["exclusive mutable borrow violated"])
     check_case("excl_distinct_strict", ["check", "--strict"] + c("excl_distinct.cp"), 0)
-    check_case("excl_readwrite_accepted_strict",
-               ["check", "--strict"] + c("excl_readwrite.cp"), 0,
-               classification="UNSUPPORTED")
+    check_case("excl_readwrite_rejected_strict",
+               ["check", "--strict"] + c("excl_readwrite.cp"), 1,
+               ["exclusive mutable borrow violated"])
     check_case("escape_out_field_default", ["check"] + c("escape_out_field.cp"), 1,
                ["address of local escapes through out-parameter"])
     check_case("escape_out_field_strict", ["check", "--strict"] + c("escape_out_field.cp"),

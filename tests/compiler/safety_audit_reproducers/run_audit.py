@@ -23,7 +23,7 @@ CHECKS = [
     ("escape_dynamic_neg", ["check", "--strict", "escape_dynamic_neg.cp"], 1, "address of local escapes through out-parameter", "FIXED"),
     ("alias_disjoint_ok", None, 0, "1 2\n", "FIXED"),
     ("alias_same_call_neg", ["check", "--strict", "alias_same_call_neg.cp"], 1, "exclusive mutable borrow violated", "FIXED"),
-    ("alias_readwrite_neg", ["check", "--strict", "alias_readwrite_neg.cp"], 0, "ok", "UNSUPPORTED"),
+    ("alias_readwrite_neg", ["check", "--strict", "alias_readwrite_neg.cp"], 1, "exclusive mutable borrow violated", "FIXED"),
     ("leak_ok", None, 0, "1\n", "FIXED"),
     ("leak_early_neg", ["check", "--strict", "leak_early_neg.cp"], 0, "possible memory leak", "PARTIAL"),
     ("xtu_ok", None, 0, "42\n", "FIXED"),
