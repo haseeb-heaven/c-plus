@@ -184,11 +184,13 @@ pre-commit or CI gate wants:
 
 Observed on this machine; the package metadata does not fix them:
 
-- **The macOS `bin/c+` is not self-contained.** It links `libLLVM`, `libz3` and
-  `libzstd` at absolute Homebrew paths (`otool -L`), so it runs only where those
-  Homebrew packages exist. A previously installed build aborted with
-  `dyld: Library not loaded: /opt/homebrew/opt/z3/lib/libz3.5.4.dylib` after
-  Homebrew moved z3 to 5.5.0.
+- **A raw `cmake --install` tree on macOS is not self-contained.** The installed
+  `bin/c+` links `libLLVM`, `libz3` and `libzstd` at absolute Homebrew paths
+  (`otool -L`). The packaged release tarball and SDK `.zip` do not: they bundle
+  those dylibs in `lib/` as `@rpath` images (see `share/licenses/`). To produce
+  the relocatable tree from a local build, run `packaging/package-macos.sh`; a
+  check (`tests/packaging/check_macos_sdk.sh`) fails any tree that still
+  references a builder-local path.
 - **The published `v0.3.3-alpha` artifacts predate this metadata.** `cplus.pc`
   and the CMake package files are produced by the install rules, so they are in
   a from-source install and will be in the next packaged release.

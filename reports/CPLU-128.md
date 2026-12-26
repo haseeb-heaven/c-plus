@@ -1,0 +1,7 @@
+# CPLU-128 — macOS SDK portability
+
+- **Changed:** `packaging/package-macos.sh` bundles every non-system dylib of every shipped Mach-O image, rewrites deps/ids to `@rpath`, strips builder-local `LC_RPATH`s, re-signs, copies licences to `share/licenses/`, and writes `share/licenses/BUNDLED_DYLIBS.tsv` (source, SHA-256, version). `tests/packaging/check_macos_sdk.sh` rejects any absolute builder dependency/rpath and relocates the tree to run `c+ --version`, a C+ compile/run and a C ABI consumer with Homebrew off PATH and `DYLD_PRINT_LIBRARIES` checked. macOS CI job runs the packaging check. `THIRD_PARTY_NOTICES.md` and `docs/INTEGRATING.md` updated.
+- **PR:** haseeb-heaven/c-plus#467 (base `develop`, head `4c741b06`), branch `fix/macos-relocatable-sdk`.
+- **Before/after:** raw `cmake --install` bin/c+ linked `/opt/homebrew/opt/llvm/lib/libLLVM.23.1.dylib`, `/opt/homebrew/opt/z3/lib/libz3.5.5.dylib`, `/opt/homebrew/opt/zstd/lib/libzstd.1.dylib`; packaged tar/zip show only `@rpath/...` plus `/usr/lib`/`/System`, and pass `check_macos_sdk.sh` after extraction in an unrelated temp dir.
+- **CI:** pending at report time; checked with `gh pr checks 467`.
+- **Residual:** embedded build-time clang resource dir and wasm tool paths under `/opt/homebrew` remain as strings in `bin/c+` (not dylib links); fixing the resource dir requires `compiler/Sema/AstSafetyCheck.cpp`, owned by another thread.

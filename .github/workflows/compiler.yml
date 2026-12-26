@@ -45,6 +45,19 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Build
         run: cmake --build build --target c+ --parallel
+      - name: Relocatable macOS SDK package check
+        # Stages the same tree the release ships, bundles its Homebrew dylibs
+        # and rewrites them to @rpath (packaging/package-macos.sh), then moves
+        # the tree to an unrelated path and runs it with Homebrew off PATH
+        # (tests/packaging/check_macos_sdk.sh). Fails on any absolute builder
+        # dependency or LC_RPATH that would otherwise ship.
+        run: |
+          set -eu
+          rm -rf stage dist
+          cmake --build build --target cplus_runtime --parallel 2
+          cmake --install build --prefix stage
+          sh packaging/package-macos.sh stage dist macos-arm64 v0.0.0-ci
+          sh tests/packaging/check_macos_sdk.sh stage
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
