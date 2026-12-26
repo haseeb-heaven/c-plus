@@ -198,7 +198,7 @@ class string_view {
         return this->chars;
     }
 
-    int equals(const char *other) {
+    int equals(const char * CPLUS_NULLABLE other) {
         size_t n;
         if (other == NULL || !this->is_live())
             return 0;
@@ -240,7 +240,7 @@ class string_view {
         return this->chars[this->count - 1u];
     }
 
-    int contains(const char *needle) {
+    int contains(const char * CPLUS_NULLABLE needle) {
         size_t n;
         if (needle == NULL || !this->is_live())
             return 0;
@@ -252,7 +252,7 @@ class string_view {
                    : 0;
     }
 
-    int starts_with(const char *prefix) {
+    int starts_with(const char * CPLUS_NULLABLE prefix) {
         size_t n;
         if (prefix == NULL || !this->is_live())
             return 0;
@@ -264,7 +264,7 @@ class string_view {
         return __builtin_memcmp(this->chars, prefix, n) == 0 ? 1 : 0;
     }
 
-    int ends_with(const char *suffix) {
+    int ends_with(const char * CPLUS_NULLABLE suffix) {
         size_t n;
         if (suffix == NULL || !this->is_live())
             return 0;
@@ -293,7 +293,7 @@ class string {
     unsigned long long view_token; /* lifetime registry token for chars */
 
     /* Default constructor: checked heap allocator. */
-    string(const char *text) {
+    string(const char * CPLUS_NULLABLE text) {
         size_t n = text == NULL ? 0 : strlen(text);
         this->alloc = (const stdlib_allocator *)0;
         this->chars = NULL;
@@ -349,7 +349,7 @@ class string {
         return this->chars != NULL ? this->chars : "";
     }
 
-    int equals(const char *other) {
+    int equals(const char * CPLUS_NULLABLE other) {
         size_t other_count;
         if (other == NULL) {
             stdlib_note(STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
@@ -368,7 +368,7 @@ class string {
 
     /* -1 / 0 / 1.  compare(NULL) is an invalid operation and returns 1
      * ("never equal"). */
-    int compare(const char *other) {
+    int compare(const char * CPLUS_NULLABLE other) {
         int r;
         char first;
         if (other == NULL) {
@@ -388,7 +388,7 @@ class string {
         return 0;
     }
 
-    long find(const char *needle) {
+    long find(const char * CPLUS_NULLABLE needle) {
         const char *hit;
         if (this->chars == NULL || needle == NULL)
             return -1;
@@ -446,7 +446,7 @@ class string {
      * Both paths keep this operation failure-atomic and use exactly one
      * allocation when growth is required. */
 
-    int append(const char *text) {
+    int append(const char * CPLUS_NULLABLE text) {
         size_t extra;
         size_t need;
         size_t want;
@@ -544,11 +544,11 @@ class string {
     }
 
     /* push(text) is the modern spelling of append(text). */
-    int push(const char *text) {
+    int push(const char * CPLUS_NULLABLE text) {
         return this->append(text);
     }
 
-    int contains(const char *needle) {
+    int contains(const char * CPLUS_NULLABLE needle) {
         size_t n;
         if (this->chars == NULL || needle == NULL)
             return 0;
@@ -558,7 +558,7 @@ class string {
                    : 0;
     }
 
-    int starts_with(const char *prefix) {
+    int starts_with(const char * CPLUS_NULLABLE prefix) {
         size_t n;
         if (this->chars == NULL || prefix == NULL)
             return 0;
@@ -570,7 +570,7 @@ class string {
         return __builtin_memcmp(this->chars, prefix, n) == 0 ? 1 : 0;
     }
 
-    int ends_with(const char *suffix) {
+    int ends_with(const char * CPLUS_NULLABLE suffix) {
         size_t n;
         if (this->chars == NULL || suffix == NULL)
             return 0;
@@ -610,7 +610,7 @@ class string {
     /* Remove every non-overlapping occurrence of needle, compacting in place.
      * Returns the number removed (0 when absent), -1 for NULL/empty needle or
      * an invalid owner.  needle must not point into this string's storage. */
-    int remove(const char *needle) {
+    int remove(const char * CPLUS_NULLABLE needle) {
         size_t n;
         size_t read = 0u;
         size_t write = 0u;
@@ -643,7 +643,7 @@ class string {
      * string's own storage; from must not.  Failure-atomic: -1 on invalid
      * input, overflow or allocation refusal leaves the string intact.  Returns
      * the number of replacements (0 when from is absent). */
-    int replace(const char *from, const char *to) {
+    int replace(const char * CPLUS_NULLABLE from, const char * CPLUS_NULLABLE to) {
         size_t flen, tlen, hits = 0u, i = 0u, need, want, write = 0u;
         long offset;
         char *fresh;
@@ -860,7 +860,7 @@ class string {
     /* Regex-style pattern: "\\s+" (or " ") means whitespace; a single
      * character is a literal delimiter. No method overloading in C+,
      * so this has its own name. */
-    size_t split_pattern(const char *pattern, char *fields, size_t max_fields,
+    size_t split_pattern(const char * CPLUS_NULLABLE pattern, char *fields, size_t max_fields,
                          size_t field_bytes) {
         size_t written = 0;
         size_t index = 0;
@@ -940,7 +940,7 @@ class string {
  *   string s = string_in(&A, "hello");
  * where A is any stdlib_allocator (arena/pool/scratch/heap).  A must outlive s.
  */
-static inline string string_in(const stdlib_allocator *a, const char *text) {
+static inline string string_in(const stdlib_allocator *a, const char * CPLUS_NULLABLE text) {
     /* A by-value owner declared without an initializer is zero-initialised by
      * C+ (no constructor call, no allocation).  Starting from string("")
      * allocated a 1-byte placeholder on the default checked heap and then
