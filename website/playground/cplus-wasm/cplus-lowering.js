@@ -9,10 +9,10 @@ function allocStr(frontend, text) {
   return ptr;
 }
 
-function lowerText(frontend, source, filename, headerMode) {
+function lowerText(frontend, source, filename, headerMode, strict) {
   const sp = allocStr(frontend, source);
   const fp = allocStr(frontend, filename);
-  const rc = frontend._cplus_lower(sp, fp, headerMode, 0);
+  const rc = frontend._cplus_lower(sp, fp, headerMode, strict ? 1 : 0);
   const result = {
     rc: rc,
     lowered: frontend.UTF8ToString(frontend._cplus_lowered()),
@@ -50,7 +50,7 @@ export function formatDiagnostics(diagnostics) {
   }).join('\n') + '\n';
 }
 
-export function lowerSource(frontend, source, filename) {
+export function lowerSource(frontend, source, filename, strict) {
   const sourceName = filename || 'main.cp';
   const extraFiles = { ...HEADER_FILES };
   const loweredHeaders = new Map();
@@ -89,7 +89,7 @@ export function lowerSource(frontend, source, filename) {
     }
     loweredHeaders.set(includeName, virtualPath);
     const expanded = expandIncludes(raw, includeName);
-    const result = lowerText(frontend, expanded, includeName, 1);
+    const result = lowerText(frontend, expanded, includeName, 1, 0);
     parseDiagLines(diagnostics, result.diagnostics, includeName);
     for (const cls of result.classes) {
       registerClass(cls, result.lowered.includes(cls + '_ctor('));
@@ -113,7 +113,7 @@ export function lowerSource(frontend, source, filename) {
   }
 
   const expanded = expandIncludes(source);
-  const result = lowerText(frontend, expanded, sourceName, 0);
+  const result = lowerText(frontend, expanded, sourceName, 0, strict);
   parseDiagLines(diagnostics, result.diagnostics, sourceName);
   if (result.rc !== 0 || result.warnings > 0) failed = true;
   if (result.warnings > 0) {

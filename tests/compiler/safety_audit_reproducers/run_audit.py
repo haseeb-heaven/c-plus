@@ -91,8 +91,11 @@ if os.path.exists(wasm):
     p = subprocess.run(["node", wasm], cwd=ROOT, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, text=True, timeout=300)
     out = p.stdout + p.stderr
-    ok = ("uaf_parity=GAP" in out and "bounds_parity=OK" in out
-          and "dynamic_bounds_parity=OK" in out)
+    ok = ("uaf_parity=OK" in out and "bounds_parity=OK" in out
+          and "dynamic_bounds_parity=OK" in out
+          and "out_escape_parity=OK" in out
+          and "dynamic_escape_parity=OK" in out
+          and "escape_ok_parity=OK" in out)
     failed += 0 if ok else 1
     print(("PASS " if ok else "FAIL ") + "browser_wasm_parity [PARTIAL] "
           + " ".join(out.split())[:200])
