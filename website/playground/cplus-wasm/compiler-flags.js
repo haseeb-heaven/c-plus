@@ -1,4 +1,10 @@
 /* Fixed Clang cc1 and wasm-ld link arguments for the playground pipeline. */
+// The linked module's linear memory carries this hard maximum, so memory.grow
+// fails at the engine instead of growing until the host process runs out.
+export const GUEST_MEMORY_BYTES = 64 * 1024 * 1024;
+export const GUEST_MEMORY_MIN_BYTES = 1024 * 1024;
+export const GUEST_MEMORY_MAX_BYTES = 256 * 1024 * 1024;
+
 // Same fixed C flags as the native compiler's wasm lowering path.
 export const CC1_ARGS = [
   '-cc1',

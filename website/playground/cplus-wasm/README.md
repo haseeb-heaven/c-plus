@@ -112,9 +112,13 @@ armed: `limits.compileMs` (default 30 s) and `limits.runMs` (default 5 s). On
 expiry the worker is terminated — the WASI shim cannot interrupt a running
 module, so termination is the only honest way to stop a program that never
 yields. `cancel()` stops a run on demand and `dispose()` releases the worker.
-Results carry `stage`, `error`, `cancelled` and `timedOut`; `success` is only
-true for a clean exit. A host that already runs this module inside its own
-worker (the serverless compiler API) keeps the pipeline in that thread instead of
-nesting a second worker, and owns termination there.
+The linked module is built with a 64 MiB maximum on its linear memory, so the
+WebAssembly engine stops a guest that allocates without bound; a run that
+reaches that ceiling reports `memoryExceeded: true` and a
+`[wasm] guest memory limit reached` line instead of growing the host process.
+Results carry `stage`, `error`, `cancelled`, `timedOut` and `memoryExceeded`;
+`success` is only true for a clean exit. A host that already runs this module
+inside its own worker (the serverless compiler API) keeps the pipeline in that
+thread instead of nesting a second worker, and owns termination there.
 
 Use a modern browser for the playground. Node.js 22 or newer is required for the WebAssembly exception handling used by `setjmp`/`longjmp`.

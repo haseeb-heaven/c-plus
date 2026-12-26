@@ -48,6 +48,7 @@ understands one understands the other.
 | stdin | 64 KiB |
 | argv | 16 entries, 128 characters each |
 | Captured stdout + stderr | 64 KiB, then `RESOURCE_EXCEEDED` with truncation flags |
+| Guest memory | 64 MiB hard maximum on the module's linear memory, then `RESOURCE_EXCEEDED` with `limit_kind: "memory"` |
 | Artifact inline opt-in | 768 KiB (`max_inline_artifact_bytes`); larger modules keep their sha256 and real `byte_length` with `inline_base64: null` and `inline_omitted_reason`, never truncated |
 | Stored artifact size | 8 MiB (`max_artifact_bytes`); a larger module is not stored and returns `retrieval_unavailable_reason` |
 | Artifact store | 64 entries / 32 MiB per warm instance, 300 s TTL (`artifact_ttl_seconds`), evicted oldest-first |
@@ -86,9 +87,23 @@ to make callers accountable. The defaults can be changed with
 
 A program that never returns cannot be signalled once it is inside
 `wasi.start`, so the pipeline runs in a worker thread the handler terminates
-when the budget expires. Both budgets can be tightened (or raised further on a
-plan that allows it) with `CPLUS_API_COMPILE_BUDGET_MS` and
-`CPLUS_API_RUN_BUDGET_MS`.
+when the budget expires. The wall-clock budget is therefore enforced by worker
+termination; CPU time is not measured or limited separately, because a worker
+thread has no per-thread CPU limit and the process-wide POSIX limits would apply
+to the whole function, so a CPU-bound program simply runs until the wall-clock
+budget terminates it (`cpu_time_ms` is `null` and `cpu_time_ms` stays in
+`unenforced_limits`). The linked guest module carries a 64 MiB maximum on its
+linear memory: the WebAssembly engine rejects any `memory.grow` past it, so a
+program that allocates without bound cannot grow the host process without
+bound. When a run leaves its linear memory at that ceiling, the response is
+`RESOURCE_EXCEEDED` with `limit_kind: "memory"` and a stderr note, rather than a
+crash.
+`peak_memory_kb` is reported for runs that return to the host (WebAssembly
+memory never shrinks after a run, so the final size is the peak); a terminated
+worker's usage is not observable and stays `null`.
+
+Both budgets can be tightened (or raised further on a plan that allows it) with
+`CPLUS_API_COMPILE_BUDGET_MS` and `CPLUS_API_RUN_BUDGET_MS`.
 
 These are not laptop numbers: on the deployed functions a trivial compile and
 run takes 6-9 s and one that includes the whole managed-string header takes

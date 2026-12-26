@@ -24,6 +24,10 @@ delete process.env.CPLUS_API_ARTIFACT_STORE_BYTES;
 
 const { test, after, beforeEach } = await import("node:test");
 const assert = (await import("node:assert/strict")).default;
+const { execFile } = await import("node:child_process");
+const fs = await import("node:fs");
+const os = await import("node:os");
+const path = await import("node:path");
 const http = await import("node:http");
 const { serve } = await import("../../api/_lib/node.js");
 const { handle } = await import("../../api/_lib/handler.js");
@@ -115,6 +119,25 @@ async function callRaw(path, { method = "GET", headers = {} } = {}) {
 const HELLO = '#include <stdio.h>\nint main(void){printf("hello\\n");return 0;}\n';
 const SUM = '#include <stdio.h>\nint main(void){int a=0,b=0;scanf("%d %d",&a,&b);printf("sum=%d\\n",a+b);return 0;}\n';
 const BOUNDS = "int main(void){int a[4]={0};return a[5];}\n";
+const MEMORY_HOG = [
+  "#include <stdio.h>",
+  "#include <stdlib.h>",
+  "#include <string.h>",
+  "static volatile void *keep[2048];",
+  "int main(void){",
+  "  unsigned long n=0;",
+  "  for(unsigned long i=0;i<2048;i++){",
+  "    char *p=(char*)malloc(65536);",
+  "    if(!p)break;",
+  "    memset(p,1,65536);",
+  "    keep[n]=p;",
+  "    n++;",
+  "  }",
+  '  printf("allocated %lu\\n",n);',
+  "  return 0;",
+  "}",
+  "",
+].join("\n");
 
 test("the root serves a landing page listing every endpoint with a curl example", async () => {
   const response = await call("/", { method: "GET" });
@@ -150,6 +173,10 @@ test("version reports a wasm target and an open deployment", async () => {
   assert.equal(response.json.compiler.backend.version, null, "a target triple is not a backend version");
   assert.deepEqual(response.json.capabilities.targets, ["wasm32_wasi"]);
   assert.equal(response.json.capabilities.execution.sandbox.network, "denied");
+  assert.ok(response.json.capabilities.execution.enforced_limits.includes("memory_mb"));
+  assert.ok(response.json.capabilities.execution.enforced_limits.includes("wall_time_ms"));
+  assert.deepEqual(response.json.capabilities.execution.unenforced_limits, ["cpu_time_ms"]);
+  assert.equal(response.json.capabilities.execution.memory_mb, 64);
   assert.equal(response.json.auth, "none");
 });
 
@@ -434,6 +461,72 @@ test("run terminates a program that never returns and reports TIMEOUT", async ()
   assert.equal(response.json.compile.status, "UNKNOWN");
   assert.equal(response.json.execution.status, "TIMEOUT");
   assert.equal(response.json.execution.timed_out_at_ms, 2500);
+});
+
+function runThroughHandler(sources) {
+  const handlerUrl = new URL("../../api/_lib/handler.js", import.meta.url).href;
+  const executorUrl = new URL("../../api/_lib/executor.js", import.meta.url).href;
+  const script = `
+    process.env.CPLUS_API_RUN_BUDGET_MS = "30000";
+    const { handle } = await import(${JSON.stringify(handlerUrl)});
+    const { shutdown } = await import(${JSON.stringify(executorUrl)});
+    const sources = ${JSON.stringify(sources)};
+    const request = (content) => {
+      const body = JSON.stringify({ source: { content } });
+      return handle({
+        method: "POST",
+        pathname: "/api/run",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "198.51.100.60",
+          "content-length": String(Buffer.byteLength(body)),
+        },
+        body,
+      });
+    };
+    const replies = await Promise.all(sources.map((content) => request(content)));
+    await shutdown();
+    process.stdout.write(JSON.stringify(replies.map((reply) => JSON.parse(reply.body))));
+    process.exit(0);
+  `;
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "cplus-api-run-"));
+  const scriptPath = path.join(tempDir, "run.mjs");
+  fs.writeFileSync(scriptPath, script);
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, [scriptPath], {
+      encoding: "utf8",
+      timeout: 120000,
+      env: { ...process.env, CPLUS_API_RATE_LIMIT_REQUESTS: "100", CPLUS_API_DAILY_QUOTA: "100" },
+    }, (error, stdout) => {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+      if (error) reject(error);
+      else resolve(JSON.parse(stdout));
+    });
+  });
+}
+
+test("an allocation loop hits the guest memory ceiling and is reported as a resource error", async () => {
+  const [hog] = await runThroughHandler([MEMORY_HOG]);
+  assert.equal(hog.compile.status, "PASS");
+  const execution = hog.execution;
+  assert.equal(execution.status, "RESOURCE_EXCEEDED", JSON.stringify(execution));
+  assert.equal(execution.limit_kind, "memory");
+  assert.equal(execution.timed_out_at_ms, null);
+  assert.equal(execution.exit_code, null);
+  assert.match(execution.stderr, /guest memory limit reached/);
+  assert.ok(execution.peak_memory_kb >= 64 * 1024 - 1024, `peak ${execution.peak_memory_kb}kB`);
+  assert.equal(hog.limits_applied.memory_mb, 64);
+  assert.equal(hog.execution.sandbox.guest_memory_bytes, 64 * 1024 * 1024);
+});
+
+test("another request completes normally while one request exhausts guest memory", async () => {
+  const [hog, hello] = await runThroughHandler([MEMORY_HOG, HELLO]);
+  assert.equal(hog.execution.status, "RESOURCE_EXCEEDED");
+  assert.equal(hog.execution.limit_kind, "memory");
+  assert.equal(hello.compile.status, "PASS");
+  assert.equal(hello.execution.status, "EXITED", JSON.stringify(hello.execution));
+  assert.equal(hello.execution.exit_code, 0);
+  assert.equal(hello.execution.stdout, "hello\n");
 });
 
 test("compiler flags are rejected by name instead of silently ignored", async () => {
