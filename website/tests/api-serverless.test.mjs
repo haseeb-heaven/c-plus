@@ -24,7 +24,7 @@ delete process.env.CPLUS_API_ARTIFACT_STORE_BYTES;
 
 const { test, after, beforeEach } = await import("node:test");
 const assert = (await import("node:assert/strict")).default;
-const { execFileSync } = await import("node:child_process");
+const { execFile } = await import("node:child_process");
 const fs = await import("node:fs");
 const os = await import("node:os");
 const path = await import("node:path");
@@ -492,20 +492,21 @@ function runThroughHandler(sources) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "cplus-api-run-"));
   const scriptPath = path.join(tempDir, "run.mjs");
   fs.writeFileSync(scriptPath, script);
-  try {
-    const stdout = execFileSync(process.execPath, [scriptPath], {
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, [scriptPath], {
       encoding: "utf8",
       timeout: 120000,
       env: { ...process.env, CPLUS_API_RATE_LIMIT_REQUESTS: "100", CPLUS_API_DAILY_QUOTA: "100" },
+    }, (error, stdout) => {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+      if (error) reject(error);
+      else resolve(JSON.parse(stdout));
     });
-    return JSON.parse(stdout);
-  } finally {
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  }
+  });
 }
 
 test("an allocation loop hits the guest memory ceiling and is reported as a resource error", async () => {
-  const [hog] = runThroughHandler([MEMORY_HOG]);
+  const [hog] = await runThroughHandler([MEMORY_HOG]);
   assert.equal(hog.compile.status, "PASS");
   const execution = hog.execution;
   assert.equal(execution.status, "RESOURCE_EXCEEDED", JSON.stringify(execution));
@@ -519,7 +520,7 @@ test("an allocation loop hits the guest memory ceiling and is reported as a reso
 });
 
 test("another request completes normally while one request exhausts guest memory", async () => {
-  const [hog, hello] = runThroughHandler([MEMORY_HOG, HELLO]);
+  const [hog, hello] = await runThroughHandler([MEMORY_HOG, HELLO]);
   assert.equal(hog.execution.status, "RESOURCE_EXCEEDED");
   assert.equal(hog.execution.limit_kind, "memory");
   assert.equal(hello.compile.status, "PASS");
