@@ -7635,11 +7635,8 @@ private:
       if (it != state.end()) {
         f = it->second;
         f.direct = false; // a copy, not this name's own allocation
-        if (f.own == FlowOwn::Live) { // ownership moves to the destination
-          it->second.own = FlowOwn::None;
-          it->second.allocPos = kNPos;
-          it->second.mayLive = false;
-        }
+        // Keep the source fact: both names now refer to the same live block,
+        // so releasing either one updates every alias sharing its allocPos.
       }
       state[name] = f;
       return;
@@ -7779,8 +7776,13 @@ private:
         if (rp == kNPos || rp >= end) { ++i; continue; }
         size_t thenPos = nextSig(rp);
         if (thenPos >= end) { ++i; continue; }
-        FlowState thenIn = flowRefine(state, lp + 1, rp, true);
-        FlowState elseIn = flowRefine(state, lp + 1, rp, false);
+        // Evaluate effects inside the condition too: a call such as
+        // `if (pthread_create(..., p) != 0) return 1;` passes p to a callee
+        // that may take or release it, so ownership must not survive the test.
+        FlowState condState =
+            analyzeFlowRange(lp + 1, rp, state, exits, breakOut, false).out;
+        FlowState thenIn = flowRefine(condState, lp + 1, rp, true);
+        FlowState elseIn = flowRefine(condState, lp + 1, rp, false);
         size_t afterThen;
         FlowBlockResult thenR;
         if (isPunct(thenPos, "{")) {
@@ -8105,9 +8107,17 @@ private:
         if (value < stop && toks_[value].kind == TokKind::Identifier) {
           auto it = out.find(toks_[value].text);
           if (it != out.end()) {
-            it->second.own = FlowOwn::None; // ownership transferred to caller
-            it->second.allocPos = kNPos;
-            it->second.mayLive = false;
+            size_t ap = it->second.own == FlowOwn::Live
+                            ? it->second.allocPos
+                            : kNPos;
+            for (auto &kv : out) {
+              if (&kv.second == &it->second ||
+                  (ap != kNPos && kv.second.allocPos == ap)) {
+                kv.second.own = FlowOwn::None; // transferred to caller
+                kv.second.allocPos = kNPos;
+                kv.second.mayLive = false;
+              }
+            }
           }
         }
         exits->push_back({i, std::move(out)});
@@ -8132,8 +8142,14 @@ private:
             if (arg != kNPos && toks_[arg].kind == TokKind::Identifier) {
               auto it = state.find(toks_[arg].text);
               if (it != state.end() && it->second.own == FlowOwn::Live) {
-                it->second.own = FlowOwn::Freed;
-                it->second.mayLive = false;
+                size_t ap = it->second.allocPos;
+                for (auto &kv : state) {
+                  if (&kv.second == &it->second ||
+                      (ap != kNPos && kv.second.allocPos == ap)) {
+                    kv.second.own = FlowOwn::Freed;
+                    kv.second.mayLive = false;
+                  }
+                }
               }
             }
           }
