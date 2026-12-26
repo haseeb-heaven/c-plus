@@ -165,7 +165,7 @@ fi
 # --- 5. The SDK carries the optional stdlib sources and contracts ----------
 for rel in stdlib/datastack.hp stdlib/arena.hp stdlib/no_heap.hp \
            stdlib/cplus_stl/template_runtime.hp third_party/ctl/ctl/vector.h \
-           share/cplus/libc_contracts.json SDK_README.md LICENSE; do
+           share/cplus/libc_contracts.json SDK_README.md LICENSE THIRD_PARTY_NOTICES.md; do
   if [ -e "$SDK/$rel" ]; then ok "5 SDK contains $rel"; else bad "5 SDK missing $rel"; fi
 done
 

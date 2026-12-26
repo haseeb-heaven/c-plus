@@ -1,7 +1,7 @@
 /* SafeLibs 002: bounds-checked memory operations (memcpy_s / memset_s / memmove_s).
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/safelibs/example_002_memory_s.cp -o /tmp/ex_s2 && /tmp/ex_s2
+ *   c+ examples/safelibs/example_002_memory_s.cp -o /tmp/ex_s2 && /tmp/ex_s2
  */
 #include "stdlib/safe/safe_memory.h"
 #include "stdlib/io.hp"

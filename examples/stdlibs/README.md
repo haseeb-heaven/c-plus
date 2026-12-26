@@ -21,5 +21,5 @@ Modern C+ zero-heap standard library examples (`print`/`println`/`scan`/`read_*`
 ## Build & Run
 
 ```sh
-./build/c+ examples/stdlibs/example_003_vectors.cp -o /tmp/ex3 && /tmp/ex3
+c+ examples/stdlibs/example_003_vectors.cp -o /tmp/ex3 && /tmp/ex3
 ```

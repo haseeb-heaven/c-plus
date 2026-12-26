@@ -1,7 +1,7 @@
 /* StdLibs 009: deterministic RAII cleanup at scope exit (no GC, no malloc/free).
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/stdlibs/example_009_raii_scope.cp -o /tmp/ex9 && /tmp/ex9
+ *   c+ examples/stdlibs/example_009_raii_scope.cp -o /tmp/ex9 && /tmp/ex9
  */
 #include "stdlib/ctl/vector.hp"
 #include "stdlib/ctl/string.hp"

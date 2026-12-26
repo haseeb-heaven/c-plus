@@ -15,5 +15,5 @@ Just `#include "stdlib/safe/..."` and compile directly — `c+` automatically re
 ## Build & Run
 
 ```sh
-./build/c+ examples/safelibs/example_001_alloc_s.cp -o /tmp/ex && /tmp/ex
+c+ examples/safelibs/example_001_alloc_s.cp -o /tmp/ex && /tmp/ex
 ```

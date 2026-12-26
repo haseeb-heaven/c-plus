@@ -1,7 +1,7 @@
 /* StdLibs 006: stack<T, policy> (LIFO) and queue<T, policy> (FIFO).
  *
  * Build & run (from repo root):
- *   ./build/c+ examples/stdlibs/example_006_stack_queue.cp -o /tmp/ex6 && /tmp/ex6
+ *   c+ examples/stdlibs/example_006_stack_queue.cp -o /tmp/ex6 && /tmp/ex6
  */
 #include "stdlib/ctl/stack.hp"
 #include "stdlib/ctl/queue.hp"

@@ -1,7 +1,7 @@
 /* StdLibs 008: try/catch exception handling on checked container bounds.
  *
  * Build & run (from repo root):
- *   ./build/c+ --no-werror examples/stdlibs/example_008_try_catch.cp -o /tmp/ex8 && /tmp/ex8
+ *   c+ --no-werror examples/stdlibs/example_008_try_catch.cp -o /tmp/ex8 && /tmp/ex8
  */
 #include "stdlib/ctl/array.hp"
 
