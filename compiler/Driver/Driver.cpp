@@ -749,7 +749,7 @@ std::string lowerUnit(const std::string &text, const std::string &name,
                       bool headerMode = false, bool strict = false) {
   RewrittenSource rewritten = rewriteCPlusSource(text, diags, name, headerMode);
   if (mode == Mode::Safe) {
-    checkStaticBounds(text, rewritten.arrayLengths, diags, name);
+    checkStaticBounds(text, rewritten.arrayLengths, diags, name, strict);
     // Only the main translation unit is checked: shipped .hp headers are
     // lowered separately and must keep compiling exactly as before.
     if (!headerMode && isModernCPlusSource(name))

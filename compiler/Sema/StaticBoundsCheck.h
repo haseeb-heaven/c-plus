@@ -34,7 +34,8 @@ namespace cplus {
 /// syntax rewriter.
 void checkStaticBounds(const std::string &source,
                        const std::map<std::string, size_t> &arrayLengths,
-                       DiagnosticEngine &diags, const std::string &filename);
+                       DiagnosticEngine &diags, const std::string &filename,
+                       bool strict = false);
 
 } // namespace cplus
 
