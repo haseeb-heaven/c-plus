@@ -1,4 +1,5 @@
 import { WASI, File, OpenFile, ConsoleStdout } from './vendor/wasi/index.js';
+import { GUEST_MEMORY_BYTES } from './compiler-flags.js';
 
 /**
  * Execute one linked program under the WASI shim.
@@ -8,10 +9,18 @@ import { WASI, File, OpenFile, ConsoleStdout } from './vendor/wasi/index.js';
  * bound. The shim runs the program synchronously, so the program is not
  * signalled when it happens; the truncation is reported instead of claimed as a
  * kill. `options.args` become the program's argv.
+ *
+ * `options.maxMemoryBytes` is the cap the module was linked with. The engine
+ * enforces the module's own memory maximum on `memory.grow`, so the guest cannot
+ * pass it; this function observes the ceiling being reached and reports it as
+ * `memoryExceeded`, since a guest that outgrows its budget exits normally after
+ * a failed allocation rather than trapping.
  */
 export async function runWasm(bytes, stdinText, options) {
   const opts = options || {};
   const maxOutputBytes = typeof opts.maxOutputBytes === 'number' ? opts.maxOutputBytes : Infinity;
+  const maxMemoryBytes =
+    typeof opts.maxMemoryBytes === 'number' && opts.maxMemoryBytes > 0 ? opts.maxMemoryBytes : GUEST_MEMORY_BYTES;
   const stdinBytes = new TextEncoder().encode(String(stdinText || ''));
   const outDecoder = new TextDecoder();
   const errDecoder = new TextDecoder();
@@ -49,24 +58,37 @@ export async function runWasm(bytes, stdinText, options) {
     { debug: false }
   );
   let exitCode = 0;
+  let memory = null;
+  let memoryExceeded = false;
   try {
     const module = await WebAssembly.compile(bytes);
     const instance = await WebAssembly.instantiate(module, {
       wasi_snapshot_preview1: wasi.wasiImport
     });
+    memory = instance.exports.memory || null;
     exitCode = wasi.start(instance);
   } catch (error) {
-    stderr += (stderr ? '\n' : '') + '[wasm] ' + (error && error.message ? error.message : String(error));
+    const message = error && error.message ? error.message : String(error);
+    stderr += (stderr ? '\n' : '') + '[wasm] ' + message;
+    if (/memory (?:exhausted|limit)|cannot enlarge memory|maximum memory/i.test(message)) memoryExceeded = true;
     exitCode = 1;
   }
   stdout += outDecoder.decode();
   stderr += errDecoder.decode();
+  const guestMemoryBytes = memory ? memory.buffer.byteLength : 0;
+  if (memory && guestMemoryBytes >= maxMemoryBytes) memoryExceeded = true;
+  if (memoryExceeded) {
+    stderr += (stderr && !stderr.endsWith('\n') ? '\n' : '') +
+      '[wasm] guest memory limit reached (' + maxMemoryBytes + ' bytes)\n';
+  }
   return {
     exitCode: exitCode,
     stdout: stdout,
     stderr: stderr,
     stdoutTruncated: stdoutTruncated,
     stderrTruncated: stderrTruncated,
-    outputExceeded: outputExceeded
+    outputExceeded: outputExceeded,
+    memoryExceeded: memoryExceeded,
+    guestMemoryBytes: guestMemoryBytes
   };
 }

@@ -33,7 +33,7 @@ async function compile(payload) {
   };
 }
 
-parentPort.on("message", async (payload) => {
+async function handle(payload) {
   try {
     const { compile: verdict, wasm } = await compile(payload);
     if (payload.action === "run" && verdict.success && wasm) {
@@ -48,4 +48,13 @@ parentPort.on("message", async (payload) => {
   } catch (error) {
     parentPort.postMessage({ id: payload.id, error: String(error && error.message ? error.message : error) });
   }
+}
+
+// The cached compiler instance is not re-entrant: a second request that arrives
+// while one is compiling would otherwise be rejected as "already running".
+// Queue jobs so concurrent requests wait their turn instead of failing.
+let queue = Promise.resolve();
+
+parentPort.on("message", (payload) => {
+  queue = queue.then(() => handle(payload), () => handle(payload));
 });

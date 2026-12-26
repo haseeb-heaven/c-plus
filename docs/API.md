@@ -30,7 +30,7 @@ this program". It is `true` only for the self-hosted native service.
 | Static bounds, non-null, RAII lowering | yes | yes |
 | Native AST ownership analysis | **no** | yes |
 | A submitted program's filesystem / network | **denied** — no preopened directory, in-memory FS, no socket calls | not isolated / enabled, and reported as such per run |
-| Per-request bounds | source 1 MiB, body 1.25 MiB, stdin 64 KiB, output 64 KiB, compile 20 s, run 25 s | wall/cpu/file-size/output rlimits, 2 concurrent jobs |
+| Per-request bounds | source 1 MiB, body 1.25 MiB, stdin 64 KiB, output 64 KiB, guest memory 64 MiB (hard), compile 20 s, run 25 s (wall-clock worker termination; CPU time is not separately bounded) | wall/cpu/file-size/output rlimits, 2 concurrent jobs |
 | Abuse controls | 10 requests/60 s and 100/UTC day per caller (key, or client IP when unauthenticated), in instance memory | bearer keys required for any non-loopback bind, 2 concurrent jobs |
 | Who runs it | Vercel functions, public URL, no setup | you, on your own machine |
 | Authentication | bearer keys when `CPLUS_API_KEYS` is set; without it `auth: "none"` and the compiler is public | keys required for any non-loopback bind |

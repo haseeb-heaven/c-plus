@@ -24,6 +24,25 @@ function test(name, fn) {
 
 const HELLO = '#include <stdio.h>\nint main(void) { printf("ok\\n"); return 0; }\n';
 const SPIN = '#include <stdio.h>\nint main(void) { for (;;) { } return 0; }\n';
+const MEMORY_HOG = [
+  '#include <stdio.h>',
+  '#include <stdlib.h>',
+  '#include <string.h>',
+  'static volatile void *keep[2048];',
+  'int main(void) {',
+  '  unsigned long n = 0;',
+  '  for (unsigned long i = 0; i < 2048; i++) {',
+  '    char *p = (char *)malloc(65536);',
+  '    if (!p) break;',
+  '    memset(p, 1, 65536);',
+  '    keep[n] = p;',
+  '    n++;',
+  '  }',
+  '  printf("oom %lu\\n", n);',
+  '  return 0;',
+  '}',
+  '',
+].join('\n');
 
 test('a program that never returns is terminated at the execution limit', async () => {
   const compiler = await createCPlusCompiler({ limits: { runMs: 1500 } });
@@ -88,6 +107,20 @@ test('a fresh worker runs normally after a timeout', async () => {
   assert.equal(recovered.exitCode, 0);
   assert.equal(recovered.stdout, 'ok\n');
   assert.equal(recovered.stage, 'run');
+});
+
+test('a program that exhausts guest memory is reported and the worker keeps running', async () => {
+  const compiler = await createCPlusCompiler({ limits: { runMs: 20000 } });
+  const result = await compiler.run(MEMORY_HOG);
+  const recovered = await compiler.run(HELLO);
+  compiler.dispose();
+
+  assert.equal(result.memoryExceeded, true, JSON.stringify(result));
+  assert.equal(result.timedOut, false);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /guest memory limit reached/);
+  assert.equal(recovered.success, true, recovered.stderr);
+  assert.equal(recovered.stdout, 'ok\n');
 });
 
 test('run options still reach the worker unchanged', async () => {

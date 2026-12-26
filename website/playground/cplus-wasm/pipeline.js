@@ -14,7 +14,13 @@
  */
 import createFrontend from './cplus-frontend.js?v=20261224c';
 import { Clang, LLD, setUpSysroot } from './vendor/browsercc/index.js';
-import { CC1_ARGS, LINK_ARGS } from './compiler-flags.js';
+import {
+  CC1_ARGS,
+  LINK_ARGS,
+  GUEST_MEMORY_BYTES,
+  GUEST_MEMORY_MIN_BYTES,
+  GUEST_MEMORY_MAX_BYTES
+} from './compiler-flags.js';
 import { formatDiagnostics, lowerSource } from './cplus-lowering.js';
 import { runWasm } from './run-wasm.js';
 import { SAFELIB_HEADERS } from './safelibs-headers.js';
@@ -67,6 +73,19 @@ function splitArgs(text) {
     out.push(m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : m[0]));
   }
   return out;
+}
+
+export function resolveGuestMemoryBytes(value) {
+  if (value === undefined) return GUEST_MEMORY_BYTES;
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < GUEST_MEMORY_MIN_BYTES ||
+    value > GUEST_MEMORY_MAX_BYTES
+  ) {
+    return null;
+  }
+  return value;
 }
 
 function parseCompilerArgs(text) {
@@ -148,6 +167,14 @@ export async function runPipeline(input, hooks) {
   };
   const text = String(opts.source === undefined || opts.source === null ? '' : opts.source);
   const action = opts.action === 'compile' ? 'compile' : 'run';
+  const memoryBytes = resolveGuestMemoryBytes(opts.maxMemoryBytes);
+  if (memoryBytes === null) {
+    return failure(
+      'compile',
+      '[playground] maxMemoryBytes must be an integer between ' +
+        GUEST_MEMORY_MIN_BYTES + ' and ' + GUEST_MEMORY_MAX_BYTES + ' bytes.\n'
+    );
+  }
   const timings = {};
 
   let frontend;
@@ -208,6 +235,7 @@ export async function runPipeline(input, hooks) {
     lld.FS.writeFile('/tmp/cplus-mman.o', assets.shimObj);
     lld.FS.writeFile('/tmp/cplus-safelibs.o', assets.safelibsObj);
     const linkArgs = LINK_ARGS.slice();
+    linkArgs.push('--max-memory=' + memoryBytes);
     const outIdx = linkArgs.indexOf('-o');
     if (outIdx > 0) linkArgs.splice(outIdx, 0, '/tmp/cplus-safelibs.o');
     else linkArgs.push('/tmp/cplus-safelibs.o');
@@ -239,17 +267,20 @@ export async function runPipeline(input, hooks) {
     started = Date.now();
     const executed = await runWasm(wasm, opts.stdin || '', {
       args: opts.programArgs || [],
-      maxOutputBytes: opts.maxOutputBytes
+      maxOutputBytes: opts.maxOutputBytes,
+      maxMemoryBytes: memoryBytes
     });
     timings.runMs = Date.now() - started;
     return {
-      success: executed.exitCode === 0,
+      success: executed.exitCode === 0 && !executed.memoryExceeded && !executed.outputExceeded,
       exitCode: executed.exitCode,
       stdout: executed.stdout,
       stderr: compileErr + executed.stderr,
       stdoutTruncated: executed.stdoutTruncated,
       stderrTruncated: executed.stderrTruncated,
       outputExceeded: executed.outputExceeded,
+      memoryExceeded: executed.memoryExceeded,
+      guestMemoryBytes: executed.guestMemoryBytes,
       stage: 'run',
       error: null,
       cancelled: false,

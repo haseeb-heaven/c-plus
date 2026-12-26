@@ -56,20 +56,29 @@ export function toolchainIdentity() {
 /**
  * The executed program runs under the WASI shim with no preopened directory and
  * a WASI build that has no socket calls at all, which is a real denial rather
- * than the native service's honest "not isolated". The time and memory budgets
- * are the platform's request limit; this function cannot signal a program once
- * it is inside `wasi.start`, so neither is claimed as enforced here.
+ * than the native service's honest "not isolated". The guest module is linked
+ * with an engine-enforced maximum on its linear memory, so `memory.grow` fails
+ * at the cap and the guest cannot pass it. The wall-clock budget is enforced by
+ * terminating the worker thread the program runs in. CPU time is not separately
+ * measured or limited: a spinning program consumes CPU until the wall-clock
+ * budget terminates it. Peak memory is only reported for runs that returned to
+ * the host, since a terminated worker's usage is unmeasured.
  */
 export const ISOLATION = "wasi_preview1_no_host_access";
+// Must match GUEST_MEMORY_BYTES in website/playground/cplus-wasm/compiler-flags.js,
+// which links every guest module with this hard memory maximum.
+export const GUEST_MEMORY_BYTES = 64 * 1024 * 1024;
+export const GUEST_MEMORY_MB = GUEST_MEMORY_BYTES / (1024 * 1024);
 export const SANDBOX = {
   network: "denied",
   filesystem: "wasi_in_memory",
   ambient_env: "none",
-  rlimits: ["source_bytes", "stdin_bytes", "output_bytes", "args"],
+  rlimits: ["source_bytes", "stdin_bytes", "output_bytes", "args", "memory_bytes", "wall_time_ms"],
+  guest_memory_bytes: GUEST_MEMORY_BYTES,
   process_group: "not_applicable",
 };
-export const ENFORCED_LIMITS = ["source_bytes", "stdin_bytes", "output_bytes", "args"];
-export const UNENFORCED_LIMITS = ["wall_time_ms", "cpu_time_ms", "memory_mb"];
+export const ENFORCED_LIMITS = ["source_bytes", "stdin_bytes", "output_bytes", "args", "wall_time_ms", "memory_mb"];
+export const UNENFORCED_LIMITS = ["cpu_time_ms"];
 
 const SAFETY = {
   memory_safety_checked: false,
@@ -87,6 +96,7 @@ export function limitsApplied(outputBytes) {
     source_bytes: LIMITS.source_bytes,
     stdin_bytes: LIMITS.stdin_bytes,
     output_bytes: outputBytes,
+    memory_mb: GUEST_MEMORY_MB,
     max_compile_ms: COMPILE_BUDGET_MS,
     max_run_ms: RUN_BUDGET_MS,
   };
@@ -220,20 +230,26 @@ export function compileVerdict(result) {
 /** One execution block in the `/v1` shape. */
 export function executionBlock(executed, wallTimeMs) {
   const truncatedOutput = Boolean(executed.outputExceeded);
+  const memoryExceeded = !truncatedOutput && Boolean(executed.memoryExceeded);
+  const limitKind = truncatedOutput ? "output_bytes" : memoryExceeded ? "memory" : null;
+  const limited = limitKind !== null;
   return {
-    status: truncatedOutput ? "RESOURCE_EXCEEDED" : "EXITED",
+    status: limited ? "RESOURCE_EXCEEDED" : "EXITED",
     reason: null,
-    exit_code: truncatedOutput ? null : executed.exitCode,
+    exit_code: limited ? null : executed.exitCode,
     signal: null,
     timed_out_at_ms: null,
-    limit_kind: truncatedOutput ? "output_bytes" : null,
+    limit_kind: limitKind,
     stdout: executed.stdout,
     stderr: executed.stderr,
     stdout_truncated: Boolean(executed.stdoutTruncated),
     stderr_truncated: Boolean(executed.stderrTruncated),
     cpu_time_ms: null,
     wall_time_ms: wallTimeMs,
-    peak_memory_kb: null,
+    // WebAssembly memory only grows, so the size after the run is the peak.
+    peak_memory_kb: Number.isFinite(executed.guestMemoryBytes) && executed.guestMemoryBytes > 0
+      ? Math.round(executed.guestMemoryBytes / 1024)
+      : null,
     isolation: ISOLATION,
     sandbox: { ...SANDBOX },
   };

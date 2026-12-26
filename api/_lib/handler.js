@@ -10,6 +10,7 @@ import {
   ISOLATION,
   ENFORCED_LIMITS,
   UNENFORCED_LIMITS,
+  GUEST_MEMORY_MB,
   compileVerdict,
   executionBlock,
   limitsApplied,
@@ -199,6 +200,7 @@ function versionBody() {
         enforced_limits: ENFORCED_LIMITS,
         unenforced_limits: UNENFORCED_LIMITS,
         time_budget_ms: RUN_BUDGET_MS,
+        memory_mb: GUEST_MEMORY_MB,
       },
     },
     auth: authMode(),
@@ -206,6 +208,7 @@ function versionBody() {
       source_bytes: LIMITS.source_bytes,
       stdin_bytes: LIMITS.stdin_bytes,
       output_bytes: OUTPUT_BYTES,
+      memory_mb: GUEST_MEMORY_MB,
       max_artifact_bytes: limits.maxArtifactBytes,
       max_inline_artifact_bytes: limits.inlineArtifactBytes,
       artifact_ttl_seconds: limits.artifactTtlSeconds,
@@ -249,7 +252,7 @@ function healthBody() {
   checks.push({
     name: "execution_sandbox",
     status: "ok",
-    detail: "WebAssembly under the WASI shim: no host filesystem, no sockets, output and input capped",
+    detail: `WebAssembly under the WASI shim: no host filesystem, no sockets, output and input capped, guest memory capped at ${GUEST_MEMORY_MB} MiB`,
   });
   const blocking = checks.some((check) => check.status === "unavailable");
   return {
