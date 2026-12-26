@@ -30,7 +30,8 @@ export async function createCPlusCompiler(options) {
       stdin: settings.stdin,
       filename: settings.filename,
       programArgs: settings.programArgs,
-      maxOutputBytes: settings.maxOutputBytes
+      maxOutputBytes: settings.maxOutputBytes,
+      strict: settings.strict
     });
   }
 

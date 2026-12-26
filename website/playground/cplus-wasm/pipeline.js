@@ -12,7 +12,7 @@
  * never yields. `hooks.onStage('compiled', ...)` tells the host when compilation
  * has finished, which is when the execution watchdog takes over.
  */
-import createFrontend from './cplus-frontend.js?v=20261224c';
+import createFrontend from './cplus-frontend.js?v=20261226b';
 import { Clang, LLD, setUpSysroot } from './vendor/browsercc/index.js';
 import {
   CC1_ARGS,
@@ -190,7 +190,7 @@ export async function runPipeline(input, hooks) {
   }
 
   let started = Date.now();
-  const lowered = lowerSource(frontend, text, typeof opts.filename === 'string' ? opts.filename : undefined);
+  const lowered = lowerSource(frontend, text, typeof opts.filename === 'string' ? opts.filename : undefined, opts.strict ? 1 : 0);
   timings.lowerMs = Date.now() - started;
   if (!lowered.ok) {
     return Object.assign(failure('lower', formatDiagnostics(lowered.diagnostics), { error: 'diagnostics' }),

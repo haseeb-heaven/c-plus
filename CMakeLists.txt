@@ -152,6 +152,8 @@ add_library(cplus_core STATIC
   compiler/Sema/RaiiLowering.cpp
   compiler/Sema/StaticBoundsCheck.cpp
   compiler/Sema/NonNullCheck.cpp
+  compiler/Sema/SourceLifetimeCheck.cpp
+  compiler/Sema/SourceEscapeCheck.cpp
   compiler/Sema/AstSafetyCheck.cpp
   compiler/Sema/TypeChecker.cpp
   compiler/Driver/Driver.cpp)

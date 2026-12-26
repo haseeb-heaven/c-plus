@@ -15,6 +15,8 @@ The C+ compiler does not link as a native WebAssembly LLVM/Clang build. Instead,
 
 The browser pipeline does not run the native Clang AST safety checks or the ownership analysis in process. The native C+ safety checks that live in `compiler/Sema/*` are not part of this browser path. The compiler is honest about that limitation; it does not claim full Safe-mode parity.
 
+The LLVM-free frontend does run token-level lifetime and escape checks (`compiler/Sema/SourceLifetimeCheck.cpp` and `compiler/Sema/SourceEscapeCheck.cpp`): same-function use-after-release, double release, one-step pointer alias reuse, and frame-local addresses escaping through an out-parameter (including local array elements with constant or non-constant indices) are rejected with `[CPLUS-LIFETIME]`. Borrow/aliasing rules, interprocedural and cross-TU checks remain native-only, and a strict-mode request fails closed with `[CPLUS-WASM]` rather than running partially.
+
 The native compiler itself is unchanged.
 
 ## Verified behavior

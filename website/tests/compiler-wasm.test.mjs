@@ -89,6 +89,183 @@ test('wasm compiler reports a C+ lowering error as a diagnostic', async () => {
   assert.match(result.stderr, /error:/);
 });
 
+test('wasm compiler rejects a same-function use-after-free', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nint main(void) { int *p = malloc(sizeof(int)); *p = 42; free(p); printf("%d\\n", *p); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-LIFETIME/);
+  assert.match(result.stderr, /use-after-free/);
+});
+
+test('wasm lifetime check accepts branch-local early free then normal use', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include <stdlib.h>',
+    'int main(void) {',
+    '  int *p = malloc(sizeof(int));',
+    '  if (!p) return 1;',
+    '  *p = 3;',
+    '  if (p == NULL) { free(p); return 0; }',
+    '  printf("%d\\n", *p);',
+    '  free(p);',
+    '  return 0;',
+    '}'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '3\n');
+});
+
+test('wasm lifetime check accepts a guarded double free', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include <stdlib.h>',
+    'int main(void) {',
+    '  int *p = malloc(sizeof(int));',
+    '  if (!p) return 1;',
+    '  *p = 7;',
+    '  if (NULL) { free(p); return 0; }',
+    '  printf("%d\\n", *p);',
+    '  free(p);',
+    '  return 0;',
+    '}'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '7\n');
+});
+
+test('wasm lifetime check does not treat sizeof of a freed pointer as a use', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nint main(void) { int *p = malloc(sizeof(int)); free(p); printf("%s\\n", sizeof(*p) > 0 ? "ok" : "no"); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, 'ok\n');
+});
+
+test('wasm lifetime check does not flag an unrelated member sharing the freed name', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nstruct S { int p; };\nint main(void) { int *p = malloc(sizeof(int)); free(p); struct S s = {7}; printf("%d\\n", s.p); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '7\n');
+});
+
+test('wasm lifetime check does not poison an array when one element is freed', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include <stdlib.h>',
+    'int main(void) {',
+    '  int *arr[2];',
+    '  arr[0] = malloc(sizeof(int));',
+    '  arr[1] = malloc(sizeof(int));',
+    '  *arr[0] = 1;',
+    '  *arr[1] = 2;',
+    '  free(arr[0]);',
+    '  printf("%d\\n", *arr[1]);',
+    '  free(arr[1]);',
+    '  return 0;',
+    '}'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '2\n');
+});
+
+test('wasm lifetime check rejects a write through a freed pointer', async () => {
+  const src = '#include <stdlib.h>\nint main(void) { int *p = malloc(sizeof(int)); free(p); *p = 2; return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-LIFETIME/);
+});
+
+test('wasm lifetime check rejects a freed pointer passed as a non-first argument', async () => {
+  const src = '#include <stdio.h>\n#include <stdlib.h>\nstatic void show(int a, int *q) { printf("%d %d\\n", a, *q); }\nint main(void) { int *p = malloc(sizeof(int)); free(p); show(1, p); return 0; }\n';
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-LIFETIME/);
+});
+
+test('wasm compiler rejects an out-parameter escape', async () => {
+  const src = [
+    '#include <stdio.h>',
+    'static void leak(int **out) { int local = 5; *out = &local; }',
+    'int main(void) { int d = 0; int *p = &d; leak(&p); printf("%d\\n", *p); return 0; }'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-LIFETIME/);
+  assert.match(result.stderr, /escapes through out-parameter/);
+});
+
+test('wasm compiler rejects an out-parameter member escape', async () => {
+  const src = [
+    '#include <stdio.h>',
+    'struct S { int *p; };',
+    'static void leak(struct S *out) { int local = 5; out->p = &local; }',
+    'int main(void) { struct S s; leak(&s); printf("%d\\n", *s.p); return 0; }'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /escapes through out-parameter/);
+});
+
+test('wasm compiler rejects a local pointer copy escaping through an out-parameter', async () => {
+  const src = [
+    '#include <stdio.h>',
+    'static void leak(int **out) { int local = 5; int *q = &local; *out = q; }',
+    'int main(void) { int d = 0; int *p = &d; leak(&p); printf("%d\\n", *p); return 0; }'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /escapes through out-parameter/);
+});
+
+test('wasm compiler rejects a local array element escaping through an out-parameter', async () => {
+  for (const index of ['0', 'i']) {
+    const src = [
+      '#include <stdio.h>',
+      'static void leak(int **out, int i) {',
+      '  int local = 5;',
+      '  int *slot[1];',
+      '  slot[0] = &local;',
+      '  *out = slot[' + index + '];',
+      '}',
+      'int main(void) { int d = 0; int *p = &d; leak(&p, 0); printf("%d\\n", *p); return 0; }'
+    ].join('\n');
+    const result = await compiler.run(src);
+    assert.equal(result.success, false, 'index ' + index + ' should be rejected');
+    assert.match(result.stderr, /escapes through out-parameter/);
+  }
+});
+
+test('wasm escape check accepts a typedef pointer to a local when it does not escape', async () => {
+  const src = [
+    '#include <stdio.h>',
+    'typedef int T;',
+    'int main(void) { int x = 9; T *p = &x; printf("%d\\n", *p); return 0; }'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '9\n');
+});
+
+test('wasm compiler accepts a caller-owned pointer stored through an out-parameter', async () => {
+  const src = [
+    '#include <stdio.h>',
+    'struct S { int *p; };',
+    'static void attach(struct S *out, int *buf) { out->p = buf; }',
+    'int main(void) { int storage = 7; struct S s; attach(&s, &storage); printf("%d\\n", *s.p); return 0; }'
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.stdout, '7\n');
+});
+
+test('wasm strict mode fails closed with a CPLUS-WASM diagnostic', async () => {
+  const result = await compiler.run('int main(void) { return 0; }', { strict: true });
+  assert.equal(result.success, false);
+  assert.match(result.stderr, /CPLUS-WASM/);
+});
+
 test('wasm compiler reports a C syntax error from Clang', async () => {
   const result = await compiler.run('int main(void) { int x = ; return x; }');
   assert.equal(result.success, false);
