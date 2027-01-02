@@ -4276,6 +4276,12 @@ private:
       return v < ts.size() && ts[v].kind == TokKind::Identifier &&
              managed.count(ts[v].text) != 0;
     };
+    static const std::set<std::string> kNotFunctions = {
+        "if", "for", "while", "switch", "return", "sizeof", "do", "else",
+        "catch", "try", "case", "defined"};
+    // Walks out past nested control blocks (`if (...) { ... }`, loops, `do`,
+    // `else`, bare braces) to the brace that starts the enclosing function
+    // definition (issue #1115).
     auto enclosingFunctionName = [&](size_t i) -> std::string {
       int depth = 0;
       for (size_t k = i; k > 0; --k) {
@@ -4289,22 +4295,25 @@ private:
           }
           size_t rp = ts.prevSig(p);
           if (rp == kNPos || !ts.isPunct(rp, ")"))
-            return std::string();
+            continue;
           int pdepth = 0;
+          size_t name = kNPos;
           for (size_t m = rp + 1; m > 0; --m) {
             size_t q = m - 1;
             if (ts.isPunct(q, ")")) {
               ++pdepth;
             } else if (ts.isPunct(q, "(")) {
               if (--pdepth == 0) {
-                size_t name = ts.prevSig(q);
-                if (name != kNPos && ts[name].kind == TokKind::Identifier)
-                  return ts[name].text;
-                return std::string();
+                name = ts.prevSig(q);
+                break;
               }
             }
           }
-          return std::string();
+          if (name == kNPos || ts[name].kind != TokKind::Identifier)
+            continue;
+          if (kNotFunctions.count(ts[name].text) != 0)
+            continue;
+          return ts[name].text;
         }
       }
       return std::string();
@@ -4338,9 +4347,6 @@ private:
     // receives a managed pointer dereferences it behind a call boundary, so
     // its parameter name must join the managed set (always guarded).
     std::map<std::string, std::vector<std::string>> fnPointerParams;
-    static const std::set<std::string> kNotFunctions = {
-        "if", "for", "while", "switch", "return", "sizeof", "do", "else",
-        "catch", "try", "case", "defined"};
     for (size_t i = 0; i < ts.size(); ++i) {
       if (ts[i].kind != TokKind::Identifier || kNotFunctions.count(ts[i].text))
         continue;
@@ -4444,6 +4450,30 @@ private:
       // argument such as `p + 4` is an interior pointer the runtime guard
       // cannot distinguish from a stale retired address, so leave that
       // callee's parameter unguarded rather than risk a false trap.
+      // A forward declaration `T name(params);` is a declarator, not a call
+      // site: its argument tokens are parameter declarations, so treating it
+      // as a call would poison the parameter state and disable the guard
+      // (issue #1114).
+      auto isPrototypeDecl = [&](size_t nameIdx, size_t close) -> bool {
+        size_t after = ts.nextSig(close);
+        if (!ts.isPunct(after, ";") && !ts.isPunct(after, ","))
+          return false;
+        bool sawType = false;
+        for (size_t k = ts.prevSig(nameIdx); k != kNPos; k = ts.prevSig(k)) {
+          if (ts.isPunct(k, ";") || ts.isPunct(k, "{") || ts.isPunct(k, "}"))
+            break;
+          if (ts.isPunct(k, "*"))
+            continue;
+          if (ts[k].kind != TokKind::Identifier)
+            return false;
+          if (ts.isIdent(k, "break") || ts.isIdent(k, "continue") ||
+              ts.isIdent(k, "goto") || ts.isIdent(k, "default") ||
+              kNotFunctions.count(ts[k].text) != 0)
+            return false;
+          sawType = true;
+        }
+        return sawType;
+      };
       std::map<std::pair<std::string, size_t>, int> paramCallState;
       for (size_t i = 0; i < ts.size(); ++i) {
         if (ts[i].kind != TokKind::Identifier)
@@ -4457,6 +4487,8 @@ private:
           continue;
         size_t close = ts.matchParen(open);
         if (close == kNPos || ts.isPunct(ts.nextSig(close), "{"))
+          continue;
+        if (isPrototypeDecl(i, close))
           continue;
         size_t prev = ts.prevSig(i);
         if (prev != kNPos && (ts.isPunct(prev, ".") || ts.isPunct(prev, "->")))

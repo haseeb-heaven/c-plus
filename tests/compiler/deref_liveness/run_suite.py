@@ -70,6 +70,15 @@ def main():
     record("u2_getter_live_static_control", ok,
            "rc=%r, errors=%r" % (rc, "error:" in text))
 
+    # --- provably-live fast path: a plain allocate/use/release program must
+    # lower with no CPLUS_LIVE guard call at all.
+    rc, out, err = run([BIN, "-E", "--no-werror"] + INCLUDES +
+                       [os.path.join(FIX, "plain_fastpath.cp")], CHECK_TIMEOUT)
+    text = out + err
+    ok = rc == 0 and "CPLUS_LIVE(" not in text
+    record("plain_fastpath_no_live_guard", ok,
+           "rc=%r, CPLUS_LIVE call present=%r" % (rc, "CPLUS_LIVE(" in text))
+
     # --- runtime: the freed read traps, the live read prints its value
     runtime_cases = [
         # The direct u2 shape is refused at compile time by the static check
@@ -91,6 +100,16 @@ def main():
          "C+ runtime error: use-after-free", None),
         ("param_deref_runtime", "param_deref.cp", 103,
          "C+ runtime error: use-after-free", None),
+        # Issue #1114: a forward declaration of the callee must not disable
+        # the pointer-parameter guard.
+        ("proto_param_runtime", "proto_param.cp", 103,
+         "C+ runtime error: use-after-free", None),
+        # Issue #1115: a managed return nested in an if or loop block must
+        # still mark the function as a getter.
+        ("getter_if_runtime", "getter_if.cp", 103,
+         "C+ runtime error: use-after-free", None),
+        ("getter_loop_runtime", "getter_loop.cp", 103,
+         "C+ runtime error: use-after-free", None),
         # Issue #1096: double release of a pool slot is refused (104) and the
         # free list is not corrupted.
         ("pool_double_release_runtime", "pool_double_release.cp", 104,
@@ -102,6 +121,14 @@ def main():
          "call_live=77\n"),
         ("param_deref_live_runtime_control", "param_deref_live.cp", 0, None,
          "param_live=55\n"),
+        ("proto_param_live_runtime_control", "proto_param_live.cp", 0, None,
+         "proto_live=55\n"),
+        ("getter_if_live_runtime_control", "getter_if_live.cp", 0, None,
+         "getter_if_live=77\n"),
+        ("getter_loop_live_runtime_control", "getter_loop_live.cp", 0, None,
+         "getter_loop_live=88\n"),
+        ("plain_fastpath_runtime_control", "plain_fastpath.cp", 0, None,
+         "plain=42\n"),
         ("u7_pool_live_runtime_control", "u7_pool_live.cp", 0, None,
          "first=42 released=0 second=7\n"),
     ]
