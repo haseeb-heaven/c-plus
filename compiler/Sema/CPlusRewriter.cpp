@@ -7938,10 +7938,12 @@ static TokenType parseTokenType(const std::vector<Token> &toks, size_t i,
     const std::string &w = toks[k].text;
     if (isDeclQualifierTok(w)) {
       ++k;
+      while (k < limit && isTriviaTok(toks[k])) ++k;
       continue;
     }
     words.push_back(w);
     ++k;
+    while (k < limit && isTriviaTok(toks[k])) ++k;
   }
   next = k;
   if (words.empty())

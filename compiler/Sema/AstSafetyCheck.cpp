@@ -477,6 +477,7 @@ public:
   }
   void setStrict(bool strict) { strict_ = strict; }
   void setRecordArithmeticSites(bool v) { recordArithmeticSites_ = v; }
+  void setRecordConversionSites(bool v) { recordConversionSites_ = v; }
   void setRecordPtrSites(bool v) { recordPtrSites_ = v; }
   std::vector<CheckedArithmeticSite> takeArithmeticSites() {
     return std::move(arithmeticSites_);
@@ -2645,7 +2646,10 @@ public:
   /// call arguments and returns).
   bool recordConversionSite(const Expr *value, QualType src, QualType dst,
                             CheckedArithmeticSite::Op kind) {
-    if (!recordArithmeticSites_ || !report_ || !value || !dst->isIntegerType())
+    bool enabled = kind == CheckedArithmeticSite::Op::Narrow
+                       ? recordConversionSites_
+                       : recordArithmeticSites_;
+    if (!enabled || !report_ || !value || !dst->isIntegerType())
       return false;
     unsigned db = ctx_.getIntWidth(dst);
     unsigned sb = kind == CheckedArithmeticSite::Op::FloatToInt
@@ -2743,7 +2747,7 @@ public:
                                   : CheckedArithmeticSite::Op::Narrow,
                               /*explicitCast=*/true);
     }
-    if (!recordArithmeticSites_ || !report_)
+    if (!(recordArithmeticSites_ || recordConversionSites_) || !report_)
       return true;
     if (dst->isIntegerType() && src->isFloatingType()) {
       recordConversionSite(cast, src, dst,
@@ -2816,7 +2820,7 @@ public:
     // float-to-int in initializers, assignments, arguments and returns.
     if (isConversion && report_ && strict_)
       checkProvableConversion(sub, sub->getType(), cast->getType(), kind);
-    if (!recordArithmeticSites_ || !report_)
+    if (!(recordArithmeticSites_ || recordConversionSites_) || !report_)
       return true;
     if (isConversion)
       recordConversionSite(sub, sub->getType(), cast->getType(), kind);
@@ -11024,6 +11028,11 @@ private:
   bool report_;
   bool strict_ = false;
   bool recordArithmeticSites_ = false;
+  /// Integer narrowing (`Narrow`) conversion site recording.  Independent of
+  /// recordArithmeticSites_: the default `undefined` sanitizer checks signed
+  /// overflow but NOT implicit integer truncation, so narrowing guards must
+  /// still be emitted in the default Safe-mode build (issue #1124).
+  bool recordConversionSites_ = false;
   /// Pointer-formation / alloc / free site recording.  This is INDEPENDENT of
   /// recordArithmeticSites_: the backend's signed-overflow sanitizer makes the
   /// native integer guards redundant, but it says nothing about pointer
@@ -11307,6 +11316,31 @@ bool backendSanitizesSignedOverflow(const std::vector<std::string> &args) {
       std::string token = list.substr(
           start, comma == std::string::npos ? std::string::npos : comma - start);
       if (token == "undefined" || token == "signed-integer-overflow" ||
+          token == "all")
+        return true;
+      if (comma == std::string::npos)
+        break;
+      start = comma + 1;
+    }
+  }
+  return false;
+}
+
+/// True when the backend sanitises implicit integer truncation.  Clang's
+/// `undefined` group does NOT include `implicit-integer-truncation`; only the
+/// `integer` group (or the flag itself) does.  Native narrowing guards are
+/// queued whenever the backend leaves truncation unchecked (issue #1124).
+bool backendSanitizesIntegerTruncation(const std::vector<std::string> &args) {
+  for (const auto &a : args) {
+    if (a.rfind("-fsanitize=", 0) != 0)
+      continue;
+    std::string list = a.substr(strlen("-fsanitize="));
+    size_t start = 0;
+    while (start <= list.size()) {
+      size_t comma = list.find(',', start);
+      std::string token = list.substr(
+          start, comma == std::string::npos ? std::string::npos : comma - start);
+      if (token == "implicit-integer-truncation" || token == "integer" ||
           token == "all")
         return true;
       if (comma == std::string::npos)
@@ -12087,6 +12121,8 @@ void checkAstSafety(
   setCheckedBoundsSites({});
   bool needNativeArithmetic =
       !backendSanitizesSignedOverflow(backendArgs);
+  bool needNativeConversions =
+      !backendSanitizesIntegerTruncation(backendArgs);
 
   // An explicitly requested contract file that cannot be loaded must fail
   // closed in STRICT: otherwise its effects would be silently assumed safe.
@@ -12234,6 +12270,7 @@ void checkAstSafety(
   SafetyVisitor check(ast->getASTContext(), diags, filename, true);
   check.setStrict(strict);
   check.setRecordArithmeticSites(needNativeArithmetic);
+  check.setRecordConversionSites(needNativeConversions);
   // Pointer/alloc/free site recording is NOT covered by the signed-overflow
   // sanitizer, so it is unconditional in the reporting pass.
   check.setRecordPtrSites(true);
@@ -12314,7 +12351,7 @@ void checkAstSafety(
   runProvenanceAnalysis(ast->getASTContext(), filename, diags, strict,
                         check.userFrees());
   runConcurrencyAnalysis(ast->getASTContext(), filename, diags, strict);
-  if (needNativeArithmetic)
+  if (needNativeArithmetic || needNativeConversions)
     setCheckedArithmeticSites(check.takeArithmeticSites());
     setCheckedPointerSites(check.takePointerSites());
   setCheckedBoundsSites(check.takeBoundsSites());
