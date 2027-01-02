@@ -4773,7 +4773,55 @@ private:
   bool parseArrayPointerInit(size_t rhs, TrackedArrayPointer *out) const {
     if (rhs >= toks_.size())
       return false;
-    size_t end = stmtEnd(rhs);
+    return parseArrayPointerInitRange(rhs, stmtEnd(rhs), out);
+  }
+
+  /// Index of the first top-level `?` in [from, end), else kNPos.
+  size_t topLevelQuestion(size_t from, size_t end) const {
+    int par = 0, brk = 0, brc = 0;
+    for (size_t i = from; i < end; ++i) {
+      if (isPunct(i, "(")) ++par;
+      else if (isPunct(i, ")")) { if (par > 0) --par; }
+      else if (isPunct(i, "[")) ++brk;
+      else if (isPunct(i, "]")) { if (brk > 0) --brk; }
+      else if (isPunct(i, "{")) ++brc;
+      else if (isPunct(i, "}")) { if (brc > 0) --brc; }
+      else if (par == 0 && brk == 0 && brc == 0 && isPunct(i, "?"))
+        return i;
+    }
+    return kNPos;
+  }
+
+  /// Matching `:` of the conditional whose `?` is at `q`, handling nested
+  /// conditionals at the same nesting level.
+  size_t matchingColon(size_t q, size_t end) const {
+    int par = 0, brk = 0, brc = 0, nested = 0;
+    for (size_t i = q + 1; i < end; ++i) {
+      if (isPunct(i, "(")) ++par;
+      else if (isPunct(i, ")")) { if (par > 0) --par; }
+      else if (isPunct(i, "[")) ++brk;
+      else if (isPunct(i, "]")) { if (brk > 0) --brk; }
+      else if (isPunct(i, "{")) ++brc;
+      else if (isPunct(i, "}")) { if (brc > 0) --brc; }
+      if (par != 0 || brk != 0 || brc != 0)
+        continue;
+      if (isPunct(i, "?")) {
+        if (isPunct(nextSig(i), ":"))
+          continue; // GNU `c ?: x` has no middle operand
+        ++nested;
+      } else if (isPunct(i, ":")) {
+        if (nested == 0)
+          return i;
+        --nested;
+      }
+    }
+    return kNPos;
+  }
+
+  bool parseArrayPointerInitRange(size_t rhs, size_t end,
+                                  TrackedArrayPointer *out) const {
+    if (rhs >= toks_.size())
+      return false;
     trim(&rhs, &end);
     // Peel fully enclosing grouping parentheses so `p = (p + 4)` resolves
     // like the unparenthesized spelling.
@@ -4793,6 +4841,25 @@ private:
     rhs = stripCast(rhs, end);
     if (rhs >= toks_.size() || rhs >= end)
       return false;
+    // `c ? &a[4] : &a[0]` (issue #1120): both branches must resolve to the
+    // same tracked array; keep the conservative (larger) offset so a one-past
+    // branch is not lost.
+    if (const size_t q = topLevelQuestion(rhs, end); q != kNPos) {
+      const size_t colon = matchingColon(q, end);
+      if (colon == kNPos || colon == nextSig(q))
+        return false;
+      TrackedArrayPointer yes, no;
+      if (!parseArrayPointerInitRange(nextSig(q), colon, &yes) ||
+          !parseArrayPointerInitRange(nextSig(colon), end, &no))
+        return false;
+      if (yes.array != no.array || yes.dims != no.dims ||
+          yes.rowPointer != no.rowPointer)
+        return false;
+      *out = yes;
+      if (no.offset > out->offset)
+        out->offset = no.offset;
+      return true;
+    }
     if (isPunct(rhs, "&")) {
       size_t id = nextSig(rhs);
       if (id >= toks_.size() || toks_[id].kind != TokKind::Identifier)
@@ -4831,6 +4898,18 @@ private:
         cursor = nextSig(rb);
       }
       if (depth == 0)
+        return false;
+      // A trailing constant offset (`&m[1][0] + 1`, issue #1119) folds into
+      // the element offset instead of being dropped.  Any other trailing
+      // tokens leave the initialiser untracked.
+      if (isPunct(cursor, "+") || isPunct(cursor, "-")) {
+        long delta = 0;
+        if (!constantIndexAt(nextSig(cursor), end, &delta))
+          return false;
+        offset += isPunct(cursor, "-") ? -delta : delta;
+        cursor = end;
+      }
+      if (cursor < end)
         return false;
       out->array = toks_[id].text;
       out->dims = *dims;
@@ -6132,14 +6211,26 @@ private:
       return;
     }
 
-    // Unary dereference `*p`: report only when the tracked offset itself is
-    // outside the array (one-past or before the start).  Skip `T *p` decls and
-    // `&*p`, which only forms the original pointer.
-    if (!isPunct(prevSig(i), "*"))
+    // Unary dereference `*p` (and the parenthesized spelling `*(p)`,
+    // issue #1117): report only when the tracked offset itself is outside the
+    // array (one-past or before the start).  Skip `T *p` decls and `&*p`,
+    // which only forms the original pointer.
+    size_t starTok = prevSig(i);
+    if (isPunct(starTok, "(")) {
+      size_t cur = i;
+      while (isPunct(starTok, "(")) {
+        size_t close = match(starTok, "(", ")");
+        if (close == kNPos || nextSig(cur) != close)
+          break;
+        cur = close;
+        starTok = prevSig(starTok);
+      }
+    }
+    if (!isPunct(starTok, "*"))
       return;
-    if (isPunct(prevSig(prevSig(i)), "&"))
+    if (isPunct(prevSig(starTok), "&"))
       return;
-    if (isPointerDeclaratorAt(prevSig(i), i))
+    if (isPointerDeclaratorAt(starTok, i))
       return;
     long absolute = tp.rowPointer ? 0 : tpOffset;
     long long extent =

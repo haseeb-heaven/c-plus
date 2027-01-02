@@ -812,6 +812,71 @@ if matches "issue_1026"; then
   fi
 fi
 
+# --- defect #1116: shadowed pointer / member array bounds extent ------------
+
+if matches "issue_1116"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/issue_1116.sh" \
+      >"$OUT/issue_1116.suite.log" 2>&1; then
+    pass "issue_1116"
+  else
+    cat "$OUT/issue_1116.suite.log" >&2
+    fail "issue_1116" "see tests/out/issue_1116.suite.log"
+  fi
+fi
+
+# --- defect #1117: parenthesized one-past dereference ------------------------
+
+if matches "issue_1117"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/issue_1117.sh" \
+      >"$OUT/issue_1117.suite.log" 2>&1; then
+    pass "issue_1117"
+  else
+    cat "$OUT/issue_1117.suite.log" >&2
+    fail "issue_1117" "see tests/out/issue_1117.suite.log"
+  fi
+fi
+
+# --- defect #1118: pointer-to-row bound from &m[0] ---------------------------
+
+if matches "issue_1118"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/issue_1118.sh" \
+      >"$OUT/issue_1118.suite.log" 2>&1; then
+    pass "issue_1118"
+  else
+    cat "$OUT/issue_1118.suite.log" >&2
+    fail "issue_1118" "see tests/out/issue_1118.suite.log"
+  fi
+fi
+
+# --- defect #1119: interior pointer initialiser with trailing arithmetic ----
+
+if matches "issue_1119"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/issue_1119.sh" \
+      >"$OUT/issue_1119.suite.log" 2>&1; then
+    pass "issue_1119"
+  else
+    cat "$OUT/issue_1119.suite.log" >&2
+    fail "issue_1119" "see tests/out/issue_1119.suite.log"
+  fi
+fi
+
+# --- defect #1120: one-past pointer through a conditional expression --------
+
+if matches "issue_1120"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/issue_1120.sh" \
+      >"$OUT/issue_1120.suite.log" 2>&1; then
+    pass "issue_1120"
+  else
+    cat "$OUT/issue_1120.suite.log" >&2
+    fail "issue_1120" "see tests/out/issue_1120.suite.log"
+  fi
+fi
+
 # --- dereference liveness guard: freed-object reads through side tables ------
 
 if matches "deref_liveness"; then
