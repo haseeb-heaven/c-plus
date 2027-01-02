@@ -4793,6 +4793,25 @@ private:
     rhs = stripCast(rhs, end);
     if (rhs >= toks_.size() || rhs >= end)
       return false;
+    // `c ? &a[4] : &a[0]` (issue #1120): both branches must resolve to the
+    // same tracked array; keep the conservative (larger) offset so a one-past
+    // branch is not lost.
+    if (const size_t q = topLevelQuestion(rhs, end); q != kNPos) {
+      const size_t colon = matchingColon(q, end);
+      if (colon == kNPos || colon == nextSig(q))
+        return false;
+      TrackedArrayPointer yes, no;
+      if (!parseArrayPointerInitRange(nextSig(q), colon, &yes) ||
+          !parseArrayPointerInitRange(nextSig(colon), end, &no))
+        return false;
+      if (yes.array != no.array || yes.dims != no.dims ||
+          yes.rowPointer != no.rowPointer)
+        return false;
+      *out = yes;
+      if (no.offset > out->offset)
+        out->offset = no.offset;
+      return true;
+    }
     if (isPunct(rhs, "&")) {
       size_t id = nextSig(rhs);
       if (id >= toks_.size() || toks_[id].kind != TokKind::Identifier)
@@ -4831,6 +4850,18 @@ private:
         cursor = nextSig(rb);
       }
       if (depth == 0)
+        return false;
+      // A trailing constant offset (`&m[1][0] + 1`, issue #1119) folds into
+      // the element offset instead of being dropped.  Any other trailing
+      // tokens leave the initialiser untracked.
+      if (isPunct(cursor, "+") || isPunct(cursor, "-")) {
+        long delta = 0;
+        if (!constantIndexAt(nextSig(cursor), end, &delta))
+          return false;
+        offset += isPunct(cursor, "-") ? -delta : delta;
+        cursor = end;
+      }
+      if (cursor < end)
         return false;
       out->array = toks_[id].text;
       out->dims = *dims;

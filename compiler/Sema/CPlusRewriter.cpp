@@ -10556,13 +10556,14 @@ static bool resolveAliasExtent(
 
   // Trailing interior offset: `a + 4` / `a - 2`.
   std::string adjust;
-  size_t last = ts.prevSig(end - 1);
+  bool adjustPlus = false;
+  size_t last = ts.prevSig(end);
   if (last != kNPos && last > from && toks[last].kind == TokKind::Number) {
     size_t op = ts.prevSig(last);
     if (op != kNPos && op > from &&
         (ts.isPunct(op, "+") || ts.isPunct(op, "-"))) {
-      adjust = std::string(ts.isPunct(op, "-") ? " - " : " + ") +
-               toks[last].text;
+      adjust = toks[last].text;
+      adjustPlus = ts.isPunct(op, "+");
       end = op;
     }
   }
@@ -10672,8 +10673,10 @@ static bool resolveAliasExtent(
   if (!found)
     return false;
   if (!adjust.empty()) {
-    out.count = "((" + out.count + ")" + adjust + ")";
-    out.name += adjust;
+    // Advancing the pointer by K leaves count-K elements; stepping back adds K.
+    out.count = "((" + out.count + ")" + (adjustPlus ? " - " : " + ") + adjust +
+                ")";
+    out.name += std::string(adjustPlus ? " + " : " - ") + adjust;
   }
   return true;
 }
@@ -11261,6 +11264,11 @@ static void collectAliasBoundsSites(
         continue;
       if (toks[first].kind == TokKind::Number && ts.nextSig(first) >= close)
         continue; // constant index: static checker handles it
+      if ((ts.isPunct(first, "-") || ts.isPunct(first, "+")) &&
+          ts.nextSig(first) < close &&
+          toks[ts.nextSig(first)].kind == TokKind::Number &&
+          ts.nextSig(ts.nextSig(first)) >= close)
+        continue; // signed constant index: static checker handles it
       size_t prev = ts.prevSig(i);
       if (prev == kNPos)
         continue;
