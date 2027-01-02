@@ -2139,6 +2139,26 @@ static std::string numberLiteralType(const std::string &text) {
   return integerTypeName(4 + (longs >= 2 ? 2 : longs), suffixUnsigned);
 }
 
+/// Type of a conditional expression `c ? a : b`: the usual arithmetic
+/// conversion of the two branches, or the common pointer type.  The condition
+/// itself does not contribute to the result type (issue #1121).
+static std::string conditionalResultType(const std::string &thenType,
+                                         const std::string &elseType) {
+  if (thenType == elseType) return thenType;
+  if (thenType.empty()) return elseType;
+  if (elseType.empty()) return thenType;
+  bool thenPtr = isPointerTypeName(thenType);
+  bool elsePtr = isPointerTypeName(elseType);
+  if (thenPtr || elsePtr) {
+    if (!thenPtr || !elsePtr) {
+      const std::string &other = thenPtr ? elseType : thenType;
+      if (other == "int" || other == "long") return thenPtr ? thenType : elseType;
+    }
+    return "";
+  }
+  return usualArithmeticType(thenType, elseType);
+}
+
 static int binaryPrecedence(const std::string &op) {
   static const std::pair<const char *, int> table[] = {
       {"||", 4}, {"&&", 5}, {"|", 6}, {"^", 7}, {"&", 8}, {"==", 9}, {"!=", 9},
@@ -2292,6 +2312,18 @@ private:
     while (!lhs.empty()) {
       size_t p = skip(pos);
       if (p >= end || t[p].kind != TokKind::Punct) break;
+      if (t[p].text == "?" && minPrec <= 3) {
+        // `cond ? then : else` sits below `||`; its value type comes from the
+        // two branches, not from the condition or first token (issue #1121).
+        pos = p + 1;
+        std::string thenType = parseExpr(1);
+        size_t colon = skip(pos);
+        if (colon >= end || !punct(t, colon, ":")) { lhs.clear(); break; }
+        pos = colon + 1;
+        std::string elseType = parseExpr(3);
+        lhs = conditionalResultType(thenType, elseType);
+        continue;
+      }
       int prec = binaryPrecedence(t[p].text);
       if (prec == 0 || prec < minPrec) break;
       std::string op = t[p].text;
