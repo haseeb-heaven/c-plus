@@ -6132,14 +6132,26 @@ private:
       return;
     }
 
-    // Unary dereference `*p`: report only when the tracked offset itself is
-    // outside the array (one-past or before the start).  Skip `T *p` decls and
-    // `&*p`, which only forms the original pointer.
-    if (!isPunct(prevSig(i), "*"))
+    // Unary dereference `*p` (and the parenthesized spelling `*(p)`,
+    // issue #1117): report only when the tracked offset itself is outside the
+    // array (one-past or before the start).  Skip `T *p` decls and `&*p`,
+    // which only forms the original pointer.
+    size_t starTok = prevSig(i);
+    if (isPunct(starTok, "(")) {
+      size_t cur = i;
+      while (isPunct(starTok, "(")) {
+        size_t close = match(starTok, "(", ")");
+        if (close == kNPos || nextSig(cur) != close)
+          break;
+        cur = close;
+        starTok = prevSig(starTok);
+      }
+    }
+    if (!isPunct(starTok, "*"))
       return;
-    if (isPunct(prevSig(prevSig(i)), "&"))
+    if (isPunct(prevSig(starTok), "&"))
       return;
-    if (isPointerDeclaratorAt(prevSig(i), i))
+    if (isPointerDeclaratorAt(starTok, i))
       return;
     long absolute = tp.rowPointer ? 0 : tpOffset;
     long long extent =
