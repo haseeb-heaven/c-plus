@@ -393,7 +393,9 @@ private:
   std::set<const FunctionDecl *> active_;
   bool hostMode_ = false;
   bool hostSpawnSeen_ = false;
-  bool hostJoined_ = false;
+  // Number of spawned threads that have not been joined yet. A single
+  // boolean latch treated a partial or conditional join as a full join.
+  int hostLiveThreads_ = 0;
   int depth_ = 0;
 
   void emit(SourceLocation loc, DiagLevel level, const std::string &category,
@@ -1295,6 +1297,44 @@ private:
     return {};
   }
 
+  // Identity of a mutex variable declaration: globals keep their source
+  // name (shared across entries); function-scope mutexes are qualified by
+  // entry and declaration so same-named locals in different entries do not
+  // collapse onto one lock.
+  std::string scopedMutexVarName(const VarDecl *vd) const {
+    if (!vd)
+      return {};
+    if (vd->hasGlobalStorage())
+      return vd->getNameAsString();
+    std::string fn = entryName_;
+    if (const auto *fd = dyn_cast<FunctionDecl>(vd->getDeclContext()))
+      fn = fd->getNameAsString();
+    unsigned line = 0;
+    if (!vd->getLocation().isInvalid()) {
+      PresumedLoc ploc = sm_.getPresumedLoc(vd->getLocation());
+      if (ploc.isValid())
+        line = ploc.getLine();
+    }
+    return entryName_ + "/" + fn + ":" + vd->getNameAsString() + ":" +
+           std::to_string(line);
+  }
+
+  std::string mutexBaseName(const Expr *e) const {
+    const Expr *inner = stripParenCasts(e);
+    if (!inner)
+      return {};
+    if (const auto *ref = dyn_cast<DeclRefExpr>(inner)) {
+      const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
+      if (vd) {
+        auto at = localAlias_.find(vd);
+        if (at != localAlias_.end())
+          return at->second;
+        return scopedMutexVarName(vd);
+      }
+    }
+    return {};
+  }
+
   std::string mutexNameOf(const Expr *e) const {
     if (!e)
       return {};
@@ -1305,8 +1345,22 @@ private:
     }
     if (const auto *ref = dyn_cast<DeclRefExpr>(inner)) {
       const auto *vd = dyn_cast<VarDecl>(ref->getDecl());
-      if (vd)
-        return vd->getNameAsString();
+      if (vd) {
+        auto at = localAlias_.find(vd);
+        if (at != localAlias_.end())
+          return at->second;
+        return scopedMutexVarName(vd);
+      }
+    }
+    // Resolve a struct-member mutex through a pointer/parameter alias
+    // (`s->m` handed `&s1` / `&s2`) so distinct objects stay distinct.
+    if (const auto *me = dyn_cast<MemberExpr>(inner)) {
+      std::string base = mutexBaseName(me->getBase());
+      if (!base.empty()) {
+        if (const auto *fld = dyn_cast<FieldDecl>(me->getMemberDecl()))
+          return base + "." + fld->getNameAsString();
+        return base;
+      }
     }
     // A member (`&s1.m`), array element (`&arr[i]`) or dereference names a
     // distinct mutex object; keep its printed spelling instead of collapsing
@@ -1359,7 +1413,7 @@ private:
     ev.atomic = atomic;
     ev.host = hostMode_;
     ev.beforeSpawn = hostMode_ && !hostSpawnSeen_;
-    ev.afterJoin = hostMode_ && hostJoined_;
+    ev.afterJoin = hostMode_ && hostSpawnSeen_ && hostLiveThreads_ == 0;
     ev.locks = locks_;
     ev.loc = srcLoc;
     // A per-iteration array element handed uniquely to this thread is
@@ -1655,7 +1709,7 @@ private:
   void walkCall(const CallExpr *call) {
     const FunctionDecl *fd = call->getDirectCallee();
     if (!fd) {
-      const bool hostActive = hostMode_ && hostSpawnSeen_ && !hostJoined_;
+      const bool hostActive = hostMode_ && hostSpawnSeen_ && hostLiveThreads_ > 0;
       if (!hostMode_ || hostActive) {
         const std::string who =
             hostMode_ ? "host function" : "thread function";
@@ -1762,7 +1816,7 @@ private:
     auto extFit = funcs_.find(name);
     if (extFit == funcs_.end() && !name.empty()) {
       const ExternalClass cls = classifyExternal(name);
-      const bool hostActive = hostMode_ && hostSpawnSeen_ && !hostJoined_;
+      const bool hostActive = hostMode_ && hostSpawnSeen_ && hostLiveThreads_ > 0;
       const bool live = !hostMode_ || hostActive;
       const std::string who =
           hostMode_ ? "host function" : "thread function";
@@ -1833,12 +1887,12 @@ private:
       walkExpr(arg);
     if (hostMode_ && (name == "pthread_create" || name == "thrd_create")) {
       hostSpawnSeen_ = true;
-      // A new spawn starts another live phase: host accesses after the
-      // previous join are no longer post-join for the newly spawned thread.
-      hostJoined_ = false;
+      ++hostLiveThreads_;
     }
-    if (hostMode_ && name == "pthread_join")
-      hostJoined_ = true;
+    if (hostMode_ && (name == "pthread_join" || name == "thrd_join")) {
+      if (hostLiveThreads_ > 0)
+        --hostLiveThreads_;
+    }
   }
 
   // Returns true when the statement definitely leaves the function.
@@ -1883,31 +1937,45 @@ private:
       walkExpr(ifs->getCond());
       auto preLocks = locks_;
       auto preAlias = localAlias_;
+      const bool preHostSpawn = hostSpawnSeen_;
+      const int preHostLive = hostLiveThreads_;
       if (condIsTryLock && trySuccessOnTrue)
         locks_.insert(tryMutex);
       bool thenRet = ifs->getThen() ? walkStmt(ifs->getThen()) : false;
       auto thenLocks = locks_;
       auto thenAlias = localAlias_;
+      const bool thenHostSpawn = hostSpawnSeen_;
+      const int thenHostLive = hostLiveThreads_;
       locks_ = preLocks;
       localAlias_ = preAlias;
+      hostSpawnSeen_ = preHostSpawn;
+      hostLiveThreads_ = preHostLive;
       if (condIsTryLock && !trySuccessOnTrue)
         locks_.insert(tryMutex);
       bool elseRet = ifs->getElse() ? walkStmt(ifs->getElse()) : false;
       auto elseLocks = locks_;
       auto elseAlias = localAlias_;
+      const bool elseHostSpawn = hostSpawnSeen_;
+      const int elseHostLive = hostLiveThreads_;
       if (thenRet && elseRet) {
         locks_ = thenLocks;
         localAlias_ = thenAlias;
+        hostSpawnSeen_ = thenHostSpawn;
+        hostLiveThreads_ = thenHostLive;
         return true;
       }
       if (thenRet) {
         locks_ = elseLocks;
         localAlias_ = elseAlias;
+        hostSpawnSeen_ = elseHostSpawn;
+        hostLiveThreads_ = elseHostLive;
         return false;
       }
       if (elseRet) {
         locks_ = thenLocks;
         localAlias_ = thenAlias;
+        hostSpawnSeen_ = thenHostSpawn;
+        hostLiveThreads_ = thenHostLive;
         return false;
       }
       std::set<std::string> inter;
@@ -1916,6 +1984,8 @@ private:
           inter.insert(l);
       locks_ = inter;
       localAlias_ = preAlias;
+      hostSpawnSeen_ = preHostSpawn || thenHostSpawn || elseHostSpawn;
+      hostLiveThreads_ = std::max(preHostLive, std::max(thenHostLive, elseHostLive));
       return false;
     }
     if (const auto *lo = dyn_cast<ForStmt>(s)) {
@@ -1955,7 +2025,8 @@ private:
     return false;
   }
 
-  void analyzeEntry(const std::string &name, FunctionDecl *fd) {
+  void analyzeEntryVariant(const std::string &name, FunctionDecl *fd,
+                           const std::string *argLoc) {
     entryName_ = name;
     locks_.clear();
     localAlias_.clear();
@@ -1964,28 +2035,44 @@ private:
     active_.clear();
     hostMode_ = false;
     depth_ = 0;
-    auto ait = entryArgCandidates_.find(name);
-    if (ait != entryArgCandidates_.end() && ait->second.size() == 1 &&
-        !entryArgUnknown_.count(name) && fd->param_size() >= 1) {
+    if (argLoc && !argLoc->empty() && fd->param_size() >= 1) {
       const ParmVarDecl *p0 = fd->getParamDecl(0);
       if (p0 && p0->getType()->isPointerType()) {
-        const std::string &argLoc = *ait->second.begin();
-        localAlias_[p0] = argLoc;
+        localAlias_[p0] = *argLoc;
         auto dit = entryArgDistinct_.find(name);
         auto sit = entrySpawnSites_.find(name);
         auto dsit = entryDistinctSites_.find(name);
-        if (dit != entryArgDistinct_.end() && dit->second.count(argLoc) &&
+        if (dit != entryArgDistinct_.end() && dit->second.count(*argLoc) &&
             sit != entrySpawnSites_.end() && sit->second.size() == 1 &&
             dsit != entryDistinctSites_.end() && dsit->second.size() == 1) {
           auto oit = spawnOwner_.find(*sit->second.begin());
           if (oit != spawnOwner_.end() &&
               isSingleThreadedLauncher(oit->second))
-            privateArgBase_ = argLoc;
+            privateArgBase_ = *argLoc;
         }
       }
     }
     active_.insert(fd);
     walkStmt(fd->getBody());
+  }
+
+  void analyzeEntry(const std::string &name, FunctionDecl *fd) {
+    bool analyzed = false;
+    auto ait = entryArgCandidates_.find(name);
+    if (ait != entryArgCandidates_.end() &&
+        !entryArgUnknown_.count(name) && fd->param_size() >= 1) {
+      const ParmVarDecl *p0 = fd->getParamDecl(0);
+      if (p0 && p0->getType()->isPointerType()) {
+        // Distinct spawn arguments are distinct thread instances; analyze a
+        // variant per location so per-argument mutexes stay distinct.
+        for (const std::string &argLoc : ait->second) {
+          analyzeEntryVariant(name, fd, &argLoc);
+          analyzed = true;
+        }
+      }
+    }
+    if (!analyzed)
+      analyzeEntryVariant(name, fd, nullptr);
     note("NOT ESTABLISHED: full data-race freedom for thread function '" +
          name + "' is not established; only conflicting unsynchronized "
          "accesses to known shared locations are reported (DETECTED)");
@@ -2000,13 +2087,35 @@ private:
     active_.clear();
     hostMode_ = true;
     hostSpawnSeen_ = false;
-    hostJoined_ = false;
+    hostLiveThreads_ = 0;
     depth_ = 0;
     active_.insert(fd);
     walkStmt(fd->getBody());
     hostMode_ = false;
     hostSpawnSeen_ = false;
-    hostJoined_ = false;
+    hostLiveThreads_ = 0;
+  }
+
+  // Two accesses that can designate the same array element must share a
+  // comparison group even when one spells a constant index (`g[0]` -> `g[]`)
+  // and the other a variable index (`g[i]`).
+  static std::string aliasGroupKey(const std::string &loc) {
+    std::string out;
+    out.reserve(loc.size());
+    int depth = 0;
+    for (char c : loc) {
+      if (c == '[') {
+        if (depth == 0)
+          out += "[]";
+        ++depth;
+      } else if (c == ']') {
+        if (depth > 0)
+          --depth;
+      } else if (depth == 0) {
+        out += c;
+      }
+    }
+    return out;
   }
 
   static std::string arrayRootOf(const std::string &loc) {
@@ -2044,7 +2153,7 @@ private:
     // Group events by location.
     std::map<std::string, std::vector<const AccessEvent *>> byLoc;
     for (const auto &ev : events_)
-      byLoc[ev.location].push_back(&ev);
+      byLoc[aliasGroupKey(ev.location)].push_back(&ev);
 
     for (const auto &kv : byLoc) {
       const std::string &loc = kv.first;
@@ -2099,8 +2208,8 @@ private:
             const std::string who =
                 ev->host ? "host function '" : "thread function '";
             raceDiag(ev->loc, "unprotected-write:" + loc + ":" + ev->entry,
-                     "unsynchronized write to shared location '" + loc +
-                         "' in " + who + ev->entry +
+                     "unsynchronized write to shared location '" +
+                         ev->location + "' in " + who + ev->entry +
                          "' while no mutex is held; possible data race");
           }
         } else {
@@ -2122,8 +2231,8 @@ private:
           const std::string who =
               ev->host ? "host function '" : "thread function '";
           raceDiag(ev->loc, "unprotected-read:" + loc + ":" + ev->entry,
-                   "unsynchronized read of shared location '" + loc +
-                       "' in " + who + ev->entry +
+                   "unsynchronized read of shared location '" +
+                       ev->location + "' in " + who + ev->entry +
                        "' concurrent with a write while no mutex is held; "
                        "possible data race");
         }
@@ -2131,7 +2240,7 @@ private:
       if (hasPlain && hasAtomic) {
         auto it = kv.second.front();
         raceDiag(it->loc, "mixed-atomic:" + loc,
-                 "shared location '" + loc +
+                 "shared location '" + it->location +
                      "' is accessed both atomically and non-atomically across "
                      "threads");
       }
@@ -2156,7 +2265,8 @@ private:
         if (disjoint) {
           const AccessEvent *ev = kv.second.front();
           raceDiag(ev->loc, "lock-mismatch:" + loc,
-                   "inconsistent mutex protection for shared location '" + loc +
+                   "inconsistent mutex protection for shared location '" +
+                       ev->location +
                        "': accesses hold disjoint mutex sets");
         }
       }
