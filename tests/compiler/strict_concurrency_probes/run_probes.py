@@ -224,6 +224,47 @@ PROBES = [
         "strict_expected": "reject_detected",
         "default_expected": "detect",
     },
+    # --- wave 8D regression probes (#1132-#1136) ---------------------------
+    {
+        "name": "issue1133_host_write_partial_join",
+        "files": ["issue1133_host_write_partial_join.c"],
+        "category": "host_concurrency",
+        "summary": "Host write after joining only one of two live threads is detected (#1133).",
+        "strict_expected": "reject_detected",
+        "default_expected": "detect",
+    },
+    {
+        "name": "issue1133_host_write_conditional_join",
+        "files": ["issue1133_host_write_conditional_join.c"],
+        "category": "host_concurrency",
+        "summary": "Host write after a conditional join is detected (#1133).",
+        "strict_expected": "reject_detected",
+        "default_expected": "detect",
+    },
+    {
+        "name": "issue1134_host_read_vs_worker_dynamic_index",
+        "files": ["issue1134_host_read_vs_worker_dynamic_index.c"],
+        "category": "inconsistent_protection",
+        "summary": "Host array read g[0] vs locked worker g[i] write is detected (#1134).",
+        "strict_expected": "reject_detected",
+        "default_expected": "detect",
+    },
+    {
+        "name": "issue1135_mutex_alias_pointer_param",
+        "files": ["issue1135_mutex_alias_pointer_param.c"],
+        "category": "inconsistent_protection",
+        "summary": "Per-worker struct-member mutex through a pointer parameter is detected (#1135).",
+        "strict_expected": "reject_detected",
+        "default_expected": "detect",
+    },
+    {
+        "name": "issue1135_mutex_same_name_local",
+        "files": ["issue1135_mutex_same_name_local.c"],
+        "category": "inconsistent_protection",
+        "summary": "Same-named local mutexes in two thread entries are distinct (#1135).",
+        "strict_expected": "reject_detected",
+        "default_expected": "detect",
+    },
 ]
 
 DETECTED_MARKERS = (
