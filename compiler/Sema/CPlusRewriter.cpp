@@ -369,6 +369,7 @@ struct ScopedArrayExtent {
   std::string elementClass; ///< C+ class of the array element, if any
   size_t from = 0; ///< first byte offset where the declaration is visible
   size_t to = 0;   ///< last byte offset of the enclosing scope
+  size_t declOffset = 0; ///< byte offset of the declared array name
 };
 
 /// A struct/class field whose declared type is a C+ class.  Needed to lower
@@ -10809,7 +10810,14 @@ static void collectAliasBoundsSites(
     AliasExtent e{dims.front(), name};
     scopeExtent(ts, nameIdx, e);
     facts[name].push_back(e);
-    members[name] = e;
+    {
+      // Only struct/union fields belong in the member-extent map: a
+      // standalone array of the same name must not supply the extent for
+      // `obj.field` (issue #1116).
+      const NonnullScope fscope = scopeForArrayDecl(toks, sig, si);
+      if (fscope.open != kNPos && isAggregateBody(toks, sig, fscope.open))
+        members[name] = e;
+    }
     AliasShape shape{dims, kNPos, kNPos};
     scopeShape(ts, nameIdx, shape);
     shapes[name].push_back(shape);
@@ -10889,6 +10897,37 @@ static void collectAliasBoundsSites(
     AliasShape shape{dims, kNPos, kNPos};
     scopeShape(ts, sig[si], shape);
     shapes[toks[sig[si]].text].push_back(shape);
+  }
+
+  // A nested pointer/scalar declaration shadowing an outer array of the same
+  // name ends that array's shape in the inner scope (issue #1116): record an
+  // empty shape so `slot[i]` resolves through the pointer's own extent.
+  for (size_t si = 1; si < sig.size(); ++si) {
+    const size_t nameIdx = sig[si];
+    if (toks[nameIdx].kind != TokKind::Identifier)
+      continue;
+    const std::string &name = toks[nameIdx].text;
+    if (shapes.find(name) == shapes.end())
+      continue;
+    if (!hasDeclarationPrefix(ts, nameIdx))
+      continue;
+    const size_t after = ts.nextSig(nameIdx);
+    if (after >= toks.size() || ts.isPunct(after, "["))
+      continue; // array declarator, already shaped
+    // `int (*r)[3]` pointer-to-row declarator keeps its own shape.
+    if (ts.isPunct(after, ")") && ts.isPunct(ts.nextSig(after), "["))
+      continue;
+    if (!(ts.isPunct(after, "=") || ts.isPunct(after, ";") ||
+          ts.isPunct(after, ",") || ts.isPunct(after, ")")))
+      continue;
+    if (!inDeclarationContext(ts, nameIdx))
+      continue;
+    const NonnullScope fscope = scopeForArrayDecl(toks, sig, si);
+    if (fscope.open != kNPos && isAggregateBody(toks, sig, fscope.open))
+      continue;
+    AliasShape shadow{std::vector<std::string>{}, kNPos, kNPos};
+    scopeShape(ts, nameIdx, shadow);
+    shapes[name].push_back(std::move(shadow));
   }
 
   // VLAs are lowered to cplus_alloc_array with a bound count temporary.
@@ -12598,6 +12637,7 @@ collectScopedArrayExtents(const std::string &source) {
     d.name = toks[sig[si - 1]].text;
     d.extent = extent;
     const size_t declOffset = toks[sig[si - 1]].offset;
+    d.declOffset = declOffset;
     if (scope.open == kNPos) {
       d.from = declOffset;
       d.to = source.size();
@@ -14202,6 +14242,61 @@ std::string instrumentDynamicArrayBounds(
         ++i;
       return i < toks.size() ? i : kNPos;
     };
+    auto prevSignificant = [&](size_t i) -> size_t {
+      while (i > 0) {
+        --i;
+        if (significant(i))
+          return i;
+      }
+      return kNPos;
+    };
+    std::vector<size_t> sig;
+    for (size_t k = 0; k < toks.size(); ++k)
+      if (significant(k) && toks[k].kind != TokKind::EndOfFile)
+        sig.push_back(k);
+    // True when a nearer declaration of the same name (a pointer, scalar or
+    // parameter shadowing the array) binds this occurrence, so the outer
+    // array's extent must not be used (issue #1116).
+    auto shadowedBinding = [&](size_t tokIdx, size_t arrayDeclOffset) {
+      auto it = std::lower_bound(sig.begin(), sig.end(), tokIdx);
+      if (it == sig.begin())
+        return false;
+      size_t pos = static_cast<size_t>(it - sig.begin());
+      const size_t occOffset = toks[tokIdx].offset;
+      for (size_t sp = pos; sp > 0; --sp) {
+        const size_t cand = sig[sp - 1];
+        if (toks[cand].kind != TokKind::Identifier ||
+            toks[cand].text != toks[tokIdx].text)
+          continue;
+        if (toks[cand].offset == arrayDeclOffset)
+          return false; // reached the array declaration itself
+        if (toks[cand].offset > occOffset)
+          continue;
+        if (!hasDeclarationPrefix(fixedTs, cand))
+          continue;
+        const size_t after = nextSig(cand + 1);
+        if (after == kNPos)
+          continue;
+        if (!(toks[after].text == "[" || toks[after].text == "=" ||
+              toks[after].text == ";" || toks[after].text == "," ||
+              toks[after].text == ")"))
+          continue;
+        const NonnullScope sc = scopeForArrayDecl(toks, sig, sp - 1);
+        if (sc.inParens && sc.open == kNPos)
+          continue; // prototype parameter
+        if (sc.open != kNPos && isAggregateBody(toks, sig, sc.open))
+          continue; // aggregate field, not a shadowing binding
+        const size_t scopeFrom =
+            sc.open == kNPos ? 0 : toks[sig[sc.open]].offset;
+        const size_t scopeTo =
+            sc.close == kNPos ? source.size()
+                              : endOfToken(toks[sig[sc.close]]);
+        if (occOffset >= toks[cand].offset && occOffset >= scopeFrom &&
+            occOffset <= scopeTo)
+          return true;
+      }
+      return false;
+    };
     for (size_t i = 0; i < toks.size(); ++i) {
       if (toks[i].kind != TokKind::Identifier)
         continue;
@@ -14212,6 +14307,10 @@ std::string instrumentDynamicArrayBounds(
       // length at file scope.
       if (hasDeclarationPrefix(fixedTs, i))
         continue;
+      const size_t prevTok = prevSignificant(i);
+      if (prevTok != kNPos && toks[prevTok].kind == TokKind::Punct &&
+          (toks[prevTok].text == "." || toks[prevTok].text == "->"))
+        continue; // member access names the field, not this array
       const ScopedArrayExtent *decl = nullptr;
       for (const ScopedArrayExtent &d : scoped)
         if (d.name == toks[i].text && d.from <= toks[i].offset &&
@@ -14219,6 +14318,8 @@ std::string instrumentDynamicArrayBounds(
           decl = &d;
       if (decl == nullptr)
         continue; // no visible declaration: never borrow another scope's bound
+      if (shadowedBinding(i, decl->declOffset))
+        continue; // nearer non-array binding shadows this array
       size_t open = nextSig(i + 1);
       if (open == kNPos || toks[open].text != "[")
         continue;
