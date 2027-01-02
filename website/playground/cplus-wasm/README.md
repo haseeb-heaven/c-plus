@@ -90,6 +90,22 @@ only change with runtime/stdlib work. `datastack-tls.wasmobj` is compiled from
 `stdlib_tls_datastack` TLS definition; `stdlib/cplus_stl/seq_runtime.cp` is not
 part of the browser build (linking both would duplicate the symbol).
 
+`build-manifest.json` records the source inputs of every `.wasmobj` under
+`runtimeObjects`, so `build.sh --check` fails when a runtime source such as
+`runtime/cplus_runtime.c` changes without the matching object being rebuilt.
+`cplus-runtime.wasmobj` carries its source digest in the compiled object as
+well, which is checked against the current runtime source. Rebuild it after a
+runtime change (e.g. after the #1093/#1094 liveness-guard work) with:
+
+```sh
+./website/playground/cplus-wasm/rebuild-runtime-wasmobj.sh
+```
+
+That script extracts `sysroot.tar`, compiles `runtime/cplus_runtime.c` with
+`clang --target=wasm32-wasi -mllvm -wasm-enable-sjlj -O2` (clang path override:
+`CPLUS_WASM_CLANG`), stamps the source digest into the object, and rewrites
+`build-manifest.json`.
+
 ## Tests
 
 Run the browser pipeline tests from the repository root:
