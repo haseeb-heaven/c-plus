@@ -352,9 +352,14 @@ int cplus_fprintf_s_checked(int fmt_is_literal, FILE *stream, const char *fmt, .
  *   - POSIX shape (no capacities): call the host exactly as before;
  *   - Annex K shape: collect the pointer arguments, rewrite unbounded/oversize
  *     string conversions with a width derived from the caller's capacity, and
- *     forward only the pointer arguments.  A capacity is recognised as a small
- *     non-zero integer immediately following a bounded conversion's pointer;
- *     real user pointers on the supported ABIs are far larger.
+ *     forward only the pointer arguments.  When the wrapper reports the exact
+ *     argument count, the shape follows from that count: a full Annex K call
+ *     has one capacity word after every bounded conversion, a POSIX call has
+ *     none (#1112, so a capacity above any fixed ceiling still works).  Only
+ *     the raw ABI entry point (no count) or a mixed shape falls back to the
+ *     value heuristic: a capacity is a small non-zero integer immediately
+ *     following a bounded conversion's pointer, because real user pointers on
+ *     the supported ABIs are far larger.
  * All arguments to scanf conversions are pointer-sized on the supported ABIs,
  * including the capacity values, so the shape inspection uses void* words. */
 #define CPLUS_SCAN_MAX_ARGS 16u
@@ -499,11 +504,12 @@ static int scan_dispatch(const char *api, int mode, FILE *stream, const char *st
     void *args[CPLUS_SCAN_MAX_ARGS];
     size_t caps[CPLUS_SCAN_MAX_ARGS];
     size_t nspecs = 0, nargs = 0, flen, pos = 0, i, n, newfmt_cap;
-    size_t used = 0;
+    size_t used = 0, word_convs = 0, bounded_convs = 0;
     const unsigned char *p = (const unsigned char *)fmt;
     const unsigned char *last = p;
     int r, rc, annexk = 0, have_pending = 0, unbounded_posix = 0;
     int count_known = (nwords != (size_t)-1);
+    int annexk_shape = 0, posix_shape = 0;
     void *pending = NULL;
     va_list peek;
     char *newfmt;
@@ -523,7 +529,20 @@ static int scan_dispatch(const char *api, int mode, FILE *stream, const char *st
                 !s->has_width && s->conv != 'C' && s->conv != 'c')
                 unbounded_posix = 1;
             ++nspecs;
+            if (s->conv != '%' && !s->suppressed) {
+                ++word_convs;
+                if (s->bounded) ++bounded_convs;
+            }
         }
+    }
+
+    /* With the exact argument count from the wrapper macro the shape is
+     * decided by the count, never by the magnitude of a candidate capacity:
+     * a full Annex K call supplies one capacity word after every bounded
+     * conversion, a POSIX call supplies none (#1112). */
+    if (count_known) {
+        if (nwords >= word_convs + bounded_convs) annexk_shape = 1;
+        else if (nwords == word_convs) posix_shape = 1;
     }
 
     memset(args, 0, sizeof(args));
@@ -547,15 +566,23 @@ static int scan_dispatch(const char *api, int mode, FILE *stream, const char *st
         if (nargs == CPLUS_SCAN_MAX_ARGS) { va_end(peek); return fmt_violation(api, "too many scanf arguments"); }
         args[nargs++] = word;
         if (!s->bounded) continue;
+        if (annexk_shape) {
+            if (used >= nwords) {
+                va_end(peek);
+                return fmt_violation(api, "missing scanf argument");
+            }
+            caps[i] = (size_t)(uintptr_t)va_arg(peek, void *);
+            ++used;
+            annexk = 1;
+            continue;
+        }
+        if (posix_shape) continue;
         {
-            /* Every bounded conversion carries an Annex K capacity word
-             * after its pointer, including the LAST one: a trailing %c/%s/%[
-             * has no following conversion to tell us the capacity exists
-             * (#1073).  When the wrapper reported the exact argument count,
-             * only peek if a word remains (so a POSIX-shape call without a
-             * capacity never reads past its va_list).  The raw ABI entry
-             * point has no count, so it keeps the conservative rule of
-             * peeking only when another non-suppressed conversion follows. */
+            /* Unknown argument count (raw ABI entry) or a mixed shape: every
+             * bounded conversion may carry an Annex K capacity word after
+             * its pointer, including the LAST one (#1073).  Only peek when
+             * another non-suppressed conversion follows, so the count-less
+             * path never reads past its va_list. */
             size_t j;
             int peek_ok = 0;
             if (count_known) {
