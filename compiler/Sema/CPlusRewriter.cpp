@@ -10714,8 +10714,17 @@ static void collectAliasBoundsSites(
         dims.push_back(count);
         cur = ts.nextSig(rb);
       }
-      if (!dims.empty())
+      if (!dims.empty()) {
+        // `typedef Row Grid[2];` inherits Row's trailing dimensions so the
+        // inner row bound survives the typedef (issue #1123).
+        size_t base = ts.prevSig(sig[k]);
+        if (base != kNPos && toks[base].kind == TokKind::Identifier) {
+          auto bt = typedefDims.find(toks[base].text);
+          if (bt != typedefDims.end())
+            dims.insert(dims.end(), bt->second.begin(), bt->second.end());
+        }
         typedefDims[toks[sig[k]].text] = std::move(dims);
+      }
       break;
     }
   }
@@ -10734,8 +10743,18 @@ static void collectAliasBoundsSites(
       if (star == kNPos || !ts.isPunct(star, "*"))
         continue;
       size_t lp = ts.prevSig(star);
-      if (lp == kNPos || !ts.isPunct(lp, "("))
+      if (lp == kNPos || !ts.isPunct(lp, "(")) {
+        // `typedef Row *RowPtr;`: the pointer inherits the row dimensions of
+        // the typedef'd row type (issue #1123).
+        if (lp != kNPos && toks[lp].kind == TokKind::Identifier) {
+          auto td = typedefDims.find(toks[lp].text);
+          if (td != typedefDims.end() && !td->second.empty()) {
+            ptrTypedefDims[toks[sig[k]].text] = td->second;
+            break;
+          }
+        }
         continue;
+      }
       size_t rp = ts.nextSig(sig[k]);
       if (rp == kNPos || !ts.isPunct(rp, ")"))
         continue;
