@@ -4672,12 +4672,7 @@ private:
       return false;
 
     size_t body = ts.nextSig(rp);
-    size_t bodyClose = kNPos;
-    if (ts.isPunct(body, "{")) {
-      bodyClose = ts.matchBrace(body);
-    } else {
-      bodyClose = ts.statementEnd(body); // single-statement loop body
-    }
+    size_t bodyClose = singleStatementEnd(body);
     if (bodyClose == kNPos)
       return false;
 
@@ -5349,6 +5344,53 @@ private:
     return true;
   }
 
+  /// Token index of the last token of the single statement starting at
+  /// `start`.  A braced block counts as one statement, and an unbraced
+  /// compound control statement (`if`/`else`, `while`, `for`, `switch`,
+  /// `do`) extends through its entire body; statementEnd() alone stops at the
+  /// first top-level ';' and so cuts such a body short (issues #84, #1113).
+  size_t singleStatementEnd(size_t start) const {
+    if (start >= ts.size())
+      return kNPos;
+    if (ts.isPunct(start, "{"))
+      return ts.matchBrace(start);
+    if (ts.isIdent(start, "if"))
+      return ifStatementEnd(start);
+    if (ts.isIdent(start, "while") || ts.isIdent(start, "switch") ||
+        ts.isIdent(start, "for")) {
+      size_t lp = ts.nextSig(start);
+      if (!ts.isPunct(lp, "("))
+        return kNPos;
+      size_t rp = ts.matchParen(lp);
+      if (rp == kNPos)
+        return kNPos;
+      size_t body = ts.nextSig(rp);
+      if (body >= ts.size())
+        return kNPos;
+      return singleStatementEnd(body);
+    }
+    if (ts.isIdent(start, "do")) {
+      size_t body = ts.nextSig(start);
+      if (body >= ts.size())
+        return kNPos;
+      size_t end = singleStatementEnd(body);
+      if (end == kNPos)
+        return kNPos;
+      size_t after = ts.nextSig(end);
+      if (!ts.isIdent(after, "while"))
+        return end;
+      size_t lp = ts.nextSig(after);
+      if (!ts.isPunct(lp, "("))
+        return end;
+      size_t rp = ts.matchParen(lp);
+      if (rp == kNPos)
+        return kNPos;
+      size_t semi = ts.nextSig(rp);
+      return ts.isPunct(semi, ";") ? semi : rp;
+    }
+    return ts.statementEnd(start);
+  }
+
   /// Token index of the last token of an `if` statement, following a full
   /// `else if (...) ... else ...` chain.  statementEnd() alone stops at the
   /// first top-level ';', so for `else if (...) { } else { }` it ended inside
@@ -5367,8 +5409,7 @@ private:
       size_t body = ts.nextSig(rp);
       if (body >= ts.size())
         break;
-      end = ts.isPunct(body, "{") ? ts.matchBrace(body)
-                                  : ts.statementEnd(body);
+      end = singleStatementEnd(body);
       if (end == kNPos)
         break;
       size_t after = ts.nextSig(end);
@@ -5379,8 +5420,7 @@ private:
         cur = other; // keep walking: else-if is part of the same statement
         continue;
       }
-      end = ts.isPunct(other, "{") ? ts.matchBrace(other)
-                                   : ts.statementEnd(other);
+      end = singleStatementEnd(other);
       break;
     }
     return end;
