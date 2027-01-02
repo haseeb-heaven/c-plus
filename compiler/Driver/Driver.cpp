@@ -1088,13 +1088,36 @@ public:
     return v.value != 0;
   }
 
+  /// True when evaluation stopped because the recursion bound below was
+  /// reached (issue #1127).
+  bool exceededDepth() const { return tooDeep; }
+
 private:
   const std::string &s;
   size_t p;
   bool failed = false;
+  bool tooDeep = false;
+  unsigned depth = 0;
 
   static IfValue unknown() { return IfValue{false, 0}; }
   static IfValue known(unsigned long long v) { return IfValue{true, v}; }
+
+  /// Issue #1127: this evaluator runs inside preprocessModernHeaders, before
+  /// checkNestingDepth sees the source, and its recursive descent overflowed
+  /// the stack on 20k nested parentheses, `!` or `?:` chains.  Bound the
+  /// recursion at the driver's nesting limit and flag the overflow so the
+  /// caller rejects the input with a diagnostic instead of crashing.
+  bool enterNested() {
+    if (depth >= kMaxNestingDepth) {
+      tooDeep = true;
+      failed = true;
+      return false;
+    }
+    ++depth;
+    return true;
+  }
+
+  void leaveNested() { --depth; }
 
   void skipSpace() {
     while (p < s.size() && (s[p] == ' ' || s[p] == '\t' || s[p] == '\r'))
@@ -1136,12 +1159,16 @@ private:
     if (p >= s.size() || s[p] != '?')
       return cond;
     ++p;
+    if (!enterNested())
+      return unknown();
     IfValue whenTrue = parseConditional();
     if (!eat(':')) {
       failed = true;
+      leaveNested();
       return unknown();
     }
     IfValue whenFalse = parseConditional();
+    leaveNested();
     if (!cond.known)
       return unknown();
     return cond.value != 0 ? whenTrue : whenFalse;
@@ -1321,24 +1348,19 @@ private:
     if (p < s.size()) {
       char c = s[p];
       bool notEquals = c == '!' && p + 1 < s.size() && s[p + 1] == '=';
-      if (c == '!' && !notEquals) {
+      if ((c == '!' && !notEquals) || c == '~' || c == '-' || c == '+') {
         ++p;
+        if (!enterNested())
+          return unknown();
         IfValue v = parseUnary();
-        return v.known ? known(v.value == 0 ? 1u : 0u) : unknown();
-      }
-      if (c == '~') {
-        ++p;
-        IfValue v = parseUnary();
-        return v.known ? known(~v.value) : unknown();
-      }
-      if (c == '-') {
-        ++p;
-        IfValue v = parseUnary();
-        return v.known ? known(0u - v.value) : unknown();
-      }
-      if (c == '+') {
-        ++p;
-        return parseUnary();
+        leaveNested();
+        if (c == '!')
+          return v.known ? known(v.value == 0 ? 1u : 0u) : unknown();
+        if (c == '~')
+          return v.known ? known(~v.value) : unknown();
+        if (c == '-')
+          return v.known ? known(0u - v.value) : unknown();
+        return v;
       }
     }
     return parsePrimary();
@@ -1353,7 +1375,10 @@ private:
     char c = s[p];
     if (c == '(') {
       ++p;
+      if (!enterNested())
+        return unknown();
       IfValue v = parseConditional();
+      leaveNested();
       if (!eat(')'))
         failed = true;
       return v;
@@ -1453,9 +1478,15 @@ private:
 
 /// Value of the constant expression after a #if/#elif, or unknown when it
 /// depends on a macro: unknown branches keep being rewritten so no `.hp`
-/// include is silently dropped.
-static std::optional<bool> ifConditionValue(const std::string &s, size_t pos) {
-  return IfConditionEvaluator(s, pos).evaluate();
+/// include is silently dropped.  `exceededDepth` reports that the evaluator
+/// stopped at the recursion bound rather than parsing the expression.
+static std::optional<bool> ifConditionValue(const std::string &s, size_t pos,
+                                            bool *exceededDepth = nullptr) {
+  IfConditionEvaluator evaluator(s, pos);
+  std::optional<bool> value = evaluator.evaluate();
+  if (exceededDepth)
+    *exceededDepth = evaluator.exceededDepth();
+  return value;
 }
 
 struct If0Frame {
@@ -1464,6 +1495,19 @@ struct If0Frame {
   bool condValue;
   bool inElse;
 };
+
+/// Issue #1127: report the same delimiter/operator nesting limit as
+/// checkNestingDepth when a `#if` / `#elif` expression exceeds it, so the
+/// compiler rejects the input with a diagnostic instead of overflowing the
+/// evaluator's stack.
+static void reportIfConditionDepth(DiagnosticEngine &diags,
+                                   const std::string &filename,
+                                   unsigned line) {
+  diags.error("[CPLUS-PARSE] #if condition nesting depth exceeds maximum of " +
+                  std::to_string(kMaxNestingDepth) +
+                  "; reduce the nesting to avoid a parser stack overflow",
+              filename, line, 1);
+}
 
 /// State carried across recursive .hp expansion. A header is registered in
 /// `processed` before its body is expanded, so a guarded cycle (`a.hp` ->
@@ -1491,6 +1535,7 @@ std::string preprocessModernHeaders(
   std::istringstream in(source);
   std::string line;
   bool first = true;
+  unsigned lineNumber = 0;
   bool inBlockComment = false;
   std::vector<If0Frame> conditions;
   auto currentSkip = [&]() {
@@ -1513,6 +1558,7 @@ std::string preprocessModernHeaders(
     if (!first)
       result += "\n";
     first = false;
+    ++lineNumber;
 
     const std::string masked = maskComments(line, inBlockComment);
     size_t hash = masked.find_first_not_of(" \t\r");
@@ -1522,7 +1568,15 @@ std::string preprocessModernHeaders(
       while (p < masked.size() && (masked[p] == ' ' || masked[p] == '\t'))
         ++p;
       if (wordAt(masked, p, "if")) {
-        auto v = ifConditionValue(masked, p + 2);
+        bool tooDeep = false;
+        auto v = ifConditionValue(masked, p + 2, &tooDeep);
+        if (tooDeep) {
+          reportIfConditionDepth(diags, currentPath, lineNumber);
+          // Drop the source so the backend never sees the oversized
+          // expression either, the same up-front rejection checkNestingDepth
+          // performs for the body.
+          return std::string();
+        }
         conditions.push_back(
             {skipIncludes, v.has_value(), v.value_or(true), false});
         skipIncludes = currentSkip();
@@ -1533,7 +1587,12 @@ std::string preprocessModernHeaders(
         skipIncludes = currentSkip();
       } else if (wordAt(masked, p, "elif")) {
         if (!conditions.empty()) {
-          auto v = ifConditionValue(masked, p + 4);
+          bool tooDeep = false;
+          auto v = ifConditionValue(masked, p + 4, &tooDeep);
+          if (tooDeep) {
+            reportIfConditionDepth(diags, currentPath, lineNumber);
+            return std::string();
+          }
           conditions.back().condKnown = v.has_value();
           conditions.back().condValue = v.value_or(true);
           conditions.back().inElse = false;
