@@ -31,6 +31,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* Source digest stamped into the playground's wasm32-wasi runtime object
+ * (website/playground/cplus-wasm/rebuild-runtime-wasmobj.sh).  The bundle
+ * staleness gate verifies the committed cplus-runtime.wasmobj carries the
+ * digest of the current runtime source, so a source edit cannot leave a stale
+ * object behind. */
+#ifdef CPLUS_RUNTIME_BUILD_ID
+__attribute__((used)) static const char cplus_runtime_build_id[] =
+    CPLUS_RUNTIME_BUILD_ID;
+#endif
+
 /* Thread-local storage keyword.  Generated C+ code and the runtime agree on
  * __thread for GNU/Clang builds; MSVC uses __declspec(thread). */
 #if defined(_MSC_VER)

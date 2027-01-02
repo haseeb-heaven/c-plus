@@ -189,6 +189,60 @@ test('wasm compiler rejects a same-function use-after-free', async () => {
   assert.match(result.stderr, /use-after-free/);
 });
 
+test('wasm compiler accepts an interior pointer into a live managed block (issue #1131)', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include "cplus/cplus.h"',
+    'static int *g_table[4];',
+    'static int *lookup(int i) { return g_table[i]; }',
+    'int main(void) {',
+    '  char *p[8];',
+    '  for (int i = 0; i < 8; i++) p[i] = (char *)cplus_alloc(16);',
+    '  p[2][0] = 11;',
+    '  p[3][0] = 22;',
+    '  cplus_release(p[2]);',
+    '  cplus_release(p[3]);',
+    '  char *big = (char *)cplus_alloc(48);',
+    '  if (big == NULL) return 1;',
+    '  big[0] = 33;',
+    '  g_table[0] = (int *)big;',
+    '  g_table[0] = (int *)(big + 32);',
+    '  int v = *lookup(0);',
+    '  printf("v=%d\\n", v);',
+    '  return 0;',
+    '}',
+    ''
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, true, result.stderr);
+  assert.equal(result.exitCode, 0);
+  assert.match(result.stdout, /^v=\d+\n$/);
+});
+
+test('wasm compiler still traps a stale dereference through a table getter', async () => {
+  const src = [
+    '#include <stdio.h>',
+    '#include "cplus/cplus.h"',
+    'static void *g_slot;',
+    'static void *read_slot(void) { return g_slot; }',
+    'int main(void) {',
+    '  char *p = (char *)cplus_alloc(16);',
+    '  if (p == 0) return 1;',
+    '  p[0] = 7;',
+    '  g_slot = p;',
+    '  cplus_release(p);',
+    '  char *q = (char *)read_slot();',
+    '  printf("%d\\n", q[0]);',
+    '  return 0;',
+    '}',
+    ''
+  ].join('\n');
+  const result = await compiler.run(src);
+  assert.equal(result.success, false);
+  assert.equal(result.exitCode, 103);
+  assert.match(result.stderr, /use-after-free/);
+});
+
 test('wasm lifetime check accepts branch-local early free then normal use', async () => {
   const src = [
     '#include <stdio.h>',

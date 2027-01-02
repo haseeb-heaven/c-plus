@@ -35,7 +35,10 @@
 #       Runtime objects for wasm32-wasi, built from runtime/ and src/ with
 #       clang --target=wasm32-wasi against sysroot.tar.  Their sources change
 #       with runtime work, not with lowering work; rebuild them with clang,
-#       never with emcc, and record the new hashes in build-manifest.json.
+#       never with emcc.  build-manifest.json records each object's source
+#       hashes under `runtimeObjects`, so `--check` fails when a runtime source
+#       changes without a rebuild; cplus-runtime.wasmobj is rebuilt by
+#       rebuild-runtime-wasmobj.sh and additionally embeds its source digest.
 #
 set -euo pipefail
 

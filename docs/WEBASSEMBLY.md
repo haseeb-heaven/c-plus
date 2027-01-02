@@ -107,8 +107,13 @@ therefore blocks the tab (see §5).
 
 `build.sh` regenerates the first three and **cannot** regenerate the rest. The
 split is enforced by `build-manifest.json`, which stores a SHA-256 for every
-lowering source, an aggregate digest over the 181 embedded SDK headers, the
-three generated artefacts, and each pinned artefact.
+lowering source, an aggregate digest over the 196 embedded SDK headers, the
+three generated artefacts, each pinned artefact, and the source inputs of the
+four `.wasmobj` runtime objects under `runtimeObjects`. `cplus-runtime.wasmobj`
+also embeds its runtime source digest, so the check verifies the object on disk
+was built from the current runtime source, not merely that the manifest agrees
+with itself. After a runtime change rebuild it with
+`./website/playground/cplus-wasm/rebuild-runtime-wasmobj.sh`.
 
 The download is real: `clang.wasm` is 41 MB, `lld.wasm` 22 MB, `sysroot.tar`
 4.7 MB, `cplus-frontend.v3.wasm` 1.3 MB and `cplus-sdk.js` 1.9 MB — about 71 MB
@@ -169,9 +174,10 @@ The last such rebuild also carried the lowering fixes for #286, #287, #288, #300
 and #307 into the browser.
 
 The rule that follows: **any commit that touches `compiler/Sema/**`, the headers
-under `stdlib/`, `runtime/include/`, `third_party/ctl/`, or
-`website/playground/cplus-wasm/src/**` must either include a rebuilt bundle or be
-known to fail `build.sh --check`.**
+under `stdlib/`, `runtime/include/`, `third_party/ctl/`, `runtime/**`, `libc/src/stdlib/datastack_tls*`,
+or `website/playground/cplus-wasm/src/**` must either include a rebuilt bundle
+(and, for runtime objects, a rebuilt `.wasmobj`) or be known to fail
+`build.sh --check`.**
 
 ## 4. Deployment and CI
 
@@ -296,7 +302,7 @@ DEFAULT/LEGACY; STRICT Safe mode ignores both.
 | Artefact | SHA-256 | Role |
 | --- | --- | --- |
 | `sysroot.tar` | `6d64fab3ad3495e7b7e2cf2eb009bfcfd55177d80d9e5711e3c7c949a89ba326` | wasm32-wasi libc/libm/crt/libsetjmp + clang-20 builtins |
-| `cplus-runtime.wasmobj` | `6f0906f3f6caaced57673f14b37abe1112c26b8342c83020a3bfb00c26257a6b` | C+ runtime (bounds/arithmetic checks, exceptions) |
+| `cplus-runtime.wasmobj` | `d292e3c4eeeaf1842e7f9a7f7c607ca4b2ac8f8d7b09a16002ddc84a3e46f7ce` | C+ runtime (bounds/arithmetic checks, liveness guard, exceptions) |
 | `mman-shim.wasmobj` | `53cd9546e32889260ab84555b47e6dade9998720be096037ca40355da761fdc1` | calloc-backed mmap shim |
 | `safelibs-shim.wasmobj` | `edaccf2c1192a85e7d3904b5e49557094a140d9318691f3cee220ae1b8b6310f` | `*_s` shim when safe libs are lowered |
 
