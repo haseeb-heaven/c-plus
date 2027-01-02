@@ -421,23 +421,27 @@ class string {
     }
 
     /* -1 / 0 / 1.  compare(NULL) is an invalid operation and returns 1
-     * ("never equal"). */
+     * ("never equal").  Compares the stored byte window, so embedded NUL
+     * bytes are data and a longer string never compares equal to its prefix. */
     int compare(const char *other) {
         int r;
-        char first;
+        size_t other_count;
+        size_t common;
         if (other == NULL) {
             stdlib_note(STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
                         "string::compare: null argument");
             return 1;
         }
-        if (this->chars == NULL) {
-            __builtin_memcpy(&first, other, 1);
-            return first == '\0' ? 0 : -1;
-        }
-        r = strcmp(this->chars, other);
-        if (r < 0)
+        other_count = strlen(other);
+        common = this->count < other_count ? this->count : other_count;
+        r = common == 0u || this->chars == NULL
+                ? 0
+                : memcmp(this->chars, other, common);
+        if (r != 0)
+            return r < 0 ? -1 : 1;
+        if (this->count < other_count)
             return -1;
-        if (r > 0)
+        if (this->count > other_count)
             return 1;
         return 0;
     }
@@ -673,12 +677,9 @@ class string {
         return 0;
     }
 
-    /* C++-compatible single-character append; failure-atomic via append(). */
+    /* C++-compatible single-character append; binary-safe via append_bytes(). */
     int push_back(char value) {
-        char one[2];
-        one[0] = value;
-        one[1] = '\0';
-        return this->append(one);
+        return this->append_bytes(&value, 1u);
     }
 
     /* Append exactly `count` bytes from `data`.  Binary-safe: embedded NUL
@@ -1442,7 +1443,7 @@ class string {
         char *old_chars = this->chars;
         size_t old_count = this->count;
         size_t old_space = this->space;
-        char one[2];
+        char one[1];
         int ch;
         this->chars = NULL;
         this->count = 0;
@@ -1457,10 +1458,9 @@ class string {
                 this->view_token = stdlib_view_register(old_chars, old_space);
             return feof(stdin) ? STDLIB_EOF : -1;
         }
-        one[1] = '\0';
         while (ch != EOF && ch != '\n') {
             one[0] = (char)ch;
-            if (this->append(one) != 0) {
+            if (this->append_bytes(one, 1u) != 0) {
                 if (this->chars != NULL) {
                     stdlib_deallocate(this->alloc, (void *)this->chars,
                                       this->space);

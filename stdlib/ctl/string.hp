@@ -217,12 +217,31 @@ static inline void cplus_stl_string_set(cplus_stl_string_state *state, size_t in
 
 static inline long cplus_stl_string_find(cplus_stl_string_state *state,
                                          const char *text) {
-    size_t index;
-    if (state == (cplus_stl_string_state*)0 || state->released) return -1;
-    cplus_stl_string_current = &state->region;
-    index = str_find(&state->value, text);
-    cplus_stl_string_current = (cplus_stl_string_region*)0;
-    return index == (size_t)-1 ? -1L : (long)index;
+    size_t n;
+    size_t i;
+    if (state == (cplus_stl_string_state*)0 || state->released ||
+        text == (const char*)0)
+        return -1;
+    n = strlen(text);
+    if (n == 0u) return 0L;
+    if (n > state->value.size) return -1L;
+    for (i = 0u; i + n <= state->value.size; i++)
+        if (memcmp(state->value.vector + i, text, n) == 0) return (long)i;
+    return -1L;
+}
+
+/* Equality over the stored byte window.  Embedded NUL bytes are data, so a
+ * size-4 string never equals a 1-byte argument that matches its prefix. */
+static inline int cplus_stl_string_equals(cplus_stl_string_state *state,
+                                          const char *text) {
+    size_t length;
+    if (state == (cplus_stl_string_state*)0 || state->released ||
+        text == (const char*)0)
+        return 0;
+    length = strlen(text);
+    if (length != state->value.size) return 0;
+    if (length == 0u) return 1;
+    return memcmp(state->value.vector, text, length) == 0 ? 1 : 0;
 }
 
 static inline int cplus_stl_string_contains(cplus_stl_string_state *state,
@@ -433,14 +452,21 @@ static inline int cplus_stl_string_substr_clone(cplus_stl_string_state *out,
 
 static inline long cplus_stl_string_rfind(cplus_stl_string_state *state,
                                           const char *text) {
-    size_t hit;
+    size_t n;
+    size_t i;
     if (state == (cplus_stl_string_state*)0 || state->released ||
         text == (const char*)0)
         return -1;
-    cplus_stl_string_current = &state->region;
-    hit = str_rfind(&state->value, text);
-    cplus_stl_string_current = (cplus_stl_string_region*)0;
-    return hit == (size_t)-1 ? -1L : (long)hit;
+    n = strlen(text);
+    if (n == 0u) return (long)state->value.size;
+    if (n > state->value.size) return -1L;
+    i = state->value.size - n;
+    for (;;) {
+        if (memcmp(state->value.vector + i, text, n) == 0) return (long)i;
+        if (i == 0u) break;
+        --i;
+    }
+    return -1L;
 }
 
 static inline long cplus_stl_string_find_from(cplus_stl_string_state *state,

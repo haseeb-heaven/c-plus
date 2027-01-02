@@ -122,9 +122,9 @@ class span {
     /* Borrowed subspan: shares the parent's backing token, allocates nothing. */
     span slice(size_t off, size_t count, Error *err) {
         span out = span((void *)0, 0u, this->view.elem_size, 0);
-        if (ctl_span_slice(&this->view, off, count, &out.view, err) != STDLIB_OK)
-            ctl_span_init_unsafe(&out.view, (void *)0, 0u,
-                                 out.view.elem_size, err);
+        /* On refusal `out` stays the empty span above and the bounds error
+         * set by ctl_span_slice is left intact for the caller. */
+        (void)ctl_span_slice(&this->view, off, count, &out.view, err);
         return out;
     }
 };
