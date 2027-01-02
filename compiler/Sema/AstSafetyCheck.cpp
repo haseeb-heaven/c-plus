@@ -1379,6 +1379,87 @@ public:
     return it == localParamAliases_.end() ? -1 : it->second;
   }
 
+  // Acquired-lock summaries key a mutex passed through a callee parameter by
+  // its parameter slot, not by the parameter's source name, so the call site
+  // substitutes the real mutex argument for an ABBA deadlock through a
+  // helper such as lock_it(p).  The marker is a control byte that no
+  // identifier can contain.
+  static std::string paramLockMarker(int slot) {
+    return std::string(1, '\x01') + "param:" + std::to_string(slot);
+  }
+  static bool isParamLockMarker(const std::string &s, int &slot) {
+    const std::string prefix = std::string(1, '\x01') + "param:";
+    if (s.size() <= prefix.size() ||
+        s.compare(0, prefix.size(), prefix) != 0)
+      return false;
+    int value = 0;
+    for (size_t i = prefix.size(); i < s.size(); ++i) {
+      if (s[i] < '0' || s[i] > '9')
+        return false;
+      value = value * 10 + (s[i] - '0');
+    }
+    slot = value;
+    return true;
+  }
+  // Resolve one callee summary lock against the call arguments.  A caller
+  // parameter stays a parameter marker so nested wrappers compose.
+  std::string resolveSummaryLock(const std::string &entry,
+                                 const CallExpr *call) const {
+    int slot = -1;
+    if (!isParamLockMarker(entry, slot))
+      return entry;
+    if (slot < 0 || (unsigned)slot >= call->getNumArgs())
+      return std::string();
+    const Expr *arg = call->getArg((unsigned)slot);
+    const int parent = paramIndexOf(arg);
+    if (parent >= 0)
+      return paramLockMarker(parent);
+    return lockNameOf(arg);
+  }
+
+  bool lockOrderCanReach(const std::string &from,
+                         const std::string &to) const {
+    if (from == to)
+      return true;
+    std::set<std::string> seen;
+    std::vector<std::string> work{from};
+    seen.insert(from);
+    while (!work.empty()) {
+      std::string cur = work.back();
+      work.pop_back();
+      auto it = lockOrderEdges_.find(cur);
+      if (it == lockOrderEdges_.end())
+        continue;
+      for (const std::string &next : it->second) {
+        if (next == to)
+          return true;
+        if (seen.insert(next).second)
+          work.push_back(next);
+      }
+    }
+    return false;
+  }
+
+  void recordLockOrder(const std::string &held, const std::string &acquired,
+                       SourceLocation loc) {
+    if (held.empty() || acquired.empty() || held == acquired)
+      return;
+    auto reverseIt = lockOrderEdges_.find(acquired);
+    const bool directReverse =
+        reverseIt != lockOrderEdges_.end() && reverseIt->second.count(held);
+    if (directReverse) {
+      warnAt(loc, "inconsistent lock order: '" + acquired + "' and '" + held +
+                      "' are acquired in opposite orders; potential deadlock");
+    } else if (lockOrderCanReach(acquired, held)) {
+      warnAt(loc, "inconsistent lock order: '" + acquired + "' and '" + held +
+                      "' close a lock-order cycle; potential deadlock");
+    }
+    auto order = std::make_pair(held, acquired);
+    if (!lockOrders_.count(order))
+      lockOrders_[order] = currentFunction_;
+    lockOrderEdges_[held].insert(acquired);
+  }
+
   static bool isFunctionPointerParam(const ParmVarDecl *pv) {
     if (!pv)
       return false;
@@ -8783,14 +8864,24 @@ public:
     if (!report_) {
       if (!rawName.empty()) {
         auto cit = acquiredLocks_.find(rawName);
-        if (cit != acquiredLocks_.end())
-          acquiredLocks_[currentFunction_].insert(cit->second.begin(),
-                                                  cit->second.end());
+        if (cit != acquiredLocks_.end()) {
+          for (const std::string &entry : cit->second) {
+            const std::string resolved = resolveSummaryLock(entry, call);
+            if (!resolved.empty())
+              acquiredLocks_[currentFunction_].insert(resolved);
+          }
+        }
       }
-      if (call->getNumArgs() >= 1) {
-        const std::string mutex = lockNameOf(call->getArg(0));
-        if (!mutex.empty() && isMutexLockCall(rawName))
-          acquiredLocks_[currentFunction_].insert(mutex);
+      if (call->getNumArgs() >= 1 && isMutexLockCall(rawName)) {
+        const Expr *arg = call->getArg(0);
+        const int slot = paramIndexOf(arg);
+        if (slot >= 0) {
+          acquiredLocks_[currentFunction_].insert(paramLockMarker(slot));
+        } else {
+          const std::string mutex = lockNameOf(arg);
+          if (!mutex.empty())
+            acquiredLocks_[currentFunction_].insert(mutex);
+        }
       }
     }
 
@@ -8802,24 +8893,8 @@ public:
       const std::string mutex = lockNameOf(call->getArg(0));
       if (!mutex.empty()) {
         if (isMutexLockCall(rawName)) {
-          for (const auto &held : heldLocks_) {
-            if (held.first == mutex)
-              continue;
-            auto order = std::make_pair(held.first, mutex);
-            auto reverse = std::make_pair(mutex, held.first);
-            auto rit = lockOrders_.find(reverse);
-            // The opposite order may have been recorded by an earlier function
-            // or by another path in this function; either direction is
-            // evidence of a lock-order inversion.
-            if (rit != lockOrders_.end())
-              warnAt(call->getBeginLoc(),
-                     "inconsistent lock order: '" + mutex + "' and '" +
-                         held.first +
-                         "' are acquired in opposite orders; potential "
-                         "deadlock");
-            if (!lockOrders_.count(order))
-              lockOrders_[order] = currentFunction_;
-          }
+          for (const auto &held : heldLocks_)
+            recordLockOrder(held.first, mutex, call->getBeginLoc());
           ++heldLocks_[mutex];
         } else if (isMutexTryLockCall(rawName)) {
           conditionalLocks_.insert(mutex);
@@ -8851,21 +8926,13 @@ public:
     if (report_ && callee) {
       auto sit = acquiredLocks_.find(callee->getNameAsString());
       if (sit != acquiredLocks_.end()) {
-        for (const std::string &acquired : sit->second) {
-          for (const auto &held : heldLocks_) {
-            if (held.first == acquired)
-              continue;
-            auto order = std::make_pair(held.first, acquired);
-            auto reverse = std::make_pair(acquired, held.first);
-            if (lockOrders_.find(reverse) != lockOrders_.end())
-              warnAt(call->getBeginLoc(),
-                     "inconsistent lock order: '" + acquired + "' and '" +
-                         held.first +
-                         "' are acquired in opposite orders; potential "
-                         "deadlock");
-            if (!lockOrders_.count(order))
-              lockOrders_[order] = currentFunction_;
-          }
+        for (const std::string &entry : sit->second) {
+          const std::string acquired = resolveSummaryLock(entry, call);
+          int markerSlot = -1;
+          if (acquired.empty() || isParamLockMarker(acquired, markerSlot))
+            continue;
+          for (const auto &held : heldLocks_)
+            recordLockOrder(held.first, acquired, call->getBeginLoc());
         }
       }
     }
@@ -11142,6 +11209,7 @@ private:
   // success path, so they balance an unlock without being reported as leaks.
   std::set<std::string> conditionalLocks_;
   std::map<std::pair<std::string, std::string>, std::string> lockOrders_;
+  std::map<std::string, std::set<std::string>> lockOrderEdges_;
   std::map<std::string, std::set<std::string>> acquiredLocks_;
   std::set<std::string> provenanceInts_;
   // Interprocedural allocation extents: callee name -> param index -> bytes,

@@ -226,6 +226,14 @@ PROBES = [
     },
     # --- wave 8D regression probes (#1132-#1136) ---------------------------
     {
+        "name": "issue1132_lock_order_helper_param",
+        "files": ["issue1132_lock_order_helper_param.c"],
+        "category": "lock_order",
+        "summary": "ABBA deadlock through a pointer-parameter lock wrapper is diagnosed (#1132).",
+        "strict_expected": "reject_detected",
+        "default_expected": "detect",
+    },
+    {
         "name": "issue1133_host_write_partial_join",
         "files": ["issue1133_host_write_partial_join.c"],
         "category": "host_concurrency",
@@ -262,6 +270,14 @@ PROBES = [
         "files": ["issue1135_mutex_same_name_local.c"],
         "category": "inconsistent_protection",
         "summary": "Same-named local mutexes in two thread entries are distinct (#1135).",
+        "strict_expected": "reject_detected",
+        "default_expected": "detect",
+    },
+    {
+        "name": "issue1136_lock_order_three_cycle",
+        "files": ["issue1136_lock_order_three_cycle.c"],
+        "category": "lock_order",
+        "summary": "Three-mutex lock-order cycle is detected (#1136).",
         "strict_expected": "reject_detected",
         "default_expected": "detect",
     },
