@@ -368,6 +368,89 @@ int main(void) {
     check(filesystem_is_directory_path(CPLUS_TEST_ROOT "/copy_sym_src/sub/deep") == 0,
           "symdest-child-no-creation");
 
+    /* regression #1125: Directory::copy_to must never follow a symlink that
+     * already exists in the destination; a file entry link must be refused
+     * instead of overwriting the file outside the destination tree */
+    Directory destSymRoot = Directory(CPLUS_TEST_ROOT "/copy_destsym");
+    check(destSymRoot.create_all(&err) == STDLIB_OK, "destsym-root-create");
+    Directory destSymSource = Directory(CPLUS_TEST_ROOT "/copy_destsym/src");
+    check(destSymSource.create(&err) == STDLIB_OK, "destsym-source-create");
+    File destSymSourceFile = File(CPLUS_TEST_ROOT "/copy_destsym/src/entry.txt");
+    check(destSymSourceFile.create(&err) == STDLIB_OK, "destsym-source-file-create");
+    check(destSymSourceFile.write("FROM_SOURCE", &err) == STDLIB_OK,
+          "destsym-source-file-write");
+    destSymSourceFile.close(&err);
+    File destSymPrecious = File(CPLUS_TEST_ROOT "/copy_destsym/outside.txt");
+    check(destSymPrecious.create(&err) == STDLIB_OK, "destsym-outside-create");
+    check(destSymPrecious.write("PRECIOUS DATA", &err) == STDLIB_OK,
+          "destsym-outside-write");
+    destSymPrecious.close(&err);
+    Directory destSymTarget = Directory(CPLUS_TEST_ROOT "/copy_destsym/dst");
+    check(destSymTarget.create(&err) == STDLIB_OK, "destsym-dest-create");
+    check(symlink(CPLUS_TEST_ROOT "/copy_destsym/outside.txt",
+                  CPLUS_TEST_ROOT "/copy_destsym/dst/entry.txt") == 0,
+          "destsym-link-create");
+    check(destSymSource.copy_to(CPLUS_TEST_ROOT "/copy_destsym/dst", &err) ==
+              STDLIB_FAIL,
+          "destsym-copy-refused");
+    check(err.failed_now(), "destsym-copy-error");
+    File destSymPreciousAfter = File(CPLUS_TEST_ROOT "/copy_destsym/outside.txt");
+    string destSymPreciousBody = destSymPreciousAfter.read_all(&err);
+    check(strcmp(destSymPreciousBody.c_str(), "PRECIOUS DATA") == 0,
+          "destsym-outside-intact");
+    FileMetadata destSymLinkMeta =
+        FileMetadata(CPLUS_TEST_ROOT "/copy_destsym/dst/entry.txt");
+    check(destSymLinkMeta.is_symbolic_link(), "destsym-link-kept");
+
+    /* a destination entry that is a symlink to a directory must be refused
+     * instead of descending into the linked directory */
+    Directory destSymDirSource = Directory(CPLUS_TEST_ROOT "/copy_destsym/dir_src");
+    check(destSymDirSource.create(&err) == STDLIB_OK,
+          "destsym-dir-source-create");
+    Directory destSymDirSub = Directory(CPLUS_TEST_ROOT "/copy_destsym/dir_src/sub");
+    check(destSymDirSub.create(&err) == STDLIB_OK, "destsym-dir-sub-create");
+    File destSymDirChild = File(CPLUS_TEST_ROOT "/copy_destsym/dir_src/sub/child.txt");
+    check(destSymDirChild.create(&err) == STDLIB_OK, "destsym-dir-child-create");
+    check(destSymDirChild.write("child", &err) == STDLIB_OK,
+          "destsym-dir-child-write");
+    destSymDirChild.close(&err);
+    Directory destSymOutside = Directory(CPLUS_TEST_ROOT "/copy_destsym/outside_dir");
+    check(destSymOutside.create(&err) == STDLIB_OK, "destsym-outside-dir-create");
+    Directory destSymDest = Directory(CPLUS_TEST_ROOT "/copy_destsym/dir_dst");
+    check(destSymDest.create(&err) == STDLIB_OK, "destsym-dir-dest-create");
+    check(symlink(CPLUS_TEST_ROOT "/copy_destsym/outside_dir",
+                  CPLUS_TEST_ROOT "/copy_destsym/dir_dst/sub") == 0,
+          "destsym-dir-link-create");
+    check(destSymDirSource.copy_to(CPLUS_TEST_ROOT "/copy_destsym/dir_dst", &err) ==
+              STDLIB_FAIL,
+          "destsym-dir-copy-refused");
+    check(err.failed_now(), "destsym-dir-copy-error");
+    check(filesystem_is_directory_path(CPLUS_TEST_ROOT "/copy_destsym/outside_dir/sub") == 0,
+          "destsym-dir-no-descent");
+    check(filesystem_is_file_path(CPLUS_TEST_ROOT "/copy_destsym/outside_dir/child.txt") == 0,
+          "destsym-dir-child-not-written");
+
+    /* a top-level destination that is itself a symlink to a directory must
+     * also be refused */
+    check(symlink(CPLUS_TEST_ROOT "/copy_destsym/outside_dir",
+                  CPLUS_TEST_ROOT "/copy_destsym/top_link") == 0,
+          "destsym-top-link-create");
+    check(destSymDirSource.copy_to(CPLUS_TEST_ROOT "/copy_destsym/top_link", &err) ==
+              STDLIB_FAIL,
+          "destsym-top-copy-refused");
+    check(filesystem_is_directory_path(CPLUS_TEST_ROOT "/copy_destsym/outside_dir/sub") == 0,
+          "destsym-top-no-descent");
+
+    /* regression #1126: a source of "/" contains every absolute destination,
+     * so the containment guard must refuse before copying anything */
+    Directory rootCopySource = Directory("/");
+    Error rootCopyErr = Error();
+    int rootCopyRc = rootCopySource.copy_to("/dev/null/w8h_root_probe", &rootCopyErr);
+    check(rootCopyRc == STDLIB_FAIL, "root-copy-refused");
+    check(strcmp(rootCopyErr.message(),
+                 "Directory::copy_to: destination is inside the source directory") == 0,
+          "root-copy-containment");
+
     /* low-level file methods */
     File io = File(CPLUS_TEST_ROOT "/io.txt");
     check(io.create(&err) == STDLIB_OK, "io-create");

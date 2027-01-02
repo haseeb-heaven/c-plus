@@ -465,6 +465,11 @@ static inline int filesystem_copy_file(const char *source,
         return STDLIB_FAIL;
     }
     destination_existed = lstat(destination, &destination_entry) == 0 ? 1 : 0;
+    if (destination_existed == 1 && S_ISLNK(destination_entry.st_mode)) {
+        error_fail_cat(err, STDLIB_CATEGORY_INVALID, CPLUS_EXIT_UNSUPPORTED,
+                       "filesystem copy: destination is a symbolic link");
+        return STDLIB_FAIL;
+    }
     input = fopen(source, "rb");
     if (input == NULL) {
         filesystem_error_from_errno(err, "filesystem copy: cannot open source",

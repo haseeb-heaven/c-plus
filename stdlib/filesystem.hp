@@ -829,7 +829,7 @@ static inline int filesystem_copy_tree(const char *source,
                 destination);
             return STDLIB_FAIL;
         }
-        if (!filesystem_is_directory_path(destination)) {
+        if (lstat(destination, &info) != 0 || !S_ISDIR(info.st_mode)) {
             error_fail_cat(err, STDLIB_CATEGORY_IO, CPLUS_EXIT_IO,
                            "Directory::copy_to: destination exists and is not a directory");
             return STDLIB_FAIL;
@@ -1023,7 +1023,13 @@ static inline int filesystem_copy_tree_checked(const char *source,
         destination_canonical.len() > 0u ? destination_canonical.c_str()
                                          : destination_absolute.c_str();
     prefix_length = strlen(source_check);
+    while (prefix_length > 1u &&
+           filesystem_byte_at(source_check, prefix_length - 1u) == '/')
+        prefix_length--;
     if (strcmp(source_check, destination_check) == 0 ||
+        (prefix_length == 1u &&
+         filesystem_byte_at(source_check, 0u) == '/' &&
+         filesystem_byte_at(destination_check, 0u) == '/') ||
         (strlen(destination_check) > prefix_length &&
          strncmp(destination_check, source_check, prefix_length) == 0 &&
          filesystem_byte_at(destination_check, prefix_length) == '/')) {
