@@ -4,11 +4,39 @@
 
 Merged on `develop` after `v0.5.0-alpha`. Only what has landed is recorded here; nothing pending is listed.
 
-### Desktop UI: GTK4 backend
+### Compiler and preprocessor
+- **`#if` literal check without integer overflow (#1095)**: the non-null check classifies decimal literals by digit content instead of `std::stoi`, so a `#if` condition holding a decimal literal above `INT_MAX` (such as `2147483648`) no longer aborts the compiler with `std::out_of_range`.
+
+### Type checking
+- **Template prototype parameter scope (#1082)**: the parameters of a bodyless prototype end at the declaration instead of staying visible to the end of the translation unit, so a later call that passes a global of the same name deduces from the variable's type rather than the prototype's parameter type.
+
+### Bounds and safety analyzers
+- **Runtime bounds guard for inferred string-literal arrays (#1076)**: a `char` array whose extent is inferred from a string literal now gets a runtime bounds guard for dynamic subscripts, so an out-of-bounds read traps instead of exiting 0.
+- **One-past member-array dereference rejected (#1077)**: the one-past address-of exemption on a member array covers taking the address only; `*(&s.a[N])` is a compile-time out-of-bounds error under `c+ check --strict`.
+- **Static bounds through a 3D pointer-to-row declarator (#1078)**: a constant out-of-bounds subscript through `int (*r)[3][4]` is rejected instead of passing `c+ check --strict`.
+- **Interior element pointer subscripts (#1079)**: an interior element pointer such as `&m[1][0]` keeps its trailing subscripts when the constant offset is computed, so `p[4]` on a `[2][3]` array is rejected.
+- **Pointer-to-typedef-row runtime bounds (#1083)**: `Row *r` and `typedef int (*RowPtr)[3]` declarations carry the row's inner dimensions, so `r[i][j]` is runtime-checked, with the outer count filled from the initialising array.
+
+### Concurrency
+- **STRICT concurrency false passes (#1099, #1100, #1101)**: an unsynchronized host write in a second spawn/join phase is diagnosed (the host-join latch resets on a new spawn phase); distinct mutex identities are kept for mutexes that are struct members or array elements instead of collapsing them to one name; and lock order is recorded across same-TU helper calls so an interprocedural lock-order inversion is reported.
+
+### Containers and liveness guard
+- **Deref-liveness guard through aliases and call results (#1093, #1094)**: the guard arms when the release names an alias of the pointer, wraps getter call results and callee pointer parameters, and interior pointers into live blocks no longer trap in callees.
+- **STL policy pool double release (#1096)**: a second release of the same slot is refused instead of cycling the available-slot chain, which silently corrupted the free list into two live allocations aliasing one block.
+
+### Runtime and safe-CRT
+- **Annex K capacity after the last conversion (#1073)**: the `scanf_s`/`fscanf_s`/`sscanf_s` wrappers fold the exact argument count into the checked entry point, so the capacity argument of the last `%c`/`%s`/`%[` conversion is consumed (a trailing `%5c` overflow is caught and a canonical `sscanf_s("%s", buf, sizeof buf)` is accepted); exactly 16 conversions are accepted instead of refusing the 16th.
+
+### Filesystem
+- **`File::copy_to` source validation (#1091)**: a non-regular source is rejected from the `stat()` already performed before the destination is opened, so a directory source no longer truncates a pre-existing destination to zero bytes.
+- **`Directory::copy_to` containment (#1097)**: both paths are canonicalized, resolving the longest existing prefix, before the containment check, so a destination symlink that resolves inside the source is refused instead of recursing into its own output.
+
+### Editor and examples
 - **GTK4 + GtkSourceView backend proof of concept (#1068)**: `examples/gtk4_editor/` pairs a plain-C shim (`gtk4_ui.c`/`gtk4_ui.h`) with a C+ facade (`gtk4_desktop_app`, `gtk_app.hp`) and an editor app (`main.cp`) for native GTK4 windows: menu bar, toolbar, file explorer, output panel and a GtkSourceView editor with C+ highlighting via `lang-specs/cplus.lang`, plus CMake build/install, `smoke.sh` and `reports/gtk4-backend-poc.md`. Cached handles for the menu bar, toolbar, explorer slot, editor view, output view and output buffer are weak pointers, so calls after the window is destroyed return their "nothing to do" value instead of dereferencing freed widgets, and the close/quit path no longer leaves a dangling window handle.
 - **Shim memory safety and threading (#1066)**: shim calls from a non-UI thread are refused instead of touching the GTK widget tree; the pump and application hooks stay safe across teardown (shared alive flag, the `GApplication` stays referenced across `gtk4_run`, the activate handler is disconnected on close, weak-pointer slots are cleared before the desktop is freed, the window handle is dropped after `gtk4_quit`); a failed screenshot write is reported and an empty `append_output` is ignored.
 - **C+ strings across the facade and app (#1067)**: every string in `gtk4_desktop_app` is a `string` value from `stdlib/string.hp` (`c_str()` only at the plain-C call); `main.cp` builds its report and output messages with `string::append`, owns the path it passes back to the shim, and walks the buffer by length so embedded NUL bytes no longer end the line count early.
-- **Build, install and smoke paths (#1065)**: `smoke.sh` resolves the binary, output and language directories against the caller's directory and supports an installed language directory and the `.exe` suffix; CMake prefers `pkg-config` but falls back to direct header/library lookup under `CPLUS_GTK4_ROOT`, installs the binary and language specs, guards the ctest entry on a shell, and names the missing package and its install command. Build and smoke are verified on macOS; Linux and Windows are documented only.
+- **GTK4 build, install and smoke paths (#1065)**: `smoke.sh` resolves the binary, output and language directories against the caller's directory and supports an installed language directory and the `.exe` suffix; CMake prefers `pkg-config` but falls back to direct header/library lookup under `CPLUS_GTK4_ROOT`, installs the binary and language specs, guards the ctest entry on a shell, and names the missing package and its install command. Build and smoke are verified on macOS; Linux and Windows are documented only.
+- **Nuklear SDL3 input ordering (#1098)**: the backend opens the Nuklear input frame in `ng_poll()` and closes it in `ng_ui()` after the widgets read it, so clicks, typed text and drags polled before the frame reach the widgets instead of being discarded by the empty begin/end pair that followed the poll.
 
 ### Documentation
 - **README UI backends (#1071)**: "UI libraries and backends C+ supports today" lists SDL3 + Nuklear, microui + SDL3, SDL3 direct, GTK4 + GtkSourceView, WebGPU, WebAssembly / browser canvas and the headless widget core with a sample and a "use when" line each, and states that there is no terminal/ANSI or raw framebuffer backend in the repository today.
