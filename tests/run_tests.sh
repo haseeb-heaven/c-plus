@@ -968,6 +968,19 @@ if matches "stl_line"; then
   fi
 fi
 
+# --- defect #1113: range-for unbraced compound body ------------------------
+
+if matches "issue_1113"; then
+  if CPLUS_BIN="$CPLUS" /bin/sh \
+      "$ROOT/tests/compiler/issue_1113.sh" \
+      >"$OUT/issue_1113.suite.log" 2>&1; then
+    pass "issue_1113"
+  else
+    cat "$OUT/issue_1113.suite.log" >&2
+    fail "issue_1113" "see tests/out/issue_1113.suite.log"
+  fi
+fi
+
 # --- gcc-style compiler driver compatibility -------------------------------
 
 if matches "cli_compat"; then
