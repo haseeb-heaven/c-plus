@@ -1938,8 +1938,29 @@ static std::vector<ScopedVarType> collectSimpleVarTypes(const std::vector<Token>
       "else", "do", "typedef"};
   auto isParamListParen = [&](size_t parenIdx) {
     size_t owner = prevSig(parenIdx);
-    if (owner == kNil || toks[owner].kind != TokKind::Identifier) return false;
+    if (owner == kNil) return false;
+    // A nested function-pointer declarator: the parameter list's `(` is
+    // preceded by the declarator's own `)`, as in `int (*fp)(char v)`.
+    if (punct(toks, owner, ")")) return true;
+    if (toks[owner].kind != TokKind::Identifier) return false;
     return notParenOwners.count(toks[owner].text) == 0;
+  };
+  // End of the `for (init; cond; step) body` statement that owns a paren.
+  auto forStatementEnd = [&](size_t parenIdx) {
+    size_t close = matchParen[parenIdx];
+    if (close == kNil) return kNil;
+    size_t body = nextSig(close);
+    if (body != kNil && punct(toks, body, "{") && matchBrace[body] != kNil)
+      return matchBrace[body];
+    int par = 0, br = 0;
+    for (size_t k = close + 1; k < n; ++k) {
+      if (punct(toks, k, "(")) ++par;
+      else if (punct(toks, k, ")")) { if (par > 0) --par; }
+      else if (punct(toks, k, "{")) ++br;
+      else if (punct(toks, k, "}")) { if (br > 0) --br; else return k; }
+      else if (par == 0 && br == 0 && punct(toks, k, ";")) return k;
+    }
+    return kNil;
   };
   auto scopeEndOffset = [&](size_t at) {
     size_t endIdx = kNil;
@@ -1956,6 +1977,14 @@ static std::vector<ScopedVarType> collectSimpleVarTypes(const std::vector<Token>
           // translation unit and hijacking template deduction (issue #1082).
           endIdx = close;
       }
+    }
+    if (endIdx == kNil && encParen[at] != kNil) {
+      size_t owner = prevSig(encParen[at]);
+      if (owner != kNil && toks[owner].kind == TokKind::Identifier &&
+          toks[owner].text == "for")
+        // A `for`-init variable is visible only through the loop statement;
+        // it must not reach the rest of the block (issue #1122).
+        endIdx = forStatementEnd(encParen[at]);
     }
     if (endIdx == kNil && encBrace[at] != kNil && matchBrace[encBrace[at]] != kNil)
       endIdx = matchBrace[encBrace[at]];
