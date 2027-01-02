@@ -1938,8 +1938,29 @@ static std::vector<ScopedVarType> collectSimpleVarTypes(const std::vector<Token>
       "else", "do", "typedef"};
   auto isParamListParen = [&](size_t parenIdx) {
     size_t owner = prevSig(parenIdx);
-    if (owner == kNil || toks[owner].kind != TokKind::Identifier) return false;
+    if (owner == kNil) return false;
+    // A nested function-pointer declarator: the parameter list's `(` is
+    // preceded by the declarator's own `)`, as in `int (*fp)(char v)`.
+    if (punct(toks, owner, ")")) return true;
+    if (toks[owner].kind != TokKind::Identifier) return false;
     return notParenOwners.count(toks[owner].text) == 0;
+  };
+  // End of the `for (init; cond; step) body` statement that owns a paren.
+  auto forStatementEnd = [&](size_t parenIdx) {
+    size_t close = matchParen[parenIdx];
+    if (close == kNil) return kNil;
+    size_t body = nextSig(close);
+    if (body != kNil && punct(toks, body, "{") && matchBrace[body] != kNil)
+      return matchBrace[body];
+    int par = 0, br = 0;
+    for (size_t k = close + 1; k < n; ++k) {
+      if (punct(toks, k, "(")) ++par;
+      else if (punct(toks, k, ")")) { if (par > 0) --par; }
+      else if (punct(toks, k, "{")) ++br;
+      else if (punct(toks, k, "}")) { if (br > 0) --br; else return k; }
+      else if (par == 0 && br == 0 && punct(toks, k, ";")) return k;
+    }
+    return kNil;
   };
   auto scopeEndOffset = [&](size_t at) {
     size_t endIdx = kNil;
@@ -1956,6 +1977,14 @@ static std::vector<ScopedVarType> collectSimpleVarTypes(const std::vector<Token>
           // translation unit and hijacking template deduction (issue #1082).
           endIdx = close;
       }
+    }
+    if (endIdx == kNil && encParen[at] != kNil) {
+      size_t owner = prevSig(encParen[at]);
+      if (owner != kNil && toks[owner].kind == TokKind::Identifier &&
+          toks[owner].text == "for")
+        // A `for`-init variable is visible only through the loop statement;
+        // it must not reach the rest of the block (issue #1122).
+        endIdx = forStatementEnd(encParen[at]);
     }
     if (endIdx == kNil && encBrace[at] != kNil && matchBrace[encBrace[at]] != kNil)
       endIdx = matchBrace[encBrace[at]];
@@ -2139,6 +2168,26 @@ static std::string numberLiteralType(const std::string &text) {
   return integerTypeName(4 + (longs >= 2 ? 2 : longs), suffixUnsigned);
 }
 
+/// Type of a conditional expression `c ? a : b`: the usual arithmetic
+/// conversion of the two branches, or the common pointer type.  The condition
+/// itself does not contribute to the result type (issue #1121).
+static std::string conditionalResultType(const std::string &thenType,
+                                         const std::string &elseType) {
+  if (thenType == elseType) return thenType;
+  if (thenType.empty()) return elseType;
+  if (elseType.empty()) return thenType;
+  bool thenPtr = isPointerTypeName(thenType);
+  bool elsePtr = isPointerTypeName(elseType);
+  if (thenPtr || elsePtr) {
+    if (!thenPtr || !elsePtr) {
+      const std::string &other = thenPtr ? elseType : thenType;
+      if (other == "int" || other == "long") return thenPtr ? thenType : elseType;
+    }
+    return "";
+  }
+  return usualArithmeticType(thenType, elseType);
+}
+
 static int binaryPrecedence(const std::string &op) {
   static const std::pair<const char *, int> table[] = {
       {"||", 4}, {"&&", 5}, {"|", 6}, {"^", 7}, {"&", 8}, {"==", 9}, {"!=", 9},
@@ -2292,6 +2341,18 @@ private:
     while (!lhs.empty()) {
       size_t p = skip(pos);
       if (p >= end || t[p].kind != TokKind::Punct) break;
+      if (t[p].text == "?" && minPrec <= 3) {
+        // `cond ? then : else` sits below `||`; its value type comes from the
+        // two branches, not from the condition or first token (issue #1121).
+        pos = p + 1;
+        std::string thenType = parseExpr(1);
+        size_t colon = skip(pos);
+        if (colon >= end || !punct(t, colon, ":")) { lhs.clear(); break; }
+        pos = colon + 1;
+        std::string elseType = parseExpr(3);
+        lhs = conditionalResultType(thenType, elseType);
+        continue;
+      }
       int prec = binaryPrecedence(t[p].text);
       if (prec == 0 || prec < minPrec) break;
       std::string op = t[p].text;
