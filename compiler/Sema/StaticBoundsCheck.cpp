@@ -4773,7 +4773,55 @@ private:
   bool parseArrayPointerInit(size_t rhs, TrackedArrayPointer *out) const {
     if (rhs >= toks_.size())
       return false;
-    size_t end = stmtEnd(rhs);
+    return parseArrayPointerInitRange(rhs, stmtEnd(rhs), out);
+  }
+
+  /// Index of the first top-level `?` in [from, end), else kNPos.
+  size_t topLevelQuestion(size_t from, size_t end) const {
+    int par = 0, brk = 0, brc = 0;
+    for (size_t i = from; i < end; ++i) {
+      if (isPunct(i, "(")) ++par;
+      else if (isPunct(i, ")")) { if (par > 0) --par; }
+      else if (isPunct(i, "[")) ++brk;
+      else if (isPunct(i, "]")) { if (brk > 0) --brk; }
+      else if (isPunct(i, "{")) ++brc;
+      else if (isPunct(i, "}")) { if (brc > 0) --brc; }
+      else if (par == 0 && brk == 0 && brc == 0 && isPunct(i, "?"))
+        return i;
+    }
+    return kNPos;
+  }
+
+  /// Matching `:` of the conditional whose `?` is at `q`, handling nested
+  /// conditionals at the same nesting level.
+  size_t matchingColon(size_t q, size_t end) const {
+    int par = 0, brk = 0, brc = 0, nested = 0;
+    for (size_t i = q + 1; i < end; ++i) {
+      if (isPunct(i, "(")) ++par;
+      else if (isPunct(i, ")")) { if (par > 0) --par; }
+      else if (isPunct(i, "[")) ++brk;
+      else if (isPunct(i, "]")) { if (brk > 0) --brk; }
+      else if (isPunct(i, "{")) ++brc;
+      else if (isPunct(i, "}")) { if (brc > 0) --brc; }
+      if (par != 0 || brk != 0 || brc != 0)
+        continue;
+      if (isPunct(i, "?")) {
+        if (isPunct(nextSig(i), ":"))
+          continue; // GNU `c ?: x` has no middle operand
+        ++nested;
+      } else if (isPunct(i, ":")) {
+        if (nested == 0)
+          return i;
+        --nested;
+      }
+    }
+    return kNPos;
+  }
+
+  bool parseArrayPointerInitRange(size_t rhs, size_t end,
+                                  TrackedArrayPointer *out) const {
+    if (rhs >= toks_.size())
+      return false;
     trim(&rhs, &end);
     // Peel fully enclosing grouping parentheses so `p = (p + 4)` resolves
     // like the unparenthesized spelling.

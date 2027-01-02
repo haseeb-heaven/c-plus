@@ -10551,13 +10551,19 @@ public:
         // `*(&arr[N])` dereferences the one-past pointer: forming it is
         // legal, using it is an out-of-bounds access (issue #1077).
         DynTypedNode addr = DynTypedNode::create(*uo);
-        for (int up = 0; up < 4; ++up) {
+        for (int up = 0; up < 8; ++up) {
           DynTypedNodeList ap = ctx_.getParents(addr);
           if (ap.empty())
             return true;
           const DynTypedNode &p = *ap.begin();
           if (const auto *paren = p.get<ParenExpr>()) {
             addr = DynTypedNode::create(*paren);
+            continue;
+          }
+          // `*(c ? &a[4] : &a[0])` (issue #1120): the conditional is
+          // transparent — the one-past branch reaches the dereference.
+          if (p.get<ConditionalOperator>()) {
+            addr = p;
             continue;
           }
           if (const auto *deref = p.get<UnaryOperator>())
