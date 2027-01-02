@@ -10602,17 +10602,29 @@ static bool resolveAliasExtent(
           idx.push_back(n);
           cur = ts.nextSig(rb);
         }
-        if (ok && cur >= end && idx.size() == dims.size()) {
-          long long total = 1, offset = 0;
-          for (size_t k = 0; k < dims.size(); ++k) {
-            total *= dims[k];
-            offset = offset * dims[k] + idx[k];
-          }
-          long long remaining = total - offset;
-          if (remaining > 0) {
-            out = AliasExtent{std::to_string(remaining),
-                              toks[nm].text + "[]"};
-            found = true;
+        if (ok && cur >= end && !idx.empty() && idx.size() <= dims.size()) {
+          if (idx.size() == dims.size()) {
+            long long total = 1, offset = 0;
+            for (size_t k = 0; k < dims.size(); ++k) {
+              total *= dims[k];
+              offset = offset * dims[k] + idx[k];
+            }
+            long long remaining = total - offset;
+            if (remaining > 0) {
+              out = AliasExtent{std::to_string(remaining),
+                                toks[nm].text + "[]"};
+              found = true;
+            }
+          } else {
+            // Pointer to a sub-row (`int (*r)[3][4] = &m[0]`, issue #1118):
+            // the outer count is what remains along the selected dimension.
+            const size_t depth = idx.size() - 1;
+            long long remaining = dims[depth] - idx[depth];
+            if (remaining > 0) {
+              out = AliasExtent{std::to_string(remaining),
+                                toks[nm].text + "[]"};
+              found = true;
+            }
           }
         }
       }
